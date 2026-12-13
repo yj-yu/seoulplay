@@ -198,7 +198,35 @@ struct Renderer
                 scene.set("ghost", 0);
             }
         }
-        locals();
+        if (!g.freq.closeup())
+            locals();
+        // Returned recorders still live in the district. A local wipe grounds the unit.
+        int district = g.nearbyResident();
+        int policy = g.freq.policy(district);
+        bool survey = g.freq.outside();
+        if (survey || (policy && !g.paused && !g.home.active() && !g.map))
+        {
+            auto p =
+                survey ? g.freq.robot() : Encounters::spot(district).resident + Welcome::axis(district) * .85;
+            bool parked = !survey && policy == 2;
+            Pos facing = survey ? g.freq.approach() : Welcome::axis(district);
+            double t = g.expressionTime;
+            double z = g.city.world.elevation(p) + (parked ? .207 : 1.23 + .038 * std::sin(t * 3.));
+            if ((p - s.walker).length() < 170)
+            {
+                double yaw = std::atan2(facing.x, facing.y);
+                Mat root = Mat::model(p, z, yaw + (parked ? 0 : .11 * std::sin(1.78 * t)),
+                                      parked ? -.015 : .035 * std::cos(t * 3.));
+                draw("LocalMoa", root);
+                for (int sign : {-1, 1})
+                {
+                    double theta = parked ? 0 : 51 * t * sign;
+                    double a = std::cos(theta), b = std::sin(theta);
+                    draw("LocalMoaFan",
+                         root * Mat::axes({a, b, 0}, {-b, a, 0}, Up, {-.04, sign * .337, -.063}));
+                }
+            }
+        }
         auto pedestrian = [&](Pos point, double z, double heading, double amount, bool witness) {
             if (!shadow)
                 scene.set("witness", int(witness));

@@ -209,6 +209,35 @@ struct Audio
                 samples[2 * i + channel] += wave * (channel ? 1.f : .84f);
         }
     }
+    double chirpAge = 0, chirpHz = 0;
+    void beacon(const Game& g, float* samples, int frames)
+    {
+        if (g.freq.page != Frequency::Field || g.paused || g.mute)
+        {
+            chirpHz = 0;
+            return;
+        }
+        Pos d = g.freq.goal() - g.sim.walker;
+        double distance = d.length();
+        double pan = .86 * Flow::dot(d, right(g.look)) / std::max(1., distance);
+        double rangeRatio = std::min(1., distance / 48.);
+        for (int i = 0; i < frames; ++i, chirpAge += 1. / 48000)
+        {
+            if (!chirpHz || chirpAge > .35 + .91 * rangeRatio)
+            {
+                chirpAge = 0;
+                chirpHz = (g.freq.last() ? 930. : 735.) - 275. * rangeRatio;
+            }
+            if (chirpAge >= .23)
+                continue;
+            double pulse = .17 * pluck(chirpHz, chirpAge) * std::min(1., (.23 - chirpAge) * 40.);
+            for (int ch : {0, 1})
+            {
+                auto& sample = samples[2 * i + ch];
+                sample = float(std::clamp(sample + pulse * (ch ? 1. + pan : 1. - pan), -.96, .96));
+            }
+        }
+    }
     void open()
     {
         if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
@@ -248,6 +277,7 @@ struct Audio
             for (auto& sample : buf)
                 sample *= .12f;
         receiver(g, buf.data(), count);
+        beacon(g, buf.data(), count);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)

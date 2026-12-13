@@ -1756,6 +1756,123 @@ int main(int argc, char** argv)
                          "return and no repeat fees"
                       << std::endl;
         }
+        {
+            auto& f = g.freq;
+            g.onFoot();
+            g.studio = {};
+            g.journal.collected = DistrictJournal::mask;
+            g.visits.restore(DistrictJournal::mask, 0x555555, g.journal.collected);
+            g.hide = g.mute = false;
+            g.write();
+            restored.read();
+            assert(!restored.freq.done && restored.visits.met == DistrictJournal::mask);
+            auto funds = g.dispatch.balance;
+            g.fastTravel(18);
+            approach(18);
+            press(SDLK_o);
+            assert(f.page == Frequency::Brief);
+            snap("frequencyBrief");
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(g.visits.speaker == 18 && f.page == Frequency::Closed);
+            button(SDL_CONTROLLER_BUTTON_DPAD_UP);
+            button(SDL_CONTROLLER_BUTTON_A);
+            button(SDL_CONTROLLER_BUTTON_START);
+            assert(g.paused && f.page == Frequency::Field);
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!g.paused && f.page == Frequency::Field);
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!g.paused && !f.done && f.page == Frequency::Closed && g.dispatch.balance == funds);
+            for (int id = DistrictStart; id < SiteCount; ++id)
+            {
+                g.fastTravel(id);
+                auto car = g.sim.car;
+                approach(id);
+                if (id % 2)
+                    press(SDLK_o);
+                else
+                    button(SDL_CONTROLLER_BUTTON_DPAD_UP);
+                assert(f.page == Frequency::Brief && f.site == id);
+                press(SDLK_RETURN);
+                assert(f.page == Frequency::Field && !g.paused);
+                press(SDLK_e);
+                press(SDLK_f);
+                assert(!g.paused && !g.sim.driving && f.page == Frequency::Field);
+                if (id == 18)
+                {
+                    std::vector<float> audio(2048);
+                    g.look -= 1.57079633;
+                    app.sound.beacon(g, audio.data(), 1024);
+                    double l = 0, r = 0;
+                    for (int i = 0; i < 1024; ++i)
+                    {
+                        l += std::abs(audio[i * 2]);
+                        r += std::abs(audio[i * 2 + 1]);
+                    }
+                    assert(r > l * 4 && l > 0);
+                    g.mute = true;
+                    app.sound.beacon(g, audio.data(), 1024);
+                    assert(!app.sound.chirpHz);
+                    g.mute = false;
+                }
+                for (int frame = 0; frame < 2250 && !g.atRobot(); ++frame)
+                {
+                    auto delta = f.goal() - g.sim.walker;
+                    g.look = std::atan2(delta.x, delta.y);
+                    if (id == 18 && frame == 95)
+                        snap("frequencyField");
+                    g.tick({1, 0, g.look, true}, 0, 1. / 60);
+                    auto floor = g.city.world.floorAt(g.sim.walker);
+                    if (floor.road || floor.water)
+                        std::cerr << "bad pavement " << id << " / " << frame << std::endl;
+                    assert(!floor.road && !floor.water);
+                }
+                if (!g.atRobot())
+                    std::cerr << "missed beacon " << id << " leg " << f.leg << std::endl;
+                assert(g.atRobot() && !g.sim.driving && (car - g.sim.car).length() < .01);
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                assert(f.page == Frequency::Choice && g.paused);
+                if (id == 18)
+                    snap("frequencyChoice");
+                press(SDLK_ESCAPE);
+                assert(g.atRobot());
+                press(SDLK_e);
+                int policy = id % 2 + 1;
+                if (id % 4 < 2)
+                    button(policy == 1 ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_X);
+                else
+                    press(policy == 1 ? SDLK_1 : SDLK_2);
+                funds += Frequency::reward;
+                assert(f.page == Frequency::Result && f.policy(id) == policy && g.dispatch.balance == funds);
+                if (id == 18)
+                    snap("frequencyResult");
+                press(SDLK_1);
+                assert(!f.decide(1) && g.dispatch.balance == funds && f.policy(id) == policy);
+                press(SDLK_RETURN);
+                assert(!g.paused && f.page == Frequency::Closed);
+            }
+            restored.read();
+            assert(restored.freq.done == DistrictJournal::mask && restored.freq.shared == f.shared);
+            assert(restored.dispatch.balance == funds && restored.visits.second == g.visits.second);
+            restored.freq.restore(~0u, ~0u, Encounters{1});
+            assert(restored.freq.shared == 1 && restored.freq.done == 1);
+            for (int id : {18, 19})
+            {
+                g.fastTravel(id);
+                auto axis = Welcome::axis(id);
+                g.startWalk(Encounters::spot(id).resident + axis * 4., std::atan2(-axis.x, -axis.y));
+                snap(id == 18 ? "moaHover" : "moaPark");
+            }
+            g.fastTravel(18);
+            approach(18);
+            press(SDLK_o);
+            assert(f.page == Frequency::Memory);
+            press(SDLK_2);
+            press(SDLK_RETURN);
+            assert(f.policy(18) == 1 && g.dispatch.balance == funds && g.visits.open());
+            press(SDLK_ESCAPE);
+            std::cout << "Verified 25 on-foot sound surveys, stereo, choices, persistence and replay"
+                      << std::endl;
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

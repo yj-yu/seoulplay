@@ -311,6 +311,11 @@ struct HUD
                  : choice ? "다시 대화할 수 있어요"
                           : "결정은 바로 저장됩니다",
                  r, base + 548, 15, muted);
+            if (choice)
+                text(g.freq.policy(site) == 1   ? "모아   /   원본 전송"
+                     : g.freq.policy(site) == 2 ? "모아   /   현장 삭제"
+                                                : "골목의 주파수   /   의뢰 가능",
+                     r, base + 576, 15, amber);
             box(r, base + 608, 210, 48, lime, 6);
             text("SPACE / A    도보 탐방", r + 108, base + 621, 16, dark, .5);
             text(!g.canRoute()               ? "이동 시 임무 종료"
@@ -513,6 +518,14 @@ struct HUD
             disk(center + delta * std::min(1., 95. / std::max(.01, delta.length())), 5.3, lime);
         }
         auto n = center + Pos{-std::sin(g.look), -std::cos(g.look)} * 103;
+        if (g.freq.page == Frequency::Field)
+        {
+            Pos mark = project(g.freq.goal()) - center;
+            clip(center, center + mark, 3, amber);
+            Pos pin = center + mark * std::min(1., 93. / std::max(1., mark.length()));
+            disk(pin, 9, dark);
+            disk(pin, 6, amber);
+        }
         disk(n, 11, dark);
         text("N", n.x, n.y - 7, 15, white, .5);
         auto face = project(here + forward(g.flying        ? g.look
@@ -2233,8 +2246,127 @@ struct HUD
              m, y + 126, 17, tea, .5);
         text("ESC / B    돌아가기", x + 943, y + 126, 17, white, 1);
     }
+    void signalGuide(const Game& g)
+    {
+        auto& f = g.freq;
+        auto d = f.goal() - g.sim.walker;
+        double range = d.length(), mid = width * .5;
+        bool reached = g.atRobot();
+        double pulse = .5 + .5 * std::sin(g.time * 6.);
+        radar(g);
+        box(32, 32, 306, 97, dark, 5);
+        text(print("%s    /    %s", names[f.site], Frequency::tapes[f.site - DistrictStart].title), 52, 46,
+             18, amber);
+        text("골목의 주파수", 52, 82, 22);
+        for (size_t j = 0; j < f.path(f.site).size(); ++j)
+            disk({248. + j * 20., 97}, 5, j < f.leg ? cyan : j == f.leg && !f.toStart ? amber : 0x546374ff);
+        box(width - 238, 32, 205, 44, dark, 4);
+        text("BACKSPACE / B    중단", width - 136, 43, 16, muted, .5);
+        if (!reached)
+        {
+            V v = at(f.goal(), g.city.world.elevation(f.goal()) + (f.last() ? 1.92 : 1.04)) - g.camera.eye;
+            double front = g.camera.front.dot(v), k = .5 * height * g.camera.scale / std::max(1., front);
+            double x = mid + k * g.camera.across.dot(v), y = .5 * height - k * g.camera.up.dot(v);
+            if (front > 0 && x > 50 && x < width - 50 && y > 144 && y < height - 160)
+            {
+                disk({x, y}, 19 + 9 * pulse, alpha(amber, .2));
+                disk({x, y}, 17, dark);
+                line({x - 8, y - 3}, {x, y + 5}, 3, amber);
+                line({x, y + 5}, {x + 8, y - 3}, 3, amber);
+            }
+        }
+        double y = height - 132;
+        box(mid - 205, y, 410, 91, 0x07141efa, 6);
+        Pos c{mid - 154, y + 45};
+        disk(c, 33, alpha(amber, .29 + .37 * pulse));
+        disk(c, 30, 0x0b1d28ff);
+        Pos dir{Flow::dot(d, right(g.look)), -Flow::dot(d, forward(g.look))};
+        dir = dir * (1. / std::max(.01, range));
+        Pos side{dir.y, -dir.x};
+        if (reached)
+            disk(c, 12, cyan);
+        else
+        {
+            line(c - dir * 15, c + dir * 17, 4, amber);
+            for (int sign : {-1, 1})
+                line(c + dir * 17, c + dir * 4 + side * (sign * 12), 4, amber);
+        }
+        text(f.toStart  ? "출발 지점"
+             : f.last() ? "기록 로봇   /   모아"
+                        : "다음 신호",
+             mid - 98, y + 13, 17, cyan);
+        text(reached ? "E / LB    녹음 확인" : print("%.1f m", range), mid - 98, y + 40, 25);
+        for (int i = 0; i < 12; ++i)
+        {
+            double h = 4 + (.5 + .5 * std::sin(i * 1.7 - g.time * 8.)) * (12 + 22 / (1. + range * .08));
+            box(mid + 107 + i * 6, y + 46 - h * .5, 3, h, amber);
+        }
+    }
+    void frequencyView(const Game& g)
+    {
+        auto& f = g.freq;
+        int id = f.site;
+        auto& tape = Frequency::tapes[id - DistrictStart];
+        double mid = width * .5, x = mid - 464, y = height - 280;
+        box(x, y, 928, 246, 0x07151ffa, 6);
+        box(x + 6, y, 928, 3, amber);
+        text(print("골목의 주파수    /    %s    /    %s", names[id], Encounters::story(id).name), x + 32,
+             y + 21, 17, amber);
+        text(print("소리이음 협동조합     %02d / 25", std::popcount(f.done)), x + 897, y + 21, 17, muted, 1);
+        text(tape.title, x + 32, y + 55, 27);
+        if (f.page == Frequency::Brief)
+        {
+            text("골목에서 녹음하던 모아가 멈췄어요. 신호를 따라가서 녹음 좀 확인해 줄래요?", x + 32, y + 102,
+                 20);
+            text("화살표가 가리키는 표식을 차례로 지나세요. 신호가 가까울수록 소리가 빨라집니다.", x + 32,
+                 y + 144, 17, muted);
+            text("ENTER / A    걸어서 찾기", x + 32, y + 198, 19, lime);
+            text("ESC / B    다음에", x + 895, y + 198, 17, muted, 1);
+        }
+        else if (f.page == Frequency::Choice)
+        {
+            text("ESC / B    돌아가기", x + 897, y + 64, 16, muted, 1);
+            text(tape.recording, x + 32, y + 98, 22);
+            text("AI가 이상 징후를 찾으려면 주변 목소리도 보관합니다. 결정은 저장됩니다.", x + 32, y + 138,
+                 17, muted);
+            for (int i : {0, 1})
+            {
+                double left = x + 32 + i * 445;
+                box(left, y + 177, 419, 48, 0x183442ff, 3);
+                text(i ? "2 / X" : "1 / A", left + 19, y + 189, 18, i ? amber : cyan);
+                text(i ? "현장에서 녹음 삭제" : "조합 AI에 원본 전송", left + 106, y + 188, 19);
+            }
+        }
+        else
+        {
+            int policy = f.policy(id);
+            text(policy == 1 ? tape.sent : tape.erased, x + 32, y + 103, 20);
+            text(policy == 1 ? "원본 전송    /    모아 비행 재개" : "현장 삭제    /    모아 운행 정지",
+                 x + 32, y + 152, 18, cyan);
+            if (f.page == Frequency::Result)
+                text("의뢰비    +6,000 원", x + 895, y + 152, 18, amber, 1);
+            text(f.page == Frequency::Result ? "ENTER / A    계속 걷기" : "ENTER / A    대화로 돌아가기",
+                 x + 32, y + 198, 18, lime);
+        }
+    }
     void draw(const Game& g)
     {
+        if (g.freq.page != Frequency::Closed)
+        {
+            if (g.freq.page != Frequency::Field)
+                frequencyView(g);
+            else if (g.paused)
+            {
+                box(width * .5 - 275, height * .5 - 69, 550, 138, dark, 5);
+                text("골목의 주파수    /    일시 정지", width * .5, height * .5 - 42, 23, amber, .5);
+                text("ESC / B    계속 걷기       BACKSPACE    수색 중단", width * .5, height * .5 + 10, 18,
+                     white, .5);
+            }
+            else if (!g.hide)
+                signalGuide(g);
+            flush();
+            return;
+        }
         if (g.room.inside())
         {
             roomView(g);
@@ -2262,6 +2394,12 @@ struct HUD
         if (!g.gig.open() && (g.visits.open() || g.studioConversation()))
         {
             int id = g.visits.open() ? g.visits.speaker : Studio::district;
+            if (g.canSurvey())
+            {
+                box(32, 197, 265, 82, dark, 4);
+                text("골목의 주파수", 51, 208, 20, amber);
+                text(g.freq.policy(id) ? "O / 십자키 위   후일담" : "O / 십자키 위   부탁 듣기", 51, 244, 17);
+            }
             int route = g.post.routeFor(id);
             if (route >= 0 && g.visits.answer(id))
             {

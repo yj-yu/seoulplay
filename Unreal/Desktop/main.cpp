@@ -281,6 +281,62 @@ struct Session
         g.paused = r.inside() && r.page != Room::Floor;
         cursor();
     }
+    void surveyKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& f = g.freq;
+        bool back = code == SDLK_ESCAPE;
+        bool accept = code == SDLK_RETURN || code == SDLK_KP_ENTER || code == SDLK_e;
+        switch (f.page)
+        {
+        case Frequency::Closed:
+            f.site = g.portraitSite();
+            f.page = f.policy(f.site) ? Frequency::Memory : Frequency::Brief;
+            break;
+        case Frequency::Brief:
+            if (back)
+                f.page = Frequency::Closed;
+            else if (accept)
+                g.startSurvey();
+            break;
+        case Frequency::Field:
+            if (back)
+                g.paused = !g.paused;
+            else if (code == SDLK_BACKSPACE)
+            {
+                f.page = Frequency::Closed;
+                g.paused = false;
+            }
+            else if (!g.paused && accept && g.atRobot())
+            {
+                f.page = Frequency::Choice;
+                g.paused = true;
+            }
+            break;
+        case Frequency::Choice:
+            if (back)
+            {
+                f.page = Frequency::Field;
+                g.paused = false;
+            }
+            else if (code == SDLK_1 || code == SDLK_2)
+            {
+                g.dispatch.balance += f.decide(code == SDLK_1 ? 1 : 2);
+                if (!capturing)
+                    g.write();
+            }
+            break;
+        case Frequency::Memory:
+        case Frequency::Result:
+            if (back || accept)
+            {
+                g.paused = f.page == Frequency::Memory;
+                f.page = Frequency::Closed;
+            }
+            break;
+        }
+        cursor();
+    }
     void key(SDL_Keycode code)
     {
         auto& g = game;
@@ -292,6 +348,13 @@ struct Session
         }
         if (g.room.inside())
             return roomKey(code);
+        if (g.freq.page == Frequency::Field)
+        {
+            if (code != SDLK_n && code != SDLK_c && code != SDLK_h && !(g.paused && code == SDLK_x))
+                return surveyKey(code);
+        }
+        else if (g.freq.page != Frequency::Closed || (code == SDLK_o && g.canSurvey()))
+            return surveyKey(code);
         if (g.post.page != Post::Closed)
             return postKey(code);
         if (code == SDLK_u && g.walkingFree() && !g.map && !g.home.active() && !g.gig.open())
@@ -905,6 +968,31 @@ struct Session
             g.view = 2;
             g.pitch = cross ? .12 : .02;
             g.hide = true;
+        }
+        if (site >= DistrictStart &&
+            (mode == "signal" || mode == "moa" || mode == "moaResult" || mode == "brief"))
+        {
+            g.onFoot();
+            g.fastTravel(site);
+            auto bit = DistrictJournal::bit(site);
+            g.visits.restore(bit, 0, bit);
+            g.journal.collected = bit;
+            g.startWalk(Encounters::spot(site).resident + Welcome::axis(site) * 2., g.look);
+            key(SDLK_e);
+            key(SDLK_o);
+            if (mode != "brief")
+            {
+                key(SDLK_RETURN);
+                auto& f = g.freq;
+                f.toStart = false;
+                f.leg = f.path(site).size() - 1;
+                auto away = f.approach();
+                g.startWalk(f.robot() + away * (mode == "signal" ? 9. : 2.), std::atan2(-away.x, -away.y));
+                if (mode != "signal")
+                    key(SDLK_e);
+                if (mode == "moaResult")
+                    key(SDLK_2);
+            }
         }
         if (mode == "room" || mode == "desk" || mode == "rest")
         {

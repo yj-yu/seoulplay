@@ -53,6 +53,29 @@ struct Pad
             return SDLK_UNKNOWN;
         if (game.map && game.walkingFree() && event.button == SDL_CONTROLLER_BUTTON_LEFTSTICK)
             return SDLK_h;
+        if (game.freq.page != Frequency::Closed)
+        {
+            bool vote = game.freq.page == Frequency::Choice;
+            switch (event.button)
+            {
+            case SDL_CONTROLLER_BUTTON_A:
+                return vote ? SDLK_1 : SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_X:
+                return vote ? SDLK_2 : SDLK_UNKNOWN;
+            case SDL_CONTROLLER_BUTTON_B:
+                return game.freq.page == Frequency::Field && !game.paused ? SDLK_BACKSPACE : SDLK_ESCAPE;
+            case SDL_CONTROLLER_BUTTON_START:
+                return SDLK_ESCAPE;
+            case SDL_CONTROLLER_BUTTON_RIGHTSTICK:
+                return SDLK_c;
+            case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+                return SDLK_e;
+            default:
+                return SDLK_UNKNOWN;
+            }
+        }
+        if (event.button == SDL_CONTROLLER_BUTTON_DPAD_UP && game.canSurvey())
+            return SDLK_o;
         if (game.room.inside())
         {
             switch (event.button)

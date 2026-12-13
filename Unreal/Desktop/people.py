@@ -359,3 +359,42 @@ def residents(file):
     loft((255, 255, 255, 12), [(.622, .648, .648, 0), (.735, .525, .525, 0),
                                 (.806, .309, .309, 0), (.84, .055, .055, 0), (.847, 0, 0, 0)], sides=16)
     part("Canopy", (0, 0, 0))
+
+    # MOA field recorder, 92 cm across. Floating mic mounts, rubber seals,
+    # circular prop guards and a separate pair of rotors around each local hub.
+    shell = (238, 230, 201, 14)
+    safety = (242, 93, 28, 14)
+    glass = (19, 41, 52, 5)
+    loft(shell, [(-.185,0,0,0), (-.174,.132,.146,0), (-.11,.201,.222,0),
+                 (.03,.224,.24,0), (.128,.197,.218,0), (.182,.131,.166,0),
+                 (.191,0,0,0)], sides=32)
+    drum(safety,-.172,-.118,.199,.22)
+    drum(graphite,-.194,-.166,.145,.164)
+    drum(ink,-.202,-.188,.108,.118)
+    capsule(graphite,.144,0,.023,.105,.224,.141,32)
+    capsule(glass,.166,0,.026,.09,.209,.123,32)
+    drum(ink,.182,.207,.091,.097)
+    drum(safety,.204,.224,.071,.078)
+    drum(metal,.218,.32,.009,.009,-.032)
+    capsule(indicator,-.032,0,.32,.018,.018,.018)
+    for i in range(9):
+        capsule(ink,.198,(i-4)*.016,-.142,.007,.004,.012,6)
+    for side in (-1,1):
+        capsule(indicator,.251,side*.067,.032,.01,.018,.05,12)
+        capsule(sole,.249,side*.101,-.011,.005,.011,.004)
+        capsule(safety,.009,side*.233,.071,.083,.034,.091,16)
+        drum(graphite,.092,.204,.016,.016,.009,side*.234)
+        capsule(ink,.009,side*.234,.201,.037,.036,.051,12)
+        for i in range(4):
+            capsule(metal,.042,side*.234,.179+.012*i,.003,.018,.002)
+        capsule(graphite,-.04,side*.235,-.072,.05,.093,.018)
+        y = side*.337
+        loft(shell, [(-.09,.114,.114,0), (-.09,.124,.124,0), (-.041,.124,.124,0),
+                     (-.041,.114,.114,0), (-.09,.114,.114,0)], -.04, y, 24)
+        loft(safety,[(-.084,.125,.125,0),(-.071,.125,.125,0)],-.04,y,24)
+        drum(graphite,-.1,-.041,.035,.035,-.04,y)
+        drum(indicator,-.047,-.039,.019,.019,-.04,y)
+    part("Moa", (0, 0, 0))
+    capsule(graphite,0,0,0,.109,.018,.004)
+    capsule(graphite,0,0,0,.018,.109,.004)
+    part("MoaFan", (0, 0, 0))

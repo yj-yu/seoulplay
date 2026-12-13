@@ -10,6 +10,7 @@
 #include "homewalk.h"
 #include "room.h"
 #include "welcome.h"
+#include "frequency.h"
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "boulevard.h"
@@ -178,6 +179,43 @@ struct Game
     Post post;
     Room room;
     Welcome welcome;
+    Frequency freq;
+    bool canSurvey() const
+    {
+        return !map && walkingFree() && !gig.open() && !home.active() && post.page == Post::Closed &&
+               album.page == Album::Closed && ((visits.open() && !visits.choosing()) || studioConversation());
+    }
+    bool atRobot() const
+    {
+        return freq.page == Frequency::Field && freq.last() && inReach(freq.robot(), 2.85);
+    }
+    void startSurvey()
+    {
+        visits.speaker = -1;
+        studio.page = Studio::Closed;
+        welcome = {};
+        freq.page = Frequency::Field;
+        // A greeting can move the interview off the original line. Only send the
+        // player back to the start when cutting the corner would leave the pavement.
+        freq.toStart = false;
+        freq.leg = 0;
+        auto span = freq.goal() - sim.walker;
+        int steps = int(std::ceil(span.length() * 4));
+        for (int j = 1; j < steps; ++j)
+        {
+            auto p = sim.walker + span * (double(j) / steps);
+            auto floor = city.world.floorAt(p);
+            if (floor.water || floor.road || !city.world.clear(p, .42, true) || (sim.car - p).length() < 3.)
+            {
+                freq.toStart = true;
+                break;
+            }
+        }
+        auto d = freq.goal() - sim.walker;
+        look = std::atan2(d.x, d.y);
+        pitch = .14;
+        paused = false;
+    }
     double expressionTime = 0;
     int greetingRange(int siteId) const
     {
@@ -189,7 +227,7 @@ struct Game
     {
         int range = greetingRange(id);
         return range && std::abs(city.world.elevation(sim.walker) - sim.walkerZ) < 1.35 && !home.active() &&
-               !map && !paused && walkingFree() && welcome.state == Welcome::Idle &&
+               !map && !paused && !freq.outside() && walkingFree() && welcome.state == Welcome::Idle &&
                Welcome::onPath(id, sim.walker, range);
     }
     void wave()
@@ -715,11 +753,15 @@ struct Game
             << journal.collected << " " << shelter.save() << "\n";
         out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << " "
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
-            << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1 << "\n";
+            << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
+        if (freq.done)
+            out << " " << freq.done << " " << freq.shared;
+        out << "\n";
     }
     void read()
     {
         welcome = {};
+        freq = {};
         char* dir = SDL_GetPrefPath("SeoulPlay", "SeoulPlay");
         if (!dir)
             return;
@@ -782,6 +824,9 @@ struct Game
             post.restore((in >> mail) ? mail : 0, visits, supper);
             int frame = 0;
             room.restore((in >> frame) ? frame : 0, album);
+            unsigned surveys, sent;
+            if (in >> surveys >> sent)
+                freq.restore(surveys, sent, visits);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -849,6 +894,7 @@ struct Game
         home.stop();
         post.page = Post::Closed;
         room.page = Room::Outside;
+        freq.page = Frequency::Closed;
         welcome = {};
         communityNotice = 0;
         echo.open = false;
@@ -931,7 +977,7 @@ struct Game
         city.pump(positionNow());
         touch.notice = std::max(0., touch.notice - dt);
         supper.tick(dt);
-        if (!paused || visits.open() || studioConversation())
+        if (!paused || visits.open() || studioConversation() || freq.closeup())
             expressionTime += dt;
         if (gig.advance(dt))
             write();
@@ -977,6 +1023,7 @@ struct Game
         if (!sim.driving && workshop.quick())
             c.sprintScale = 1.2;
         race.advance(sim, c, dt);
+        freq.advance(sim.walker);
         if (welcome.state != Welcome::Idle)
         {
             if (!walkingFree() || home.active())
@@ -1059,6 +1106,13 @@ struct Game
     void aim(double aspect)
     {
         V dir = at(forward(look)) * std::cos(pitch) - Up * std::sin(pitch);
+        if (freq.closeup())
+        {
+            Pos target = freq.robot(), away = freq.approach();
+            double z = city.world.elevation(target);
+            camera.view(at(target + away * 1.96, z + 1.41), at(away * (-1.), -.215), aspect, 3.05);
+            return;
+        }
         if (room.inside())
         {
             Pos eye = room.feet;
