@@ -9,7 +9,8 @@ struct Audio
     // Stereo street noise follows camera yaw. Smooth all gains across queued buffers.
     double passing[2]{}, road[2]{}, air[2]{}, beat = 0, heel = 0, signal = 0, phase = 0, hz = 0;
     int lastStep = 0;
-    bool arrived = false, turning = false;
+    bool arrived = false;
+    double cuePan = 0, announced = -1;
     Request::Phase previous = Request::Idle;
     void ambience(const Game& g, float* out, int count)
     {
@@ -32,19 +33,28 @@ struct Audio
             }
         }
         auto& nav = g.dispatch.directions;
-        bool turn = nav.live() && g.sim.driving && std::abs(nav.bend) > .7 && nav.untilTurn < 46.;
-        if (turn && !turning)
+        // Distance remaining at the junction stays fixed while the car approaches.
+        // A second nearby turn can start before the previous chime has faded.
+        double mark = nav.left - nav.untilTurn;
+        if (!nav.live() || !g.sim.driving || !nav.bend || nav.wrongWay)
+            announced = -1;
+        else if (!quiet && std::abs(mark - announced) > .5 &&
+                 nav.untilTurn < std::clamp(2.6 * g.sim.velocity, 46., 145.))
         {
+            announced = mark;
+            cuePan = nav.bend > 0 ? .62 : -.62;
             hz = 587.;
-            signal = .037;
+            signal = .045;
         }
         if (g.arrived > 0 && !arrived)
         {
+            cuePan = 0;
             hz = 784.;
             signal = .062;
         }
         if (previous != g.request.phase)
         {
+            cuePan = 0;
             if (g.request.phase == Request::Collect)
             {
                 hz = 659.;
@@ -62,7 +72,6 @@ struct Audio
             }
         }
         arrived = g.arrived > 0;
-        turning = turn;
         previous = g.request.phase;
         int stride = int(g.sim.stride / 3.14159265);
         if (!g.sim.driving && stride != lastStep)
@@ -79,8 +88,8 @@ struct Audio
                 double noise = motor.noise();
                 road[j] += (noise - road[j]) * .028;
                 air[j] += (noise - air[j]) * .32;
-                double mix =
-                    passing[j] * (road[j] + air[j] * .26) + cue + heel * (air[j] + .36 * std::sin(beat));
+                double mix = passing[j] * (road[j] + air[j] * .26) + cue * (1. + (j ? cuePan : -cuePan)) +
+                             heel * (air[j] + .36 * std::sin(beat));
                 if (!quiet)
                     out[i * 2 + j] = float(std::clamp(out[i * 2 + j] + mix, -.96, .96));
             }

@@ -127,6 +127,68 @@ struct Directions
     Pos destination;
     size_t at = 0;
     double left = 0, untilTurn = 0, bend = 0, cooldown = 0, rerouted = 0;
+    struct Turn
+    {
+        size_t node;
+        double angle;
+    };
+    std::vector<Turn> turns;
+    double following = 0, interval = 0;
+    bool wrongWay = false;
+
+    // Collapse samples of one junction to its sharpest heading change. Keep
+    // opposite turns separate even when they occur on adjacent short blocks.
+    void indexTurns()
+    {
+        turns.clear();
+        for (size_t i = 1; i + 1 < path.size(); ++i)
+        {
+            size_t a = i, b = i;
+            while (a && remaining[a] - remaining[i] < 15)
+                --a;
+            while (b + 1 < path.size() && remaining[i] - remaining[b] < 15)
+                ++b;
+            auto u = path[i].p - path[a].p, v = path[b].p - path[i].p;
+            if (u.length() < 4 || v.length() < 4)
+                continue;
+            double angle = std::remainder(std::atan2(v.x, v.y) - std::atan2(u.x, u.y), 6.2831853);
+            if (std::abs(angle) <= .70)
+                continue;
+            if (!turns.empty() && turns.back().angle * angle > 0 &&
+                remaining[turns.back().node] - remaining[i] < 24)
+            {
+                if (std::abs(angle) > std::abs(turns.back().angle))
+                    turns.back() = {i, angle};
+            }
+            else
+                turns.push_back({i, angle});
+        }
+    }
+    struct Advice
+    {
+        double distance = 0;
+        int kmh = 0;
+        bool slow = false, stop = false;
+    };
+    Advice advice(double speed, bool delivery) const
+    {
+        Advice result;
+        if (!live() || wrongWay)
+            return result;
+        // Leave room for the player's reaction and use less than full braking.
+        auto consider = [&](double distance, int kmh, bool stop) {
+            double target = kmh / 3.6;
+            double braking = .75 * speed + std::max(0., speed * speed - target * target) / 32.;
+            bool slow = speed > target + (stop ? 1.2 : 1.5) && distance <= braking + 3.;
+            if ((!result.kmh && !result.stop) || (slow && !result.slow))
+                result = {distance, kmh, slow, stop};
+        };
+        if (bend)
+            consider(untilTurn, std::abs(bend) > 2.29 ? 20 : std::abs(bend) > 1.18 ? 40 : 60, false);
+        if (delivery && left < 160)
+            consider(std::max(0., left - 10.), 0, true);
+        return result;
+    }
     bool live() const
     {
         return !path.empty();
@@ -147,6 +209,7 @@ struct Directions
         remaining.back() = (path.back().p - goal).length();
         for (size_t i = path.size() - 1; i > 0; --i)
             remaining[i - 1] = remaining[i] + (path[i].p - path[i - 1].p).length();
+        indexTurns();
         cooldown = 2.;
         rerouted = 0;
         measure(car);
@@ -182,7 +245,8 @@ struct Directions
                 left = remaining[i] - along + std::max(0., gap - 6.);
             }
         }
-        bend = 0;
+        bend = following = interval = 0;
+        wrongWay = false;
         untilTurn = left;
         for (size_t j = at; j < path.size(); j++)
         {
@@ -192,6 +256,7 @@ struct Directions
             double err = std::remainder(std::atan2(d.x, d.y) - car.yaw, 6.2831853);
             if (std::abs(err) > 2.29)
             {
+                wrongWay = true;
                 bend = err;
                 untilTurn = 0;
             }
@@ -199,23 +264,17 @@ struct Directions
         }
         if (bend)
             return;
-        for (size_t i = at; i + 1 < path.size() && left - remaining[i] < 220; i++)
+        auto it = std::lower_bound(turns.begin(), turns.end(), at,
+                                   [](const Turn& turn, size_t node) { return turn.node < node; });
+        if (it == turns.end() || left - remaining[it->node] > 220)
+            return;
+        bend = it->angle;
+        untilTurn = std::max(0., left - remaining[it->node]);
+        if (it + 1 != turns.end())
         {
-            size_t a = i, b = i;
-            while (a > 0 && remaining[a] - remaining[i] < 15)
-                --a;
-            while (b + 1 < path.size() && remaining[i] - remaining[b] < 15)
-                ++b;
-            auto u = path[i].p - path[a].p, v = path[b].p - path[i].p;
-            if (u.length() < 4 || v.length() < 4)
-                continue;
-            double angle = std::remainder(std::atan2(v.x, v.y) - std::atan2(u.x, u.y), 6.2831853);
-            if (std::abs(angle) > .70)
-            {
-                bend = angle;
-                untilTurn = std::max(0., left - remaining[i]);
-                break;
-            }
+            interval = remaining[it->node] - remaining[(it + 1)->node];
+            if (interval <= 125)
+                following = (it + 1)->angle;
         }
     }
     // Retain progress on parallel carriageways. Re-plan only after leaving the corridor.

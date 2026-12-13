@@ -156,6 +156,27 @@ int main(int argc, char** argv)
         assert(g.dispatch.inbound() && (origin - g.sim.car).length() == 0);
         assert(!g.dispatch.scanning() && g.dispatch.time == 0);
         snap("route");
+        {
+            auto& nav = g.dispatch.directions;
+            auto original = nav;
+            float samples[128]{};
+            Audio chime;
+            nav.bend = 1.57;
+            nav.wrongWay = false;
+            nav.untilTurn = 35;
+            chime.ambience(g, samples, 64);
+            assert(chime.cuePan > 0);
+            auto level = chime.signal;
+            nav.untilTurn -= 2;
+            nav.left -= 2;
+            chime.ambience(g, samples, 64);
+            assert(chime.signal < level);
+            nav.bend = -1.57;
+            nav.untilTurn = 42;
+            chime.ambience(g, samples, 64);
+            assert(chime.cuePan < 0);
+            nav = original;
+        }
         press(SDLK_b);
         press(SDLK_SPACE);
         assert(g.dispatch.story && g.site == 16 && !g.dispatch.inbound());

@@ -647,7 +647,10 @@ struct HUD
         auto& s = g.sim;
         double x = width - 342;
         box(x, 32, 300, 99, dark, 10);
-        box(x, 128, 300, 3, cyan);
+        const auto cue = nav.advice(s.velocity, g.request.active());
+        bool slow = s.driving && cue.slow;
+        U tone = slow ? amber : cyan;
+        box(x, 128, 300, 3, tone);
         text(g.request.active()     ? print("의뢰   /   %s", names[g.request.site])
              : g.dispatch.inbound() ? print("사건   /   %s", names[g.dispatch.site])
                                     : "지정한 목적지",
@@ -656,6 +659,7 @@ struct HUD
         bool back = std::abs(nav.bend) > 2.29;
         bool straight = std::abs(nav.bend) < .7;
         auto dir = !s.driving     ? "차량 복귀"
+                   : nav.wrongWay ? "역방향"
                    : back         ? "유턴"
                    : straight     ? "직진"
                    : nav.bend > 0 ? "우회전"
@@ -665,25 +669,40 @@ struct HUD
         Pos end = a + v * 16;
         if (!straight && s.driving)
         {
-            line(a - v * 14 + Pos{0, 15}, a - v * 14, 5, cyan);
+            line(a - v * 14 + Pos{0, 15}, a - v * 14, 5, tone);
             if (back)
             {
-                line(end, end + Pos{0, 15}, 5, cyan);
-                line(a - v * 14, end, 5, cyan);
+                line(end, end + Pos{0, 15}, 5, tone);
+                line(a - v * 14, end, 5, tone);
                 end = end + Pos{0, 15};
                 v = {0, 1};
                 n = {1, 0};
             }
         }
         if (!back || !s.driving)
-            line(a - v * 16, end, 5, cyan);
+            line(a - v * 16, end, 5, tone);
         for (double k : {-1., 1.})
-            line(end, end - v * 10 + n * (k * 10), 4, cyan);
+            line(end, end - v * 10 + n * (k * 10), 4, tone);
         text(dir, x + 85, 80, 26, white);
         if (!s.driving)
-            text(kilometres((s.car - s.walker).length()), x + 280, 85, 20, cyan, 1);
-        else if (!straight && !back)
-            text(kilometres(nav.untilTurn), x + 280, 85, 20, cyan, 1);
+            text(kilometres((s.car - s.walker).length()), x + 280, 85, 20, tone, 1);
+        else if (!straight && !nav.wrongWay)
+            text(kilometres(nav.untilTurn), x + 280, 85, 20, tone, 1);
+        if (s.driving && !nav.wrongWay && (cue.kmh || cue.stop))
+        {
+            bool combo = nav.following != 0 && nav.untilTurn < 100;
+            box(x, 134, 300, combo ? 84 : 45, dark, 7);
+            text(cue.stop ? "목적지 정차" : slow ? "감속" : "권장 속도", x + 25, 145, 18, tone);
+            text(cue.stop ? kilometres(nav.left) : print("%d KM/H", cue.kmh), x + 280, 143, 21, tone, 1);
+            if (combo)
+            {
+                text(print("이후   %.0f m", nav.interval), x + 25, 185, 17, muted);
+                text(std::abs(nav.following) > 2.29 ? "유턴"
+                     : nav.following > 0            ? "우회전"
+                                                    : "좌회전",
+                     x + 280, 184, 18, white, 1);
+            }
+        }
         if (g.request.active())
         {
             const auto& r = g.request;

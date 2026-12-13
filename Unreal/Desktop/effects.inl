@@ -20,6 +20,7 @@ void trails(const Game& g)
     auto& route = g.dispatch.directions;
     if (route.live() && g.sim.driving && !g.hide)
     {
+        const auto cue = route.advice(g.sim.velocity, g.request.active());
         for (size_t i = route.at + 1; i < route.path.size(); i++)
         {
             double ahead = route.left - route.remaining[i];
@@ -44,7 +45,8 @@ void trails(const Game& g)
                 V p = at(center, g.city.world.heightAt(center, z) + .26);
                 V front = at(d, b.height - a.height).norm();
                 double weight = std::clamp((126. - ahead) / 36., .0, 1.);
-                quad(p - front * 1.12, p + front * 1.12, Up.cross(front).norm() * 1.39, weight, 4);
+                quad(p - front * 1.12, p + front * 1.12, Up.cross(front).norm() * 1.39, weight,
+                     cue.slow && ahead - back <= cue.distance + 6 ? 6 : 4);
             }
         }
     }

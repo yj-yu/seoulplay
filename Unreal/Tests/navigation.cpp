@@ -21,6 +21,42 @@ int main()
     assert(atlas.places.size() > 300000);
     AfterRain::Run car;
     assert(world.spawn(position(sites[3].lat, sites[3].lon), car));
+    {
+        // Densely sampled city blocks: right turn, then a left after 40 m.
+        Directions nav;
+        for (int i = 0; i <= 24; ++i)
+        {
+            Pos point = i <= 8    ? Pos{0., 5. * i}
+                        : i <= 16 ? Pos{5. * (i - 8), 40.}
+                                  : Pos{40., 40. + 5. * (i - 16)};
+            nav.path.push_back({point, 0});
+            nav.remaining.push_back(120. - 5 * i);
+        }
+        nav.indexTurns();
+        auto probe = car;
+        probe.car = {0, 0};
+        probe.yaw = 0;
+        nav.measure(probe);
+        assert(nav.turns.size() == 2 && nav.untilTurn == 40 && nav.bend > 1.5 && nav.following < -1.5 &&
+               nav.interval == 40);
+        assert(!nav.advice(10, false).slow && nav.advice(35, false).slow && nav.advice(35, false).kmh == 40);
+        probe.yaw = 3.14;
+        nav.measure(probe);
+        assert(nav.wrongWay && !nav.following && !nav.advice(45, false).slow);
+        nav.at = 9;
+        probe.car = {5, 40};
+        probe.yaw = 1.57;
+        nav.measure(probe);
+        assert(nav.bend < -1.5 && !nav.following && nav.untilTurn == 35);
+        nav.at = 21;
+        probe.car = {40, 65};
+        probe.yaw = 0;
+        nav.measure(probe);
+        assert(!nav.bend && !nav.advice(20, false).slow);
+        assert(nav.advice(20, true).stop && nav.advice(20, true).slow && !nav.advice(0, true).slow);
+        nav.clear();
+        assert(nav.turns.empty() && !nav.advice(20, true).stop);
+    }
     size_t residents = 0;
     for (auto& place : sites)
     {

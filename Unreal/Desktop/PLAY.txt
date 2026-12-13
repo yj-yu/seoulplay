@@ -1,9 +1,14 @@
-SEOULPLAY 2035    /    CITY SPRINT       PC  ·  Alpha 08
+SEOULPLAY 2035    /    CITY SPRINT       PC  ·  Alpha 09
 
 Windows 10 / 11 x64와 OpenGL 3.3 이상을 지원하는 그래픽 드라이버가 필요합니다.
 ZIP 파일을 먼저 모두 풀고 SeoulPlay.exe를 실행하세요. SDL2.dll과 Desktop, Content 폴더를
 실행 파일과 함께 두세요. 별도 런처나 계정, 인터넷, Unreal Editor는 필요하지 않습니다.
 Linux 빌드는 같은 폴더의 SeoulPlay를 실행하며 SDL2 및 OpenGL 시스템 라이브러리가 필요합니다.
+
+길 안내
+우회전과 좌회전 안내음은 회전 방향에서 더 크게 들립니다. 높은 속도에서는 더 일찍 울립니다.
+감속 구간에서는 안내창과 도로 화살표가 주황색으로 바뀝니다. 가까운 다음 회전도 함께 표시합니다.
+주민 운송 의뢰에서는 목적지에서 정차하세요. 감속과 조향은 직접 해야 합니다.
 
 아버지는 아직 살아 있다
 B 다음 Tab으로 개인 수신함을 엽니다. 1 또는 2로 답하면 바로 저장됩니다.
