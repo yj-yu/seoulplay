@@ -6,7 +6,7 @@
 
 ## 시작하기
 
-Node.js 22 이상과 Python 3 환경에서 `npm ci`, `npm start`를 실행하고 http://localhost:3000 을 엽니다. `npm run build`로 만든 `dist/index.html`은 다른 파일이나 인터넷 없이도 실행됩니다. 최신 Chrome 또는 Edge에서 하드웨어 가속과 WebGL 2를 켜세요. 성능이 부족하면 주소 끝에 `?low`를 붙여 반사 해상도와 표시 거리를 줄일 수 있습니다. 터치 기기에는 기본 적용됩니다.
+Node.js 22 이상과 Python 3 환경에서 `npm ci`, `npm start`를 실행하고 http://localhost:3000 을 엽니다. `npm run build`로 만든 `dist/index.html`은 다른 파일이나 인터넷 없이도 실행됩니다. 최신 Chrome 또는 Edge에서 하드웨어 가속과 WebGL 2를 켜세요. 성능이 부족하면 주소 끝에 `?low`를 붙여 반사 해상도와 표시 거리를 줄일 수 있습니다. 터치 기기에는 기본 적용됩니다. 빌드 후 `python3 tools/package.py`를 실행하면 조작 설명과 출처를 포함한 `dist/AfterRain.zip`이 만들어집니다.
 
 | 조작 | 동작 |
 | --- | --- |

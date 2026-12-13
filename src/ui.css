@@ -577,3 +577,27 @@ kbd {
     gap: 10px;
   }
 }
+@media (max-aspect-ratio: 1/1) {
+  .settings p {
+    display: none;
+  }
+  .panel {
+    width: min(90vw, 65vh);
+    padding: 12px 0;
+  }
+  .maparea {
+    margin-bottom: 12px;
+  }
+  #stats {
+    font-size: 13px;
+    margin: 10px 0;
+  }
+  .grid button {
+    padding: 8px 4px;
+  }
+  #atlas {
+    display: block;
+    max-width: 46vh;
+    margin: 0 auto;
+  }
+}
