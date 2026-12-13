@@ -220,6 +220,10 @@ inline int laneCount(float half, bool one)
     return one ? std::clamp(int(std::round(half * 2 / 3.55f)), 1, 8)
                : 2 * std::clamp(int(std::round(half / 3.55f)), 1, 6);
 }
+inline bool transitLane(int kind, bool divided, int lanes)
+{
+    return divided && kind <= 2 && lanes >= 4;
+}
 struct Segment
 {
     Point a, b;
@@ -238,10 +242,22 @@ struct Signal
     Pos p, axis;
     double half, h;
     bool eastWest;
+    int offset = 0;
+    // A 50 km/h eastbound progression. Both axes use the same world-space
+    // junction origin even when the ribbons are in different streaming tiles.
+    static int stagger(double x, double z)
+    {
+        const int delay = int(std::round(((x - 4377.) + .35 * (z - 7605.)) / 13.89));
+        return ((-delay % 36) + 36) % 36;
+    }
+    int start() const
+    {
+        return (offset + (eastWest ? 0 : 18)) % 36;
+    }
     int lens(double time) const
     {
-        double phase = std::fmod(time + (eastWest ? 0 : 18), 36.);
-        return phase < 14 ? 2 : phase < 17 ? 1 : 0;
+        double phase = std::fmod(time + start(), 36.);
+        return phase < 13.5 ? 2 : phase < 16.5 ? 1 : 0;
     }
 };
 struct Tile

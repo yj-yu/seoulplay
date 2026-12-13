@@ -54,8 +54,8 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         leds.set_editor_property(
             "code",
             """
-            float t = fmod(CycleSeconds + (LensUV.y > .5 ? 0.0 : 18.0), 36.0);
-            float live = t < 14.0 ? 2.0 : (t < 17.0 ? 1.0 : 0.0);
+            float t = fmod(CycleSeconds + LensUV.y, 36.0);
+            float live = t < 13.5 ? 2.0 : (t < 16.5 ? 1.0 : 0.0);
             float3 hue = live > 1.5 ? float3(.04, 4, .67) :
                          live > .5 ? float3(6, 2, .03) : float3(6, .017, .03);
             return abs(LensUV.x + 20.0 + live) < .25 ? hue : float3(0,0,0);

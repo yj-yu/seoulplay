@@ -164,6 +164,17 @@ void approaches(std::vector<Strip>& strips)
 void pave(std::vector<Strip>& strips, std::vector<Junction> crossings)
 {
     gangnam(strips, crossings);
+    // Repave ordinary streets in whole lanes. Preserve the surveyed envelope at
+    // tight alleys, bridge ties and grade-separated approaches.
+    for (auto& strip : strips)
+    {
+        if (strip.raised() || strip.kind > 3 || strip.half < 2.9f)
+            continue;
+        int lanes = laneCount(strip.half, strip.one());
+        float target = 1.775f * lanes;
+        if (std::abs(target - strip.half) <= .65f)
+            strip.half = target;
+    }
     // A shared miter keeps the inner and outer kerbs watertight around bends.
     std::map<Key, std::vector<int>> adjacency;
     std::vector<Point> axis;
@@ -175,6 +186,35 @@ void pave(std::vector<Strip>& strips, std::vector<Junction> crossings)
         axis.push_back({x / d, z / d, 0});
         adjacency[joint(r.a)].push_back(i);
         adjacency[joint(r.b)].push_back(i);
+    }
+    // Join separately surveyed blocks before placing the dashes and studs.
+    // Only an unbranched continuation can inherit its predecessor's phase.
+    std::vector<int> successor(strips.size(), -1), previous(strips.size(), -1);
+    for (auto& [node, edges] : adjacency)
+    {
+        if (edges.size() != 2)
+            continue;
+        int i = edges.front(), j = edges.back();
+        if (joint(strips[i].b) != node)
+            std::swap(i, j);
+        auto& a = strips[i];
+        auto& b = strips[j];
+        if (a.kind > 3 || a.raised() || joint(a.b) != node || joint(b.a) != node || a.kind != b.kind ||
+            a.flags != b.flags || std::abs(a.b.h - b.a.h) > .35f || std::abs(a.half - b.half) > .2f ||
+            axis[i].x * axis[j].x + axis[i].z * axis[j].z < .93f)
+            continue;
+        successor[i] = j;
+        previous[j] = i;
+    }
+    for (int i = 0; i < int(strips.size()); i++)
+    {
+        if (previous[i] >= 0)
+            continue;
+        for (int j = i; successor[j] >= 0; j = successor[j])
+        {
+            const auto& in = strips[j];
+            strips[successor[j]].run = in.run + std::hypot(in.b.x - in.a.x, in.b.z - in.a.z);
+        }
     }
     for (int i = 0; i < int(strips.size()); i++)
     {
@@ -207,7 +247,7 @@ void pave(std::vector<Strip>& strips, std::vector<Junction> crossings)
         street(s, f, miter(s.a), miter(s.b), crossings);
     }
 }
-void signal(Point stop, Point dir, float width, bool eastWest)
+void signal(Point stop, Point dir, float width, bool eastWest, int phaseOffset)
 {
     // Face an incoming driver. Local axes are forward, passenger side, height.
     auto location = [&](float along, float across, float lift) {
@@ -219,7 +259,8 @@ void signal(Point stop, Point dir, float width, bool eastWest)
     for (auto& existing : signals)
         if ((existing.p - centre).length() < 8 && existing.axis.x * facing.x + existing.axis.y * facing.y > .83)
             return;
-    signals.push_back({centre, facing, width * .5f, stop.h, eastWest});
+    signals.push_back({centre, facing, width * .5f, stop.h, eastWest, phaseOffset});
+    const float timing = float(signals.back().start());
     auto& m = meshes[Solid];
     auto bar = [&](float depth, float l, float r, float low, float high, uint32_t color) {
         Point corners[8];
@@ -239,12 +280,13 @@ void signal(Point stop, Point dir, float width, bool eastWest)
         float center = n == 1 ? 0.f : (index ? 1 : -1) * width * .237f;
         bar(.04f, center - .04f, center + .04f, 6.2f, 6.8f, 0x223237);
         bar(.17f, center - 1.01f, center + 1.01f, 5.74f, 6.38f, 0x121920);
+        bar(.31f, center - 1.04f, center + 1.04f, 6.38f, 6.44f, 0x27313a);
+        bar(.18f, center - 1.02f, center + 1.02f, 5.71f, 5.75f, 0x9c9b87);
         for (int lens = 0; lens < 3; lens++)
         {
             float offset = center + float(lens - 1) * .61f;
             auto led = [&](float x, float z) {
-                return m.add(location(1.218f, offset + x, 6.06f + z), 0x33383b, -20.f - lens,
-                             eastWest ? 1.f : 0.f);
+                return m.add(location(1.218f, offset + x, 6.06f + z), 0x33383b, -20.f - lens, timing);
             };
             auto middle = led(0, 0);
             for (int k = 0; k < 12; k++)
@@ -266,13 +308,26 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
     b.h += shift;
     if (drive)
         roads.push_back({a, b, half, kind, flags});
+    // Build one cross section per end. Meet the terrain at the outer
+    // shoulder, keep the carriageway flat, and lay paint on the exact
+    // triangles that carry the asphalt instead of resampling a hillside.
+    auto shoulder = [&](Point p, Point normal, float side) {
+        float x = p.x + side * normal.x, z = p.z + side * normal.z;
+        return s.raised() || x < 0 || x > 500 || z < 0 || z > 500 ? p.h
+                                                                  : std::max(p.h, sample(x, z) + shift * .75f);
+    };
+    int subdivisions = drive && half > 3 ? 2 : 1;
+    float edgeA[] = {shoulder(a, left, -half), a.h, shoulder(a, left, half)};
+    float edgeB[] = {shoulder(b, right, -half), b.h, shoulder(b, right, half)};
     auto sampleStrip = [&](float t, float lateral, float raise = 0.f) {
         float w = std::clamp(t / d, 0.f, 1.f);
         float x = a.x + axis.x * t + lateral * (left.x + (right.x - left.x) * w);
         float z = a.z + axis.z * t + lateral * (left.z + (right.z - left.z) * w);
-        float h = a.h + (b.h - a.h) * w;
-        if (!s.raised() && x >= 0 && z >= 0 && x <= 500 && z <= 500)
-            h = std::max(h, sample(x, z) + shift * .75f);
+        int low = subdivisions == 2 && lateral > 0 ? 1 : 0;
+        int high = subdivisions == 2 ? low + 1 : 2;
+        float v = std::clamp((lateral + half) / std::max(.01f, half * 2) * subdivisions - low, 0.f, 1.f);
+        float h = w >= v ? (1 - w) * edgeA[low] + (w - v) * edgeB[low] + v * edgeB[high]
+                         : (1 - v) * edgeA[low] + (v - w) * edgeA[high] + w * edgeB[high];
         return Point{x, z, h + raise};
     };
     auto band = [&](Mesh& mesh, float lo, float hi, float l, float r, float rise, uint32_t color) {
@@ -283,11 +338,20 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
     };
     auto& asphalt = meshes[Asphalt];
     auto& solid = meshes[Solid];
-    int subdivisions = drive && half > 3 ? 2 : 1;
+    const int lanes = laneCount(half, s.one());
     for (int i = 0; i < subdivisions; i++)
     {
         float lo = half * (2.f * i / subdivisions - 1), hi = half * (2.f * (i + 1) / subdivisions - 1);
-        band(asphalt, -.085f, d + .085f, lo, hi, 0, drive ? 0x525761 : 0xaaa190);
+        // Across-road UV is expressed in lanes so tyre wear follows bends.
+        float width = float(lanes) / subdivisions;
+        float u = run / 6.f, v = (subdivisions - i) * width;
+        uint32_t color = drive ? 0x454c57 : 0xaaa190;
+        auto k = asphalt.add(sampleStrip(-.035f, lo), color, u, v);
+        asphalt.add(sampleStrip(d + .035f, lo), color, u + d / 6, v);
+        asphalt.add(sampleStrip(d + .035f, hi), color, u + d / 6, v - width);
+        asphalt.add(sampleStrip(-.035f, hi), color, u, v - width);
+        asphalt.tri(k, k + 1, k + 2);
+        asphalt.tri(k, k + 2, k + 3);
     }
     if (!drive && !deck)
         return;
@@ -328,8 +392,13 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
                 inside = true;
             if (!walk || std::abs(boundary) > d + 22)
                 continue;
-            for (float lane = -half + .4f; lane < half - .7f; lane += 1.08f)
-                clip(1.5f, 5.5f, lane, lane + .54f, .072f, 0xedece1);
+            // Fit a symmetric zebra to the kerbs. Every bar has the same gap.
+            int bars = int(std::floor((half * 2 - .64f) / 1.06f));
+            for (int i = 0; i < bars; i++)
+            {
+                float lane = 1.06f * (i - .5f * (bars - 1));
+                clip(1.5f, 5.5f, lane - .275f, lane + .275f, .072f, 0xf7f7ef);
+            }
             if (side < 0 || !s.one())
             {
                 float l = s.one() ? -half + .26f : side < 0 ? .16f : -half + .26f;
@@ -340,18 +409,29 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
                 {
                     float signIn = side < 0 ? 1.f : -1.f;
                     signal(sampleStrip(stopAt, (r + l) * .5f), {axis.x * signIn, axis.z * signIn, 0}, r - l,
-                           std::abs(ax) > std::abs(az));
+                           std::abs(ax) > std::abs(az) ||
+                               (std::abs(ax) == std::abs(az) && az == j.dz && ax == j.dx),
+                           Signal::stagger(east + j.center.x, south + j.center.z));
                 }
-                int n = std::max(1, int(std::round((r - l) / 3.55f)));
+                int n = laneCount(half, s.one()) / (s.one() ? 1 : 2);
                 for (int i = 0; i < n; ++i)
                 {
-                    float mid = l + (i + .5f) * (r - l) / n;
+                    float span = s.one() ? 2 * half : half;
+                    float mid = (side < 0 && !s.one() ? 0.f : -half) + (i + .5f) * span / n;
                     clip(11, 14.6f, mid - .13f, mid + .13f, .081f, 0xeae8db);
-                    for (int step = 0; step < 9; ++step)
+                    // Clip a tapered arrowhead at segment boundaries without steps.
+                    float tip = boundary + 9.48f / side, base = boundary + 11.f / side;
+                    float p = std::clamp(tip, 0.f, d), q = std::clamp(base, 0.f, d);
+                    if (std::abs(q - p) > .002f)
                     {
-                        float width = .07f * (step + 1);
-                        clip(9.65f + step * .16f, 9.65f + (step + 1) * .16f, mid - width, mid + width, .081f,
-                             0xeae8db);
+                        float w0 = .69f * (p - tip) / (base - tip), w1 = .69f * (q - tip) / (base - tip);
+                        if (p > q)
+                        {
+                            std::swap(p, q);
+                            std::swap(w0, w1);
+                        }
+                        solid.quad(sampleStrip(p, mid - w0, .081f), sampleStrip(q, mid - w1, .081f),
+                                   sampleStrip(q, mid + w1, .081f), sampleStrip(p, mid + w0, .081f), 0xf6f6ef);
                     }
                 }
             }
@@ -361,7 +441,7 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
         auto stripe = [&](float x, uint32_t c, float w = .073f) {
             band(solid, paintA, paintB, x - w, x + w, .05f, c);
         };
-        const int lanes = laneCount(half, s.one());
+
         for (int lane = 1; lane < lanes; lane++)
         {
             float offset = half * (2.f * lane / lanes - 1.f);
@@ -375,6 +455,12 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
                 else
                     stripe(0, 0xf1b843, .095f);
             }
+            else if (transitLane(kind, s.one(), lanes) && lane == 1)
+            {
+                // Continuous blue transit guide along the median of divided boulevards.
+                stripe(offset - .135f, 0x1985d9, .078f);
+                stripe(offset + .135f, 0x1985d9, .078f);
+            }
             else
             {
                 for (float t = std::floor(run / 9.f) * 9.f - run; t < paintB; t += 9.f)
@@ -384,7 +470,19 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
         }
         for (float sign : {-1.f, 1.f})
         {
-            stripe(sign * (half - .24f), sign < 0 && s.one() ? 0xf7bc4a : 0xe1dfcf);
+            bool median = sign < 0 && s.one();
+            stripe(sign * (half - .24f), median ? 0xffbb21 : 0xf9f8ed, .085f);
+            if (kind <= 2 || deck)
+            {
+                stripe(sign * (half - .075f), 0x29303a, .071f);
+                // Retroreflective shoulder studs at six metre intervals.
+                for (float t = std::ceil((run + paintA) / 6.f) * 6.f - run; t < paintB; t += 6.f)
+                {
+                    float edge = sign * (half - .43f);
+                    band(solid, t, std::min(t + .22f, paintB), edge - .068f, edge + .068f, .075f,
+                         median ? 0xffb322 : 0xffffcc);
+                }
+            }
             if (!s.raised() && kind <= 2 && (sign > 0 || !s.one()))
             {
                 float side = sign * (half + .02f);

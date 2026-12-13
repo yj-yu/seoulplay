@@ -173,6 +173,13 @@ struct Flow
         {
             return h0 + (h1 - h0) * (u / len);
         }
+        int select(int preference, bool bus) const
+        {
+            int n = laneCount(float(half), divided());
+            if (transitLane(kind, divided(), n))
+                return bus ? 0 : 1 + preference % (n - 1);
+            return preference % (divided() ? n : n / 2);
+        }
         double side(int lane) const
         {
             int n = laneCount(float(half), divided());
@@ -262,6 +269,23 @@ struct Flow
         c.along -= prev.len;
         if (out.flags == 515)
             c.speed = std::min(c.speed, 6.);
+        // At width changes pick the nearest legal lane rather than wrapping.
+        if (out.half != prev.half || out.kind != prev.kind || out.flags != prev.flags)
+        {
+            double closest = 1e9;
+            int preferred = 0;
+            for (int i = 0; i < 8; i++)
+            {
+                int candidate = out.select(i, c.bus);
+                double gap = std::abs(out.side(candidate) - prev.side(c.lane));
+                if (gap < closest)
+                {
+                    closest = gap;
+                    preferred = candidate;
+                }
+            }
+            c.lane = preferred;
+        }
         c.path = out;
         return true;
     }
@@ -286,8 +310,9 @@ struct Flow
         {
             auto l = candidates[random32() % candidates.size()];
             int line = int(random32() % 13);
-            Pos p = l.point(0, line);
             bool bus = l.half > 5 && random32() % 7 == 0;
+            line = l.select(line, bus);
+            Pos p = l.point(0, line);
             bool clear = true;
             for (auto& c : cars)
                 if ((c.p - p).length() < 19)

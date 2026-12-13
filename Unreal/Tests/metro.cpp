@@ -412,7 +412,33 @@ void overpasses()
     Flow::Car car{};
     car.p = {0, -3};
     car.cruise = 12;
+    Flow::Lane boulevard{};
+    boulevard.kind = 1;
+    boulevard.flags = 2;
+    boulevard.half = 8.875;
+    for (int i = 0; i < 13; i++)
+    {
+        assert(boulevard.select(i, true) == 0);
+        assert(boulevard.select(i, false) > 0 && boulevard.select(i, false) < 5);
+    }
     Signal light{{0, 0}, {0, 1}, 4, 0, true};
+    for (int offset = 0; offset < 36; offset++)
+    {
+        auto first = light;
+        first.offset = offset;
+        auto cross = first;
+        cross.eastWest = false;
+        int green = 0, amber = 0, clearance = 0;
+        for (int i = 0; i < 72; ++i)
+        {
+            int a = first.lens(.5 * i), b = cross.lens(.5 * i);
+            assert(a == 0 || b == 0);
+            green += a == 2;
+            amber += a == 1;
+            clearance += !a && !b;
+        }
+        assert(green == 27 && amber == 6 && clearance == 6);
+    }
     assert(Flow::limitForSignal(light, car, light.axis, 2) == car.cruise);
     assert(Flow::limitForSignal(light, car, light.axis, 19) < .1);
     car.h = 6;

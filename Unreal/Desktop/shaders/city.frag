@@ -53,11 +53,14 @@ void main(){
     metal=weather==2?.64:weather==3?.37:0.;
     vec2 st=P.xy*.18;
     vec3 pavement=texture(asphalt,st).rgb;
-    float lines=(1.-smoothstep(.015,.19,abs(fract(U.y*3.)-.5)));
+    float side=abs(fract(U.y)-.5);
+    float tracks=1.-smoothstep(.024,.134,abs(side-.246));
+    float seam=smoothstep(.482,.498,side)*(1.-smoothstep(15.,55.,dist));
     vec3 roughNormal=texture(normalMap,st).xyz*2.-1.;
     n=normalize(n+vec3(roughNormal.xy,0.)*(weather==2?.17:.37)*(1.-smoothstep(18.,72.,dist)));
-    base*=mix(vec3(1.13),pavement*1.8,.84)*(.85+.25*noise(P.xy*.5));
-    base*=1.-.18*lines;
+    base*=mix(vec3(1.12),pavement*1.82,.6)*(.95+.1*noise(P.xy*.5));
+    base*=1.-.092*tracks-.11*seam;
+    metal*=.91+.13*tracks;
     if(weather==2)metal*=.25+.75*noise(st*4.);
  }else if(layer==6){
     base=pow(texture(signs,U).rgb,vec3(2.2));
@@ -78,8 +81,8 @@ void main(){
     rgb+=street(P,n,r,base,layer==4?.27:metal*.46);
  if(layer==3 && U.x < -19.){
     int lens=int(round(-20.-U.x));
-    float phase=mod(cycle+(U.y>.5?0.:18.),36.);
-    int live=phase<14.?2:phase<17.?1:0;
+    float phase=mod(cycle+U.y,36.);
+    int live=phase<13.5?2:phase<16.5?1:0;
     rgb=lens==live?(live==2?vec3(.07,5.,1.42):live==1?vec3(6.,2.1,.04):vec3(6.,.04,.04)):vec3(.018,.022,.028);
  }
  if(layer==3 && C.r>.999 && C.g>.999 && abs(C.b-.8)<.005)rgb=vec3(1.,.79,.53)*(weather==0?.62:weather==3?12.:4.);
