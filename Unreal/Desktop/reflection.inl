@@ -65,6 +65,7 @@ void surfacePass(const Game& g)
     city.set("prints", 15);
     city.set("portraits", 11);
     city.set("featured", g.album.featured);
+    city.set("shelterEnding", g.shelter.ending);
     city.set("streetPhoto", g.studio.stage == 2 ? g.visits.answer(Studio::district) : 0);
     city.set("trees", 10);
     city.set("normalMap", 13);
@@ -104,7 +105,7 @@ void reflectCity(const Game& g)
         projection.v[10] = -1.0008f;
         projection.v[11] = -.36014f;
         projection.v[14] = -1;
-        city.set("vp", projection * Mat::rows(rightAxes[side], upAxes[side], dirs[side] * (-1), p));
+        city.set("vp", projection * Mat::rows(rightAxes[side], upAxes[side], dirs[side] * (-1)));
         for (const auto& [id, m] : g.city.resident)
         {
             V rel = m->center - p;

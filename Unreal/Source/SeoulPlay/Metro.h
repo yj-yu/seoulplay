@@ -378,6 +378,12 @@ struct Tile
             roof.indices.push_back(roofId + u);
         }
         const size_t roofEnd = roof.indices.size();
+        float winding = 0;
+        for (unsigned j = 0; j < n; ++j)
+        {
+            Point p = b.ring[j], q = b.ring[(j + 1) % n];
+            winding += p.x * q.z - p.z * q.x;
+        }
         const float bottom =
             std::min({b.base, sample(b.x0, b.z0), sample(b.x1, b.z1), sample(b.x0, b.z1), sample(b.x1, b.z0)}) -
             1.8f;
@@ -405,6 +411,37 @@ struct Tile
                         roof.quad(ledge(a, side, y - .24f), ledge(c, side, y - .24f), ledge(c, side, y),
                                   ledge(a, side, y), 0x87939a);
                 }
+            }
+            // Folded solar screens shade the corners of selected towers.
+            // Follow the facade winding so the fins project out of the glass.
+            if (b.h > 42 && b.id % 3 != 0 && len > 9 && len < 95)
+            {
+                float dx = (c.x - a.x) / len, dz = (c.z - a.z) / len;
+                float out = winding > 0 ? -1.f : 1.f;
+                auto blade = [&](float t, float w, float y) {
+                    return Point{a.x + dx * t - dz * w * out, a.z + dz * t + dx * w * out, y};
+                };
+                uint32_t alloy = b.id % 2 ? 0xb09270 : 0xa8bebe;
+                for (float end : {-1.f, 1.f})
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        float u = (end < 0 ? len : 0.f) + end * (.38f + k * .63f);
+                        float v = u + end * .21f;
+                        float y0 = b.base + 6.8f + 2.15f * k;
+                        float y1 = a.h + (3 - k) * (b.id % 2 ? 1.25f : .72f);
+                        float projection = 1.32f - .22f * k;
+                        for (float side : {u, v})
+                            roof.quad(blade(side, 0, y0), blade(side, projection, y0 + 2.4f),
+                                      blade(side, projection, y1), blade(side, 0, y1 - 1.4f), 0x45555c);
+                        roof.quad(blade(u, projection, y0 + 2.4f), blade(v, projection, y0 + 2.4f),
+                                  blade(v, projection, y1), blade(u, projection, y1), alloy);
+                        roof.quad(blade(u, 0, y1 - 1.4f), blade(v, 0, y1 - 1.4f),
+                                  blade(v, projection, y1), blade(u, projection, y1), alloy);
+                        if (k == 0)
+                            roof.quad(blade(u, projection + .02f, y1 - 7), blade(v, projection + .02f, y1 - 7),
+                                      blade(v, projection + .02f, y1), blade(u, projection + .02f, y1),
+                                      b.id % 2 ? 0xe9bb86 : 0xa2ced4, 1, 1, -8);
+                    }
             }
             if (b.h > 9 && len > 2)
                 roof.quad(a, c, {c.x, c.z, c.h + .49f}, {a.x, a.z, a.h + .49f}, 0x969793);

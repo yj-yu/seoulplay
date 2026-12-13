@@ -1,14 +1,16 @@
-# SeoulPlay 2035 · PC 알파 18
+# SeoulPlay 2035 · PC 알파 19
 
-![강남역 사거리](../../docs/pc-avenue.jpg)
+![강남역 광장과 시간의 방](../../docs/pc-garden.jpg)
 
-Windows x64와 Linux x86-64용 싱글 플레이 알파입니다. 위 화면은 Windows 실행 파일에서 강남역 사거리를 Wine과 소프트웨어 OpenGL에서 캡처했습니다. 이 버전은 SDL2와 OpenGL 3.3을 사용합니다. [Unreal Engine 프로젝트](../README.md)와 지형, 건물, 도로, 교통, 주행, 배달, 스프린트 판정 코드를 공유합니다.
+Windows x64와 Linux x86-64용 싱글 플레이 알파입니다. 위 화면은 Windows 실행 파일에서 강남역 광장을 Wine과 소프트웨어 OpenGL에서 캡처했습니다. 이 버전은 SDL2와 OpenGL 3.3을 사용합니다. [Unreal Engine 프로젝트](../README.md)와 지형, 건물, 도로, 교통, 주행, 배달, 스프린트 판정 코드를 공유합니다.
 
 ## 플레이
 
 ZIP 전체를 풀고 Windows에서는 `SeoulPlay.exe`, Linux에서는 `./SeoulPlay`를 실행합니다. 그래픽 드라이버가 OpenGL 3.3을 지원해야 합니다. 인터넷이나 별도 게임 계정은 필요 없습니다. 배포본은 서명하지 않았습니다.
 
-처음에는 강남역 광장에 서 있습니다. 큰길의 횡단보도에는 보행 신호와 연결된 바닥등이 있습니다. 녹색은 15초 동안 켜지고 마지막 3초 동안 깜빡입니다. 신호 기둥 아래쪽의 보행자 그림을 보고 남은 시간을 확인하세요. 막대 한 칸은 1초입니다. 네 횡단보도를 오가는 시민과 로봇은 대화나 배달 대상에는 포함되지 않습니다.
+처음에는 강남역 광장에 서 있습니다. **시간의 방** 입구 오른쪽에서 야간 쉼터의 배정 현황을 볼 수 있습니다. 소라에게 결정을 전하고 같은 안내판을 다시 보세요. 마지막 침대의 주인과 대기실 운영에 따라 달라진 기록이 저장됩니다. 옆의 전시물 두 점은 한강과 남산을 그린 〈숨 쉬는 서울〉과 〈달의 강〉입니다. 일부 역세권 고층 건물의 외벽에도 걸려 있습니다.
+
+큰길의 횡단보도에는 보행 신호와 연결된 바닥등이 있습니다. 녹색은 15초 동안 켜지고 마지막 3초 동안 깜빡입니다. 신호 기둥 아래쪽의 보행자 그림을 보고 남은 시간을 확인하세요. 막대 한 칸은 1초입니다. 네 횡단보도를 오가는 시민과 로봇은 대화나 배달 대상에는 포함되지 않습니다.
 
 **한 자리의 밤**은 처음부터 끝까지 걸어서 진행할 수 있습니다. `WASD`로 이동하고 `E`로 소라와 대화한 뒤 `Enter`로 수락하세요. 마루 03과 재호를 만나고, 원한다면 쉼터 안의 장부도 조사하세요. 소라에게 돌아와 결정한 뒤 당사자를 다시 찾아가면 결과를 듣고 사례비를 받습니다. 대화에서 확정한 진행 상황과 선택은 저장됩니다.
 
@@ -71,6 +73,9 @@ SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/drive 0 1 150 1
 # 별도 저장 없이 사진첩과 쇼윈도를 확인합니다.
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/album 17 1 1 1440 album
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/window 17 1 1 1440 window
+# 강남역 광장 야경과 야간 쉼터 안내판
+SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/gallery 3 3 1 1440 gallery
+SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/notice 3 1 1 1440 notice
 # 마포구 합주 전체를 고정 입력으로 재생합니다.
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/show 17 1 273 960 concert
 ```

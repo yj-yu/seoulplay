@@ -58,7 +58,8 @@ struct Block
         block->center = {t->east + 250., t->south + 250., 120.};
         streetLevel(t.get(), block->signs);
         boulevard(*t, block->signs);
-        pavilion(*t, block->signs);
+        Civic::gallery(*t, t->meshes[Solid], block->signs);
+        pavilion(*t, block->signs, block->trees);
         photoShop(*t, block->signs);
         return block;
     }

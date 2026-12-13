@@ -43,6 +43,15 @@ with TemporaryDirectory() as work:
     assert (Path(work) / "quilt.ppm").read_bytes() != (Path(work) / "turn.ppm").read_bytes()
     for left, right in [("firstSong", "secondSong"), ("broadcast", "streetOnly")]:
         assert (Path(work) / f"{left}.ppm").read_bytes() != (Path(work) / f"{right}.ppm").read_bytes()
+    # Compare interior pixels of the lower board and the weather strip,
+    # excluding the surrounding street, which also responds to the sky.
+    def display_patch(name, top, bottom):
+        data = (Path(work) / (name + ".ppm")).read_bytes().split(b"\n", 3)[3]
+        return b"".join(data[(y*1280+415)*3:(y*1280+875)*3] for y in range(top, bottom))
+
+    assert len({display_patch(f"notice{i}", 290, 510) for i in range(4)}) == 4
+    assert len({display_patch(f"weather{i}", 109, 157) for i in range(4)}) == 4
+    assert display_patch("notice3", 290, 510) == display_patch("weather1", 290, 510)
     prints = list((Path(work) / "SeoulPlay/SeoulPlay/Portraits").glob("*.bmp"))
     assert len(prints) == 25
     assert len({p.read_bytes() for p in prints}) == 25

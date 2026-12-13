@@ -116,7 +116,10 @@ struct Camera
         projection.v[10] = -4400.18 / 4399.82;
         projection.v[11] = -2 * .18 * 4400 / 4399.82;
         projection.v[14] = -1;
-        vp = projection * Mat::rows(across, up, front * (-1), eye);
+        // Keep the large world translation out of the projection. Subtract
+        // eye first in every scene vertex shader so close layers (facade
+        // panels, markings and frame edges) keep their depth separation.
+        vp = projection * Mat::rows(across, up, front * (-1));
     }
     bool visible(V point, double radius) const
     {

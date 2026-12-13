@@ -1,7 +1,7 @@
 in vec3 P,C;in vec2 U;
 uniform int layer,captureEnv,streetPhoto;
 uniform sampler2D prints,portraits;
-uniform int featured;
+uniform int featured, shelterEnding;
 uniform float braking;
 uniform sampler2D normalMap;
 uniform float cycle;
@@ -85,8 +85,14 @@ void main(){
     metal*=.91+.13*tracks;
     if(weather==2)metal*=.25+.75*noise(st*4.);
  }else if(layer==6){
-    if(U.x>7.5){
-        base=pow(texture(signs,vec2((U.x-7.)*.5,U.y)).rgb,vec3(2.2));
+    if(U.x>9.5){
+        // Outdoor prints, the live placement notice, the name and weather strip.
+        float row=U.y;
+        if(U.x>15.5)row+=float(weather)*80./4096.;
+        else if(U.x>11.5 && U.x<13.5)row+=float(shelterEnding)*448./4096.;
+        base=pow(texture(signs,vec2((2.+fract(U.x))/3.,row)).rgb,vec3(2.2));
+    }else if(U.x>7.5){
+        base=pow(texture(signs,vec2((U.x-7.)/3.,U.y)).rgb,vec3(2.2));
     }else if(U.x>5.5 && featured>=0){
         vec2 cell=vec2(featured%5,featured/5);
         vec2 uv=(cell+vec2(fract(U.x),1.-U.y))/vec2(5.,6.);
@@ -95,7 +101,7 @@ void main(){
         int panel=U.x>5.5?3:streetPhoto;
         vec2 uv=vec2((float(panel)+fract(U.x))/4.,U.y);
         base=pow(texture(prints,uv).rgb,vec3(2.2));
-    }else base=pow(texture(signs,vec2(U.x*.5,U.y)).rgb,vec3(2.2));
+    }else base=pow(texture(signs,vec2(U.x/3.,U.y)).rgb,vec3(2.2));
     metal=.1;
  }
  vec3 r=reflect(-v,n);
@@ -163,7 +169,15 @@ void main(){
  if(layer==3 && C.r>.999 && C.g>.999 && abs(C.b-.8)<.005)rgb=vec3(1.,.79,.53)*(weather==0?.62:weather==3?12.:4.);
  if(layer==3 && distance(C,vec3(178.,216.,227.)/255.)<.002)rgb+=C*(weather==3?1.62:.28);
  if(layer==7)rgb=pow(leaf.rgb,vec3(2.2))*(indirect+directColor*(.34+lit*.56));
- if(layer==6 && U.x>7.5){
+ if(layer==6 && U.x>9.5){
+    float grain=1.-.12*(1.-smoothstep(4.,12.,dist))*pow(abs(sin(U.y*12868.)),4.);
+    rgb=base*grain*(weather==3?1.47:1.06);
+    if(U.x<11.5){
+        float y=fract(U.y*4096./896.);
+        float scan=smoothstep(.74,.77,y)*(1.-smoothstep(.85,.88,y));
+        rgb*=1.+scan*.32*sin(201.*y+time*1.47+sin(U.x*52.));
+    }
+ }else if(layer==6 && U.x>7.5){
     if(!gl_FrontFacing)rgb=vec3(.028,.04,.055);
     else if(U.y<.75)rgb=base*(weather==3?1.26:.72)+sky(r)*.076;
     else rgb=base*(weather==3?1.36:1.);

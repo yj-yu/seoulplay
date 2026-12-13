@@ -691,6 +691,16 @@ struct Session
             g.pitch = cross ? .12 : .02;
             g.hide = true;
         }
+        if (mode == "garden" || mode == "notice" || mode == "gallery")
+        {
+            bool notice = mode == "notice";
+            Pos eye = notice ? Pos{3.25, -3.25} : mode == "garden" ? Pos{-5.6, -13.2} : Pos{-6.1, -15.8};
+            Pos target = notice ? Pos{3.25, 0} : Pos{0, 1.};
+            g.startWalk(Shelter::door + eye, std::atan2(target.x - eye.x, target.y - eye.y));
+            g.view = 2;
+            g.hide = true;
+            g.pitch = notice ? .04 : mode == "garden" ? .055 : -.109;
+        }
         if (mode == "plaza" || mode == "shelter")
         {
             g.onFoot();
@@ -909,7 +919,7 @@ struct Session
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
                 bool stationary = every == 1 || mode == "orbit" || mode == "street" || mode == "crossing" ||
-                                  mode == "avenue";
+                                  mode == "avenue" || mode == "garden" || mode == "gallery" || mode == "notice";
                 g.tick({stationary ? 0. : gas, turn, g.look, mode == "boost",
                         mode == "slide" && frame >= 52 && frame < 71},
                        0, 1. / 60.);

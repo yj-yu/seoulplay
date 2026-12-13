@@ -1128,6 +1128,42 @@ int main(int argc, char** argv)
         assert(!g.paused && album.page == Album::Closed);
         std::cout
             << "Verified 25 portrait sessions, local BMPs, exhibition, damaged file and Alpha 16 restore\n";
+        // Keep lighting and camera fixed. Only the saved decision may
+        // change the public display, even when we arrive after a reload.
+        g.onFoot();
+        for (double sign : {-1., 1.})
+        {
+            assert(!g.city.world.clear(Shelter::door + Pos{sign * 3.5, -.65}, .25, true));
+            assert(g.city.world.clear(Shelter::door + Pos{sign * 1., -.65}, .25, true));
+        }
+        auto* plaza = g.city.world.find(tileOf(Shelter::door));
+        assert(plaza);
+        Mesh panels, framing;
+        Civic::gallery(*plaza, framing, panels);
+        assert(panels.vertices.size() == 4 && panels.indices.size() == 6);
+        g.startWalk(Shelter::door + Pos{3.25, -3.25}, 0);
+        g.view = 2;
+        g.pitch = .04;
+        g.hide = true;
+        g.weather = 1;
+        for (int option = 0; option <= 3; ++option)
+        {
+            Shelter assignment;
+            assignment.accepted = true;
+            assignment.clues = (1 << Shelter::Robot) | (1 << Shelter::Guest) | (1 << Shelter::Book);
+            assignment.speaker = Shelter::Host;
+            if (option)
+                assignment.respond(option);
+            g.shelter.restore(assignment.save());
+            assert(g.shelter.ending == option);
+            snap("notice" + std::to_string(option));
+        }
+        for (int hour = 0; hour < 4; ++hour)
+        {
+            g.weather = hour;
+            snap("weather" + std::to_string(hour));
+        }
+        std::cout << "Verified Gangnam gallery, entrance access and four shelter notices\n";
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"
