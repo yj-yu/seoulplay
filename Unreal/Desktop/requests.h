@@ -24,7 +24,16 @@ struct Request
         {"구두 수선공   /   덕수", "첫 출근", "면접 보러 가는 손님이 구두를 놓고 갔어요. 좀 부탁해요.",
          "딱 맞춰 도착했대요. 이제 좋은 소식만 기다려야죠."},
         {"공연 기획자   /   유리", "앙코르", "오늘 해체하는 밴드예요. 팬들이 쓴 편지를 전해주세요.",
-         "마지막 곡 대신 편지를 읽고 있어요. 다들 울어요."}};
+         "마지막 곡 대신 편지를 읽고 있어요. 다들 울어요."},
+        {"배송 로봇   /   두리 07", "수취인 불명", "빈집이라는데 매일 약을 받아요. 수령증을 전해 주세요.",
+         "재심이 열렸어요. 오늘도 그 집으로 갑니다."},
+        {"의수 정비사   /   연우", "내 손의 퇴근 기록", "제 의수에 찍힌 야근 기록이에요. 초기화 전에 부탁해요.",
+         "열두 시간을 돌려받았어요. 동료들 기록도 찾아볼게요."}};
+    static constexpr int identity(unsigned seed)
+    {
+        return (seed >> 1) % std::size(notes);
+    }
+    static constexpr int courier = 6, technician = 7;
     enum Phase
     {
         Idle,
@@ -64,7 +73,7 @@ struct Request
         if (!preview.plan(roads, car, assignment(site).guide.front()))
             return false;
         speaker = seed;
-        kind = (seed >> 1) % std::size(notes);
+        kind = identity(seed);
         pay = 7000 + int(preview.left / 300.) * 1000;
         budget = left = std::ceil(25. + preview.left / 14.5);
         clean = true;

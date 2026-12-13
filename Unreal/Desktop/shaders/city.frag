@@ -34,9 +34,25 @@ void main(){
         vec2 block=floor(pane*vec2(.5,1.));
         float room=hash(block), blinds=hash(floor(pane));
         float litRoom=smoothstep(.61,.65,room)*smoothstep(.12,.31,blinds);
-        vec3 tint=mix(vec3(1.,.57,.23),vec3(.48,.75,1.),smoothstep(.21,.73,hash(block+13.)));
+        vec3 tint=mix(vec3(1.,.57,.23),vec3(.48,.75,1.),smoothstep(.39,.98,hash(block+13.)));
         float curtain=.64+.36*smoothstep(.21,.81,fract(pane.y));
         glow=tint*curtain*litRoom*t.a*t.a*(.21+.73*blinds)*(weather==3?.79:.28);
+    }
+    // 2035 smart-glass spandrels, recessed fins and luminous roof lines.
+    vec2 grid=U*vec2(8.,4.);
+    vec2 edge=min(fract(grid),1.-fract(grid));
+    float mullion=1.-smoothstep(.013,.058,min(edge.x,edge.y));
+    float fine=1.-smoothstep(65.,270.,dist);
+    base*=1.-.52*mullion*fine;
+    glow*=1.-.65*mullion*fine;
+    if(layer==2){
+        float id=hash(floor(P.xy*.001)+floor(abs(n.xy)*9.));
+        float h=abs(fract(P.z/32.)-.5);
+        float strip=1.-smoothstep(.002,.008,h);
+        vec3 accent=mix(vec3(.27,.49,.62),vec3(.69,.48,.27),step(.61,id));
+        glow+=accent*strip*(weather==3?.25:.04)*smoothstep(23.,40.,P.z);
+        metal=max(metal,.39);
+        base*=vec3(.68,.85,1.2);
     }
  }else if(layer==0){
     base*=.77+.31*noise(P.xy*.16)+.13*noise(P.xy*.61);
@@ -50,7 +66,7 @@ void main(){
     n=normalize(n+vec3(.021*noise(P.xy*.67),.034*noise(P.xy*vec2(.22,1.3)+time*.12),0));
     metal=.63;
  }else if(layer==4){
-    metal=weather==2?.64:weather==3?.37:0.;
+    metal=weather==2?.64:weather==3?.25:.045;
     vec2 st=P.xy*.18;
     vec3 pavement=texture(asphalt,st).rgb;
     float side=abs(fract(U.y)-.5);
@@ -79,6 +95,12 @@ void main(){
  }
  if(weather==3 && dist<140. && layer!=7)
     rgb+=street(P,n,r,base,layer==4?.27:metal*.46);
+ if(layer==3 && U.x>=-8.1 && U.x<-6.9){
+    rgb=pow(C,vec3(2.2))*(weather==3?1.85:.85);
+ }
+ if(layer==6&&U.y>.78){
+    rgb=base*(weather==3?1.63:1.12)*(.92+.08*sin(650.*U.y-time*5.));
+ }
  if(layer==3 && U.x < -19.){
     int lens=int(round(-20.-U.x));
     float phase=mod(cycle+U.y,36.);
@@ -86,8 +108,9 @@ void main(){
     rgb=lens==live?(live==2?vec3(.07,5.,1.42):live==1?vec3(6.,2.1,.04):vec3(6.,.04,.04)):vec3(.018,.022,.028);
  }
  if(layer==3 && C.r>.999 && C.g>.999 && abs(C.b-.8)<.005)rgb=vec3(1.,.79,.53)*(weather==0?.62:weather==3?12.:4.);
+ if(layer==3 && distance(C,vec3(178.,216.,227.)/255.)<.002)rgb+=C*(weather==3?1.62:.28);
  if(layer==7)rgb=pow(leaf.rgb,vec3(2.2))*(indirect+directColor*(.34+lit*.56));
- if(layer==6){
+ if(layer==6 && U.y<.78){
     if(U.y>.5&&!gl_FrontFacing) rgb=vec3(.094,.125,.143);
     else rgb+=base*(weather==0?.42:weather==3?1.97:1.15);
  }
@@ -107,6 +130,10 @@ void main(){
        rgb+=base*vec3(.93,1.18,1.54)*cone*intensity;
     }else if(weather!=0 && x>2.2)
        rgb+=base*vec3(.47,.58,.7)*(1.-smoothstep(7.,34.,x))*(1.-smoothstep(.45,2.+x*.21,abs(y)));
+ }
+ if(layer==4&&weather==3&&P.x>23990.){
+    float edgeGlow=pow(abs(U.y*.5-1.),4.);
+    rgb+=mix(vec3(.54,.008,.092),vec3(.006,.32,.56),smoothstep(.4,3.6,U.y))*edgeGlow*(.4+.6*noise(P.xy*1.6));
  }
  float fog=1.-exp(-pow(max(0.,dist-55.)*(weather==2?.00108:weather==3?.00142:.000365),1.96));
  fog=max(fog,smoothstep(1280.,1910.,dist));

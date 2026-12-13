@@ -192,6 +192,54 @@ int main(int argc, char** argv)
         assert(g.request.phase == Request::Complete && g.dispatch.balance == 45000 + cash && g.helped == 1);
         restored.read();
         assert(restored.helped == 1 && restored.dispatch.balance == g.dispatch.balance);
+        assert(restored.receipts == Game::evidence(g.request.kind));
+        for (int kind : {Request::courier, Request::technician})
+        {
+            g.travel(3);
+            auto it = std::find_if(g.street.people.begin(), g.street.people.end(),
+                                   [&](auto& r) { return Request::identity(r.seed) == kind; });
+            assert(it != g.street.people.end());
+            g.sim.driving = false;
+            g.sim.walker = it->point + AfterRain::forward(it->yaw) * .6;
+            g.sim.walkerZ = it->h;
+            press(SDLK_e);
+            assert(g.request.phase == Request::Offer && g.request.kind == kind);
+            press(SDLK_RETURN);
+            g.sim.driving = true;
+            g.tick({}, 0, .05);
+            auto destination = g.dispatch.directions.path.back();
+            g.city.prime(destination.p);
+            g.sim.car = destination.p;
+            g.sim.carZ = destination.height;
+            g.tick({}, 0, .05);
+            g.tick({}, 0, .05);
+            assert(g.request.phase == Request::Complete);
+        }
+        assert(g.receipts == 3 && !g.linked());
+        press(SDLK_F5);
+        assert(g.race.id == Neon::id && g.weather == 3 && g.race.active);
+        const auto before = g.dispatch.balance;
+        for (int f = 0; g.race.active && f < 60 * 140; ++f)
+        {
+            auto d = g.race.goal().p - g.sim.car;
+            double e = std::remainder(std::atan2(d.x, d.y) - g.sim.yaw, 6.2831853);
+            double speed = g.race.limit();
+            double gas = g.sim.velocity < speed ? 1. : g.sim.velocity > speed + 2. ? -1. : 0.;
+            g.tick({gas, std::clamp(e * 2., -1., 1.), g.look}, 0, 1. / 60);
+            if (f == 480)
+                snap("skyline");
+        }
+        std::cout << "Skyline " << g.race.passed << " gates in " << g.race.elapsed << "s, rival "
+                  << g.rival.clock.passed << std::endl;
+        assert(g.race.finished && g.race.passed == 100 && g.dispatch.balance >= before + 15000);
+        restored.read();
+        assert(restored.linked() && restored.helped == 3 && restored.dispatch.book.done == 1 &&
+               restored.garage.medals == g.garage.medals);
+        assert(std::abs(restored.race.best[Neon::id] - g.race.elapsed) < .001);
+        press(SDLK_F5);
+        assert(!g.ghost.previous.empty());
+        press(SDLK_r);
+        assert(!g.race.active && tileOf(g.sim.car) != Neon::key);
         std::cout << "passed keyboard, garage, mouse, career, replay, street jobs and audio\n";
     }
     SDL_GL_DeleteContext(ctx);

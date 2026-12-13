@@ -265,10 +265,11 @@ struct Garage
     }
     int award(const Metro::Sprint& race, Metro::Dispatch& job)
     {
-        if (!race.finished || race.id < 0 || race.id >= Metro::Events)
+        if (!race.finished || race.id < 0 || race.id >= Metro::TotalEvents)
             return 0;
         int credit = 0;
-        int completion = 1 << race.id, gold = completion << 4;
+        int completion = race.id == Metro::Neon::id ? 256 : 1 << race.id,
+            gold = race.id == Metro::Neon::id ? 512 : completion << 4;
         if (!(medals & completion))
         {
             medals |= completion;

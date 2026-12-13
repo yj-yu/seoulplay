@@ -40,6 +40,12 @@ struct FSeoulStream
     static constexpr int Radius = 4;
     static Result Read(Key K)
     {
+        if (K == Metro::Neon::key)
+        {
+            auto Tile = std::make_shared<TileData>();
+            Metro::Neon::district(*Tile, Tile->Signs);
+            return Tile;
+        }
         const std::string Name = Metro::filename(K);
         const FString Path = FPaths::ProjectContentDir() / TEXT("Seoul/Metro") / UTF8_TO_TCHAR(Name.c_str());
         TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path));
@@ -181,7 +187,7 @@ struct FSeoulStream
         }
     }
     bool Jump(int Site, AActor* Host, const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Mats,
-              AfterRain::Run& Sim)
+              AfterRain::Run& Sim, bool Skyline = false)
     {
         if (Roads.places.empty())
         {
@@ -195,7 +201,7 @@ struct FSeoulStream
         Race.cancel();
         CourierJob.cancel();
         const auto& S = Metro::sites[Site];
-        auto P = Metro::position(S.lat, S.lon);
+        auto P = Skyline ? Metro::course(Metro::Neon::id).start : Metro::position(S.lat, S.lon);
         Center = Metro::tileOf(P);
         Retire();
         // A fixed 3x3 landing zone gives collision data before controls are enabled.
@@ -203,6 +209,8 @@ struct FSeoulStream
             for (int J = -1; J <= 1; J++)
             {
                 Key K{Center.first + I, Center.second + J};
+                if (Skyline && K != Center)
+                    continue;
                 if (!World.find(K))
                 {
                     auto T = Read(K);

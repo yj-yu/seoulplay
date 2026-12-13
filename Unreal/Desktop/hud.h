@@ -144,7 +144,8 @@ struct HUD
     {
         for (int i = 0; i < 3; i++)
             box(x + i * 10, y, 6, 21, i == 2 ? white : lime, 9);
-        text("SEOULPLAY", x + 48, y - 2, 24, white, 0, .13, 1);
+        text("SEOULPLAY", x + 42, y - 2, 21, white, 0, .075, 1);
+        text("2035", x + 181, y + 1, 15, muted);
     }
     static constexpr U cyan = 0x49e6ffff;
     static std::string kilometres(double d)
@@ -212,6 +213,31 @@ struct HUD
     void radar(const Game& g)
     {
         Pos center{139, height - 141}, here = g.positionNow();
+        if (tileOf(g.sim.car) == Neon::key)
+        {
+            auto pin = [&](Pos q) {
+                return center + Pos{q.x - Neon::origin - 250, -q.y - Neon::origin - 250} * .38;
+            };
+            box(28, height - 250, 222, 222, dark, 9);
+            auto& path = Neon::road();
+            Pos prev = pin(Neon::world(path.back().p));
+            for (auto& a : path)
+            {
+                auto p = pin(Neon::world(a.p));
+                line(prev, p, 4, 0x9ca9cfff);
+                prev = p;
+            }
+            if (g.race.active)
+            {
+                disk(pin(g.race.goal().p), 6, lime);
+                disk(pin(g.rival.car.car), 6, amber);
+            }
+            Pos p = pin(g.sim.car);
+            disk(p, 9, dark);
+            disk(p, 6, cyan);
+            line(p, p + Pos{std::sin(g.sim.yaw), -std::cos(g.sim.yaw)} * 13, 3, cyan);
+            return;
+        }
         double scale = g.flying ? .155 : .55;
         auto project = [&](Pos p) {
             auto q = p - here;
@@ -250,7 +276,10 @@ struct HUD
             {
                 auto pin = project(person.point);
                 if ((pin - center).length() < 95)
-                    disk(pin, 2.5, cyan, 8);
+                {
+                    int missing = Game::evidence(Request::identity(person.seed)) & ~g.receipts;
+                    disk(pin, missing ? 4. : 2.5, missing ? lime : cyan, 8);
+                }
             }
         }
         for (auto& c : g.flow.cars)
@@ -347,12 +376,12 @@ struct HUD
         text("일시정지", x + 905, y + 37, 23, lime, 1);
         text("도심 스프린트", x + 36, y + 114, 28);
         text("조작", x + 566, y + 114, 28);
-        for (int i = 0; i < Events; ++i)
+        for (int i = 0; i < TotalEvents; ++i)
         {
-            double top = y + 172 + i * 79;
-            box(x + 36, top, 487, 68, 0x192734ff);
+            double top = y + 166 + i * 65;
+            box(x + 36, top, 487, 59, 0x192734ff);
             text(print("F%d", i + 1), x + 50, top + 19, 25, lime);
-            text(names[course(i).site], x + 125, top + 9, 21);
+            text(i == Neon::id ? "강남 스카이라인" : names[course(i).site], x + 125, top + 9, 21);
             text(course(i).title, x + 125, top + 38, 13, muted);
             auto best = g.race.best[i];
             text(best ? print("%.2f s", best) : "--", x + 500, top + 22, 20,
@@ -388,6 +417,17 @@ struct HUD
             text(print("BEST  %.2f     /     J   다음 코스", r.best[r.id]), mid, 139, 18, white, .5);
             return;
         }
+        if (r.id == Neon::id)
+        {
+            auto n = r.route().gates.size() / Neon::laps;
+            box(31, 116, 249, 37, dark, 7);
+            text(print("SKYLINE     LAP   %d / 2", int(1 + r.passed / n)), 53, 124, 18, cyan);
+        }
+        if (r.id == Neon::id && g.sim.velocity > r.limit() + 1.5)
+        {
+            box(mid - 111, height - 111, 222, 42, dark, 6);
+            text(print("감속    %.0f KM/H", r.limit() * 3.6), mid, height - 101, 19, amber, .5);
+        }
         bool behind = g.rival.ahead(r, g.sim);
         box(width - 279, 32, 237, 78, dark, 9);
         text(behind ? "2" : "1", width - 253, 40, 46, behind ? white : lime, 0, .12);
@@ -397,6 +437,7 @@ struct HUD
              : g.rival.comparison   ? print("%+.2f s", g.rival.split)
                                     : print("%.0f m", (g.rival.car.car - g.sim.car).length()),
              width - 62, 71, 20, white, 1);
+        const bool ring = r.id == Neon::id;
         auto& gate = r.goal();
         Pos target = gate.p, delta = target - g.sim.car;
         auto& c = g.camera;
@@ -411,6 +452,17 @@ struct HUD
             y = height * .48;
             for (double j : {-1., 1.})
                 line({x - dir * 13, y + 14 * j}, {x, y}, 6, lime);
+        }
+        else if (ring && r.passed % 5 != 4)
+        {
+            // Leave most of the view clear between sector timing lines.
+            for (double side : {-1., 1.})
+            {
+                double px = x + side * std::min(9.6 * k, mid * .9);
+                double py = y + 2.32 * k;
+                line({px, py}, {px - side * 12, py - 9}, 4, cyan);
+                line({px, py}, {px - side * 12, py + 9}, 4, cyan);
+            }
         }
         else
         {
@@ -439,7 +491,7 @@ struct HUD
                         line({edge, floor - 31}, {edge - j * 6, floor - 24}, 3, lime);
                     }
         }
-        if (r.elapsed >= .65)
+        if (r.elapsed >= .65 && (!ring || r.passed % 5 == 4))
         {
             box(x - 43, y - 61, 86, 28, dark, 4);
             text(print("%.0f m", delta.length()), x, y - 56, 18, lime, .5);
@@ -454,7 +506,7 @@ struct HUD
         {
             shadow(r.elapsed < 0 ? print("%d", int(std::ceil(-r.elapsed))) : "GO", mid, 128, 74, lime, .5, .12);
         }
-        else if (r.pulse > 0)
+        else if (r.pulse > 0 && (!ring || r.passed % 5 == 0))
         {
             shadow(r.streak ? print("PERFECT   x%d   /   BOOST", r.streak) : "CHECKPOINT", mid, 117, 23,
                    alpha(r.streak ? lime : white, r.pulse / .55), .5, .12);
@@ -473,6 +525,19 @@ struct HUD
         box(x, y, 1124, 638, 0x0a1420ff);
         box(x, y, 1124, 4, lime);
         badge(x + 34, y + 30);
+        if (g.linked())
+        {
+            text("03:17   /   청람회 서버", x + 285, y + 15, 17, amber);
+            text("청람회가 서킷 전력 사용량을 뺀 뒤, 같은 건물의 주거 기록도 지웠다.", x + 285, y + 42, 16,
+                 white);
+        }
+        else
+        {
+            text("03:17   /   연두색 제보자와 서킷 기록 대조", x + 285, y + 15, 16, muted);
+            text("두리 수령증", x + 285, y + 42, 17, g.receipts & 1 ? lime : muted);
+            text("연우 의수 기록", x + 420, y + 42, 17, g.receipts & 2 ? lime : muted);
+            text("F5   완주 기록", x + 580, y + 42, 17, g.race.best[Neon::id] > 0 ? lime : muted);
+        }
         text("서울 전역   /   사건 기록", x + 1086, y + 27, 21, muted, 1);
         box(x + 22, y + 86, 530, 530, white, 0, 2, 0, 1, 1);
         auto pin = [&](int n) {
@@ -777,7 +842,7 @@ struct HUD
         const char* skies[] = {"맑음", "노을", "비", "심야"};
         box(31, 32, 249, 78, 0x09131de5, 10);
         badge(55, 45);
-        text(names[closest], 51, 78, 19);
+        text(tileOf(s.car) == Neon::key ? "강남 상공" : names[closest], 51, 78, 19);
         text(skies[g.weather], 247, 79, 17, muted, 1);
         if (g.arrived > 0)
             shadow("목적지 도착", width * .5, 150, 25, cyan, .5);
@@ -800,6 +865,12 @@ struct HUD
             text("스프린트", width - 213, 42, 17);
             text("M", width - 122, 40, 20, lime);
             text("지도", width - 93, 42, 17);
+            if (s.driving && !g.flying)
+            {
+                box(width - 339, 80, 298, 39, 0x100f24ed, 7);
+                text("F5", width - 320, 89, 19, cyan);
+                text("서울 2035   /   SKYLINE", width - 270, 90, 17, white);
+            }
         }
         double mid = width * .5;
         auto& request = g.request;
@@ -815,7 +886,7 @@ struct HUD
             request.phase == Request::Idle)
         {
             box(mid - 189, height - 79, 378, 43, dark, 6);
-            text(g.contact() ? "E    주민과 대화" : "하늘색 점으로 걸어가 주민 만나기", mid, height - 69, 19,
+            text(g.contact() ? "E    주민과 대화" : "연두색은 제보자, 하늘색은 주민", mid, height - 69, 19,
                  cyan, .5);
         }
         if (g.time < 10 && !g.dispatch.active && !g.dispatch.directions.live() && !request.active() &&

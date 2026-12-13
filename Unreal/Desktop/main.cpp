@@ -38,6 +38,8 @@ struct Session
     void race(int id)
     {
         game.travel(course(id).site, id);
+        if (id == Neon::id)
+            game.weather = 3;
         cursor();
     }
     void key(SDL_Keycode code)
@@ -132,7 +134,7 @@ struct Session
             cursor();
             return;
         }
-        if (code >= SDLK_F1 && code <= SDLK_F4)
+        if (code >= SDLK_F1 && code <= SDLK_F5)
         {
             race(code - SDLK_F1);
             return;
@@ -145,6 +147,8 @@ struct Session
         }
         if (code == SDLK_m)
         {
+            if (tileOf(g.sim.car) == Neon::key)
+                return;
             g.map = !g.map;
             cursor();
             return;
@@ -161,7 +165,7 @@ struct Session
         switch (code)
         {
         case SDLK_j:
-            race((g.race.id + (g.race.finished ? 1 : 0)) % Events);
+            race((g.race.id + (g.race.finished ? 1 : 0)) % TotalEvents);
             break;
         case SDLK_f:
             g.interact();
@@ -343,7 +347,7 @@ struct Session
         game.write();
     }
     // Fixed-step local replay. Each frame uses the same renderer and simulation as play().
-    void capture(fs::path folder, int site, int weather, int count, std::string mode)
+    void capture(fs::path folder, int site, int weather, int count, std::string mode, int skip = 0)
     {
         fs::create_directories(folder);
         auto& g = game;
@@ -360,13 +364,23 @@ struct Session
             g.courier();
         if (mode == "walk")
             g.sim.interact();
-        if (mode == "street" || mode == "talk")
+        if (mode == "street" || mode == "talk" || mode == "robot" || mode == "tech")
         {
             // Reproducible on-foot close-up by the nearest occupied pavement.
             auto& people = g.street.people;
             if (people.empty())
                 throw std::runtime_error("Empty street");
-            auto& r = people.front();
+            auto focus = people.begin();
+            if (mode == "robot" || mode == "tech")
+            {
+                focus = std::find_if(people.begin(), people.end(), [&](auto& candidate) {
+                    return Request::identity(candidate.seed) ==
+                           (mode == "robot" ? Request::courier : Request::technician);
+                });
+                if (focus == people.end())
+                    throw std::runtime_error("No matching resident");
+            }
+            auto& r = *focus;
             auto facing = forward(r.yaw - .68);
             g.sim.driving = false;
             g.sim.walker = r.point + facing * 3.1;
@@ -376,7 +390,7 @@ struct Session
             g.pitch = .34;
             g.view = 2;
             g.hide = true;
-            if (mode == "talk")
+            if (mode == "talk" || mode == "robot" || mode == "tech")
             {
                 g.talk();
                 g.hide = false;
@@ -396,7 +410,7 @@ struct Session
             g.hold = 90;
             g.hide = true;
         }
-        if (mode == "race" && count == 1)
+        if (mode == "race" && count == 1 && skip == 0)
             g.race.elapsed = g.rival.clock.elapsed = 0;
         if (mode == "board")
             key(SDLK_b);
@@ -412,8 +426,8 @@ struct Session
         if (mode == "garage")
             key(SDLK_g);
         std::ofstream track(folder / "audio.f32", std::ios::binary);
-        int every = count == 1 ? 1 : 3;
-        for (int frame = 0; frame < count; ++frame)
+        int every = count == 1 && skip == 0 ? 1 : 3;
+        for (int frame = -skip; frame < count; ++frame)
         {
             for (int i = 0; i < every; i++)
             {
@@ -428,10 +442,18 @@ struct Session
                     turn = frame < 70 ? .86 : -.28;
                 if (mode == "orbit")
                     g.look += .0022;
-                g.tick({count == 1 || mode == "orbit" || mode == "street" ? 0. : 1., turn, g.look,
+                double gas = 1.;
+                if (g.race.active && g.race.id == Neon::id)
+                {
+                    double target = g.race.limit();
+                    gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
+                }
+                g.tick({every == 1 || mode == "orbit" || mode == "street" ? 0. : gas, turn, g.look,
                         mode == "boost", mode == "slide" && frame >= 52 && frame < 71},
                        0, 1. / 60.);
             }
+            if (frame < 0)
+                continue;
             sound.mix(g, 2400, &track);
             display();
             if (glGetError())
@@ -506,9 +528,10 @@ int main(int argc, char** argv)
             {
                 auto site = std::atoi(argv[3]);
                 std::string mode = argc > 7 ? argv[7] : "drive";
-                if (site < 0 || site >= (mode == "race" ? Events : SiteCount))
+                if (site < 0 || site >= (mode == "race" ? TotalEvents : SiteCount))
                     throw std::runtime_error("Invalid site");
-                session.capture(argv[2], site, std::clamp(std::atoi(argv[4]), 0, 3), std::atoi(argv[5]), mode);
+                session.capture(argv[2], site, std::clamp(std::atoi(argv[4]), 0, 3), std::atoi(argv[5]), mode,
+                                argc > 8 ? std::clamp(std::atoi(argv[8]), 0, 4000) : 0);
             }
             else
                 session.play();

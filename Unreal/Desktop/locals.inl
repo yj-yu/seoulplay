@@ -28,7 +28,15 @@ for (const auto& r : g.street.people)
     double yaw = talking ? std::atan2(delta.x, delta.y) : r.yaw;
     auto root = Mat::model(r.point, r.h + .021 + .024 * r.gait * std::cos(r.stride * 2), yaw) *
                 Mat::axes({size, 0, 0}, {0, size, 0}, {0, 0, size});
+    const int identity = Request::identity(r.seed);
+    bool bot = identity == Request::courier;
     auto joint = [&](std::string part, const Mat& parent, V origin, double angle, double swivel = 0.) {
+        if (bot && part.starts_with("Body"))
+            part = "Body";
+        if (bot && part.starts_with("Head"))
+            part = "Head";
+        if (bot || (identity == Request::technician && part == "HandL"))
+            part = "Bot" + part;
         auto name = "Local" + part;
         V pivot = models.at(name).pivot;
         double c = std::cos(swivel), sn = std::sin(swivel);
@@ -50,7 +58,7 @@ for (const auto& r : g.street.people)
         Mat hip = joint("Hip" + side, root, {}, .325 * step + .22 * bend);
         Mat knee = joint("Knee" + side, hip, models.at("LocalHip" + side).pivot, -.72 * bend - .025);
         joint("Boot" + side, knee, models.at("LocalKnee" + side).pivot, -.31 * step + .37 * bend);
-        bool holding = rain && side == "R";
+        bool holding = !bot && rain && side == "R";
         Mat arm = joint("Arm" + side, torso, waist, holding ? .14 : -.27 * step - .11);
         Mat hand =
             joint("Hand" + side, arm, models.at("LocalArm" + side).pivot, holding ? 1.77 : .22 + .15 * r.gait);

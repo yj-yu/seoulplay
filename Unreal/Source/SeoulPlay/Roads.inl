@@ -480,7 +480,7 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
                 {
                     float edge = sign * (half - .43f);
                     band(solid, t, std::min(t + .22f, paintB), edge - .068f, edge + .068f, .075f,
-                         median ? 0xffb322 : 0xffffcc);
+                         median ? 0xffb322 : 0xb2d8e3);
                 }
             }
             if (!s.raised() && kind <= 2 && (sign > 0 || !s.one()))

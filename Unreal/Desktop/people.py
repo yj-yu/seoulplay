@@ -133,6 +133,53 @@ def residents(file):
             capsule(skin, .031-.018*i, 0, -.351, .01, .015, .034-.009*abs(i-1), 5)
         part("Hand" + side, (.006, .216 * sign, 1.128))
 
+    # Duri courier. Service covers, recessed optics and a sealed cargo pod.
+    ceramic = (218, 216, 198, 0)
+    orange = (226, 135, 43, 0)
+    graphite = (59, 70, 78, 6)
+    indicator = (127, 223, 216, 13)
+    def drum(color, low, high, rx, ry, x=0, y=0):
+        bevel = min(.024, (high-low)*.24)
+        loft(color, [(low,0,0,x),(low,rx*.79,ry*.79,x),(low+bevel,rx,ry,x),
+                     (high-bevel,rx,ry,x),(high,rx*.79,ry*.79,x),(high,0,0,x)],dy=y,sides=12)
+    drum(graphite, -.14, .50, .102, .136)
+    drum(ceramic, .12, .422, .158, .202)
+    drum(orange,.19,.22,.16,.204)
+    drum(ink,-.14,.02,.127,.166)
+    drum(graphite,-.12,.39,.155,.225,-.26)
+    drum(orange,.31,.40,.158,.229,-.26)
+    drum(sole,.235,.27,.158,.229,-.26)
+    for i in range(4):
+        capsule(ink,.157,0,.26+.023*i,.005,.071,.007)
+    part("BotBody",(0,0,.994))
+    drum(graphite,-.115,.12,.136,.143)
+    drum(ceramic,.078,.17,.15,.157)
+    drum(ceramic,-.124,-.063,.13,.145)
+    capsule(ink,.1,0,.012,.068,.146,.084,16)
+    for side in [-1,1]:
+        capsule(indicator,.164,side*.048,.02,.007,.011,.026)
+        capsule(orange,0,side*.142,.007,.053,.019,.063)
+    part("BotHead",(.039,0,1.552))
+    for sign,side in [(-1,"L"),(1,"R")]:
+        for name,height,span in [("Hip",.946,.432),("Knee",.514,.415),("Arm",1.39,.262),("Hand",1.128,.245)]:
+            leg = name in ("Hip","Knee")
+            radius = .07 if leg else .054
+            capsule(graphite,0,0,0,radius,radius*1.16,radius)
+            drum(metal,-span,0,radius*.59,radius*.59)
+            drum(ceramic,-span+.048,-.045,radius,radius*.91)
+            drum(orange,-span+.06,-span+.085,radius+.002,radius)
+            drum(ink,-span+.095,-span+.108,radius+.002,radius)
+            if name=="Hand":
+                drum(graphite,-.317,-.24,.043,.034)
+                for k in range(4):
+                    capsule(metal,.033-.021*k,0,-.338,.009,.012,.04)
+                capsule(ink,.045,-.02*sign,-.309,.014,.015,.034)
+            part("Bot"+name+side, ((.012 if name=="Knee" else 0) if leg else .01,
+                                   (.092 if leg else .216)*sign,height))
+        drum(graphite,-.095,.03,.133,.069,.044)
+        drum(ink,-.096,-.07,.136,.07,.044)
+        part("BotBoot"+side,(-.007,.092*sign,.099))
+
     # Local origin is the grip. Shallow domed canopy and a contrasting trim.
     loft(metal, [(-.13, .011, .011, 0), (.86, .008, .008, 0)], sides=6)
     loft((242, 240, 223, 0), [(.601, .658, .658, 0), (.622, .648, .648, 0)], sides=16)

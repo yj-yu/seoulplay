@@ -51,6 +51,7 @@ void main(){
     }
     color+=gloss*(env*(.28+b*1.43)+key*lit*spec*9.);
     if(code==4) color=pow(texture(plate,U).rgb,vec3(2.2))*(weather==3?.31:.88);
+    if(code==13) color=base*1.9;
     if(code==2) color=vec3(4,6,8);
     if(code==3) color=vec3(1.,.002,.004)*(1.6+braking*9.);
     if(code==7) color=vec3(1.6,.52,.06);

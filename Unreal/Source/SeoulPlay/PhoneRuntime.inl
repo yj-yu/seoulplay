@@ -24,8 +24,8 @@ void ARainPawn::LoadProfile()
     Stream->Pad.muted = Save->Muted;
     Collection.owned = (Save->Owned & 63) | 1;
     Collection.selected = Collection.has(Save->Paint) ? Save->Paint : 0;
-    Collection.medals = Save->Medals & 255;
-    for (int32 I = 0; I < Metro::Events && I < Save->Records.Num(); ++I)
+    Collection.medals = Save->Medals & 1023;
+    for (int32 I = 0; I < Metro::TotalEvents && I < Save->Records.Num(); ++I)
     {
         double Best = Save->Records[I];
         if (Best > 0 && Best < 86400)
@@ -115,7 +115,9 @@ void ARainPawn::Repaint()
 }
 void ARainPawn::BeginSprint(int32 Id)
 {
-    Travel(Metro::course(Id).site);
+    Travel(Metro::course(Id).site, Id == Metro::Neon::id);
+    if (Id == Metro::Neon::id)
+        Weather = 3;
     if (!Failure.IsEmpty() || !Stream->Race.begin(Id, Stream->World, Sim) ||
         !Stream->Rival.begin(Id, Stream->World))
         Failure = TEXT("Course start unavailable");

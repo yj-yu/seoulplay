@@ -1,5 +1,5 @@
 #pragma once
-#include "Metro.h"
+#include "Neon.h"
 
 namespace Metro
 {
@@ -65,15 +65,36 @@ inline const Course& course(int id)
                                       {{-128.2, -361.7}},
                                       {{-165.2, -482}},
                                       {{-204.1, -610.4}}}}};
+    if (id == Neon::id)
+    {
+        static const Course circuit = []() {
+            auto& path = Neon::road();
+            Course c{3, "SEOUL 2035  /  SKYLINE", 104, Neon::world(path[0].p), {}};
+            for (int lap = 0; lap < Neon::laps; lap++)
+            {
+                float last = 0;
+                for (size_t i = 1; i < path.size(); i++)
+                {
+                    if (path[i].run - last < 34 || path.back().run - path[i].run < 22)
+                        continue;
+                    c.gates.push_back({Neon::world(path[i].p), 11.});
+                    last = path[i].run;
+                }
+                c.gates.push_back({c.start, 11.});
+            }
+            return c;
+        }();
+        return circuit;
+    }
     return routes[id];
 }
-constexpr int Events = 4;
+constexpr int Events = 4, TotalEvents = Events + 1;
 struct Sprint
 {
     int id = 0, passed = 0, perfect = 0, streak = 0;
     bool active = false, finished = false, record = false;
     double elapsed = 0, pulse = 0;
-    std::array<double, Events> best{};
+    std::array<double, TotalEvents> best{};
     const Course& route() const
     {
         return course(id);
@@ -108,6 +129,22 @@ struct Sprint
         elapsed = -3;
         return true;
     }
+    // Advisory speed from the change of heading at the upcoming two gates.
+    double limit() const
+    {
+        if (!active || id != Neon::id)
+            return 56.;
+        const auto& points = route().gates;
+        double target = 56.;
+        for (int j = passed; j <= passed + 1 && j + 1 < int(points.size()); j++)
+        {
+            Pos d = points[j].p - (j ? points[j - 1].p : route().start), next = points[j + 1].p - points[j].p;
+            double angle =
+                std::abs(std::remainder(std::atan2(d.x, d.y) - std::atan2(next.x, next.y), 6.2831853));
+            target = std::min(target, std::clamp(52. - angle * 36., 29., 53.) + (j - passed) * 5.);
+        }
+        return target;
+    }
     void advance(AfterRain::Run& run, AfterRain::Controls controls, double dt)
     {
         dt = std::clamp(dt, 0., .125);
@@ -120,6 +157,8 @@ struct Sprint
             dt = std::min(dt, elapsed);
         }
         Pos last = run.car;
+        if (active && id == Neon::id)
+            controls.turn *= 1. - std::clamp((run.velocity - 35.) * .036, 0., .55);
         run.advance(controls, dt);
         if (!active || !run.driving)
             return;

@@ -79,6 +79,20 @@ for i, (name, english) in enumerate(
     draw.text((256, y + 92), english, font=kr(29), anchor="mm", fill="white")
     for x in [22, 473]:
         draw.rectangle((x, y + 23, x + 16, y + 105), fill="#65c9ff")
+for i,(name,tag,tone) in enumerate([
+    ("서울  2035","HAN SYSTEMS","#96c0ce"),("입주 판정 AI","HAN   /   HOUSING","#edc892"),
+    ("로봇 택배","D-07   /   LOGISTICS","#aabdd2"),("의수 정비소","REPAIR   /   24H","#edb783"),
+    ("청람개발","CHEONGRAM","#a9d1be"),("서울 모터스","ELECTRIC","#bddfff"),
+    ("서울  2035","SKYLINE    /    GT","#bedadd")]):
+    y=(25+i)*128
+    draw.rectangle((0,y,511,y+127),"#09152a")
+    draw.rectangle((0,y,511,y+5),tone)
+    draw.rectangle((0,y+122,511,y+127),tone)
+    for k in range(3):
+        x=21+k*13
+        draw.polygon([(x,y+91),(x+16,y+33),(x+23,y+33),(x+7,y+91)],fill=tone)
+    draw.text((277,y+46),name,font=kr(47),anchor="mm",fill="white")
+    draw.text((277,y+94),tag,font=kr(24),anchor="mm",fill=tone)
 save(img, "signs")
 en = ImageFont.truetype(
     os.environ.get("LATIN_FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"), 54

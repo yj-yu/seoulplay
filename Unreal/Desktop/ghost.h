@@ -32,7 +32,9 @@ struct Ghost
         double stamp = -1;
         while (in >> s.time >> s.p.x >> s.p.y >> s.yaw >> s.passed)
         {
-            if (!(s.time > stamp && s.time <= 1801 && std::abs(s.p.x) < 20000 && std::abs(s.p.y) < 20000 &&
+            if (!(s.time > stamp && s.time <= 1801 &&
+                  (race.id == Neon::id ? tileOf(s.p) == Neon::key
+                                       : std::abs(s.p.x) < 20000 && std::abs(s.p.y) < 20000) &&
                   std::abs(s.yaw) < 10000 && s.passed >= 0 && s.passed <= int(race.route().gates.size())) ||
                 previous.size() > 41000)
             {

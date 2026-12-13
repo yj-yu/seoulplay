@@ -79,7 +79,7 @@ class ARainPawn : public APawn
     UPROPERTY() TObjectPtr<USkyLightComponent> Fill;
     UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> Mist;
     void Climate(float Delta);
-    void Travel(int32 Target);
+    void Travel(int32 Target, bool Skyline = false);
 
   private:
     void LoadProfile();

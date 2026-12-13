@@ -286,6 +286,8 @@ AfterRain::Pos Place(int32 Id)
 } // namespace
 void ARainPawn::MapControls(APlayerController* PC)
 {
+    if (Metro::tileOf(Sim.car) == Metro::Neon::key)
+        return;
     auto Press = [&](const FKey& K) { return PC->WasInputKeyJustPressed(K); };
     bool Select = false, Exit = Press(EKeys::M);
     if (!MapOpen)
@@ -344,12 +346,12 @@ void ARainPawn::MapControls(APlayerController* PC)
             Travel(Destination);
     }
 }
-void ARainPawn::Travel(int32 Target)
+void ARainPawn::Travel(int32 Target, bool Skyline)
 {
     Site = Target;
     LampTimer = 0;
     Flying = false;
-    if (!Stream->Jump(Site, this, Surfaces, Sim))
+    if (!Stream->Jump(Site, this, Surfaces, Sim, Skyline))
     {
         Failure = TEXT("Map data unavailable. Check Content/Seoul/Metro.");
         return;
@@ -498,6 +500,8 @@ void ARainPawn::Tick(float Delta)
                 {
                     if (Flying)
                         ToggleFlight();
+                    if (Metro::tileOf(Sim.car) == Metro::Neon::key)
+                        Travel(3);
                     Stream->Race.cancel();
                     if (!Job.navigate(Stream->Roads, Sim))
                         Failure = TEXT("No route to the investigation");
@@ -576,12 +580,12 @@ void ARainPawn::Tick(float Delta)
             if (PC->WasInputKeyJustPressed(Stops[I]))
                 Travel(I);
         auto& Race = Stream->Race;
-        const FKey Courses[] = {EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4};
-        for (int32 I = 0; I < Metro::Events; I++)
+        const FKey Courses[] = {EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4, EKeys::F5};
+        for (int32 I = 0; I < Metro::TotalEvents; I++)
             if (PC->WasInputKeyJustPressed(Courses[I]))
                 BeginSprint(I);
         if (PC->WasInputKeyJustPressed(EKeys::J))
-            BeginSprint((Race.id + (Race.finished ? 1 : 0)) % Metro::Events);
+            BeginSprint((Race.id + (Race.finished ? 1 : 0)) % Metro::TotalEvents);
         if (PC->WasInputKeyJustPressed(EKeys::K))
             ToggleJob();
         if (PC->WasInputKeyJustPressed(EKeys::V))
@@ -644,7 +648,7 @@ void ARainPawn::Tick(float Delta)
         return;
     if (Stream)
     {
-        if (!Stream->Race.active)
+        if (!Stream->Race.active && Metro::tileOf(Sim.car) != Metro::Neon::key)
             Stream->Traffic.tick(Stream->World, Sim, Delta);
         Surfaces[Metro::Solid]->SetScalarParameterValue(TEXT("SignalSeconds"), float(Stream->Traffic.elapsed));
         const double Before = Sim.velocity;
@@ -881,7 +885,7 @@ void ARainHUD::DrawHUD()
         DrawRect(Lime, Spot.X - 8 * K, Spot.Y - 8 * K, 16 * K, 16 * K);
         DrawRect(Ink, Spot.X - 4 * K, Spot.Y - 4 * K, 8 * K, 8 * K);
         DrawRect(FLinearColor::White, Here.X - 3 * K, Here.Y - 3 * K, 6 * K, 6 * K);
-        DrawText(TEXT("SEOULPLAY   /   25 DISTRICTS"), Lime, 30, 26, GEngine->GetMediumFont(), K);
+        DrawText(TEXT("SEOULPLAY 2035   /   25 DISTRICTS"), Lime, 30, 26, GEngine->GetMediumFont(), K);
         DrawText(FString(UTF8_TO_TCHAR(Metro::sites[P->Destination].name)), FLinearColor::White, 30,
                  26 + 28 * K, GEngine->GetMediumFont(), 1.65f * K);
         DrawText(TEXT("Map data (c) OpenStreetMap contributors, Overture, MOLIT V-World / ODbL"),
@@ -942,7 +946,7 @@ void ARainHUD::DrawHUD()
         const auto& Race = P->Stream->Race;
         const auto& Rival = P->Stream->Rival;
         const auto& Task = P->Stream->CourierJob;
-        FString Status = TEXT("B  Case    F1-F4  Sprint    K  Film    G  Garage");
+        FString Status = TEXT("B  Case    F1-F5  Sprint    K  Film    G  Garage");
         if (Task.active)
         {
             const Pos Goal = Task.target(S);

@@ -45,7 +45,7 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         phase.set_editor_property("default_value", 0.0)
         leds = node(ue.MaterialExpressionCustom, -500, 1020)
         pins = []
-        for name in ("LensUV", "CycleSeconds"):
+        for name in ("LensUV", "CycleSeconds", "TrimColor"):
             pin = ue.CustomInput()
             pin.set_editor_property("input_name", name)
             pins.append(pin)
@@ -54,6 +54,7 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         leds.set_editor_property(
             "code",
             """
+            if (LensUV.x >= -8.1 && LensUV.x < -6.9) return TrimColor.rgb * 4.0;
             float t = fmod(CycleSeconds + LensUV.y, 36.0);
             float live = t < 13.5 ? 2.0 : (t < 16.5 ? 1.0 : 0.0);
             float3 hue = live > 1.5 ? float3(.04, 4, .67) :
@@ -63,6 +64,7 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         )
         wire(uv, leds, port="LensUV")
         wire(phase, leds, port="CycleSeconds")
+        wire(color, leds, port="TrimColor")
         wire(leds, prop.MP_EMISSIVE_COLOR)
     if key == "M_Metro_SeoulTrees":
         material.set_editor_property("blend_mode", ue.BlendMode.BLEND_MASKED)

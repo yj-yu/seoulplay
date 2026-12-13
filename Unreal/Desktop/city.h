@@ -21,6 +21,14 @@ struct Block
     V center;
     static std::shared_ptr<Block> decode(Key k)
     {
+        if (k == Neon::key)
+        {
+            auto block = std::make_shared<Block>();
+            block->tile = std::make_shared<Tile>();
+            Neon::district(*block->tile, block->signs);
+            block->center = {Neon::origin + 250, Neon::origin + 250, 90};
+            return block;
+        }
         const std::string base = "Content/Seoul/Metro/";
         static const auto plan = []() {
             auto buf = bytes("Content/Seoul/Metro/roadwork.bin");
@@ -142,6 +150,15 @@ struct Game
     Sidewalk street;
     Request request;
     int helped = 0;
+    int receipts = 0;
+    static int evidence(int kind)
+    {
+        return kind == Request::courier ? 1 : kind == Request::technician ? 2 : 0;
+    }
+    bool linked() const
+    {
+        return receipts == 3 && race.best[Neon::id] > 0;
+    }
     const Sidewalk::Resident* contact() const
     {
         if (flying || sim.driving || race.active || dispatch.active || dispatch.directions.live() ||
@@ -198,6 +215,8 @@ struct Game
     }
     void openBoard()
     {
+        if (tileOf(sim.car) == Neon::key)
+            travel(3);
         paused = board = true;
         preview.clear();
         const auto& b = dispatch.book;
@@ -206,6 +225,8 @@ struct Game
     }
     void investigate()
     {
+        if (tileOf(sim.car) == Neon::key)
+            travel(3);
         if (flying)
             switchFlight();
         if (!dispatch.navigate(roads, sim))
@@ -244,13 +265,13 @@ struct Game
         std::ofstream out(save);
         out << std::setprecision(12);
         out << paint << " " << weather << " " << mute << "\n";
-        for (double t : race.best)
-            out << t << "\n";
+        for (int i = 0; i < Events; i++)
+            out << race.best[i] << "\n";
         out << dispatch.balance << " " << dispatch.stamps << "\n";
         out << garage.owned << " " << garage.medals << "\n";
         auto& b = dispatch.book;
         out << b.done << " " << b.choices << " " << b.press << "\n";
-        out << helped << "\n";
+        out << helped << " " << race.best[Neon::id] << " " << receipts << "\n";
     }
     void read()
     {
@@ -264,20 +285,28 @@ struct Game
         {
             paint = std::clamp(paint, 0, 5);
             weather = std::clamp(weather, 0, 3);
-            for (auto& t : race.best)
+            for (int i = 0; i < Events; i++)
+            {
+                auto& t = race.best[i];
                 if (!(in >> t) || !(t > 0 && t < 86400))
                     t = 0;
+            }
             in >> dispatch.balance >> dispatch.stamps;
             in >> garage.owned >> garage.medals;
             garage.owned = (garage.owned & 63) | 1 | (1 << paint);
             garage.selected = paint;
-            garage.medals &= 255;
+            garage.medals &= 1023;
             int n, k, m;
             if (in >> n >> k >> m)
                 dispatch.book.restore(n, k, m);
             int completed;
             if (in >> completed)
                 helped = std::clamp(completed, 0, 1000000);
+            double timeTrial;
+            if (in >> timeTrial && timeTrial > 0 && timeTrial < 86400)
+                race.best[Neon::id] = timeTrial;
+            int recovered = 0;
+            receipts = (in >> recovered) ? (recovered & 3) : 0;
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -300,8 +329,9 @@ struct Game
         hold = 0;
         pitch = .19;
         view = 0;
-        city.prime(place(i));
-        if (!world.spawn(place(i), sim))
+        Pos spawn = event == Neon::id ? course(event).start : place(i);
+        city.prime(spawn);
+        if (!world.spawn(spawn, sim))
             throw std::runtime_error("Failed to load " + std::string(sites[i].name));
         if (event >= 0 && !race.begin(event, world, sim))
             throw std::runtime_error("Course unavailable");
@@ -380,7 +410,7 @@ struct Game
             return;
         }
         brake = c.brake || c.gas * sim.velocity < 0;
-        if (!race.active)
+        if (!race.active && tileOf(sim.car) != Neon::key)
             flow.tick(city.world, sim, dt);
         double old = sim.velocity;
         bool active = race.active;
@@ -402,6 +432,7 @@ struct Game
         if (request.advance(roads, sim, dispatch, dt, std::abs(old - sim.velocity) > 6))
         {
             ++helped;
+            receipts |= evidence(request.kind);
             site = request.site;
             write();
         }

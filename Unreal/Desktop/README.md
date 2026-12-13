@@ -1,6 +1,6 @@
-# SeoulPlay · City Sprint
+# SeoulPlay 2035 · City Sprint
 
-![강남역 주행](../../docs/pc-route.jpg)
+![강남역 주행](../../docs/pc-skyline.jpg)
 
 Windows x64와 Linux x86-64용 싱글 플레이 알파입니다. 위 화면은 Windows 실행 파일의 주행 리플레이를 Wine과 소프트웨어 OpenGL에서 캡처했습니다. 이 버전은 SDL2와 OpenGL 3.3을 사용합니다. [Unreal Engine 프로젝트](../README.md)와 지형, 건물, 도로, 교통, 주행, 배달, 스프린트 판정 코드를 공유합니다.
 
@@ -12,9 +12,9 @@ ZIP 전체를 풀고 Windows에서는 `SeoulPlay.exe`, Linux에서는 `./SeoulPl
 
 - `B`로 사건 기록을 열고 `Enter`로 다음 구의 첫 현장까지 직접 운전합니다. 하늘색 경로에서 벗어나면 다시 길을 찾습니다. 조사 구간에 도착하면 주황색으로 바뀝니다. 사건 기록의 `Space`로 조사 출발지까지 빠른 이동도 가능합니다. 구마다 두 곳에서 통과, 저속 촬영 또는 정차 녹음을 마치고 제보자에게 걸어가 `F`로 증언을 받습니다. 장마다 `1`로 보도, `2`로 증인 보호를 선택합니다.
 - `M` 지도에서 우클릭하면 가까운 주행 가능 도로로 안내합니다. 자유 주행 중 지도에서 `Backspace`로 경로를 지울 수 있습니다. 왼쪽 클릭은 해당 구로 바로 이동합니다.
-- `F`로 내려 하늘색 점이 있는 곳까지 걸어가 `E`로 주민과 대화합니다. 여섯 종류의 의뢰가 있습니다. `Enter`로 수락하고 미니맵의 `P` 지점에 주차된 차에 타면 시간이 흐릅니다. 목적지에서 정차하면 사례비를 받습니다. 큰 충돌 없이 도착하면 5,000원을 추가로 받습니다.
+- `F`로 내려 하늘색 또는 연두색 점이 있는 곳까지 걸어가 `E`로 주민과 대화합니다. 여덟 종류의 의뢰가 있습니다. 연두색은 아직 기록이 없는 두리와 연우입니다. 두 의뢰와 F5 완주 기록을 모으면 B 화면에 단서가 열립니다. `Enter`로 수락하고 미니맵의 `P` 지점에 주차된 차에 타면 시간이 흐릅니다. 목적지에서 정차하면 사례비를 받습니다. 큰 충돌 없이 도착하면 5,000원을 추가로 받습니다.
 - `K`로 지역별 필름 배달을 시작합니다. 주황색 선은 추천 경로입니다. 목적지에서 내려 주황색 표시로 걸어간 다음 `F`로 전달합니다.
-- `J` 또는 `F1~F4`로 주황색 라이벌과 경주합니다. 시속 58km 이상으로 게이트 중앙을 공략하면 부스트를 회복합니다. 연두색 게이트를 통과하면 개인 최고 기록과 시간 차이가 나옵니다. 최고 기록의 차량은 충돌하지 않습니다.
+- `J` 또는 `F1~F5`로 주황색 라이벌과 경주합니다. 시속 58km 이상으로 게이트 중앙을 공략하면 부스트를 회복합니다. 연두색 게이트를 통과하면 개인 최고 기록과 시간 차이가 나옵니다. 최고 기록의 차량은 충돌하지 않습니다.
 - `G`로 차고에서 배달 수입과 레이스 상금을 써서 차체 색상을 구매합니다. `P`는 보유 색을 바꿉니다.
 - `T`는 맑은 낮, 노을, 비, 심야를 순환합니다. `V`를 누르면 자유 비행을 시작합니다.
 
@@ -50,6 +50,8 @@ g++ -std=c++20 -O3 -ISource/SeoulPlay Tools/contracts.cpp -o /tmp/contracts
 /tmp/contracts > /tmp/routes.inl && cmp /tmp/routes.inl Source/SeoulPlay/ContractRoutes.inl
 g++ -std=c++20 -O3 -ISource/SeoulPlay Tools/network.cpp -o /tmp/network
 /tmp/network /tmp/nav.bin && cmp /tmp/nav.bin Content/Seoul/Metro/navigation.bin
+# 마지막 인자는 녹화 전에 진행할 프레임 수입니다. 초당 20프레임입니다.
+SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/skyline 4 3 180 1280 race 75
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/drive 0 1 150 1280 race
 ```
 

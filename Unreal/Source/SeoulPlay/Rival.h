@@ -9,7 +9,7 @@ struct Rival
     AfterRain::Run car;
     Sprint clock;
     double accumulator = 0, split = 0;
-    std::array<double, 12> times{};
+    std::vector<double> times;
     int playerGate = 0;
     bool comparison = false;
     bool begin(int id, Surface& world)
@@ -17,7 +17,7 @@ struct Rival
         car.map.surface = &world;
         car.buses.clear();
         accumulator = split = 0;
-        times.fill(0);
+        times.assign(course(id).gates.size(), 0.);
         playerGate = 0;
         comparison = false;
         if (!clock.begin(id, world, car))
@@ -33,7 +33,7 @@ struct Rival
     }
     void tick(const Sprint& player, double dt)
     {
-        constexpr double pace[] = {29., 38., 32., 34.};
+        constexpr double pace[] = {29., 38., 32., 34., 42.};
         constexpr double step = 1. / 60;
         accumulator += std::clamp(dt, 0., .125);
         while (accumulator + 1e-10 >= step && clock.active)
@@ -41,7 +41,13 @@ struct Rival
             auto d = clock.goal().p - car.car;
             double e = std::remainder(std::atan2(d.x, d.y) - car.yaw, 6.283185307);
             int before = clock.passed;
-            clock.advance(car, {car.velocity < pace[clock.id] ? 1. : 0., std::clamp(e * 3., -1., 1.)}, step);
+            double speed = std::min(pace[clock.id], clock.limit());
+            clock.advance(car,
+                          {car.velocity < speed        ? 1.
+                           : car.velocity > speed + 2. ? -1.
+                                                       : 0.,
+                           std::clamp(e * 3., -1., 1.)},
+                          step);
             if (before != clock.passed)
                 times[before] = clock.elapsed;
             accumulator -= step;

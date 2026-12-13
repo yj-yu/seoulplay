@@ -324,7 +324,8 @@ struct Tile
         if (n < 3 || n > 4096 || nt < 3 || nt % 3 || nt > n * 3 || !r.ok)
             return false;
         b.ring.reserve(n);
-        const bool glazed = (b.flags & 2) || (b.kind & 127) == 3 || b.h > 60;
+        const bool retrofit = b.h > 18 && (b.kind & 127) != 1 && b.id % 3 != 0;
+        const bool glazed = retrofit || (b.flags & 2) || (b.kind & 127) == 3 || b.h > 60;
         auto& roof = meshes[Solid];
         auto& wall = meshes[glazed ? Office : Wall];
         const uint32_t roofId = uint32_t(roof.vertices.size());
@@ -333,7 +334,7 @@ struct Tile
                                   0x6e8963, 0x766e61, 0xcdcdca, 0x523f39};
         const uint32_t tints[] = {0xe9e4d8, 0xece8e0, 0xcca892, 0xdbecf5,
                                   0xdfc9b5, 0xd6b695, 0xb7bdbe, 0xefe5d6};
-        const auto tint = tints[b.kind & 7];
+        const auto tint = retrofit ? (b.id % 2 ? 0xb4c6ce : 0xd6d1c2) : tints[b.kind & 7];
         for (unsigned j = 0; j < n; j++)
         {
             Point p{r.dm(), r.dm(), b.h + b.base};
@@ -384,6 +385,22 @@ struct Tile
             wall.quad({a.x, a.z, bottom}, {c.x, c.z, bottom}, c, a, tint,
                       std::max(.25f, std::round(len / 2.75f) * .25f), (a.h - bottom) / 13.2f,
                       float((b.id * 13 + j) % 37));
+            // External brise-soleil over upper floors. Offset away from either winding.
+            if (retrofit && len > 8 && len < 90)
+            {
+                float dx = (c.x - a.x) / len, dz = (c.z - a.z) / len;
+                float w = b.id % 2 ? .54f : .34f;
+                auto ledge = [&](Point p, float side, float y) {
+                    return Point{p.x - dz * side, p.z + dx * side, y};
+                };
+                for (float y = a.h - .28f; y > b.base + 6; y -= b.id % 2 ? 9.9f : 13.2f)
+                {
+                    roof.quad(ledge(a, -w, y), ledge(c, -w, y), ledge(c, w, y), ledge(a, w, y), 0xc1bbae);
+                    for (float side : {-w, w})
+                        roof.quad(ledge(a, side, y - .24f), ledge(c, side, y - .24f), ledge(c, side, y),
+                                  ledge(a, side, y), 0x87939a);
+                }
+            }
             if (b.h > 9 && len > 2)
                 roof.quad(a, c, {c.x, c.z, c.h + .49f}, {a.x, a.z, a.h + .49f}, 0x969793);
         }
@@ -415,6 +432,18 @@ struct Tile
                                {x + w, z + w * .7f, h},
                                {x - w, z + w * .7f, h}};
                 roof.quad(top[0], top[1], top[2], top[3], 0xd0cdc4);
+                // South-facing rooftop PV rows over the mechanical enclosure.
+                if (best > 3 && b.id % 4 != 0)
+                {
+                    for (int col = -2; col < 2; col++)
+                        for (int row = -1; row < 1; row++)
+                        {
+                            float l = x + w * .48f * col, eastEdge = l + w * .46f;
+                            float back = z + w * .66f * row, front = back + w * .63f;
+                            roof.quad({l, back, h + w * .12f}, {eastEdge, back, h + w * .12f},
+                                      {eastEdge, front, h + .04f}, {l, front, h + .04f}, 0x253a50);
+                        }
+                }
                 for (int k = 0; k < 4; k++)
                 {
                     Point a = top[k], d = top[(k + 1) % 4];

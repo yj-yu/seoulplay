@@ -27,7 +27,7 @@ inline void streetLevel(const Tile* tile, Mesh& signs)
     // Read signs in the direction an observer outside the building sees them.
     for (auto& b : tile->buildings)
     {
-        if (b.h < 5 || b.h > 74 || (b.kind & 127) == 1)
+        if (b.h < 5 || b.h > 145 || (b.kind & 127) == 1)
             continue;
         double area = 0;
         auto a = b.ring.back();
@@ -55,6 +55,13 @@ inline void streetLevel(const Tile* tile, Mesh& signs)
             };
             float row = float((seq * 31 + b.id * 3) % 16);
             float rise = half * .39f;
+            if (len > 13 && b.h > 19 && seq % 5 == 0)
+            {
+                row = 25.f + float((b.id + seq / 5) % 6);
+                half = std::min(10.f, len * .44f);
+                rise = half * .5f;
+                h += 6.f;
+            }
             uint32_t i = signs.add(pt(-half, 0), 0xffffff, .002f, (row + .97f) / 32);
             signs.add(pt(half, 0), 0xffffff, .998f, (row + .97f) / 32);
             signs.add(pt(half, rise), 0xffffff, .998f, (row + .03f) / 32);
