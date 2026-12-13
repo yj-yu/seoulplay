@@ -1,0 +1,13 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.6",
+    "Category": "Games",
+    "Description": "After Rain | Euljiro",
+    "Modules": [
+        { "Name": "SeoulPlay", "Type": "Runtime", "LoadingPhase": "Default" }
+    ],
+    "Plugins": [
+        { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },
+        { "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": ["Editor"] }
+    ]
+}

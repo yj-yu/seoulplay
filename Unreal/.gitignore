@@ -1,0 +1,11 @@
+Binaries/
+Intermediate/
+DerivedDataCache/
+Saved/
+.vs/
+*.sln
+*.VC.db
+*.blend1
+Content/Baked/
+Tools/__pycache__/
+Tools/_work/

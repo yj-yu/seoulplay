@@ -4,7 +4,11 @@
 
 ![충무로의 비 젖은 거리와 플레이어 차량](docs/drive.jpg)
 
-## 시작하기
+## Unreal Engine 5.6 프로젝트
+
+[별도 PC 프로토타입과 Blender 제작 장면](Unreal/README.md)에는 을지로 거리 모델, 쿠페, 배달원, 필름 배달 임무와 C++ 주행 테스트가 있습니다. Unreal에서의 빌드와 실행은 검증 전입니다. 아래 실행법과 화면은 웹판 기준입니다.
+
+## 웹판 시작하기
 
 Node.js 22 이상과 Python 3 환경에서 `npm ci`, `npm start`를 실행하고 http://localhost:3000 을 엽니다. `npm run build`로 만든 `dist/index.html`은 다른 파일이나 인터넷 없이도 실행됩니다. 최신 Chrome 또는 Edge에서 하드웨어 가속과 WebGL 2를 켜세요. 성능이 부족하면 주소 끝에 `?low`를 붙여 반사 해상도와 표시 거리를 줄일 수 있습니다. 터치 기기에는 기본 적용됩니다. 빌드 후 `python3 tools/package.py`를 실행하면 조작 설명과 출처를 포함한 `dist/AfterRain.zip`이 만들어집니다.
 
