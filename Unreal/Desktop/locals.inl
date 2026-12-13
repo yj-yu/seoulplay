@@ -9,10 +9,14 @@ bool recycled = g.visits.answer(Workshop::cutter) == 2;
 bool buttons = g.visits.answer(Workshop::mender) == 2;
 constexpr V coat[] = {{.018, .024, .047}, {.81, .152, .041}, {.16, .492, .50}, {.95, .64, .32}};
 int district = fitting ? -1 : Encounters::nearby(s.player());
-for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); ++index)
+const int residents = int(g.street.people.size());
+for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.size()); ++index)
 {
     if (fitting && index != -4)
         break;
+    bool commuter = index >= residents;
+    if (commuter && g.album.page == Album::Lens)
+        continue;
     bool witness = index == -5;
     bool self = index == -4;
     bool guitarist = witness && district == Busking::club;
@@ -62,7 +66,7 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
         fixed.clock = g.time + role;
         fixed.yaw = role == Shelter::Robot ? 2.3 : role == Shelter::Guest ? -2.5 : 3.14;
     }
-    const auto& r = index < 0 ? fixed : g.street.people[index];
+    const auto& r = index < 0 ? fixed : commuter ? g.crossing[index - residents] : g.street.people[index];
     V offset = at(r.point, r.h) - g.camera.eye;
     double dist = std::sqrt(offset.dot(offset));
     if (dist > 108 || dist < .55 || (!shadow && offset.dot(g.camera.front) < -2.))
@@ -98,7 +102,7 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
         index < 0
             ? !self && ((witness ? (g.visits.open() || g.studioConversation()) : g.shelter.speaker == role) ||
                         ((s.walker - r.point).length() < 4 && !s.driving))
-            : g.request.phase == Request::Offer && r.seed == g.request.speaker;
+            : !commuter && g.request.phase == Request::Offer && r.seed == g.request.speaker;
     auto delta = s.walker - r.point;
     double yaw = talking && !(witness && g.album.page == Album::Lens) ? std::atan2(delta.x, delta.y) : r.yaw;
     auto root = Mat::model(r.point, r.h + .021 + .024 * r.gait * std::cos(r.stride * 2), yaw) *

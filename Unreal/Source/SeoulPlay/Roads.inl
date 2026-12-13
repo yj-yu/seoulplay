@@ -46,6 +46,19 @@ void gangnam(std::vector<Strip>& strips, std::vector<Junction>& crossings)
         std::remove_if(crossings.begin(), crossings.end(), [&](const Junction& j) { return inner(j.center); }),
         crossings.end());
     crossings.push_back({{cx, cz, 26.5f}, dx, dz, 20, 16, true});
+    // Close both median slots through the turning area and pedestrian
+    // crossings. Use short unmarked strips so tyre contact and the visible
+    // asphalt agree on slopes. Stop before the carriageways start to bend.
+    auto median = [&](float ux, float uz) {
+        auto at = [&](float t) {
+            float x = cx + ux * t, z = cz + uz * t;
+            return Point{x, z, sample(x, z)};
+        };
+        for (int t = -45; t < 45; t += 5)
+            strips.push_back({at(float(t)), at(float(t + 5)), .76f, 4, 0, float(t + 45)});
+    };
+    median(dx, dz);
+    median(-dz, dx);
     auto approach = [&](Point tieA, Point tieB, float ux, float uz, float half) {
         Point a = tieA;
         float start = (tieA.x - cx) * ux + (tieA.z - cz) * uz, end = (tieB.x - cx) * ux + (tieB.z - cz) * uz;
@@ -247,7 +260,7 @@ void pave(std::vector<Strip>& strips, std::vector<Junction> crossings)
         street(s, f, miter(s.a), miter(s.b), crossings);
     }
 }
-void signal(Point stop, Point dir, float width, bool eastWest, int phaseOffset)
+void signal(Point stop, Point dir, float width, bool eastWest, int phaseOffset, bool busLane)
 {
     // Face an incoming driver. Local axes are forward, passenger side, height.
     auto location = [&](float along, float across, float lift) {
@@ -259,7 +272,7 @@ void signal(Point stop, Point dir, float width, bool eastWest, int phaseOffset)
     for (auto& existing : signals)
         if ((existing.p - centre).length() < 8 && existing.axis.x * facing.x + existing.axis.y * facing.y > .83)
             return;
-    signals.push_back({centre, facing, width * .5f, stop.h, eastWest, phaseOffset});
+    signals.push_back({centre, facing, width * .5f, stop.h, eastWest, phaseOffset, busLane});
     const float timing = float(signals.back().start());
     auto& m = meshes[Solid];
     auto bar = [&](float depth, float l, float r, float low, float high, uint32_t color) {
@@ -392,6 +405,30 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
                 inside = true;
             if (!walk || std::abs(boundary) > d + 22)
                 continue;
+            bool horizontal = std::abs(ax) > std::abs(az) ||
+                              (std::abs(ax) == std::abs(az) && az == j.dz && ax == j.dx);
+            int delay = Signal::stagger(east + j.center.x, south + j.center.z);
+            // Both halves share the junction clock, including the departing
+            // strip, which has no signal mast of its own at this end.
+            if (kind <= 2 && (s.one() || half > 5.42f))
+            {
+                float timing = float(Signal::startFor(horizontal, delay));
+                for (float edge : {1.14f, 5.86f})
+                {
+                    float at = boundary + edge / side;
+                    float lo = std::max(0.f, at - .095f), hi = std::min(d, at + .095f);
+                    if (lo >= hi)
+                        continue;
+                    auto led = [&](float t, float lateral) { return sampleStrip(t, lateral, .078f); };
+                    float w = half - .18f;
+                    auto k = solid.add(led(lo, -w), 0x505b60, -12, timing);
+                    solid.add(led(hi, -w), 0x505b60, -12, timing);
+                    solid.add(led(hi, w), 0x505b60, -12, timing);
+                    solid.add(led(lo, w), 0x505b60, -12, timing);
+                    solid.tri(k, k + 1, k + 2);
+                    solid.tri(k, k + 2, k + 3);
+                }
+            }
             // Fit a symmetric zebra to the kerbs. Every bar has the same gap.
             int bars = int(std::floor((half * 2 - .64f) / 1.06f));
             for (int i = 0; i < bars; i++)
@@ -409,9 +446,7 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
                 {
                     float signIn = side < 0 ? 1.f : -1.f;
                     signal(sampleStrip(stopAt, (r + l) * .5f), {axis.x * signIn, axis.z * signIn, 0}, r - l,
-                           std::abs(ax) > std::abs(az) ||
-                               (std::abs(ax) == std::abs(az) && az == j.dz && ax == j.dx),
-                           Signal::stagger(east + j.center.x, south + j.center.z));
+                           horizontal, delay, transitLane(kind, s.one(), lanes));
                 }
                 int n = laneCount(half, s.one()) / (s.one() ? 1 : 2);
                 for (int i = 0; i < n; ++i)
@@ -475,6 +510,24 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
             if (kind <= 2 || deck)
             {
                 stripe(sign * (half - .075f), 0x29303a, .071f);
+                // Recessed guidance modules use longitudinal metres so the
+                // pulse stays continuous through bends and reverses with traffic.
+                if (half >= 5.3f && paintB - paintA > .002f)
+                {
+                    float edge = sign * (half - .72f);
+                    float dir = sign < 0 && !s.one() ? -1.f : 1.f;
+                    auto inset = [&](float t, float sideOffset) {
+                        return solid.add(sampleStrip(t, edge + sideOffset * .125f, .062f),
+                                         median ? 0xbe9850 : 0x93baba, (median ? -16.f : -14.f) + .5f * sideOffset,
+                                         dir * (run + t));
+                    };
+                    auto first = inset(paintA, -1);
+                    inset(paintB, -1);
+                    inset(paintB, 1);
+                    inset(paintA, 1);
+                    solid.tri(first, first + 1, first + 2);
+                    solid.tri(first, first + 2, first + 3);
+                }
                 // Retroreflective shoulder studs at six metre intervals.
                 for (float t = std::ceil((run + paintA) / 6.f) * 6.f - run; t < paintB; t += 6.f)
                 {

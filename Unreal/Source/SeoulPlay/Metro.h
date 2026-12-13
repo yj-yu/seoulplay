@@ -243,6 +243,7 @@ struct Signal
     double half, h;
     bool eastWest;
     int offset = 0;
+    bool busLane = false;
     // A 50 km/h eastbound progression. Both axes use the same world-space
     // junction origin even when the ribbons are in different streaming tiles.
     static int stagger(double x, double z)
@@ -250,9 +251,13 @@ struct Signal
         const int delay = int(std::round(((x - 4377.) + .35 * (z - 7605.)) / 13.89));
         return ((-delay % 36) + 36) % 36;
     }
+    static int startFor(bool horizontal, int delay)
+    {
+        return (delay + (horizontal ? 0 : 18)) % 36;
+    }
     int start() const
     {
-        return (offset + (eastWest ? 0 : 18)) % 36;
+        return startFor(eastWest, offset);
     }
     int lens(double time) const
     {

@@ -33,8 +33,62 @@ std::shared_ptr<Tile> load(Key k)
         return {};
     return t;
 }
+// Check actual indexed triangles, including short connectors and ramps.
+// Use the emission order to avoid a quadratic scan over large tiles.
+static bool covers(const Mesh& mesh, size_t start, size_t count, float x, float z)
+{
+    auto side = [&](Point a, Point b) { return (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x); };
+    for (size_t i = start; i < start + count; i += 3)
+    {
+        auto a = mesh.vertices.at(mesh.indices.at(i)).p;
+        auto b = mesh.vertices.at(mesh.indices.at(i + 1)).p;
+        auto c = mesh.vertices.at(mesh.indices.at(i + 2)).p;
+        float u = side(a, b), v = side(b, c), w = side(c, a);
+        if (std::abs(u + v + w) < .00001f)
+            continue;
+        if (std::min({u, v, w}) >= -.0005f || std::max({u, v, w}) <= .0005f)
+            return true;
+    }
+    return false;
+}
+static void pavement(const Tile& tile)
+{
+    auto& m = tile.meshes[Asphalt];
+    size_t index = 0;
+    for (const auto& r : tile.roads)
+    {
+        while (index < m.indices.size() && m.vertices.at(m.indices[index]).rgb != 0x454c57)
+            index += 6;
+        size_t count = r.half > 3 ? 12 : 6;
+        for (float t : {.1f, .5f, .9f})
+            assert(covers(m, index, count, r.a.x + (r.b.x - r.a.x) * t, r.a.z + (r.b.z - r.a.z) * t));
+        index += count;
+    }
+    if (tile.key != Key{8, 15})
+        return;
+    // Half-metre samples through all four stop lines. Exclude the four
+    // sidewalk corners outside the 36 m and 28 m carriageways.
+    for (int i = -64; i <= 64; ++i)
+        for (int j = -64; j <= 64; ++j)
+        {
+            if (std::abs(i) > 36 && std::abs(j) > 28)
+                continue;
+            assert(covers(m, 0, m.indices.size(), 377 + .5f * (.93358f * i + .35837f * j),
+                          105 + .5f * (-.35837f * i + .93358f * j)));
+        }
+    std::set<int> lights;
+    int guides = 0;
+    for (const auto& v : tile.meshes[Solid].vertices)
+    {
+        if (v.u == -12)
+            lights.insert(int(v.v));
+        guides += v.u < -13 && v.u > -17;
+    }
+    assert(lights.contains(0) && lights.contains(18) && guides > 0);
+}
 void audit()
 {
+    size_t paved = 0;
     int count = 0, bldg = 0, estimated = 0, hero = 0;
     uint64_t tris = 0;
     std::set<int> bridges;
@@ -58,6 +112,8 @@ void audit()
                 assert(r.dword() == off);
                 continue;
             }
+            pavement(t);
+            paved += t.roads.size();
             hero += decorate(t);
             assert(!Tile{}.read(k, bytes.data(), 30));
             assert(index(k) == i && filename(k) == e.path().filename().string());
@@ -100,6 +156,7 @@ void audit()
             ++seams;
         }
     }
+    std::cout << paved << " road segments with asphalt at 10%, 50%, 90% of centerline\n";
     std::cout << count << " cells, " << seams << " matched edges, " << bldg << " buildings (" << estimated
               << " estimates), " << tris << " triangles, " << bridges.size() << " road bridges\n";
     std::cout << hero << " landmark cells\n";

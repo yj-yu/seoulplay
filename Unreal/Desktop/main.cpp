@@ -679,6 +679,18 @@ struct Session
             g.travel(site);
         g.city.radius = mode == "flight" ? 4 : 2;
         g.city.prime(g.sim.car, g.city.radius);
+        if (mode == "avenue" || mode == "crossing")
+        {
+            Pos axis{.93358, .35837}, across{axis.y, -axis.x};
+            Pos center{4377, -7605};
+            bool cross = mode == "crossing";
+            Pos eye = center - axis * (cross ? 23.5 : 43.) + across * (cross ? 16.6 : 17.);
+            Pos target = center - axis * (cross ? 22. : 0.);
+            g.startWalk(eye, std::atan2(target.x - eye.x, target.y - eye.y));
+            g.view = 2;
+            g.pitch = cross ? .12 : .02;
+            g.hide = true;
+        }
         if (mode == "plaza" || mode == "shelter")
         {
             g.onFoot();
@@ -896,8 +908,10 @@ struct Session
                     double target = g.race.limit();
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
-                g.tick({every == 1 || mode == "orbit" || mode == "street" ? 0. : gas, turn, g.look,
-                        mode == "boost", mode == "slide" && frame >= 52 && frame < 71},
+                bool stationary = every == 1 || mode == "orbit" || mode == "street" || mode == "crossing" ||
+                                  mode == "avenue";
+                g.tick({stationary ? 0. : gas, turn, g.look, mode == "boost",
+                        mode == "slide" && frame >= 52 && frame < 71},
                        0, 1. / 60.);
             }
             if (frame < 0)

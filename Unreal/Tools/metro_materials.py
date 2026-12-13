@@ -56,6 +56,20 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
             """
             if (LensUV.x >= -8.1 && LensUV.x < -6.9) return TrimColor.rgb * 4.0;
             float t = fmod(CycleSeconds + LensUV.y, 36.0);
+            if (abs(LensUV.x + 12.0) < .1) {
+                if (t < 18.0 || t >= 33.0) return float3(1.5,.079,.018);
+                float fade = t > 30.0 ? .62+.38*cos(t*12.56637) : 1.0;
+                return float3(.04,1.8,.82) * fade;
+            }
+            if (LensUV.x < -13.0 && LensUV.x > -17.0) {
+                bool median = LensUV.x < -15.0;
+                float edge = abs(LensUV.x + (median ? 16.0 : 14.0));
+                float segment = frac((LensUV.y+.65*edge)*.5);
+                float inset = smoothstep(.035,.096,segment)*(1.0-smoothstep(.77,.85,segment));
+                float pulse = pow(saturate(.5+.5*cos((LensUV.y-7.0*CycleSeconds)*.523599)),6.0);
+                float3 tint = median ? float3(1,.51,.095) : float3(.15,.86,.93);
+                return tint*inset*(1.0-smoothstep(.29,.42,edge))*(.37+1.55*pulse);
+            }
             float live = t < 13.5 ? 2.0 : (t < 16.5 ? 1.0 : 0.0);
             float3 hue = live > 1.5 ? float3(.04, 4, .67) :
                          live > .5 ? float3(6, 2, .03) : float3(6, .017, .03);

@@ -42,6 +42,43 @@ int main(int argc, char** argv)
         };
         g.read();
         g.travel(3);
+        // Two full light cycles. All commuters wait for their own green,
+        // reach the opposite pavement, then come back without teleporting.
+        {
+            Flow lights;
+            lights.signals = g.flow.signals;
+            std::vector<Sidewalk::Resident> crowd;
+            std::vector<Pos> previous, initial;
+            for (int step = 0; step <= 720; ++step)
+            {
+                lights.elapsed = step * .1;
+                crossingCrowd(crowd, lights, g.city.world, g.sim.player());
+                assert(crowd.size() == 16);
+                for (size_t i = 0; i < crowd.size(); ++i)
+                {
+                    auto p = crowd[i].point;
+                    if (!step)
+                    {
+                        previous.push_back(p);
+                        initial.push_back(p);
+                    }
+                    double d = (previous[i] - p).length();
+                    assert(d < .34 && std::isfinite(crowd[i].h));
+                    if (d > .0001)
+                    {
+                        auto axis = (p - previous[i]) * (1. / d);
+                        bool eastWest = std::abs(axis.y) > std::abs(axis.x);
+                        double phase = std::fmod(lights.elapsed + Signal::startFor(eastWest, 0), 36.);
+                        assert(phase >= 18 && phase < 33);
+                    }
+                    if (step == 360)
+                        assert((p - initial[i]).length() > 30);
+                    if (step == 720)
+                        assert((p - initial[i]).length() < .01);
+                    previous[i] = p;
+                }
+            }
+        }
         assert(g.save == root / "SeoulPlay" / "SeoulPlay" / "records.txt");
         for (int a : {1, 2})
             for (int b : {1, 2})

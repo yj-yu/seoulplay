@@ -17,6 +17,10 @@ float direct(vec3 n){
  lightval+=texture(shadow,vec3(q.xy+vec2(x,y)*.00032,q.z-.000035));
  return lightval/9.;
 }
+float stroke(vec2 p,vec2 a,vec2 b){
+ vec2 d=b-a;
+ return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
+}
 void main(){
  vec4 leaf=vec4(1.);
  if(layer==7){leaf=texture(trees,U);if(leaf.a<.42)discard;}
@@ -81,7 +85,9 @@ void main(){
     metal*=.91+.13*tracks;
     if(weather==2)metal*=.25+.75*noise(st*4.);
  }else if(layer==6){
-    if(U.x>5.5 && featured>=0){
+    if(U.x>7.5){
+        base=pow(texture(signs,vec2((U.x-7.)*.5,U.y)).rgb,vec3(2.2));
+    }else if(U.x>5.5 && featured>=0){
         vec2 cell=vec2(featured%5,featured/5);
         vec2 uv=(cell+vec2(fract(U.x),1.-U.y))/vec2(5.,6.);
         base=pow(texture(portraits,uv).rgb,vec3(2.2));
@@ -89,7 +95,7 @@ void main(){
         int panel=U.x>5.5?3:streetPhoto;
         vec2 uv=vec2((float(panel)+fract(U.x))/4.,U.y);
         base=pow(texture(prints,uv).rgb,vec3(2.2));
-    }else base=pow(texture(signs,U).rgb,vec3(2.2));
+    }else base=pow(texture(signs,vec2(U.x*.5,U.y)).rgb,vec3(2.2));
     metal=.1;
  }
  vec3 r=reflect(-v,n);
@@ -111,6 +117,43 @@ void main(){
  if(layer==6&&U.x<1.5&&U.y>.78){
     rgb=base*(weather==3?1.63:1.12)*(.92+.08*sin(650.*U.y-time*5.));
  }
+ // Crossing repeaters use the same phase as the overhead vehicle lenses.
+ // Allow the junction to clear after amber. Pulse for the last three seconds.
+ if(layer==3 && U.x > -12.1 && U.x < -9.9){
+    bool pole=U.x > -11.5;
+    float offset=pole?floor((U.y+.25)*.5):U.y;
+    float phase=mod(cycle+offset,36.);
+    bool walk=phase>=18. && phase<33.;
+    float fade=walk && phase>30. ? .62+.38*cos(phase*12.56637) : 1.;
+    rgb=(walk?vec3(.04,1.8,.82):vec3(1.5,.079,.018))*fade*(weather==3?.59:1.);
+    if(pole){
+        vec2 p=vec2(U.x+10.5,U.y-2.*offset);
+        float stride=walk?.16*cos(phase*7.):0.;
+        float icon=length(p-vec2(0.,.84))-.047;
+        icon=min(icon,stroke(p,vec2(0.,.68),vec2(0.,.45))-.042);
+        for(int i=-1;i<=1;i+=2){
+            float s=float(i);
+            icon=min(icon,stroke(p,vec2(.05*s,.46),vec2((walk?.16+stride*.65:.065)*s,.21)));
+            icon=min(icon,stroke(p,vec2(.08*s,.67),vec2((.18-stride)*s,.48)));
+        }
+        // Each segment on the lower bar is one remaining second of green.
+        float sec=(p.x+.45)*16.66667;
+        bool bar=walk && sec>=0. && sec<ceil(33.-phase) && fract(sec)<.73 && abs(p.y-.08)<.034;
+        float mask=bar?1.:1.-smoothstep(.035,.057,icon);
+        rgb=mix(vec3(.01,.015,.022),rgb,mask);
+    }
+ }
+ if(layer==3 && U.x < -13. && U.x > -17.){
+    bool median=U.x< -15.;
+    float edge=abs(U.x+(median?16.:14.));
+    float module=fract((U.y+.65*edge)/2.);
+    float inset=smoothstep(.035,.096,module)*(1.-smoothstep(.77,.85,module));
+    float pulse=pow(.5+.5*cos((U.y-7.*cycle)*.523599),6.);
+    vec3 tint=median?vec3(1.,.51,.095):vec3(.15,.86,.93);
+    float fine=1.-smoothstep(22.,72.,dist);
+    float lamp=mix(.46,inset*(1.-smoothstep(.29,.42,edge)),fine);
+    rgb=rgb*.12+tint*lamp*(.37+1.55*pulse)*(weather==3?.54:1.);
+ }
  if(layer==3 && U.x < -19.){
     int lens=int(round(-20.-U.x));
     float phase=mod(cycle+U.y,36.);
@@ -120,7 +163,11 @@ void main(){
  if(layer==3 && C.r>.999 && C.g>.999 && abs(C.b-.8)<.005)rgb=vec3(1.,.79,.53)*(weather==0?.62:weather==3?12.:4.);
  if(layer==3 && distance(C,vec3(178.,216.,227.)/255.)<.002)rgb+=C*(weather==3?1.62:.28);
  if(layer==7)rgb=pow(leaf.rgb,vec3(2.2))*(indirect+directColor*(.34+lit*.56));
- if(layer==6 && U.x>1.5)rgb=base*(weather==3?1.12:.92);
+ if(layer==6 && U.x>7.5){
+    if(!gl_FrontFacing)rgb=vec3(.028,.04,.055);
+    else if(U.y<.75)rgb=base*(weather==3?1.26:.72)+sky(r)*.076;
+    else rgb=base*(weather==3?1.36:1.);
+ }else if(layer==6 && U.x>1.5)rgb=base*(weather==3?1.12:.92);
  if(layer==6 && U.x<1.5 && U.y<.78){
     if(U.y>.5&&!gl_FrontFacing) rgb=vec3(.094,.125,.143);
     else rgb+=base*(weather==0?.42:weather==3?1.97:1.15);

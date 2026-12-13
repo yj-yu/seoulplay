@@ -8,6 +8,7 @@
 #include "pavilion.h"
 #include "RaceRewind.h"
 #include "Signs.h"
+#include "boulevard.h"
 #include "requests.h"
 #include "echo.h"
 #include "PhoneHud.h"
@@ -56,6 +57,7 @@ struct Block
         block->tile = t;
         block->center = {t->east + 250., t->south + 250., 120.};
         streetLevel(t.get(), block->signs);
+        boulevard(*t, block->signs);
         pavilion(*t, block->signs);
         photoShop(*t, block->signs);
         return block;
@@ -156,6 +158,7 @@ struct Game
     double fovKick = 0, lean = 0;
     Flow flow;
     Sidewalk street;
+    std::vector<Sidewalk::Resident> crossing;
     Request request;
     Echo echo;
     Shelter shelter;
@@ -645,6 +648,7 @@ struct Game
         // Reserve the interview spot and its approaches when sidewalk paths are generated.
         bool sampling = !street.sampled || (sim.player() - street.last).length() > 26;
         street.tick(city.world, sim, dt);
+        crossingCrowd(crossing, flow, city.world, sim.player());
         if (!sampling)
             return;
         for (const auto& spot : Encounters::spots)

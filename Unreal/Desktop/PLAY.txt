@@ -1,9 +1,14 @@
-SEOULPLAY 2035    /    OPEN WORLD RPG       PC  ·  Alpha 17
+SEOULPLAY 2035    /    OPEN WORLD RPG       PC  ·  Alpha 18
 
 Windows 10 / 11 x64와 OpenGL 3.3 이상을 지원하는 그래픽 드라이버가 필요합니다.
 ZIP 파일을 먼저 모두 풀고 SeoulPlay.exe를 실행하세요. SDL2.dll과 Desktop, Content 폴더를
 실행 파일과 함께 두세요. 별도 런처나 계정, 인터넷, Unreal Editor는 필요하지 않습니다.
 Linux 빌드는 같은 폴더의 SeoulPlay를 실행하며 SDL2 및 OpenGL 시스템 라이브러리가 필요합니다.
+
+강남역 사거리   /   보행 신호
+광장에서 큰길 쪽으로 걸어가세요. 횡단보도 양쪽 바닥등이 녹색일 때 건널 수 있습니다.
+마지막 3초에는 녹색등이 깜빡입니다. 기둥의 보행 신호 아래 막대는 한 칸이 1초입니다.
+차도 가장자리의 청록색 유도등과 중앙분리대 쪽의 호박색 유도등은 차량 진행 방향을 나타냅니다.
 
 스물다섯 얼굴   /   주민 사진첩과 오후사진관 전시
 도보 지도에서 구를 고르고 Space 또는 A로 이동하세요. 하늘색 표식을 따라 주민에게 걸어가 E 또는 LB로 대화합니다.
