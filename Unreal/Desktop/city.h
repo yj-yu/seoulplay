@@ -4,6 +4,7 @@
 #include "Dispatch.h"
 #include "Rival.h"
 #include "Signs.h"
+#include "requests.h"
 #include "PhoneHud.h"
 #include <future>
 #include <set>
@@ -138,8 +139,94 @@ struct Game
     int prize = 0;
     double fovKick = 0, lean = 0;
     Flow flow;
+    Sidewalk street;
+    Request request;
+    int helped = 0;
+    const Sidewalk::Resident* contact() const
+    {
+        if (flying || sim.driving || race.active || dispatch.active || dispatch.directions.live() ||
+            request.phase != Request::Idle)
+            return nullptr;
+        const Sidewalk::Resident* target = nullptr;
+        double best = 3.6;
+        for (const auto& r : street.people)
+        {
+            double d = (r.point - sim.walker).length();
+            if (d < best && std::abs(r.h - sim.walkerZ) < 1.4)
+            {
+                target = &r;
+                best = d;
+            }
+        }
+        return target;
+    }
+    void talk()
+    {
+        auto r = contact();
+        if (!r || !request.offer(roads, sim, r->seed))
+            return;
+        paused = true;
+        auto dir = r->point - sim.walker;
+        look = std::atan2(dir.x, dir.y);
+        hold = 3;
+        pitch = .21;
+    }
+    void answer(bool accept)
+    {
+        paused = false;
+        if (!accept)
+        {
+            request = {};
+            return;
+        }
+        request.phase = Request::Collect;
+        dispatch.cancel();
+        race.cancel();
+        arrived = 0;
+        dispatch.directions = std::move(request.preview);
+    }
     Ghost ghost;
     Dispatch dispatch;
+    RoadAtlas roads;
+    Directions preview;
+    double arrived = 0;
+    Game()
+    {
+        auto file = bytes("Content/Seoul/Metro/navigation.bin");
+        if (!roads.load(file.data(), file.size()))
+            throw std::runtime_error("Invalid navigation data");
+    }
+    void openBoard()
+    {
+        paused = board = true;
+        preview.clear();
+        const auto& b = dispatch.book;
+        if (!b.decide() && !b.ended() && !(dispatch.story && dispatch.active))
+            preview.plan(roads, sim, assignment(b.lead().site).guide.front());
+    }
+    void investigate()
+    {
+        if (flying)
+            switchFlight();
+        if (!dispatch.navigate(roads, sim))
+            return;
+        request = {};
+        race.cancel();
+        ghost.start(save.parent_path(), race);
+        board = paused = false;
+        arrived = 0;
+    }
+    void pin(Pos goal)
+    {
+        if (dispatch.active || race.active || flying || request.active())
+            return;
+        request = {};
+        dispatch.cancel();
+        race.cancel();
+        arrived = 0;
+        dispatch.directions.plan(roads, sim, roads.places[roads.nearest(goal)].p);
+        map = paused = false;
+    }
     Camera camera;
     Pos drone;
     double altitude = 0, look = 0, pitch = .19, hold = 0, time = 0, flash = 0;
@@ -163,6 +250,7 @@ struct Game
         out << garage.owned << " " << garage.medals << "\n";
         auto& b = dispatch.book;
         out << b.done << " " << b.choices << " " << b.press << "\n";
+        out << helped << "\n";
     }
     void read()
     {
@@ -187,6 +275,9 @@ struct Game
             int n, k, m;
             if (in >> n >> k >> m)
                 dispatch.book.restore(n, k, m);
+            int completed;
+            if (in >> completed)
+                helped = std::clamp(completed, 0, 1000000);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -196,9 +287,11 @@ struct Game
         race.cancel();
         dispatch.cancel();
         flow.reset(world);
+        request = {};
         board = flying = paused = map = false;
         touch.open(Phone::Page::Road);
         site = i;
+        arrived = 0;
         prize = 0;
         fovKick = lean = 0;
         tread = {};
@@ -215,6 +308,8 @@ struct Game
         if (event >= 0 && !rival.begin(event, world))
             throw std::runtime_error("Rival unavailable");
         ghost.start(save.parent_path(), race);
+        street = {};
+        street.tick(world, sim, 0);
         look = sim.yaw;
         if (!race.active)
             flow.tick(world, sim, 0);
@@ -242,7 +337,7 @@ struct Game
         if (dispatch.handOff(sim))
         {
             if (dispatch.story)
-                board = paused = true;
+                openBoard();
             write();
         }
         else
@@ -250,7 +345,7 @@ struct Game
     }
     void switchFlight()
     {
-        if (race.active || dispatch.active)
+        if (race.active || dispatch.active || dispatch.directions.live())
             return;
         flying = !flying;
         if (flying)
@@ -292,6 +387,7 @@ struct Game
         auto start = sim.car;
         double yaw = sim.yaw, z = sim.carZ;
         race.advance(sim, c, dt);
+        street.tick(city.world, sim, dt);
         tread.step(sim, start, yaw, z, time, dt, brake, weather == 2);
         if (active)
         {
@@ -300,7 +396,23 @@ struct Game
         }
         fovKick += ((sim.boosting ? 1. : 0.) - fovKick) * (1 - std::exp(-dt * 5.));
         lean += (std::clamp(sim.slip * .004, -.038, .038) - lean) * (1 - std::exp(-dt * 7.));
-        dispatch.update(sim, dt);
+        arrived = std::max(0., arrived - dt);
+        bool enRoute = dispatch.directions.live();
+        bool onRequest = request.active();
+        if (request.advance(roads, sim, dispatch, dt, std::abs(old - sim.velocity) > 6))
+        {
+            ++helped;
+            site = request.site;
+            write();
+        }
+        if (!onRequest)
+            dispatch.update(sim, dt, &roads);
+        if (!onRequest && enRoute && !dispatch.directions.live())
+        {
+            if (dispatch.story)
+                site = dispatch.site;
+            arrived = 2.4;
+        }
         if (active && race.finished)
         {
             prize = garage.award(race, dispatch);
@@ -327,6 +439,22 @@ struct Game
         double h = sim.ground(p);
         double dist = sim.driving ? (view == 1 ? 11. : 7.16 + .52 * fovKick) : (view == 1 ? 5.7 : 3.6);
         double focus = sim.driving ? 1.03 : 1.22;
+        if (request.phase == Request::Offer)
+        {
+            double back = 1.;
+            for (const auto& r : street.people)
+                if (r.seed == request.speaker)
+                    back = std::clamp(3.25 - (r.point - p).length(), 0., 2.55);
+            for (double i = .25; i < back; i += .25)
+                if (!city.world.clear(p - forward(look) * i, .22, true))
+                {
+                    back = i - .25;
+                    break;
+                }
+            camera.view(at(p - forward(look) * back, h + 1.63), at(forward(look - .16)) - Up * .05, aspect,
+                        2.21);
+            return;
+        }
         if (view == 2)
         {
             p = p + forward(look) * (sim.driving ? 1.83 : 0.);

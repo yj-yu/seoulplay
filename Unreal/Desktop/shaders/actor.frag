@@ -1,6 +1,6 @@
 in vec3 P,N,C;in vec2 U;
 flat in int code;
-uniform vec3 paint;
+uniform vec3 paint,coatTint,trimTint;
 uniform float braking;
 uniform int ghost,rival,witness;
 uniform samplerCube environment;
@@ -17,6 +17,15 @@ void main(){
     vec4 reflection=textureLod(environment,r,code==5?.6:code==1?1.1:2.6);
     env=env*(1.-clamp(reflection.a,0.,1.))+reflection.rgb;
     vec3 base=code==1?paint:pow(C,vec3(2.2));
+    if(code==8){
+        float seam=abs(fract(U.y*7.+.19*sin(6.28*U.x))-.5);
+        float fibres=sin(U.x*376.)*sin(U.y*401.);
+        base*=coatTint*(.91+.05*fibres+.09*smoothstep(.003,.026,seam));
+    }
+    if(code==9)base*=.59+1.8*trimTint;
+    if(code==10)base*=.71+.45*trimTint.g;
+    if(code==11)base*=.32+3.*trimTint.r;
+    if(code==12)base=trimTint;
     if(witness==1&&code==0)base=mix(base,vec3(.94,.29,.016),.65*smoothstep(.05,.41,max(C.r,max(C.g,C.b))));
     float b=pow(1.-max(.0,dot(n,v)),4.);
     float diffuse=max(.0,dot(n,sun));
@@ -25,6 +34,13 @@ void main(){
     if(weather==3){
         key=vec3(.1,.16,.33);
         color=base*(vec3(.13,.19,.34)+diffuse*lit*key)+street(P,n,r,base,code==1?.98:.27);
+    }
+    if(code>=8){
+        // Soft fill from the street, with a rim on the shell and canopy.
+        float rim=pow(1.-max(.0,dot(v,n)),2.7);
+        color+=base*vec3(.29,.243,.22)*(weather==3?.45:1.)*(.84+.16*n.z);
+        color+=vec3(.115,.13,.16)*rim*(.5+.5*n.z);
+        if(code==10)color+=base*vec3(.19,.114,.082)*(.6+.4*dot(v,n));
     }
     float spec=pow(max(.0,dot(r,sun)),370.);
     float gloss=code==5?.81:code==1?.48:code==6?.56:.025;

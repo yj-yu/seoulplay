@@ -734,7 +734,7 @@ struct Surface : AfterRain::Surface
         double best = 1e9;
         // Dry land remains available underneath an elevated crossing.
         if (tracking && !out.water)
-            best = 1.45 + 3.7 * std::abs(level - terrain);
+            best = 2.4 + 2.7 * std::abs(level - terrain);
         nearby(p, 40, [&](const Tile& t, float u, float v) {
             for (const auto& s : t.roads)
             {
@@ -751,7 +751,22 @@ struct Surface : AfterRain::Surface
                     h = std::max(h, terrain + .09);
                 double score = d2 / (s.half * s.half);
                 if (tracking)
-                    score += 3.7 * std::abs(level - h);
+                {
+                    double dz = std::abs(level - h);
+                    score += 2.7 * std::max(0., dz - 0.21);
+                    // Prefer a close match on a sloping approach with parallel lanes.
+                    if ((s.flags >= 256 || deck) && dz < .035)
+                        score -= .85 * (1. - dz / .035);
+                    // Downweight the round caps of segments already passed. On a grade
+                    // the old deck must not pin the car to its previous elevation.
+                    if (w == 0 || w == 1)
+                    {
+                        double dx = s.b.x - s.a.x, dy = s.b.z - s.a.z;
+                        double past = std::abs((u - s.a.x - w * dx) * dx + (v - s.a.z - w * dy) * dy) /
+                                      std::max(.01, std::hypot(dx, dy));
+                        score += std::min(4., past * 2);
+                    }
+                }
                 else if (deck)
                     score -= 2.;
                 if (score < best)

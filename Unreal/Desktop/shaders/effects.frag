@@ -3,7 +3,13 @@ in vec3 P;
 out vec4 frag;
 void main(){
     float edge=length(Q.xy);
-    if(Q.w<.5){
+    if(Q.w>4.5){
+        frag=vec4(.05,1.72,2.15,Q.z*(1.-smoothstep(.6,1.,abs(Q.x))));
+    }else if(Q.w>3.5){
+        float dist=abs(Q.y-.41+abs(Q.x)*.96);
+        float shape=(1.-smoothstep(.17,.28,dist))*(1.-smoothstep(.88,1.,abs(Q.x)));
+        frag=vec4(.015,1.51,2.12,Q.z*(shape*.84+.13*exp(-3.*dist)));
+    }else if(Q.w<.5){
         float stripe=1.-.43*smoothstep(.78,1.,cos(24.*Q.x));
         frag=vec4(.006,.007,.009,.79*Q.z*stripe*(1.-smoothstep(.75,1.,abs(Q.x))));
     }else if(Q.w>2.5){

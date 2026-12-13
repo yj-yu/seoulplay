@@ -189,6 +189,7 @@ struct Renderer
                 scene.set("ghost", 0);
             }
         }
+#include "locals.inl"
         auto pedestrian = [&](Pos point, double z, double heading, double amount, bool witness) {
             if (!shadow)
                 scene.set("witness", int(witness));
@@ -213,10 +214,10 @@ struct Renderer
                 limb("Glove" + side, arm, pivot("Arm" + side), .16 + .43 * amount);
             }
         };
-        if (!s.driving && (shadow || g.view != 2 || g.flying))
+        if (!s.driving && (shadow || ((g.view != 2 || g.flying) && g.request.phase != Request::Offer)))
             pedestrian(s.walker, s.map.height(s.walker, s.walkerZ), s.heading, std::min(1., s.walkSpeed * .215),
                        false);
-        if (g.dispatch.story && g.dispatch.active && !g.dispatch.scanning())
+        if (g.dispatch.story && g.dispatch.active && !g.dispatch.inbound() && !g.dispatch.scanning())
         {
             auto door = g.dispatch.job().door;
             auto delta = s.player() - door;
@@ -290,6 +291,12 @@ struct Renderer
         sky.set("depth", 4);
         sky.set("velocity", g.flying ? 0. : std::abs(g.sim.velocity));
         sky.set("burst", g.fovKick);
+        double focus = 0;
+        if (g.request.phase == Request::Offer)
+            for (const auto& person : g.street.people)
+                if (person.seed == g.request.speaker)
+                    focus = (at(person.point, person.h + 1.55) - cam.eye).dot(cam.front);
+        sky.set("focus", focus);
         sky.set("front", cam.front);
         sky.set("across", cam.across * (cam.aspect / cam.scale));
         sky.set("up", cam.up * (1. / cam.scale));

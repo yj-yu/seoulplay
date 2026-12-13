@@ -27,6 +27,7 @@ struct FSeoulStream
     Metro::Sprint Race;
     Metro::Rival Rival;
     Metro::Dispatch CourierJob;
+    Metro::RoadAtlas Roads;
     Phone::Pad Pad;
     Phone::Hud Hud;
     Phone::Garage Garage;
@@ -182,6 +183,14 @@ struct FSeoulStream
     bool Jump(int Site, AActor* Host, const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Mats,
               AfterRain::Run& Sim)
     {
+        if (Roads.places.empty())
+        {
+            TArray<uint8> Data;
+            if (!FFileHelper::LoadFileToArray(
+                    Data, *(FPaths::ProjectContentDir() / TEXT("Seoul/Metro/navigation.bin"))) ||
+                !Roads.load(Data.GetData(), Data.Num()))
+                return false;
+        }
         Traffic.reset(World);
         Race.cancel();
         CourierJob.cancel();

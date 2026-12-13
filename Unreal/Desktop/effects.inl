@@ -16,6 +16,53 @@ void trails(const Game& g)
             particles.push_back({float(p.x), float(p.y), float(p.z), u, v, float(alpha), float(mode)});
         }
     };
+    // Project route chevrons into the depth-tested world so buildings occlude them.
+    auto& route = g.dispatch.directions;
+    if (route.live() && g.sim.driving && !g.hide)
+    {
+        for (size_t i = route.at + 1; i < route.path.size(); i++)
+        {
+            double ahead = route.left - route.remaining[i];
+            if (ahead > 126)
+                break;
+            auto& a = route.path[i - 1];
+            auto& b = route.path[i];
+            auto d = b.p - a.p;
+            double len = d.length();
+            if (len < .1)
+                continue;
+            double spacing = 10.;
+            double back = std::fmod(route.remaining[i], spacing);
+            back = back < .001 ? 0. : spacing - back;
+            for (; back < len; back += spacing)
+            {
+                double t = 1 - back / len;
+                Pos center = a.p + d * t;
+                if ((center - g.sim.car).length() < 6.)
+                    continue;
+                double z = a.height + (b.height - a.height) * t;
+                V p = at(center, g.city.world.heightAt(center, z) + .26);
+                V front = at(d, b.height - a.height).norm();
+                double weight = std::clamp((126. - ahead) / 36., .0, 1.);
+                quad(p - front * 1.12, p + front * 1.12, Up.cross(front).norm() * 1.39, weight, 4);
+            }
+        }
+    }
+    if (g.request.active() && route.live() && g.sim.driving && !g.hide && route.left < 140.)
+    {
+        // A projected stopping area stays on the destination's deck at interchanges.
+        double h = route.path.back().height;
+        for (int i = 0; i < 56; i++)
+        {
+            auto onRoad = [&](double angle) {
+                auto p = route.destination + forward(angle) * 20.;
+                auto z = g.city.world.heightAt(p, h);
+                return at(p, (std::abs(z - h) < 1.5 ? z : h) + .21);
+            };
+            auto a = onRoad(i * .11219974), b = onRoad((i + .85) * .11219974);
+            quad(a, b, Up.cross(b - a).norm() * .255, .82, 5);
+        }
+    }
     for (const auto& m : g.tread.marks)
     {
         double fade = std::clamp((11. - g.time + m.born) / 4., 0., 1.);

@@ -24,7 +24,7 @@ foreach ($pack in $manifest.packs.PSObject.Properties) {
     }
 }
 $landmarks = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $metro "landmarks.json") | ConvertFrom-Json
-foreach ($file in @($landmarks.file) + @("trees.grid")) {
+foreach ($file in @($landmarks.file) + @("trees.grid", "roadwork.bin", "navigation.bin")) {
     if (!(Test-Path -LiteralPath (Join-Path $metro $file))) { throw "Missing Seoul data $file" }
 }
 & $make SeoulPlayEditor Win64 Development "-Project=$uproject" -WaitMutex

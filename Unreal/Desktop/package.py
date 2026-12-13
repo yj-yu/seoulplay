@@ -17,6 +17,7 @@ if win and not (opt.sdl and opt.zig):
     args.error("Windows distribution needs --sdl and --zig")
 assert len(list((root / "Content/Seoul/Metro").glob("m_*.bin"))) == 68
 assert (root / "Content/Seoul/Metro/roadwork.bin").read_bytes()[:4] == b"SPR3"
+assert (root / "Content/Seoul/Metro/navigation.bin").read_bytes()[:4] == b"SPN1"
 required = [
     "glyphs.bin",
     "vehicles.bin",

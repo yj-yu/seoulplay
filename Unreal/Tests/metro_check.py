@@ -32,23 +32,18 @@ print("Verified", len(heroes), "landmarks and", len(meta["packs"]), "packs.", fl
 with tempfile.TemporaryDirectory() as work:
     exe = Path(work) / "metro"
     flags = ["-fsanitize=undefined", "-fno-sanitize-recover=all"] if "--sanitize" in sys.argv else []
-    subprocess.run(
-        [
-            "g++",
-            "-std=c++20",
-            "-O2",
-            "-Werror",
-            "-Wall",
-            "-Wextra",
-            "-Wshadow",
-            *flags,
-            "-I",
-            "Source/SeoulPlay",
-            "Tests/metro.cpp",
-            "-o",
-            str(exe),
-        ],
-        cwd=root,
-        check=True,
-    )
-    subprocess.run([exe], cwd=root, check=True)
+    compile_flags = [
+        "g++",
+        "-std=c++20",
+        "-O2",
+        "-Werror",
+        "-Wall",
+        "-Wextra",
+        "-Wshadow",
+        *flags,
+        "-I",
+        "Source/SeoulPlay",
+    ]
+    for test in ("metro", "navigation"):
+        subprocess.run([*compile_flags, f"Tests/{test}.cpp", "-o", str(exe)], cwd=root, check=True)
+        subprocess.run([exe], cwd=root, check=True)

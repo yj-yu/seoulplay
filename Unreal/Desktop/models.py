@@ -1,9 +1,12 @@
 """Convert our FBX files into a portable triangle stream using Blender 4.3."""
 
-import bpy, json, struct
+import bpy, json, struct, sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "Desktop"))
+from people import residents
+
 out = root / "Desktop/data"
 out.mkdir(exist_ok=True)
 materials = json.loads((root / "Art/palette.json").read_text())["materials"]
@@ -56,3 +59,4 @@ with (out / "vehicles.bin").open("wb") as file:
                         code,
                     )
                 )
+    residents(file)

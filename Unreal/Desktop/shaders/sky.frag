@@ -1,6 +1,6 @@
 in vec2 U;out vec4 frag;
 uniform sampler2D frame,depth;
-uniform float velocity,burst;
+uniform float velocity,burst,focus;
 uniform vec3 front,across,up;
 float linear(float h){return .18*4400./(4400.-h*4399.82);}
 // Filter along a high-contrast edge without softening the instrument layer.
@@ -94,6 +94,25 @@ void main(){
             weight+=same;
         }
         a=mix(a,sum/weight,clamp(shutter*24.,0.,.66)*smoothstep(0.,3.,weight));
+    }
+ }
+ // Background defocus in face-to-face conversations. Reject foreground taps
+ // to keep the silhouette of the person in focus against bright shop windows.
+ if(focus>0. && z<.999999){
+    float blur=smoothstep(focus+.65,focus+9.,linear(z));
+    if(blur>0.){
+        vec2 radius=vec2(.003,.0053)*blur;
+        vec3 sum=a;
+        float count=1.;
+        for(int i=1;i<=21;i++){
+            float f=float(i)*2.39996;
+            vec2 q=U+radius*sqrt(float(i)/21.)*vec2(cos(f),sin(f));
+            float h=textureLod(depth,q,0.).r;
+            if(h>.999999 || linear(h)<focus+.5)continue;
+            sum+=textureLod(frame,q,0.).rgb;
+            count+=1.;
+        }
+        a=mix(a,sum/count,.87*blur);
     }
  }
  if(weather==2){

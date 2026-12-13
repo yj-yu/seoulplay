@@ -1,5 +1,6 @@
 #pragma once
 #include "Casebook.h"
+#include "Navigation.h"
 
 namespace Metro
 {
@@ -20,6 +21,26 @@ inline const Assignment& assignment(int site)
 struct Dispatch
 {
     Casebook book;
+    Directions directions;
+    bool inbound() const
+    {
+        return story && active && directions.live();
+    }
+    // Starting the investigation from the street never relocates the player or the car.
+    bool navigate(const RoadAtlas& roads, const AfterRain::Run& run)
+    {
+        if (book.ended() || book.decide())
+            return false;
+        Directions next;
+        int district = book.lead().site;
+        if (!next.plan(roads, run, assignment(district).guide.front()))
+            return false;
+        cancel();
+        site = district;
+        directions = std::move(next);
+        story = active = true;
+        return true;
+    }
     bool story = false;
     int scans = 0;
     Pos marker() const
@@ -29,7 +50,7 @@ struct Dispatch
     }
     bool scanning() const
     {
-        return active && story && scans < 2;
+        return active && story && !inbound() && scans < 2;
     }
     bool slow() const
     {
@@ -59,6 +80,7 @@ struct Dispatch
     }
     void cancel()
     {
+        directions.clear();
         active = delivered = story = false;
         scans = 0;
         dwell = 0;
@@ -93,7 +115,7 @@ struct Dispatch
     }
     bool ready(const AfterRain::Run& run) const
     {
-        return active && !scanning() && !run.driving && remaining(run) < 2.85 &&
+        return active && !inbound() && !scanning() && !run.driving && remaining(run) < 2.85 &&
                std::abs(run.walkerZ - run.map.height(job().door)) < 1.6;
     }
     bool handOff(const AfterRain::Run& run)
@@ -115,8 +137,14 @@ struct Dispatch
         time = 0;
         return true;
     }
-    void update(AfterRain::Run& run, double dt)
+    void update(AfterRain::Run& run, double dt, const RoadAtlas* roads = nullptr)
     {
+        if (directions.live())
+        {
+            if (roads)
+                directions.advance(*roads, run, dt);
+            return;
+        }
         if (!active && !delivered)
             return;
         time += std::clamp(dt, 0., .125);
@@ -158,6 +186,8 @@ struct Dispatch
     }
     Pos target(const AfterRain::Run& run) const
     {
+        if (directions.live())
+            return directions.target(run);
         if (scanning() && (!run.driving || waypoint + 3 >= int(job().guide.size() * (scans + 1) / 3)))
             return marker();
         const auto& road = job().guide;

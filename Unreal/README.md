@@ -23,7 +23,8 @@
 
 | 키 | 동작 |
 | --- | --- |
-| B, Enter | 서울 25개 구 사건 기록 열기, 조사 시작. 장 종료 시 1은 보도, 2는 증인 보호 |
+| B, Enter | 서울 25개 구 사건 기록 열기, 현재 위치에서 다음 현장까지 길 안내. 장 종료 시 1은 보도, 2는 증인 보호 |
+| 사건 기록에서 Space | 조사 출발지로 빠른 이동 |
 | F1~F4 | 한남대교, 강남, 여의도, 광화문에서 라이벌과 경주 |
 | G, 좌우 방향키, Enter | 차고 열기, 색상 선택, 구입 또는 적용. G로 닫기 |
 | P, N | 보유한 차 색상 순환, 음소거 |
@@ -56,6 +57,12 @@
 - [도로 생성기](Tools/roadworks.py)는 원본 타일에서 교차로 후보 2,668개를 1,631개로 묶고 고가도로의 경사를 조정합니다. 교량 상판과 겹치는 4,950개 구간을 제외하고 63,825개 구간의 높이를 다시 계산합니다. 결과는 `roadwork.bin`에 저장합니다. 지형의 높이도 고가도로 아래에서 보정합니다.
 - [도로 메시](Source/SeoulPlay/Roads.inl)는 강남역 사거리의 기존 진입점 여덟 곳을 네 개 차도로 잇습니다. 한강은 반포 상하부를 포함한 상판 23개의 양끝에 진입·진출로 86개와 회차로 세 곳을 만듭니다. 연결로 인근 건물 열 동을 이동하거나 축소했습니다. 차선과 연결로, 회차로는 게임을 위해 설계했습니다.
 - 차량과 보행자는 이전 프레임의 높이를 기준으로 도로 층을 고릅니다. 주요 교차로의 적색·황색·녹색 신호와 교통 차량은 같은 36초 주기를 사용합니다. 급경사 50개 구간은 양끝의 기존 높이를 유지하기 위해 기본 경사 목표를 넘습니다.
+
+## 길 안내
+
+`Tools/network.cpp`는 주행에 쓰는 차도와 건물 외곽선에서 도로망을 만듭니다. 높이가 다른 교차로, 차폭과 경사, 타일 경계를 고려하고 강남에서 왕복할 수 있는 311,933개 지점을 `navigation.bin`에 저장합니다. `Navigation.h`에서 차량의 높이와 진행 방향을 반영해 A*로 경로를 찾습니다. 서울 지도와 도로 타일은 독립적으로 불러옵니다. `M`에서 남은 경로를 볼 수 있습니다. 실제 교통 상황과 모든 회전 제한은 반영하지 않습니다.
+
+`Tests/navigation.cpp`는 강남역에서 첫 현장으로 가는 구간과 각 조사 종료 지점에서 다음 구로 가는 길을 순서대로 검사합니다. 약 172km의 경로에서 0.9m 이내 간격으로 높이 변화와 차량 충돌을 확인합니다. 움직이는 교통을 넣은 완주 테스트는 별도입니다. 주민 대화, 우산, 보행자 의뢰와 자유 목적지 지정은 현재 독립 실행판 기능입니다.
 
 ## 엔진 구성과 한계
 
@@ -96,6 +103,8 @@ node Tools/bake_metro.mjs /tmp/seoul-source
 python3 Tools/roadworks.py
 g++ -std=c++20 -O3 -ISource/SeoulPlay Tools/contracts.cpp -o /tmp/contracts
 /tmp/contracts > /tmp/routes.inl && cp /tmp/routes.inl Source/SeoulPlay/ContractRoutes.inl
+g++ -std=c++20 -O3 -ISource/SeoulPlay Tools/network.cpp -o /tmp/network
+/tmp/network Content/Seoul/Metro/navigation.bin
 node Tools/landmarks.mjs /tmp/seoul-source
 python3 Tools/atlas_metro.py /tmp/seoul-source
 python3 Tools/facades.py

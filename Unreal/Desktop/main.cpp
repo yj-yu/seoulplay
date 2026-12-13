@@ -73,6 +73,15 @@ struct Session
             cursor();
             return;
         }
+        if (g.request.phase == Request::Offer)
+        {
+            if (code == SDLK_RETURN || code == SDLK_KP_ENTER)
+                g.answer(true);
+            else if (code == SDLK_ESCAPE || code == SDLK_e)
+                g.answer(false);
+            cursor();
+            return;
+        }
         if (g.board)
         {
             auto& job = g.dispatch;
@@ -83,22 +92,25 @@ struct Session
                 if (code == SDLK_1 || code == SDLK_2)
                 {
                     job.book.choose(code == SDLK_1);
+                    g.openBoard();
                     g.write();
                 }
             }
+            else if (code == SDLK_SPACE && !job.book.ended() && (!(job.active && job.story) || job.inbound()))
+                g.courier(true);
             else if (code == SDLK_RETURN || code == SDLK_KP_ENTER)
             {
                 if (job.book.ended() || (job.story && job.active))
                     g.board = g.paused = false;
                 else
-                    g.courier(true);
+                    g.investigate();
             }
             cursor();
             return;
         }
         if (code == SDLK_b && !g.map)
         {
-            g.board = g.paused = true;
+            g.openBoard();
             cursor();
             return;
         }
@@ -137,6 +149,8 @@ struct Session
             cursor();
             return;
         }
+        if (g.map && code == SDLK_BACKSPACE && !g.dispatch.active && !g.request.active())
+            g.dispatch.directions.clear();
         if (g.map)
             return;
         if (code >= SDLK_1 && code <= SDLK_9)
@@ -151,6 +165,10 @@ struct Session
             break;
         case SDLK_f:
             g.interact();
+            cursor();
+            break;
+        case SDLK_e:
+            g.talk();
             cursor();
             break;
         case SDLK_k:
@@ -214,6 +232,11 @@ struct Session
                         game.hover = DistrictStart + (game.hover - DistrictStart + 24) % 25;
                     else if (code == SDLK_j || code == SDLK_p)
                         game.hover = DistrictStart + (game.hover - DistrictStart + 1) % 25;
+                    else if (e.cbutton.button == SDL_CONTROLLER_BUTTON_X)
+                    {
+                        game.pin(place(game.hover));
+                        cursor();
+                    }
                     else if (e.cbutton.button == SDL_CONTROLLER_BUTTON_A)
                     {
                         game.travel(game.hover);
@@ -254,14 +277,20 @@ struct Session
                     if (action.action == Phone::Act::Pause)
                         key(SDLK_ESCAPE);
                 }
-                else if (game.map && e.button.button == SDL_BUTTON_LEFT)
+                else if (game.map &&
+                         (e.button.button == SDL_BUTTON_LEFT || e.button.button == SDL_BUTTON_RIGHT))
                 {
                     int w, h;
                     SDL_GetWindowSize(window, &w, &h);
-                    if (std::abs(e.button.x - w * .5) < h * .48 && std::abs(e.button.y - h * .5) < h * .48)
+                    if (w > 0 && h > 0 && std::abs(e.button.x - w * .5) < h * .48 &&
+                        std::abs(e.button.y - h * .5) < h * .48)
                     {
                         pointer(e.button.x, e.button.y);
-                        game.travel(game.hover);
+                        if (e.button.button == SDL_BUTTON_RIGHT)
+                            game.pin({(e.button.x - .5 * w) * 40000 / (.96 * h),
+                                      (.5 * h - e.button.y) * 40000 / (.96 * h)});
+                        else
+                            game.travel(game.hover);
                         cursor();
                     }
                 }
@@ -331,6 +360,29 @@ struct Session
             g.courier();
         if (mode == "walk")
             g.sim.interact();
+        if (mode == "street" || mode == "talk")
+        {
+            // Reproducible on-foot close-up by the nearest occupied pavement.
+            auto& people = g.street.people;
+            if (people.empty())
+                throw std::runtime_error("Empty street");
+            auto& r = people.front();
+            auto facing = forward(r.yaw - .68);
+            g.sim.driving = false;
+            g.sim.walker = r.point + facing * 3.1;
+            g.sim.walkerZ = g.sim.map.height(g.sim.walker);
+            g.hold = 99;
+            g.look = r.yaw - .68 + 3.14159265;
+            g.pitch = .34;
+            g.view = 2;
+            g.hide = true;
+            if (mode == "talk")
+            {
+                g.talk();
+                g.hide = false;
+                g.pitch = .24;
+            }
+        }
         if (mode == "map")
             g.map = true;
         if (mode == "pause")
@@ -348,6 +400,13 @@ struct Session
             g.race.elapsed = g.rival.clock.elapsed = 0;
         if (mode == "board")
             key(SDLK_b);
+        if (mode == "route" || mode == "routeMap")
+        {
+            key(SDLK_b);
+            key(SDLK_RETURN);
+            if (mode == "routeMap")
+                key(SDLK_m);
+        }
         if (mode == "story")
             g.courier(true);
         if (mode == "garage")
@@ -369,8 +428,8 @@ struct Session
                     turn = frame < 70 ? .86 : -.28;
                 if (mode == "orbit")
                     g.look += .0022;
-                g.tick({count == 1 || mode == "orbit" ? 0. : 1., turn, g.look, mode == "boost",
-                        mode == "slide" && frame >= 52 && frame < 71},
+                g.tick({count == 1 || mode == "orbit" || mode == "street" ? 0. : 1., turn, g.look,
+                        mode == "boost", mode == "slide" && frame >= 52 && frame < 71},
                        0, 1. / 60.);
             }
             sound.mix(g, 2400, &track);
@@ -385,6 +444,7 @@ struct Session
             for (int y = height - 1; y >= 0; --y)
                 out.write(pixels.data() + y * width * 3, width * 3);
         }
+        std::cout << "Residents " << g.street.people.size() << "  ";
         std::cout << "Frames " << count << " speed " << g.sim.velocity * 3.6 << " gates " << g.race.passed
                   << "\n";
     }

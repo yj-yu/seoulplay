@@ -484,15 +484,23 @@ void ARainPawn::Tick(float Delta)
                     Persist();
                 }
             }
-            else if (Press(EKeys::Enter))
+            else if (Press(EKeys::Enter) || Press(EKeys::SpaceBar))
             {
                 CaseOpen = false;
-                if (!Book.ended() && !(Job.active && Job.story))
+                if (!Book.ended() && Press(EKeys::SpaceBar) && (!(Job.active && Job.story) || Job.inbound()))
                 {
                     Travel(Book.lead().site);
                     if (!Failure.IsEmpty() || !Job.begin(Site, Sim, true))
                         Failure = TEXT("Investigation unavailable");
                     Look = Sim.yaw;
+                }
+                else if (!Book.ended() && !(Job.active && Job.story))
+                {
+                    if (Flying)
+                        ToggleFlight();
+                    Stream->Race.cancel();
+                    if (!Job.navigate(Stream->Roads, Sim))
+                        Failure = TEXT("No route to the investigation");
                 }
             }
             MixEngine(false, false);
@@ -653,7 +661,10 @@ void ARainPawn::Tick(float Delta)
         if (Tail)
             Tail->SetScalarParameterValue(TEXT("BrakePower"), Braking ? 32.f : 3.f);
         MixEngine(Braking, std::abs(Sim.velocity - Before) > 6);
-        Stream->CourierJob.update(Sim, Delta);
+        const bool Inbound = Stream->CourierJob.inbound();
+        Stream->CourierJob.update(Sim, Delta, &Stream->Roads);
+        if (Inbound && !Stream->CourierJob.inbound())
+            Site = Stream->CourierJob.site;
         UpdateTraffic();
     }
     else
@@ -841,7 +852,7 @@ void ARainHUD::DrawHUD()
         Line(UTF8_TO_TCHAR(Book.ended() ? Book.ending() : Book.lead().note), 122, FLinearColor::White);
         Line(Book.decide()  ? TEXT("1  Publish     2  Protect witnesses")
              : Book.ended() ? TEXT("CASE CLOSED")
-                            : TEXT("Enter   Start or resume"),
+                            : TEXT("Enter   Drive / resume       Space   Fast travel"),
              207, Lime);
         Line(TEXT("B   Close"), 255, FLinearColor::White);
         return;
@@ -853,6 +864,20 @@ void ARainHUD::DrawHUD()
         DrawTexture(P->Atlas, (W - Size) * .5f, (H - Size) * .5f, Size, Size, 0, 0, 1, 1);
         const auto Spot = MapPin(Place(P->Destination), W, H);
         const auto Here = MapPin(P->Flying ? P->Drone : S.player(), W, H);
+        if (P->Stream && P->Stream->CourierJob.inbound())
+        {
+            const auto& Route = P->Stream->CourierJob.directions;
+            FVector2D Last = Here;
+            for (size_t I = Route.at; I < Route.path.size(); ++I)
+            {
+                const auto Next = MapPin(Route.path[I].p, W, H);
+                if ((Next - Last).Size() < 2 * K && I + 1 < Route.path.size())
+                    continue;
+                DrawLine(Last.X, Last.Y, Next.X, Next.Y, FLinearColor(0.f, .88f, 1.f), 3 * K);
+                Last = Next;
+            }
+            DrawRect(FLinearColor::Yellow, Last.X - 4 * K, Last.Y - 4 * K, 8 * K, 8 * K);
+        }
         DrawRect(Lime, Spot.X - 8 * K, Spot.Y - 8 * K, 16 * K, 16 * K);
         DrawRect(Ink, Spot.X - 4 * K, Spot.Y - 4 * K, 8 * K, 8 * K);
         DrawRect(FLinearColor::White, Here.X - 3 * K, Here.Y - 3 * K, 6 * K, 6 * K);
@@ -925,7 +950,19 @@ void ARainHUD::DrawHUD()
                                      Task.ready(S) ? TEXT("F to deliver")
                                      : S.driving   ? TEXT("F to park and exit")
                                                    : TEXT("Deliver on foot"));
-            if (Task.story)
+            if (Task.inbound())
+            {
+                const auto& Nav = Task.directions;
+                const TCHAR* Instruction = !S.driving                  ? TEXT("Return to car")
+                                           : Nav.rerouted > 0          ? TEXT("Rerouting")
+                                           : std::abs(Nav.bend) > 2.29 ? TEXT("U-turn")
+                                           : Nav.bend > 0              ? TEXT("Right")
+                                           : Nav.bend < 0              ? TEXT("Left")
+                                                                       : TEXT("Straight");
+                Status = FString::Printf(TEXT("CASE   %.1f km     %s  %.0f m"), Nav.left / 1000., Instruction,
+                                         Nav.untilTurn);
+            }
+            else if (Task.story)
             {
                 const TCHAR* Hint = Task.scanning() ? (Task.stop()   ? TEXT("Park for 1 second")
                                                        : Task.slow() ? TEXT("Drive at 40 km/h or below")

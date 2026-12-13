@@ -146,6 +146,33 @@ struct HUD
             box(x + i * 10, y, 6, 21, i == 2 ? white : lime, 9);
         text("SEOULPLAY", x + 48, y - 2, 24, white, 0, .13, 1);
     }
+    static constexpr U cyan = 0x49e6ffff;
+    static std::string kilometres(double d)
+    {
+        return d >= 1000 ? print("%.1f km", d / 1000) : print("%.0f m", d);
+    }
+    void routeMap(const Directions& route, Pos car, double x, double y, double size)
+    {
+        if (!route.live())
+            return;
+        auto point = [&](Pos p) { return Pos{x + size * (.5 + p.x / 40000), y + size * (.5 - p.y / 40000)}; };
+        for (int pass : {0, 1})
+        {
+            Pos last = point(car);
+            for (size_t i = route.at; i <= route.path.size(); i++)
+            {
+                auto p = point(i < route.path.size() ? route.path[i].p : route.destination);
+                if ((p - last).length() < 1 && i < route.path.size())
+                    continue;
+                line(last, p, pass ? 3.5 : 6., pass ? cyan : dark);
+                last = p;
+            }
+        }
+        disk(point(car), 9, dark);
+        disk(point(car), 6, white);
+        disk(point(route.destination), 8, dark);
+        disk(point(route.destination), 5, cyan);
+    }
     void mapView(const Game& g)
     {
         double size = height * .96, x = (width - size) * .5, y = height * .02;
@@ -161,6 +188,15 @@ struct HUD
             disk(pt, 10, dark);
             disk(pt, 7, c);
         };
+        routeMap(g.dispatch.directions, g.sim.car, x, y, size);
+        if (!g.race.active && !g.dispatch.active && !g.flying && !g.request.active())
+        {
+            text("우클릭   길 안내", 28, height - 135, 18, cyan);
+            if (g.dispatch.directions.live())
+                text("BACKSPACE   취소", 28, height - 168, 17, muted);
+        }
+        if (g.dispatch.directions.live())
+            text(kilometres(g.dispatch.directions.left), 28, 201, 24, cyan);
         pin(g.positionNow(), white);
         pin(place(g.hover), lime);
     }
@@ -208,13 +244,36 @@ struct HUD
                      s.kind <= 2 || s.kind >= 16 ? 0x657785ff : 0x334554ff);
             }
         });
+        if (!g.sim.driving && !g.flying && !g.dispatch.active && !g.dispatch.directions.live())
+        {
+            for (const auto& person : g.street.people)
+            {
+                auto pin = project(person.point);
+                if ((pin - center).length() < 95)
+                    disk(pin, 2.5, cyan, 8);
+            }
+        }
         for (auto& c : g.flow.cars)
         {
             auto p = project(c.p);
             if ((p - center).length() < 96)
                 disk(p, 2.6, c.bus ? amber : white, 8);
         }
-        if (g.dispatch.active)
+        if (g.dispatch.directions.live())
+        {
+            const auto& nav = g.dispatch.directions;
+            Pos prev = project(g.sim.car);
+            for (size_t i = nav.at; i < nav.path.size() && nav.remaining[nav.at] - nav.remaining[i] < 350; i++)
+            {
+                Pos next = project(nav.path[i].p);
+                clip(prev, next, 5, cyan);
+                prev = next;
+            }
+            Pos pin = project(nav.destination);
+            if ((pin - center).length() < 97)
+                disk(pin, 7, cyan);
+        }
+        else if (g.dispatch.active)
         {
             auto& job = g.dispatch;
             auto& road = job.job().guide;
@@ -233,6 +292,13 @@ struct HUD
             }
             Pos q = project(job.target(g.sim)) - center;
             disk(center + q * std::min(1., 94. / std::max(1., q.length())), 5.4, amber);
+        }
+        if (!g.sim.driving && !g.flying)
+        {
+            auto delta = project(g.sim.car) - center;
+            auto parked = center + delta * std::min(1., 92. / std::max(.1, delta.length()));
+            disk(parked, 9, dark);
+            text("P", parked.x, parked.y - 8, 14, lime, .5);
         }
         if (g.ghost.current)
         {
@@ -277,6 +343,7 @@ struct HUD
         box(x, y, 938, 568, 0x09131df6);
         box(x, y, 938, 4, lime);
         badge(x + 36, y + 38);
+        text(print("주민 의뢰    %d건 완료", g.helped), x + 505, y + 42, 17, cyan, 1);
         text("일시정지", x + 905, y + 37, 23, lime, 1);
         text("도심 스프린트", x + 36, y + 114, 28);
         text("조작", x + 566, y + 114, 28);
@@ -412,7 +479,7 @@ struct HUD
             auto p = assignment(leads[n].site).door;
             return Pos{x + 287 + p.x * 530 / 40000., y + 351 - p.y * 530 / 40000.};
         };
-        for (int j = 1; j <= i; j++)
+        for (int j = 1; j < b.done; j++)
             line(pin(j - 1), pin(j), 2, 0xc8ff3aaa);
         for (int j = 0; j < 25; j++)
         {
@@ -424,6 +491,13 @@ struct HUD
         disk(p, 15, amber);
         disk(p, 11, dark);
         disk(p, 6, amber);
+        auto& nav = job.inbound() ? job.directions : g.preview;
+        if (nav.live())
+        {
+            routeMap(nav, g.sim.car, x + 22, y + 86, 530);
+            box(x + 38, y + 101, 170, 37, dark, 5);
+            text(print("주행   %s", kilometres(nav.left).c_str()), x + 52, y + 109, 18, cyan);
+        }
         double l = x + 581;
         text(print("CASE   01      /      CHAPTER   %02d", i / 5 + 1), l, y + 98, 16, lime);
         text(b.ended() ? "서울, 그다음 날" : chapters[i / 5], l, y + 135, 37);
@@ -454,14 +528,84 @@ struct HUD
                               : "두 현장 표식을 지나 필름을 수집하세요.",
                  l, y + 416, 18);
             text("마지막 목적지에서 내려 F로 증언을 기록하세요.", l, y + 447, 18, muted);
-            box(l, y + 500, 497, 51, lime, 6);
-            text(job.story && job.active ? "ENTER     조사 계속" : "ENTER     출발지로 이동해 조사 시작",
-                 l + 249, y + 513, 20, 0x09131dff, .5);
+            bool ongoing = job.story && job.active;
+            box(l, y + 500, 280, 51, lime, 6);
+            text(ongoing ? "ENTER    계속" : "ENTER    직접 주행", l + 140, y + 514, 19, 0x09131dff, .5);
+            if (!ongoing || job.inbound())
+            {
+                box(l + 289, y + 500, 211, 51, 0x23374bff, 6);
+                text("SPACE    빠른 이동", l + 395, y + 514, 18, white, .5);
+            }
         }
         if (job.delivered && job.story)
             text(print("증거 확보   +%d KRW", job.fee), l + 116, y + 580, 15, lime);
         text("B    닫기", l, y + 580, 17, muted);
         text(print("%lld KRW", (long long)job.balance), x + 1080, y + 580, 18, amber, 1);
+    }
+    void navigate(const Game& g)
+    {
+        const auto& nav = g.dispatch.directions;
+        auto& s = g.sim;
+        double x = width - 342;
+        box(x, 32, 300, 99, dark, 10);
+        box(x, 128, 300, 3, cyan);
+        text(g.request.active()     ? print("의뢰   /   %s", names[g.request.site])
+             : g.dispatch.inbound() ? print("사건   /   %s", names[g.dispatch.site])
+                                    : "지정한 목적지",
+             x + 26, 45, 17, muted);
+        text(kilometres(nav.left), x + 282, 45, 18, cyan, 1);
+        bool back = std::abs(nav.bend) > 2.29;
+        bool straight = std::abs(nav.bend) < .7;
+        auto dir = !s.driving     ? "차량 복귀"
+                   : back         ? "유턴"
+                   : straight     ? "직진"
+                   : nav.bend > 0 ? "우회전"
+                                  : "좌회전";
+        double sign = nav.bend < 0 ? -1. : 1.;
+        Pos a{x + 45, 99}, v = straight || !s.driving ? Pos{0, -1} : Pos{sign, 0}, n{-v.y, v.x};
+        Pos end = a + v * 16;
+        if (!straight && s.driving)
+        {
+            line(a - v * 14 + Pos{0, 15}, a - v * 14, 5, cyan);
+            if (back)
+            {
+                line(end, end + Pos{0, 15}, 5, cyan);
+                line(a - v * 14, end, 5, cyan);
+                end = end + Pos{0, 15};
+                v = {0, 1};
+                n = {1, 0};
+            }
+        }
+        if (!back || !s.driving)
+            line(a - v * 16, end, 5, cyan);
+        for (double k : {-1., 1.})
+            line(end, end - v * 10 + n * (k * 10), 4, cyan);
+        text(dir, x + 85, 80, 26, white);
+        if (!s.driving)
+            text(kilometres((s.car - s.walker).length()), x + 280, 85, 20, cyan, 1);
+        else if (!straight && !back)
+            text(kilometres(nav.untilTurn), x + 280, 85, 20, cyan, 1);
+        if (g.request.active())
+        {
+            const auto& r = g.request;
+            double mid = width * .5;
+            box(mid - 184, 32, 368, 93, dark, 7);
+            text(r.note().title, mid - 156, 45, 21, white);
+            int t = int(std::ceil(r.left));
+            text(print("%02d:%02d", t / 60, t % 60), mid + 153, 43, 25, t <= 15 ? amber : lime, 1);
+            text(!s.driving         ? "차량으로 돌아가세요"
+                 : nav.left < 40    ? "목적지에서 완전히 정차하세요"
+                 : nav.rerouted > 0 ? "경로 재탐색"
+                 : r.clean          ? "무충돌 보너스    +5,000 KRW"
+                                    : "제한 시간 안에 도착하세요",
+                 mid, 83, 18, cyan, .5);
+            box(mid - 184, 122, 368 * r.left / r.budget, 3, t <= 15 ? amber : lime);
+        }
+        else if (nav.rerouted > 0)
+        {
+            box(width * .5 - 100, 43, 200, 36, dark, 5);
+            text("경로 재탐색", width * .5, 51, 18, cyan, .5);
+        }
     }
     void delivery(const Game& g)
     {
@@ -577,6 +721,24 @@ struct HUD
     }
     void draw(const Game& g)
     {
+        if (g.request.phase == Request::Offer)
+        {
+            auto& r = g.request;
+            double x = width * .5 - 438, y = height - 216;
+            box(x, y, 876, 180, 0x08131ef5, 11);
+            box(x + 10, y, 876, 4, cyan);
+            text(r.note().from, x + 32, y + 21, 18, cyan);
+            text(print("%s    /    %s    /    %.0f초", names[r.site], kilometres(r.preview.left).c_str(),
+                       r.budget),
+                 x + 840, y + 21, 18, muted, 1);
+            text(r.note().line, x + 32, y + 61, 23, white);
+            text(print("사례비    %d KRW", r.pay), x + 32, y + 122, 20, amber);
+            box(x + 465, y + 107, 202, 49, lime, 6);
+            text("ENTER    수락", x + 567, y + 120, 19, 0x09131dff, .5);
+            text("ESC    거절", x + 758, y + 120, 19, white, .5);
+            flush();
+            return;
+        }
         if (g.board)
         {
             dossier(g);
@@ -617,7 +779,11 @@ struct HUD
         badge(55, 45);
         text(names[closest], 51, 78, 19);
         text(skies[g.weather], 247, 79, 17, muted, 1);
-        if (g.dispatch.active || g.dispatch.delivered)
+        if (g.arrived > 0)
+            shadow("목적지 도착", width * .5, 150, 25, cyan, .5);
+        if (g.dispatch.directions.live())
+            navigate(g);
+        else if (g.dispatch.active || g.dispatch.delivered)
             delivery(g);
         else if (g.race.active || g.race.finished)
             sprint(g);
@@ -635,7 +801,25 @@ struct HUD
             text("M", width - 122, 40, 20, lime);
             text("지도", width - 93, 42, 17);
         }
-        if (g.time < 10 && !g.dispatch.active && !g.race.active && !g.race.finished && !g.flying && s.driving)
+        double mid = width * .5;
+        auto& request = g.request;
+        if (request.notice > 0)
+        {
+            bool success = request.phase == Request::Complete;
+            box(mid - 310, 110, 620, 100, dark, 8);
+            text(success ? print("의뢰 완료    +%d KRW", request.pay) : "제한 시간 초과", mid, 124, 22,
+                 success ? lime : amber, .5);
+            text(success ? request.note().reply : "시간이 지나서 접수가 끝났어요.", mid, 167, 19, white, .5);
+        }
+        if (!s.driving && !g.flying && !g.dispatch.active && !g.dispatch.directions.live() &&
+            request.phase == Request::Idle)
+        {
+            box(mid - 189, height - 79, 378, 43, dark, 6);
+            text(g.contact() ? "E    주민과 대화" : "하늘색 점으로 걸어가 주민 만나기", mid, height - 69, 19,
+                 cyan, .5);
+        }
+        if (g.time < 10 && !g.dispatch.active && !g.dispatch.directions.live() && !request.active() &&
+            !g.race.active && !g.race.finished && !g.flying && s.driving)
         {
             box(width * .5 - 217, height - 70, 434, 37, 0x08131ee2, 7);
             text("WASD   운전     SHIFT   부스트     ESC   메뉴", width * .5, height - 61, 18, white, .5);

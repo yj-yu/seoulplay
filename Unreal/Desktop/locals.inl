@@ -1,0 +1,63 @@
+// Included in actors(). The articulated pose is shared by the shadow pass and colour pass.
+constexpr V wardrobe[] = {{.17, .245, .34},  {.57, .135, .055}, {.018, .024, .047}, {.91, .72, .51},
+                          {.145, .355, .25}, {.042, .18, .36},  {.77, .53, .14},    {.62, .70, .75},
+                          {.23, .17, .16},   {.21, .14, .32},   {.64, .17, .24},    {.058, .068, .09}};
+for (const auto& r : g.street.people)
+{
+    V offset = at(r.point, r.h) - g.camera.eye;
+    double dist = std::sqrt(offset.dot(offset));
+    if (dist > 108 || dist < .55 || (!shadow && offset.dot(g.camera.front) < -2.))
+        continue;
+    if (std::abs(r.h - s.carZ) < 2.5)
+    {
+        auto delta = r.point - s.car;
+        Pos along = forward(s.yaw);
+        if (std::abs(delta.x * along.x + delta.y * along.y) < 2.6 &&
+            std::abs(delta.y * along.x - delta.x * along.y) < 1.35)
+            continue;
+    }
+    if (!shadow)
+    {
+        scene.set("coatTint", wardrobe[(r.seed >> 7) % 12]);
+        scene.set("trimTint", wardrobe[(r.seed >> 12) % 12]);
+    }
+    bool slim = (r.seed & 1), rain = g.weather == 2;
+    double size = .93 + (r.seed % 13) * .01;
+    bool talking = g.request.phase == Request::Offer && r.seed == g.request.speaker;
+    auto delta = s.walker - r.point;
+    double yaw = talking ? std::atan2(delta.x, delta.y) : r.yaw;
+    auto root = Mat::model(r.point, r.h + .021 + .024 * r.gait * std::cos(r.stride * 2), yaw) *
+                Mat::axes({size, 0, 0}, {0, size, 0}, {0, 0, size});
+    auto joint = [&](std::string part, const Mat& parent, V origin, double angle, double swivel = 0.) {
+        auto name = "Local" + part;
+        V pivot = models.at(name).pivot;
+        double c = std::cos(swivel), sn = std::sin(swivel);
+        Mat m = parent * Mat::axes({c, sn, 0}, {-sn, c, 0}, Up, pivot - origin) * Mat::rotate(angle);
+        draw(name, m);
+        return m;
+    };
+    V waist = models.at("LocalBody0").pivot;
+    Mat torso = joint(slim ? "Body1" : "Body0", root, {}, -.04 * r.gait + .012 * std::sin(r.clock * 2.5),
+                      .052 * r.gait * std::sin(r.stride));
+    joint(slim           ? "Head1"
+          : (r.seed & 4) ? "Head2"
+                         : "Head0",
+          torso, waist, .02 * std::sin(r.clock * 3.), talking ? 0. : r.glance);
+    for (std::string side : {"L", "R"})
+    {
+        const double phase = r.stride + (side == "L" ? 0. : 3.14159265359);
+        double step = std::sin(phase) * r.gait, bend = std::max(.0, std::cos(phase)) * r.gait;
+        Mat hip = joint("Hip" + side, root, {}, .325 * step + .22 * bend);
+        Mat knee = joint("Knee" + side, hip, models.at("LocalHip" + side).pivot, -.72 * bend - .025);
+        joint("Boot" + side, knee, models.at("LocalKnee" + side).pivot, -.31 * step + .37 * bend);
+        bool holding = rain && side == "R";
+        Mat arm = joint("Arm" + side, torso, waist, holding ? .14 : -.27 * step - .11);
+        Mat hand =
+            joint("Hand" + side, arm, models.at("LocalArm" + side).pivot, holding ? 1.77 : .22 + .15 * r.gait);
+        if (holding)
+        {
+            Mat grip = hand * Mat::rotate(-1.91, {.004, 0, -.312});
+            draw("LocalCanopy", grip * Mat::rotate(.14));
+        }
+    }
+}
