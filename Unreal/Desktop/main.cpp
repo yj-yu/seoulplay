@@ -51,6 +51,25 @@ struct Session
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             return;
         }
+        if (g.studio.open())
+        {
+            bool confirm = code == SDLK_RETURN || code == SDLK_KP_ENTER;
+            if (code == SDLK_ESCAPE || (g.studio.done() && (confirm || code == SDLK_e)))
+                g.studioReply(0);
+            else if (g.studio.page == Studio::Align)
+            {
+                if (confirm)
+                    g.studioReply(1);
+                else if (code == SDLK_LEFT || code == SDLK_RIGHT)
+                    g.studio.adjust(code == SDLK_LEFT ? -1 : 1, 0);
+                else if (code == SDLK_UP || code == SDLK_DOWN)
+                    g.studio.adjust(0, code == SDLK_UP ? -1 : 1);
+            }
+            else if (code == SDLK_1 || code == SDLK_2)
+                g.studioReply(code - SDLK_1 + 1);
+            cursor();
+            return;
+        }
         if (g.visits.open())
         {
             if (code == SDLK_ESCAPE ||
@@ -475,6 +494,16 @@ struct Session
                 if (!g.visits.open())
                     throw std::runtime_error("Resident not reachable");
             }
+        }
+        if (mode == "studio" || mode == "film" || mode == "exhibit")
+        {
+            g.visits.restore(DistrictJournal::bit(Studio::district), 0, DistrictJournal::mask);
+            g.journal.collected = g.visits.met;
+            if (mode == "exhibit")
+                g.studio.restore(2, 1);
+            g.startWalk(Studio::door + Pos{mode == "film" ? -2.8 : 6.5, 0.}, -1.57079632679);
+            if (mode == "film")
+                key(SDLK_e);
         }
         if (mode == "courier")
             g.courier();

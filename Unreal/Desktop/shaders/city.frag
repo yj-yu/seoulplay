@@ -1,5 +1,6 @@
 in vec3 P,C;in vec2 U;
-uniform int layer,captureEnv;
+uniform int layer,captureEnv,streetPhoto;
+uniform sampler2D prints;
 uniform float braking;
 uniform sampler2D normalMap;
 uniform float cycle;
@@ -79,7 +80,11 @@ void main(){
     metal*=.91+.13*tracks;
     if(weather==2)metal*=.25+.75*noise(st*4.);
  }else if(layer==6){
-    base=pow(texture(signs,U).rgb,vec3(2.2));
+    if(U.x>1.5){
+        int panel=U.x>5.5?3:streetPhoto;
+        vec2 uv=vec2((float(panel)+fract(U.x))/4.,U.y);
+        base=pow(texture(prints,uv).rgb,vec3(2.2));
+    }else base=pow(texture(signs,U).rgb,vec3(2.2));
     metal=.1;
  }
  vec3 r=reflect(-v,n);
@@ -98,7 +103,7 @@ void main(){
  if(layer==3 && U.x>=-8.1 && U.x<-6.9){
     rgb=pow(C,vec3(2.2))*(weather==3?1.85:.85);
  }
- if(layer==6&&U.y>.78){
+ if(layer==6&&U.x<1.5&&U.y>.78){
     rgb=base*(weather==3?1.63:1.12)*(.92+.08*sin(650.*U.y-time*5.));
  }
  if(layer==3 && U.x < -19.){
@@ -110,7 +115,8 @@ void main(){
  if(layer==3 && C.r>.999 && C.g>.999 && abs(C.b-.8)<.005)rgb=vec3(1.,.79,.53)*(weather==0?.62:weather==3?12.:4.);
  if(layer==3 && distance(C,vec3(178.,216.,227.)/255.)<.002)rgb+=C*(weather==3?1.62:.28);
  if(layer==7)rgb=pow(leaf.rgb,vec3(2.2))*(indirect+directColor*(.34+lit*.56));
- if(layer==6 && U.y<.78){
+ if(layer==6 && U.x>1.5)rgb=base*(weather==3?1.12:.92);
+ if(layer==6 && U.x<1.5 && U.y<.78){
     if(U.y>.5&&!gl_FrontFacing) rgb=vec3(.094,.125,.143);
     else rgb+=base*(weather==0?.42:weather==3?1.97:1.15);
  }

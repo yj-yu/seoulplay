@@ -32,6 +32,7 @@ required = [
             "font",
             "trees",
             "signs",
+            "prints",
             "roadNormal",
             "phone",
         ]

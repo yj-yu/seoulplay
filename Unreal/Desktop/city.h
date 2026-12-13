@@ -1,7 +1,7 @@
 #pragma once
 #include "ghost.h"
 #include "tread.h"
-#include "encounters.h"
+#include "shop.h"
 #include "pavilion.h"
 #include "RaceRewind.h"
 #include "Signs.h"
@@ -54,6 +54,7 @@ struct Block
         block->center = {t->east + 250., t->south + 250., 120.};
         streetLevel(t.get(), block->signs);
         pavilion(*t, block->signs);
+        photoShop(*t, block->signs);
         return block;
     }
     void upload()
@@ -156,6 +157,47 @@ struct Game
     Echo echo;
     Shelter shelter;
     Encounters visits;
+    Studio studio;
+    bool atTable() const
+    {
+        return walkingFree() && visits.answer(Studio::district) && !studio.stage &&
+               sim.walker.x < Studio::door.x && inReach(Studio::table, 2.55);
+    }
+    void studioReply(int option)
+    {
+        if (!studio.open())
+            return;
+        auto faceDoor = [&]() {
+            auto d = Studio::door - sim.walker;
+            sim.heading = look = std::atan2(d.x, d.y);
+            pitch = .12;
+        };
+        if (!option)
+        {
+            if (studio.page == Studio::Result)
+                faceDoor();
+            studio.page = Studio::Closed;
+        }
+        else if (studio.page == Studio::Align)
+        {
+            if (studio.print())
+            {
+                faceDoor();
+                write();
+            }
+        }
+        else if (studio.page == Studio::Offer)
+        {
+            int fee = studio.decide(option);
+            if (fee)
+            {
+                dispatch.balance += fee;
+                echo.arrive();
+                write();
+            }
+        }
+        paused = studio.open();
+    }
     bool walkingFree() const
     {
         return !sim.driving && !flying && !race.active && !dispatch.active && !dispatch.directions.live() &&
@@ -169,9 +211,12 @@ struct Game
     {
         if (id < DistrictStart || id >= SiteCount)
             return false;
-        Pos p = Encounters::spot(id).resident;
+        return inReach(Encounters::spot(id).resident, 3.35);
+    }
+    bool inReach(Pos p, double range) const
+    {
         auto d = p - sim.walker;
-        if (d.length() > 3.35 || std::abs(city.world.elevation(p) - sim.walkerZ) > 1.35)
+        if (d.length() > range || std::abs(city.world.elevation(p) - sim.walkerZ) > 1.35)
             return false;
         for (int i = 1; i < 10; ++i)
             if (!city.world.clear(sim.walker + d * (i * .1), .06, true))
@@ -277,10 +322,19 @@ struct Game
     }
     void talk()
     {
+        if (atTable())
+        {
+            studio.begin(visits.answer(Studio::district));
+            paused = true;
+            return;
+        }
         int id = nearbyResident();
         if (canSpeak(id))
         {
-            visits.speaker = id;
+            if (id == Studio::district && studio.stage)
+                studio.page = studio.done() ? Studio::Result : Studio::Offer;
+            else
+                visits.speaker = id;
             auto d = Encounters::spot(id).resident - sim.walker;
             look = std::atan2(d.x, d.y);
             pitch = .16;
@@ -463,7 +517,7 @@ struct Game
         out << b.done << " " << b.choices << " " << b.press << "\n";
         out << helped << " " << race.best[Neon::id] << " " << receipts << " " << echo.state << " "
             << journal.collected << " " << shelter.save() << "\n";
-        out << visits.met << " " << visits.second << "\n";
+        out << visits.met << " " << visits.second << " " << studio.stage << "\n";
     }
     void read()
     {
@@ -509,6 +563,8 @@ struct Game
             if (!(in >> met >> second))
                 met = second = 0;
             visits.restore(met, second, journal.collected);
+            int printStage = 0;
+            studio.restore((in >> printStage) ? printStage : 0, visits.answer(Studio::district));
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -567,6 +623,7 @@ struct Game
         request = {};
         shelter.speaker = -1;
         visits.speaker = -1;
+        studio.page = Studio::Closed;
         communityNotice = 0;
         echo.open = false;
         board = flying = paused = map = false;
@@ -737,6 +794,14 @@ struct Game
             pitch += (.19 - pitch) * (1 - std::exp(-dt * 4));
         }
     }
+    bool studioConversation() const
+    {
+        return studio.page == Studio::Offer || studio.page == Studio::Result;
+    }
+    int portraitSite() const
+    {
+        return studioConversation() ? Studio::district : visits.speaker;
+    }
     void aim(double aspect)
     {
         V dir = at(forward(look)) * std::cos(pitch) - Up * std::sin(pitch);
@@ -750,7 +815,7 @@ struct Game
         double h = sim.ground(p);
         double dist = sim.driving ? (view == 1 ? 11. : 7.16 + .52 * fovKick) : (view == 1 ? 5.7 : 3.6);
         double focus = sim.driving ? 1.03 : 1.22;
-        if (request.phase == Request::Offer || shelter.open() || visits.open())
+        if (request.phase == Request::Offer || shelter.open() || visits.open() || studioConversation())
         {
             double back = 1.;
             for (const auto& r : street.people)
@@ -758,8 +823,8 @@ struct Game
                     back = std::clamp(3.25 - (r.point - p).length(), 0., 2.55);
             if (shelter.open())
                 back = std::clamp(3.25 - (shelter.point(shelter.speaker) - p).length(), 0., 2.55);
-            if (visits.open())
-                back = std::clamp(3.25 - (Encounters::spot(visits.speaker).resident - p).length(), 0., 2.8);
+            if (visits.open() || studioConversation())
+                back = std::clamp(3.25 - (Encounters::spot(portraitSite()).resident - p).length(), 0., 2.8);
             for (double i = .25; i < back; i += .25)
                 if (!city.world.clear(p - forward(look) * i, .22, true))
                 {

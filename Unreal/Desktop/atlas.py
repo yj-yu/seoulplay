@@ -5,6 +5,7 @@ import struct
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+from prints import print_roll
 
 here = Path(__file__).resolve().parent
 out = here / "data"
@@ -94,6 +95,7 @@ for i,(name,tag,tone) in enumerate([
     draw.text((277,y+46),name,font=kr(47),anchor="mm",fill="white")
     draw.text((277,y+94),tag,font=kr(24),anchor="mm",fill=tone)
 save(img, "signs")
+save(print_roll(), "prints")
 en = ImageFont.truetype(
     os.environ.get("LATIN_FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"), 54
 )

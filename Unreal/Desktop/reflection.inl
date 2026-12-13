@@ -62,6 +62,8 @@ void surfacePass(const Game& g)
     city.set("office", 1);
     city.set("asphalt", 6);
     city.set("signs", 7);
+    city.set("prints", 15);
+    city.set("streetPhoto", g.studio.stage == 2 ? g.visits.answer(Studio::district) : 0);
     city.set("trees", 10);
     city.set("normalMap", 13);
     city.set("chassis", at(g.sim.car, g.sim.map.height(g.sim.car, g.sim.carZ)));

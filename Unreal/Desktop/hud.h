@@ -54,6 +54,7 @@ struct HUD
         program.use();
         program.set("textAtlas", atlas);
         program.set("city", 9);
+        program.set("prints", 15);
         Uniform2f(program.loc("canvas"), width, height);
         BindVertexArray(buffer.vao);
         BindBuffer(GL_ARRAY_BUFFER, buffer.buffers[0]);
@@ -289,7 +290,11 @@ struct HUD
             text(choice ? "내가 건넨 말" : "주민과의 만남", r, base + 472, 17, cyan);
             text(choice ? Encounters::story(site).answer[choice - 1] : "하늘색 표식에서 E / LB", r, base + 512,
                  15);
-            text(choice ? "다시 대화할 수 있어요" : "결정은 바로 저장됩니다", r, base + 548, 15, muted);
+            text(site == Studio::district && choice
+                     ? (g.studio.done() ? "두 번째 인화 완료" : "사진관 후속 의뢰")
+                 : choice ? "다시 대화할 수 있어요"
+                          : "결정은 바로 저장됩니다",
+                 r, base + 548, 15, muted);
             box(r, base + 608, 210, 48, lime, 6);
             text("SPACE / A    도보 탐방", r + 108, base + 621, 16, dark, .5);
             text(!g.canRoute()               ? "이동 시 임무 종료"
@@ -402,7 +407,10 @@ struct HUD
         }
         if (int id = g.nearbyResident(); id >= 0)
         {
-            auto delta = project(Encounters::spot(id).resident) - center;
+            auto delta = project(id == Studio::district && g.visits.answer(id) && !g.studio.stage
+                                     ? Studio::table
+                                     : Encounters::spot(id).resident) -
+                         center;
             Pos pin = center + delta * std::min(1., 91. / std::max(1., delta.length()));
             disk(pin, 9, dark);
             disk(pin, 6, cyan);
@@ -515,7 +523,9 @@ struct HUD
             box(x + 36, y + 326, 487, 75, 0x112131ff);
             text(answer ? "내가 건넨 말" : "서울의 목소리", x + 52, y + 335, 17, cyan);
             text(answer ? story.answer[answer - 1] : entry.benefit, x + 52, y + 365, 19);
-            text(print("만난 주민    %02d / 25", g.visits.count()), x + 52, y + 435, 19, lime);
+            text(id == Studio::district && answer ? g.studio.goal()
+                                                  : print("만난 주민    %02d / 25", g.visits.count()),
+                 x + 52, y + 435, 19, lime);
         }
         else
         {
@@ -559,7 +569,8 @@ struct HUD
         box(x, y, 938, 568, 0x09131df6);
         box(x, y, 938, 4, lime);
         badge(x + 36, y + 38);
-        text(print("주민 의뢰    %d건 완료", g.helped + int(g.shelter.reported)), x + 505, y + 42, 17, cyan, 1);
+        text(print("주민 의뢰    %d건 완료", g.helped + int(g.shelter.reported) + int(g.studio.done())),
+             x + 505, y + 42, 17, cyan, 1);
         text("일시정지", x + 905, y + 37, 23, lime, 1);
         text("조작", x + 566, y + 114, 28);
         bool walking = !g.sim.driving && !g.flying;
@@ -1108,6 +1119,92 @@ struct HUD
         }
         text("ESC / B    돌아가기", x + 910, height - 81, 16, muted, 1);
     }
+    void lightTable(const Game& g)
+    {
+        auto& s = g.studio;
+        int photo = g.visits.answer(Studio::district);
+        double x = width * .5 - 550, y = height * .5 - 321;
+        box(0, 0, width, height, 0x030b10d4);
+        box(x, y, 1100, 642, 0x101d26fc);
+        box(x, y, 1100, 4, amber);
+        text("오후사진관", x + 34, y + 23, 26);
+        text("중구    /    두 번째 인화", x + 213, y + 31, 17, amber);
+        text(photo == 1 ? "01    AI 복원본" : "02    필름 원본", x + 1063, y + 27, 20, cyan, 1);
+        double w = 171, h = 456;
+        box(x + 31, y + 85, 708, h, 0x071017ff);
+        for (int i = 0; i < 4; ++i)
+        {
+            double col = x + 40 + 173 * i;
+            int shift = s.offset[i];
+            double trim = std::abs(shift) * .09;
+            box(col, y + 85 + std::max(shift, 0) * .09 * h, w, h * (1 - trim), white, 0,
+                4. + (photo + i * .25 + .0005) / 4., .001 + std::max(-shift, 0) * .09, .249 / 4., .998 - trim);
+            U tint = i == s.selected ? amber : !shift ? cyan : muted;
+            box(col, y + 548, w, 4, tint);
+            text(i ? print("%02d", i) : "기준", col + w * .5, y + 562, 17, tint, .5);
+            if (i == s.selected)
+                for (double edge : {col, col + w - 3})
+                    box(edge, y + 85, 3, h, amber);
+        }
+        x += 778;
+        text("필름 조각 맞추기", x, y + 95, 24);
+        text("첫 조각은 고정돼 있어요.", x, y + 149, 18, muted);
+        text("다리와 강의 높이를 맞추세요.", x, y + 182, 18, muted);
+        text("왼쪽 / 오른쪽     조각 선택", x, y + 249, 18);
+        text("위 / 아래           높이 조절", x, y + 286, 18);
+        text("방향키 또는 패드 십자키", x, y + 323, 16, muted);
+        text(print("정렬    %d / 3", s.matches()), x, y + 398, 22, cyan);
+        bool ready = s.matches() == 3;
+        box(x, y + 460, 284, 55, ready ? lime : 0x263b47ff, 5);
+        text("ENTER / A    인화하기", x + 142, y + 476, 19, ready ? dark : muted, .5);
+        if (s.hint)
+            text("어긋난 조각을 먼저 맞추세요.", x, y + 530, 17, amber);
+        text("ESC / B    그만두기", x, y + 585, 17, muted);
+    }
+    void exhibition(const Game& g)
+    {
+        const auto& s = g.studio;
+        bool restored = g.visits.answer(Studio::district) == 1;
+        double x = width * .5 - 474, y = height - (s.done() ? 250 : 322);
+        box(x, y, 948, height - y - 33, 0x07151ff9, 7);
+        box(x + 7, y, 948, 3, amber);
+        text("은채", x + 34, y + 19, 25);
+        text(restored ? "AI 복원본" : "필름 원본", x + 154, y + 25, 17, cyan);
+        text("두 번째 인화    /    중구", x + 912, y + 23, 18, amber, 1);
+        if (!s.done())
+        {
+            text("동생이랑 얘기했어요. 청람문화재단 골목전에 이 사진을 내 볼까 해요.", x + 34, y + 65, 20);
+            text("전시료로 이웃 사진도 복원해 줄 수 있어요. 대신 재단에 얼굴이 10년간 남아요.", x + 34, y + 98,
+                 20);
+            text(restored ? "엄마가 짓지 않은 미소가 엄마 얼굴로 기억될 수도 있겠죠."
+                          : "흐린 원본을 그대로 걸자고 했어요. 재단은 보관용으로 얼굴을 복원한대요.",
+                 x + 34, y + 131, 20);
+            text("1 / A    골목전 출품     18,000원", x + 34, y + 195, 19, lime);
+            text("2 / X    가족만 소장     12,000원", x + 490, y + 195, 19, lime);
+            text("결정과 사례비는 바로 저장됩니다", x + 34, y + 244, 16, muted);
+            text("ESC / B    결정 미루기", x + 912, y + 244, 16, muted, 1);
+        }
+        else
+        {
+            if (s.stage == 2)
+            {
+                text("가게 오른쪽에 걸었어요. 옆집 할머니 결혼사진도 이제 고칠 수 있어요.", x + 34, y + 67, 21);
+                text(restored ? "누가 엄마 웃는 모습이 나랑 닮았대요. 그 표정은 기계가 만든 건데."
+                              : "전시된 사진은 그대로예요. 그런데 재단 검색창엔 선명한 얼굴이 떠요.",
+                     x + 34, y + 105, 21);
+            }
+            else
+            {
+                text("가게에는 그날의 풍경만 걸었어요. 옆집 사진은 돈이 모이면 고쳐 드리려고요.", x + 34,
+                     y + 67, 21);
+                text(restored ? "동생은 웃는 사진을 침대 옆에 뒀어요. 가족끼리만 아는 표정으로 남겠죠."
+                              : "동생이 돋보기를 가져왔어요. 엄마 코트의 단추를 같이 세어 봤어요.",
+                     x + 34, y + 105, 21);
+            }
+            text("ENTER / A    대화 마치기", x + 34, y + 163, 18, lime);
+            text(print("지급 완료    %d원", s.reward()), x + 912, y + 163, 17, amber, 1);
+        }
+    }
     void interview(const Game& g)
     {
         int id = g.visits.speaker, answer = g.visits.answer(id);
@@ -1137,7 +1234,9 @@ struct HUD
         {
             text(print("내가 건넨 말    /    %s", story.answer[answer - 1]), x + 34, y + 65, 17, muted);
             text(story.response[answer - 1], x + 34, y + 101, 21);
-            text("ENTER / A    대화 마치기", x + 34, y + 160, 18, lime);
+            text(id == Studio::district ? "ENTER / A    옆 사진관에서 한 장 더 인화하기"
+                                        : "ENTER / A    대화 마치기",
+                 x + 34, y + 160, 18, lime);
             text(print("만난 주민    %02d / 25", g.visits.count()), x + 905, y + 160, 17, cyan, 1);
         }
     }
@@ -1146,23 +1245,40 @@ struct HUD
         auto& entry = DistrictJournal::entry(id);
         Pos p = Encounters::spot(id).resident;
         const bool met = g.visits.answer(id);
+        bool studio = id == Studio::district && met;
+        bool work = studio && !g.studio.stage;
+        bool inside = g.sim.walker.x < Studio::door.x && std::abs(g.sim.walker.y - Studio::door.y) < 4.9 &&
+                      g.sim.walker.x > Studio::door.x - 6;
+        if (work)
+            p = inside ? Studio::table : Studio::door;
+        else if (studio && inside && g.studio.stage == 1)
+            p = Studio::door;
         double x = width - 360;
         box(x, 32, 324, 126, 0x07141dec, 9);
         box(x, 32, 4, 126, cyan);
-        text(entry.title, x + 23, 46, 22);
+        text(studio ? "두 번째 인화" : entry.title, x + 23, 46, 22);
         text(names[id], x + 302, 50, 16, cyan, 1);
-        text(met ? "대화 기록 저장됨" : print("%s 만나기", entry.speaker), x + 23, 85, 19, lime);
-        text(print("만난 주민  %02d / 25      M  서울 지도", g.visits.count()), x + 23, 119, 16, muted);
+        text(studio ? g.studio.goal()
+             : met  ? "대화 기록 저장됨"
+                    : print("%s 만나기", entry.speaker),
+             x + 23, 85, 19, lime);
+        text(work ? "사진관 안 작업대에서 E / LB"
+                  : print("만난 주민  %02d / 25      M  서울 지도", g.visits.count()),
+             x + 23, 119, 16, muted);
         auto& c = g.camera;
         V d = at(p, g.city.world.elevation(p) + 2.12) - c.eye;
         double depth = c.front.dot(d), k = height * .5 * c.scale / std::max(.5, depth), dx = c.across.dot(d);
         double px =
             depth < .5 ? (dx > 0 ? width - 106. : 106.) : std::clamp(width * .5 + dx * k, 106., width - 106.);
         double py = depth < .5 ? height * .55 : std::clamp(height * .5 - c.up.dot(d) * k, 202., height - 204.);
-        U color = g.canSpeak(id) ? lime : cyan;
+        U color = (work ? g.atTable() : g.canSpeak(id)) ? lime : cyan;
         box(px - 82, py - 35, 164, 33, dark, 6);
-        text(print("%s    %.0f m", Encounters::story(id).name, (p - g.sim.walker).length()), px, py - 29, 17,
-             color, .5);
+        text(print("%s    %.0f m",
+                   work                                      ? (inside ? "작업대" : "사진관")
+                   : studio && inside && g.studio.stage == 1 ? "출구"
+                                                             : Encounters::story(id).name,
+                   (p - g.sim.walker).length()),
+             px, py - 29, 17, color, .5);
         for (double side : {-1., 1.})
             line({px, py + 10}, {px + side * 8, py + 3}, 3, color);
     }
@@ -1230,19 +1346,31 @@ struct HUD
         if (!g.dispatch.active && !g.dispatch.directions.live() && g.request.phase == Request::Idle)
         {
             box(mid - 220, height - 79, 440, 43, dark, 6);
-            text(g.canSpeak(id)                    ? print("E / LB    %s   대화", Encounters::story(id).name)
-                 : nearId >= 0                     ? print("E / LB    %s   %s", Shelter::names[nearId],
-                                                           nearId == Shelter::Book ? "조사" : "대화")
+            text(g.atTable()      ? "E / LB    작업대에서 사진 인화"
+                 : g.canSpeak(id) ? print("E / LB    %s   대화", Encounters::story(id).name)
+                 : nearId >= 0    ? print("E / LB    %s   %s", Shelter::names[nearId],
+                                          nearId == Shelter::Book ? "조사" : "대화")
+                 : id == Studio::district && g.visits.answer(id) && !g.studio.done()
+                     ? "하늘색 표식으로 걸어가세요"
                  : id >= 0 && !g.visits.answer(id) ? "하늘색 표식으로 걸어가세요"
                  : g.contact()                     ? "E / LB    주민과 대화"
                  : g.localWalk()
                      ? (q.reported ? "B    사건 기록     M    서울 지도" : "주황색 표식으로 걸어가세요")
                      : "M / VIEW    동네 탐방    4    강남역",
-                 mid, height - 69, 19, nearId >= 0 || g.canSpeak(id) ? lime : cyan, .5);
+                 mid, height - 69, 19, nearId >= 0 || g.canSpeak(id) || g.atTable() ? lime : cyan, .5);
         }
     }
     void draw(const Game& g)
     {
+        if (g.studio.open())
+        {
+            if (g.studio.page == Studio::Align)
+                lightTable(g);
+            else
+                exhibition(g);
+            flush();
+            return;
+        }
         if (g.visits.open())
         {
             interview(g);

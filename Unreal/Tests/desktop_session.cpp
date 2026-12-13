@@ -637,6 +637,113 @@ int main(int argc, char** argv)
         assert(restored.shelter.reported && restored.echo.state == 3 && restored.journal.total() == 25);
         assert(restored.dispatch.balance == oldBalance + 100000);
         std::cout << "Verified 25 pedestrian approaches, resident choices, revisits and shared rewards\n";
+        // Alpha 13 stops after the interview bits. Preserve its selected photo.
+        std::ifstream saved13(g.save);
+        std::string alpha13((std::istreambuf_iterator<char>(saved13)), {});
+        saved13.close();
+        alpha13.resize(alpha13.rfind(' '));
+        auto walkStudio = [&](Pos point) {
+            for (int step = 0; step < 650; ++step)
+            {
+                Pos d = point - g.sim.walker;
+                if (d.length() < .10)
+                    return;
+                g.look = std::atan2(d.x, d.y);
+                g.tick({1., 0., g.look, true}, 0, 1. / 60);
+            }
+            std::cerr << "Studio path blocked at " << g.sim.walker.x << " " << g.sim.walker.y << "\n";
+            assert(false);
+        };
+        constexpr int district = Studio::district;
+        const auto photographer = Encounters::spot(district).resident;
+        for (int photo : {2, 1})
+            for (int option : {1, 2})
+            {
+                std::ofstream(g.save) << alpha13 << "\n";
+                g.read();
+                assert(!g.studio.stage && g.visits.answer(district) == 2 && g.shelter.reported);
+                if (photo == 1)
+                    g.visits.second &= ~DistrictJournal::bit(district);
+                auto balance = g.dispatch.balance;
+                g.fastTravel(district);
+                approach(district);
+                press(SDLK_RETURN);
+                auto carBefore = g.sim.car;
+                walkStudio(Studio::door + Pos{6.5, 0});
+                g.look = -1.57079632679;
+                if (photo == 1 && option == 1)
+                    snap("studio");
+                walkStudio(Studio::door);
+                walkStudio(Studio::door + Pos{-2.95, 0});
+                assert(g.atTable());
+                press(SDLK_e);
+                assert(g.studio.page == Studio::Align && g.paused);
+                press(SDLK_RETURN);
+                assert(g.studio.hint && !g.studio.stage);
+                press(SDLK_ESCAPE);
+                assert(!g.paused && !g.studio.stage);
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                if (option == 1)
+                    snap(photo == 1 ? "restoration" : "film");
+                for (int col = 1; col <= 3; ++col)
+                {
+                    assert(g.studio.selected == col);
+                    int steps = g.studio.offset[col];
+                    for (int n = 0; n < std::abs(steps); ++n)
+                    {
+                        if (photo == 1)
+                            press(steps > 0 ? SDLK_UP : SDLK_DOWN);
+                        else
+                            button(steps > 0 ? SDL_CONTROLLER_BUTTON_DPAD_UP : SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+                    }
+                    if (photo == 1)
+                        press(SDLK_RIGHT);
+                    else
+                        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+                }
+                assert(g.studio.matches() == 3);
+                if (photo == 1)
+                    press(SDLK_RETURN);
+                else
+                    button(SDL_CONTROLLER_BUTTON_A);
+                assert(!g.paused && !g.studio.open() && !g.atTable());
+                restored.read();
+                assert(restored.studio.stage == 1 && restored.visits.answer(district) == photo &&
+                       restored.dispatch.balance == balance);
+                assert(!g.sim.driving && (g.sim.car - carBefore).length() < .01);
+                walkStudio(Studio::door);
+                walkStudio(photographer + Pos{-2.35, 0});
+                press(SDLK_e);
+                assert(g.studio.page == Studio::Offer);
+                if (photo == 2 && option == 1)
+                    snap("offer");
+                button(SDL_CONTROLLER_BUTTON_B);
+                assert(!g.paused && g.studio.stage == 1);
+                press(SDLK_e);
+                if (option == 1)
+                    press(SDLK_1);
+                else
+                    button(SDL_CONTROLLER_BUTTON_X);
+                const auto fee = option == 1 ? 18000 : 12000;
+                assert(g.studio.page == Studio::Result && g.dispatch.balance == balance + fee);
+                if (photo == 1 && option == 1)
+                    snap("fee");
+                press(SDLK_RETURN);
+                assert(!g.paused);
+                if (photo == 1)
+                    snap(option == 1 ? "publicPrint" : "privatePrint");
+                g.fastTravel(district);
+                g.read();
+                assert(g.studio.stage == option + 1 && g.visits.answer(district) == photo);
+                walkStudio(photographer + Pos{0, 2.4});
+                press(SDLK_e);
+                assert(g.studio.page == Studio::Result);
+                press(SDLK_1);
+                press(SDLK_RETURN);
+                assert(!g.paused && g.dispatch.balance == balance + fee && g.studio.stage == option + 1);
+            }
+        std::cout << "Verified photo shop access, strip alignment, deferred decision, all four outcomes and "
+                     "Alpha 13 restore\n";
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

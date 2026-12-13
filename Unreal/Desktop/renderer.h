@@ -25,6 +25,7 @@ struct Renderer
         asset(5, "Plate");
         asset(6, "asphalt");
         asset(7, "signs");
+        asset(15, "prints");
         asset(8, "font", true);
         asset(9, "SeoulMap");
         asset(10, "trees");
@@ -293,10 +294,10 @@ struct Renderer
             for (const auto& person : g.street.people)
                 if (person.seed == g.request.speaker)
                     focus = (at(person.point, person.h + 1.55) - cam.eye).dot(cam.front);
-        if (g.shelter.open() || g.visits.open())
+        if (g.shelter.open() || g.visits.open() || g.studioConversation())
         {
-            Pos q = g.visits.open() ? Encounters::spot(g.visits.speaker).resident
-                                    : g.shelter.point(g.shelter.speaker);
+            Pos q = !g.shelter.open() ? Encounters::spot(g.portraitSite()).resident
+                                      : g.shelter.point(g.shelter.speaker);
             focus = (at(q, g.city.world.elevation(q) + 1.5) - cam.eye).dot(cam.front);
         }
         sky.set("focus", focus);

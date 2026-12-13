@@ -12,7 +12,7 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
     Sidewalk::Resident fixed;
     if (self)
     {
-        if (s.driving || (!shadow && (g.shelter.open() || g.visits.open() ||
+        if (s.driving || (!shadow && (g.shelter.open() || g.visits.open() || g.studioConversation() ||
                                       g.request.phase == Request::Offer || (!g.flying && g.view == 2))))
             continue;
         fixed.point = s.walker;
@@ -49,6 +49,14 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
     double dist = std::sqrt(offset.dot(offset));
     if (dist > 108 || dist < .55 || (!shadow && offset.dot(g.camera.front) < -2.))
         continue;
+    // A pedestrian between the follow camera and the player can fill the screen.
+    if (!shadow && !self && !s.driving && !g.flying && g.view != 2 && !g.paused)
+    {
+        auto relative = r.point - s.walker;
+        if (Flow::dot(relative, forward(g.look)) < -.15 && dist < 3.45 &&
+            std::abs(offset.dot(g.camera.across)) < 1.2)
+            continue;
+    }
     if (!self && std::abs(r.h - s.carZ) < 2.5)
     {
         auto delta = r.point - s.car;
@@ -67,9 +75,11 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
     }
     bool slim = (r.seed & 1), rain = g.weather == 2;
     double size = .93 + (r.seed % 13) * .01;
-    bool talking = index < 0 ? !self && ((witness ? g.visits.open() : g.shelter.speaker == role) ||
-                                         ((s.walker - r.point).length() < 4 && !s.driving))
-                             : g.request.phase == Request::Offer && r.seed == g.request.speaker;
+    bool talking =
+        index < 0
+            ? !self && ((witness ? (g.visits.open() || g.studioConversation()) : g.shelter.speaker == role) ||
+                        ((s.walker - r.point).length() < 4 && !s.driving))
+            : g.request.phase == Request::Offer && r.seed == g.request.speaker;
     auto delta = s.walker - r.point;
     double yaw = talking ? std::atan2(delta.x, delta.y) : r.yaw;
     auto root = Mat::model(r.point, r.h + .021 + .024 * r.gait * std::cos(r.stride * 2), yaw) *
