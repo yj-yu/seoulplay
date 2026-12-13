@@ -326,7 +326,7 @@ struct HUD
             line(p, p + Pos{std::sin(g.sim.yaw), -std::cos(g.sim.yaw)} * 13, 3, cyan);
             return;
         }
-        double scale = g.flying ? .155 : .55;
+        double scale = g.flying ? .155 : !g.sim.driving ? 1.8 : .55;
         auto project = [&](Pos p) {
             auto q = p - here;
             return center + Pos{Flow::dot(q, right(g.look)), -Flow::dot(q, forward(g.look))} * scale;
@@ -370,6 +370,14 @@ struct HUD
                 }
             }
         }
+        if (g.localWalk())
+            for (int i = 0; i < Shelter::Count; ++i)
+            {
+                auto offset = project(g.shelter.point(i)) - center;
+                Pos pin = center + offset * std::min(1., 91. / std::max(1., offset.length()));
+                disk(pin, 7, dark);
+                disk(pin, 5, g.shelter.marked(i) ? amber : muted);
+            }
         for (auto& c : g.flow.cars)
         {
             auto p = project(c.p);
@@ -453,6 +461,39 @@ struct HUD
             for (Pos p : {center + face * 13, center + side * (sign * 8) - face * 8, center - face * 4})
                 vertex(p.x, p.y, lime);
     }
+    void fieldNotes(const Game& g, double x, double y)
+    {
+        auto& q = g.shelter;
+        text("한 자리의 밤", x + 36, y + 114, 28);
+        text("강남역   /   야간 쉼터", x + 506, y + 124, 17, amber, 1);
+        box(x + 36, y + 166, 487, 76, 0x192734ff);
+        text(q.goal(), x + 52, y + 175, 20, lime);
+        text(q.ending ? print("선택    %s", Shelter::results[q.ending])
+                      : "광장으로 돌아가기    /    메뉴를 닫고 4",
+             x + 52, y + 210, 16, muted);
+        const char* notes[] = {"막차에 탄 손님의 자리가 남아 있다.", "주소가 없어서 대기 명단에 오르지 못했다.",
+                               "대기실을 열면 위치가 일 년간 저장된다."};
+        for (int id = Shelter::Robot; id <= Shelter::Book; ++id)
+        {
+            double top = y + 253 + (id - 1) * 78;
+            box(x + 36, top, 487, 71, 0x112131ff);
+            text(Shelter::names[id], x + 52, top + 9, 18, q.heard(id) ? cyan : muted);
+            text(q.heard(id) ? notes[id - 1] : "아직 기록 없음", x + 52, top + 37, 17,
+                 q.heard(id) ? white : muted);
+        }
+        const char* keys[] = {"WASD    이동     SHIFT    달리기",
+                              "E / LB    대화 및 조사",
+                              "ENTER / A    기록",
+                              "1 · 2 · 3 / A · X · Y    결정",
+                              "ESC / B    대화 중단",
+                              "B    사건 기록",
+                              "M    서울 지도",
+                              "F    승하차     C    시점",
+                              "T    날씨       N    소리",
+                              "F11    전체 화면"};
+        for (int i = 0; i < int(std::size(keys)); ++i)
+            text(keys[i], x + 566, y + 170 + i * 31, 18);
+    }
     void controls(const Game& g)
     {
         box(0, 0, width, height, 0x020912b9);
@@ -460,33 +501,43 @@ struct HUD
         box(x, y, 938, 568, 0x09131df6);
         box(x, y, 938, 4, lime);
         badge(x + 36, y + 38);
-        text(print("주민 의뢰    %d건 완료", g.helped), x + 505, y + 42, 17, cyan, 1);
+        text(print("주민 의뢰    %d건 완료", g.helped + int(g.shelter.reported)), x + 505, y + 42, 17, cyan, 1);
         text("일시정지", x + 905, y + 37, 23, lime, 1);
-        text("도심 스프린트", x + 36, y + 114, 28);
         text("조작", x + 566, y + 114, 28);
-        for (int i = 0; i < TotalEvents; ++i)
+        bool walking = !g.sim.driving && !g.flying;
+        if (walking)
+            fieldNotes(g, x, y);
+        else
         {
-            double top = y + 166 + i * 65;
-            box(x + 36, top, 487, 59, 0x192734ff);
-            text(print("F%d", i + 1), x + 50, top + 19, 25, lime);
-            text(i == Neon::id ? "강남 스카이라인" : names[course(i).site], x + 125, top + 9, 21);
-            text(course(i).title, x + 125, top + 38, 13, muted);
-            auto best = g.race.best[i];
-            text(best ? print("%.2f s", best) : "--", x + 500, top + 22, 20,
-                 best && best <= course(i).gold ? amber : white, 1);
-        }
-        int lineNo = 0;
-        for (auto s :
-             {"W A S D    운전 / 이동", "SHIFT    부스트 / 달리기", "SPACE    핸드브레이크",
-              "F    승하차     C    시점", "T    날씨       G    차고     P    도색",
-              "V    비행       Q / E    높이", "M    지도       1 - 9    이동", "R    복귀       J    도전",
-              "H    화면 표시     N    소리", "F11    전체 화면", "Z    경기 되감기   /   2회"})
-        {
-            text(s, x + 566, y + 170 + lineNo++ * 31, 19);
+            text("도심 스프린트", x + 36, y + 114, 28);
+            for (int i = 0; i < TotalEvents; ++i)
+            {
+                double top = y + 166 + i * 65;
+                box(x + 36, top, 487, 59, 0x192734ff);
+                text(print("F%d", i + 1), x + 50, top + 19, 25, lime);
+                text(i == Neon::id ? "강남 스카이라인" : names[course(i).site], x + 125, top + 9, 21);
+                text(course(i).title, x + 125, top + 38, 13, muted);
+                auto best = g.race.best[i];
+                text(best ? print("%.2f s", best) : "--", x + 500, top + 22, 20,
+                     best && best <= course(i).gold ? amber : white, 1);
+            }
+            int lineNo = 0;
+            for (auto s :
+                 {"W A S D    운전 / 이동", "SHIFT    부스트 / 달리기", "SPACE    핸드브레이크",
+                  "F    승하차     C    시점", "T    날씨       G    차고     P    도색",
+                  "V    비행       Q / E    높이", "M    지도       1 - 9    이동", "R    복귀       J    도전",
+                  "H    화면 표시     N    소리", "F11    전체 화면", "Z    경기 되감기   /   2회"})
+            {
+                text(s, x + 566, y + 170 + lineNo++ * 31, 19);
+            }
         }
         text("ESC   계속", x + 36, y + 511, 20, lime);
-        text(print("K   필름 배달    %d/34    %lld KRW", g.dispatch.count(), (long long)g.dispatch.balance),
-             x + 232, y + 511, 19, amber);
+        if (walking)
+            text(print("B   사건 기록     /     %lld KRW", (long long)g.dispatch.balance), x + 232, y + 511, 19,
+                 amber);
+        else
+            text(print("K   필름 배달    %d/34    %lld KRW", g.dispatch.count(), (long long)g.dispatch.balance),
+                 x + 232, y + 511, 19, amber);
         text("X   게임 종료", x + 903, y + 511, 20, white, 1);
     }
     void sprint(const Game& g)
@@ -968,8 +1019,115 @@ struct HUD
         }
         flush(14);
     }
+    void conversation(const Game& g)
+    {
+        auto& q = g.shelter;
+        double x = width * .5 - 472, y = height - (q.choice() ? 302. : 241.);
+        box(x, y, 944, height - y - 33, 0x06151ff5, 10);
+        box(x + 10, y, 944, 3, amber);
+        text(Shelter::names[q.speaker], x + 36, y + 20, 25, white);
+        text(Shelter::roles[q.speaker], x + 178, y + 25, 17, cyan);
+        text("한 자리의 밤    /    강남역", x + 910, y + 24, 17, amber, 1);
+        auto lines = q.lines();
+        text(lines.first, x + 36, y + 70, 22);
+        text(lines.second, x + 36, y + 106, 22);
+        if (q.choice())
+        {
+            text("1 / A    예약 유지", x + 36, y + 167, 20, lime);
+            text("2 / X    재호에게 배정", x + 309, y + 167, 20, lime);
+            if (q.extra())
+                text("3 / Y    실명으로 당직 서기", x + 600, y + 167, 20, lime);
+            text("선택은 바로 저장됩니다", x + 36, y + 221, 16, muted);
+        }
+        else
+        {
+            const char* action = !q.accepted && q.speaker == Shelter::Host ? "돕겠다고 한다"
+                                 : q.ending && !q.reported && q.speaker == q.follow()
+                                     ? "결과 확인   +12,000 KRW"
+                                 : !q.heard(q.speaker) && q.speaker != Shelter::Host ? "기록하기"
+                                                                                     : "대화 마치기";
+            text(print("ENTER / A     %s", action), x + 36, y + 159, 19, lime);
+        }
+        text("ESC / B    돌아가기", x + 910, height - 81, 16, muted, 1);
+    }
+    void foot(const Game& g)
+    {
+        auto& q = g.shelter;
+        double mid = width * .5;
+        int nearId = g.neighbour();
+        if (g.localWalk())
+        {
+            double x = width - 360;
+            box(x, 32, 324, 126, 0x07141dec, 9);
+            box(x, 32, 4, 126, amber);
+            text("한 자리의 밤", x + 23, 46, 22, white);
+            text(q.reported ? Shelter::results[q.ending] : "강남역", x + 302, 50, 16, amber, 1);
+            text(q.goal(), x + 23, 85, 19, lime);
+            text(q.reported    ? "주민들과 다시 대화할 수 있어요"
+                 : !q.accepted ? "WASD 이동    SHIFT 달리기"
+                 : q.ending    ? "결과를 확인하면 의뢰 완료"
+                 : q.extra()   ? "수기 장부 확보"
+                               : "선택 조사   /   쉼터 안 장부",
+                 x + 23, 119, 16, muted);
+            Pos labels[Shelter::Count];
+            int used = 0;
+            for (int i = 0; i < Shelter::Count; ++i)
+            {
+                Pos p = q.point(i);
+                double dist = (p - g.sim.walker).length();
+                if (i != nearId && !q.marked(i))
+                    continue;
+                auto& c = g.camera;
+                V d = at(p, g.city.world.elevation(p) + (i == Shelter::Book ? 1.56 : 2.2)) - c.eye;
+                double z = c.front.dot(d), k = height * .5 * c.scale / std::max(.5, z);
+                double dx = c.across.dot(d);
+                double px = std::clamp(mid + dx * k, 100., width - 100.);
+                double py = std::clamp(height * .5 - c.up.dot(d) * k, 201., height - 204.);
+                if (z < .5)
+                {
+                    px = dx > 0 ? width - 100. : 100.;
+                    py = height * .55;
+                }
+                double step = py > height * .5 ? -53 : 53;
+                for (int j = 0; j < used; ++j)
+                    if (std::abs(labels[j].x - px) < 162 && std::abs(labels[j].y - py) < 50)
+                    {
+                        py += step;
+                        j = -1;
+                    }
+                labels[used++] = {px, py};
+                U tone = i == nearId ? lime : amber;
+                box(px - 78, py - 35, 156, 33, dark, 6);
+                text(print("%s   %.0f m", Shelter::names[i], dist), px, py - 29, 16, tone, .5);
+                for (double side : {-1., 1.})
+                    line({px, py + 10}, {px + side * 8, py + 3}, 3, tone);
+            }
+        }
+        if (g.communityNotice > 0)
+        {
+            box(mid - 196, 69, 392, 53, dark, 6);
+            text("한 자리의 밤 완료    +12,000 KRW", mid, 83, 20, amber, .5);
+        }
+        if (!g.dispatch.active && !g.dispatch.directions.live() && g.request.phase == Request::Idle)
+        {
+            box(mid - 220, height - 79, 440, 43, dark, 6);
+            text(nearId >= 0   ? print("E / LB    %s   %s", Shelter::names[nearId],
+                                       nearId == Shelter::Book ? "조사" : "대화")
+                 : g.contact() ? "E / LB    주민과 대화"
+                 : g.localWalk()
+                     ? (q.reported ? "B    사건 기록     M    서울 지도" : "주황색 표식으로 걸어가세요")
+                     : "4    강남역 야간 쉼터로 이동",
+                 mid, height - 69, 19, nearId >= 0 ? lime : cyan, .5);
+        }
+    }
     void draw(const Game& g)
     {
+        if (g.shelter.open())
+        {
+            conversation(g);
+            flush();
+            return;
+        }
         if (g.request.phase == Request::Offer)
         {
             auto& r = g.request;
@@ -1048,7 +1206,7 @@ struct HUD
             delivery(g);
         else if (g.race.active || g.race.finished)
             sprint(g);
-        else
+        else if (s.driving || g.flying)
         {
             box(width - 594, 32, 553, 40, dark, 6);
             text("B", width - 574, 40, 20, lime);
@@ -1078,13 +1236,8 @@ struct HUD
                  success ? lime : amber, .5);
             text(success ? request.note().reply : "시간이 지나서 접수가 끝났어요.", mid, 167, 19, white, .5);
         }
-        if (!s.driving && !g.flying && !g.dispatch.active && !g.dispatch.directions.live() &&
-            request.phase == Request::Idle)
-        {
-            box(mid - 189, height - 79, 378, 43, dark, 6);
-            text(g.contact() ? "E    주민과 대화" : "연두색은 제보자, 하늘색은 주민", mid, height - 69, 19,
-                 cyan, .5);
-        }
+        if (!s.driving && !g.flying)
+            foot(g);
         if (g.time < 10 && !g.dispatch.active && !g.dispatch.directions.live() && !request.active() &&
             !g.race.active && !g.race.finished && !g.flying && s.driving)
         {
@@ -1116,7 +1269,7 @@ struct HUD
             box(width - 254, height - 89, 208, 45, dark, 6);
             text(g.flying                            ? print("비행    %.0f m", g.altitude)
                  : (s.walker - s.car).length() < 4.6 ? "F    차량 탑승"
-                                                     : print("차량    %.0f m", (s.walker - s.car).length()),
+                                                     : print("%lld KRW", (long long)g.dispatch.balance),
                  width - 149, height - 78, 20, lime, .5);
         }
         flush();

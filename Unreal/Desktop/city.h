@@ -2,6 +2,7 @@
 #include "ghost.h"
 #include "tread.h"
 #include "districts.h"
+#include "pavilion.h"
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "requests.h"
@@ -52,6 +53,7 @@ struct Block
         block->tile = t;
         block->center = {t->east + 250., t->south + 250., 120.};
         streetLevel(t.get(), block->signs);
+        pavilion(*t, block->signs);
         return block;
     }
     void upload()
@@ -152,6 +154,56 @@ struct Game
     Sidewalk street;
     Request request;
     Echo echo;
+    Shelter shelter;
+    double communityNotice = 0;
+    bool localWalk() const
+    {
+        return !sim.driving && !flying && !race.active && !dispatch.active && !dispatch.directions.live() &&
+               request.phase == Request::Idle && (sim.walker - Shelter::door).length() < 125;
+    }
+    int neighbour() const
+    {
+        if (!localWalk())
+            return -1;
+        int who = -1;
+        double distance = 3.35;
+        for (int i = 0; i < Shelter::Count; ++i)
+        {
+            Pos p = shelter.point(i);
+            double gap = (p - sim.walker).length();
+            if (gap >= distance || std::abs(city.world.elevation(p) - sim.walkerZ) > 1.35)
+                continue;
+            bool clear = true;
+            for (int j = 1; j < 10; ++j)
+                if (!city.world.clear(sim.walker + (p - sim.walker) * (j * .1), .06, true))
+                    clear = false;
+            if (clear)
+            {
+                who = i;
+                distance = gap;
+            }
+        }
+        return who;
+    }
+    void reply(int option)
+    {
+        if (!option)
+            shelter.speaker = -1;
+        else
+        {
+            int reward = shelter.respond(option);
+            if (shelter.open())
+                return;
+            if (reward)
+            {
+                dispatch.balance += reward;
+                communityNotice = 6;
+                echo.arrive();
+            }
+            write();
+        }
+        paused = false;
+    }
     int helped = 0;
     int receipts = 0;
     static int evidence(int kind)
@@ -182,6 +234,16 @@ struct Game
     }
     void talk()
     {
+        int who = neighbour();
+        if (who >= 0)
+        {
+            shelter.speaker = who;
+            auto delta = shelter.point(who) - sim.walker;
+            look = std::atan2(delta.x, delta.y);
+            pitch = .16;
+            paused = true;
+            return;
+        }
         auto r = contact();
         if (!r || !request.offer(roads, sim, r->seed))
             return;
@@ -347,7 +409,7 @@ struct Game
         auto& b = dispatch.book;
         out << b.done << " " << b.choices << " " << b.press << "\n";
         out << helped << " " << race.best[Neon::id] << " " << receipts << " " << echo.state << " "
-            << journal.collected << "\n";
+            << journal.collected << " " << shelter.save() << "\n";
     }
     void read()
     {
@@ -387,8 +449,21 @@ struct Game
             echo.restore((in >> stage) ? stage : 0);
             unsigned unlocked = 0;
             journal.collected = (in >> unlocked) ? (unlocked & DistrictJournal::mask) : 0;
+            int local = 0;
+            shelter.restore((in >> local) ? local : 0);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
+    }
+    void onFoot()
+    {
+        travel(3);
+        sim.driving = false;
+        sim.walker = Shelter::spawn;
+        sim.walkerZ = city.world.elevation(sim.walker);
+        sim.heading = look = 0;
+        sim.walkSpeed = 0;
+        pitch = .14;
+        street.tick(city.world, sim, 0);
     }
     void travel(int i, int event = -1)
     {
@@ -399,6 +474,8 @@ struct Game
         dispatch.cancel();
         flow.reset(world);
         request = {};
+        shelter.speaker = -1;
+        communityNotice = 0;
         echo.open = false;
         board = flying = paused = map = false;
         touch.open(Phone::Page::Road);
@@ -480,6 +557,7 @@ struct Game
         touch.notice = std::max(0., touch.notice - dt);
         if (paused || map)
             return;
+        communityNotice = std::max(0., communityNotice - dt);
         time += dt;
         hold -= dt;
         flash = std::max(0., flash - dt * 2);
@@ -580,19 +658,22 @@ struct Game
         double h = sim.ground(p);
         double dist = sim.driving ? (view == 1 ? 11. : 7.16 + .52 * fovKick) : (view == 1 ? 5.7 : 3.6);
         double focus = sim.driving ? 1.03 : 1.22;
-        if (request.phase == Request::Offer)
+        if (request.phase == Request::Offer || shelter.open())
         {
             double back = 1.;
             for (const auto& r : street.people)
                 if (r.seed == request.speaker)
                     back = std::clamp(3.25 - (r.point - p).length(), 0., 2.55);
+            if (shelter.open())
+                back = std::clamp(3.25 - (shelter.point(shelter.speaker) - p).length(), 0., 2.55);
             for (double i = .25; i < back; i += .25)
                 if (!city.world.clear(p - forward(look) * i, .22, true))
                 {
                     back = i - .25;
                     break;
                 }
-            camera.view(at(p - forward(look) * back, h + 1.63), at(forward(look - .16)) - Up * .05, aspect,
+            camera.view(at(p - forward(look) * back, h + 1.63),
+                        at(forward(look - .16)) - Up * (shelter.speaker == Shelter::Book ? .16 : .05), aspect,
                         2.21);
             return;
         }

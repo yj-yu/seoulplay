@@ -2,13 +2,42 @@
 constexpr V wardrobe[] = {{.17, .245, .34},  {.57, .135, .055}, {.018, .024, .047}, {.91, .72, .51},
                           {.145, .355, .25}, {.042, .18, .36},  {.77, .53, .14},    {.62, .70, .75},
                           {.23, .17, .16},   {.21, .14, .32},   {.64, .17, .24},    {.058, .068, .09}};
-for (const auto& r : g.street.people)
+// Permanent neighbours use the same articulated rig as the ambient crowd.
+for (int index = -4; index < int(g.street.people.size()); ++index)
 {
+    bool self = index == -4;
+    int role = index + 3;
+    Sidewalk::Resident fixed;
+    if (self)
+    {
+        if (s.driving ||
+            (!shadow && (g.shelter.open() || g.request.phase == Request::Offer || (!g.flying && g.view == 2))))
+            continue;
+        fixed.point = s.walker;
+        fixed.h = s.walkerZ;
+        fixed.yaw = s.heading;
+        fixed.seed = 0x1050e;
+        fixed.clock = g.time;
+        fixed.gait = std::min(1., s.walkSpeed * .22);
+        fixed.stride = s.stride;
+    }
+    else if (index < 0)
+    {
+        fixed.point = g.shelter.point(role);
+        if ((fixed.point - s.player()).length() > 105)
+            continue;
+        fixed.h = g.city.world.elevation(fixed.point);
+        constexpr unsigned style[] = {0x32583, 0x2170c, 0x11904};
+        fixed.seed = style[role];
+        fixed.clock = g.time + role;
+        fixed.yaw = role == Shelter::Robot ? 2.3 : role == Shelter::Guest ? -2.5 : 3.14;
+    }
+    const auto& r = index < 0 ? fixed : g.street.people[index];
     V offset = at(r.point, r.h) - g.camera.eye;
     double dist = std::sqrt(offset.dot(offset));
     if (dist > 108 || dist < .55 || (!shadow && offset.dot(g.camera.front) < -2.))
         continue;
-    if (std::abs(r.h - s.carZ) < 2.5)
+    if (!self && std::abs(r.h - s.carZ) < 2.5)
     {
         auto delta = r.point - s.car;
         Pos along = forward(s.yaw);
@@ -18,12 +47,16 @@ for (const auto& r : g.street.people)
     }
     if (!shadow)
     {
-        scene.set("coatTint", wardrobe[(r.seed >> 7) % 12]);
+        scene.set("coatTint", self        ? wardrobe[2]
+                              : index < 0 ? (role == Shelter::Host ? wardrobe[4] : wardrobe[1])
+                                          : wardrobe[(r.seed >> 7) % 12]);
         scene.set("trimTint", wardrobe[(r.seed >> 12) % 12]);
     }
     bool slim = (r.seed & 1), rain = g.weather == 2;
     double size = .93 + (r.seed % 13) * .01;
-    bool talking = g.request.phase == Request::Offer && r.seed == g.request.speaker;
+    bool talking =
+        index < 0 ? !self && (g.shelter.speaker == role || ((s.walker - r.point).length() < 4 && !s.driving))
+                  : g.request.phase == Request::Offer && r.seed == g.request.speaker;
     auto delta = s.walker - r.point;
     double yaw = talking ? std::atan2(delta.x, delta.y) : r.yaw;
     auto root = Mat::model(r.point, r.h + .021 + .024 * r.gait * std::cos(r.stride * 2), yaw) *
@@ -58,7 +91,8 @@ for (const auto& r : g.street.people)
         Mat hip = joint("Hip" + side, root, {}, .325 * step + .22 * bend);
         Mat knee = joint("Knee" + side, hip, models.at("LocalHip" + side).pivot, -.72 * bend - .025);
         joint("Boot" + side, knee, models.at("LocalKnee" + side).pivot, -.31 * step + .37 * bend);
-        bool holding = !bot && rain && side == "R";
+        bool inside = role == Shelter::Guest && g.shelter.ending >= 2;
+        bool holding = !self && !inside && !bot && rain && side == "R";
         Mat arm = joint("Arm" + side, torso, waist, holding ? .14 : -.27 * step - .11);
         Mat hand =
             joint("Hand" + side, arm, models.at("LocalArm" + side).pivot, holding ? 1.77 : .22 + .15 * r.gait);

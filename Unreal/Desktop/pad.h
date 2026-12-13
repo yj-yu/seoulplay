@@ -37,6 +37,18 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
+        if (game.shelter.open())
+        {
+            if (event.button == SDL_CONTROLLER_BUTTON_B)
+                return SDLK_ESCAPE;
+            if (event.button == SDL_CONTROLLER_BUTTON_A)
+                return game.shelter.choice() ? SDLK_1 : SDLK_RETURN;
+            if (event.button == SDL_CONTROLLER_BUTTON_X)
+                return SDLK_2;
+            if (event.button == SDL_CONTROLLER_BUTTON_Y)
+                return SDLK_3;
+            return SDLK_UNKNOWN;
+        }
         if (game.request.phase == Request::Offer)
         {
             if (event.button == SDL_CONTROLLER_BUTTON_A)

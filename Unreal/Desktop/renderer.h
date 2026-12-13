@@ -214,9 +214,6 @@ struct Renderer
                 limb("Glove" + side, arm, pivot("Arm" + side), .16 + .43 * amount);
             }
         };
-        if (!s.driving && (shadow || ((g.view != 2 || g.flying) && g.request.phase != Request::Offer)))
-            pedestrian(s.walker, s.map.height(s.walker, s.walkerZ), s.heading, std::min(1., s.walkSpeed * .215),
-                       false);
         if (g.dispatch.story && g.dispatch.active && !g.dispatch.inbound() && !g.dispatch.scanning())
         {
             auto door = g.dispatch.job().door;
@@ -296,6 +293,11 @@ struct Renderer
             for (const auto& person : g.street.people)
                 if (person.seed == g.request.speaker)
                     focus = (at(person.point, person.h + 1.55) - cam.eye).dot(cam.front);
+        if (g.shelter.open())
+        {
+            Pos q = g.shelter.point(g.shelter.speaker);
+            focus = (at(q, g.city.world.elevation(q) + 1.5) - cam.eye).dot(cam.front);
+        }
         sky.set("focus", focus);
         sky.set("front", cam.front);
         sky.set("across", cam.across * (cam.aspect / cam.scale));

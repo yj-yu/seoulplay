@@ -51,6 +51,17 @@ struct Session
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             return;
         }
+        if (g.shelter.open())
+        {
+            if (code == SDLK_ESCAPE)
+                g.reply(0);
+            else if (!g.shelter.choice() && (code == SDLK_RETURN || code == SDLK_KP_ENTER || code == SDLK_e))
+                g.reply(1);
+            else if (g.shelter.choice() && code >= SDLK_1 && code <= SDLK_3)
+                g.reply(code - SDLK_1 + 1);
+            cursor();
+            return;
+        }
         if (g.touch.page == Phone::Page::Garage)
         {
             if (code == SDLK_LEFT || code == SDLK_RIGHT)
@@ -187,7 +198,10 @@ struct Session
         }
         if (code >= SDLK_1 && code <= SDLK_9)
         {
-            g.travel(code - SDLK_1);
+            if (code == SDLK_4)
+                g.onFoot();
+            else
+                g.travel(code - SDLK_1);
             return;
         }
         switch (code)
@@ -381,7 +395,7 @@ struct Session
     void play()
     {
         game.read();
-        game.travel(3);
+        game.onFoot();
         sound.open();
         cursor();
         if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0)
@@ -426,6 +440,12 @@ struct Session
             g.travel(site);
         g.city.radius = mode == "flight" ? 4 : 2;
         g.city.prime(g.sim.car, g.city.radius);
+        if (mode == "plaza" || mode == "shelter")
+        {
+            g.onFoot();
+            if (mode == "shelter")
+                key(SDLK_e);
+        }
         if (mode == "courier")
             g.courier();
         if (mode == "walk")
@@ -570,7 +590,7 @@ int main(int argc, char** argv)
         SDL_Rect bounds;
         if (!capture && !SDL_GetDisplayUsableBounds(0, &bounds))
             width = std::min(width, std::min(bounds.w - 48, (bounds.h - 96) * 16 / 9));
-        auto* window = SDL_CreateWindow("SeoulPlay    /    CITY SPRINT", SDL_WINDOWPOS_CENTERED,
+        auto* window = SDL_CreateWindow("SeoulPlay 2035", SDL_WINDOWPOS_CENTERED,
                                         SDL_WINDOWPOS_CENTERED, width, width * 9 / 16,
                                         SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI |
                                             (capture ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE));

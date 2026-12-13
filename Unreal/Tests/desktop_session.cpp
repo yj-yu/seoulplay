@@ -449,7 +449,12 @@ int main(int argc, char** argv)
         std::ifstream modern(g.save);
         std::string data((std::istreambuf_iterator<char>(modern)), {});
         modern.close();
-        std::ofstream(g.save) << data.substr(0, data.rfind(' ')) << "\n";
+        auto alpha11 = data.substr(0, data.rfind(' '));
+        std::ofstream(g.save) << alpha11 << "\n";
+        restored.shelter.accepted = true;
+        restored.read();
+        assert(!restored.shelter.save() && restored.journal.total() == 25);
+        std::ofstream(g.save) << alpha11.substr(0, alpha11.rfind(' ')) << "\n";
         restored.read();
         assert(!restored.journal.total() && restored.echo.state == g.echo.state &&
                restored.dispatch.balance == g.dispatch.balance);
@@ -457,6 +462,91 @@ int main(int argc, char** argv)
         std::cout
             << "Verified 25 district routes, stopping, first rewards, collection save and virtual controller"
             << std::endl;
+        // Play the complete quest by walking, with the car parked at the original spawn.
+        press(SDLK_4);
+        assert(g.localWalk() && g.neighbour() == Shelter::Host);
+        const auto parked = g.sim.car;
+        const auto startingBalance = g.dispatch.balance;
+        auto walkTo = [&](double x, double y) {
+            const Pos goal = Shelter::door + Pos{x, y};
+            for (int i = 0; i < 900; ++i)
+            {
+                auto dir = goal - g.sim.walker;
+                if (dir.length() < .1)
+                    return;
+                g.look = std::atan2(dir.x, dir.y);
+                g.tick({1., 0., g.look, true}, 0, 1. / 60);
+            }
+            auto pos = g.sim.walker - Shelter::door;
+            std::cerr << "Blocked at " << pos.x << ", " << pos.y << " toward " << x << ", " << y << '\n';
+            assert(false);
+        };
+        press(SDLK_e);
+        assert(g.shelter.open() && g.paused);
+        button(SDL_CONTROLLER_BUTTON_B);
+        assert(!g.shelter.accepted && !g.paused);
+        button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        button(SDL_CONTROLLER_BUTTON_A);
+        assert(g.shelter.accepted && !g.paused);
+        snap("plaza");
+        walkTo(-8, -4);
+        walkTo(-21, 10);
+        press(SDLK_e);
+        assert(g.shelter.speaker == Shelter::Robot);
+        snap("maru");
+        press(SDLK_RETURN);
+        restored.read();
+        assert(restored.shelter.heard(Shelter::Robot) && !restored.shelter.ready());
+        walkTo(12, 10);
+        button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        assert(g.shelter.speaker == Shelter::Guest);
+        button(SDL_CONTROLLER_BUTTON_A);
+        assert(g.shelter.ready());
+        walkTo(8, -3);
+        walkTo(0, -2);
+        press(SDLK_e);
+        assert(g.shelter.choice());
+        press(SDLK_3);
+        assert(g.shelter.choice() && !g.shelter.ending);
+        for (int branch : {1, 2})
+        {
+            Shelter route = g.shelter;
+            assert(!route.respond(branch) && route.ending == branch);
+            route.speaker = branch == 1 ? Shelter::Robot : Shelter::Guest;
+            assert(route.respond(1) == 12000 && route.reported);
+            Shelter resumed;
+            resumed.restore(route.save());
+            assert(resumed.reported && resumed.ending == branch);
+            resumed.speaker = route.follow();
+            assert(!resumed.respond(1));
+        }
+        press(SDLK_ESCAPE);
+        walkTo(0, 3.8);
+        press(SDLK_e);
+        assert(g.shelter.speaker == Shelter::Book);
+        snap("ledger");
+        press(SDLK_RETURN);
+        press(SDLK_ESCAPE);
+        snap("notes");
+        press(SDLK_ESCAPE);
+        walkTo(0, -2);
+        press(SDLK_e);
+        assert(g.shelter.choice() && g.shelter.extra());
+        snap("choice");
+        button(SDL_CONTROLLER_BUTTON_Y);
+        restored.read();
+        assert(restored.shelter.ending == 3 && !restored.shelter.reported);
+        walkTo(0, 1.65);
+        press(SDLK_e);
+        assert(g.shelter.speaker == Shelter::Guest);
+        snap("guest");
+        press(SDLK_RETURN);
+        press(SDLK_e);
+        press(SDLK_RETURN);
+        restored.read();
+        assert(restored.shelter.reported && restored.dispatch.balance == startingBalance + 12000);
+        assert(g.localWalk() && (g.sim.car - parked).length() < .01);
+        std::cout << "Verified walking quest, three outcomes, save and one-time payment\n";
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

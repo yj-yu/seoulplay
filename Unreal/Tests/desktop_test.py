@@ -40,7 +40,7 @@ with TemporaryDirectory() as work:
         MESA_SHADER_CACHE_DIR=work,
     )
     subprocess.run([exe, work], cwd=root, env=env, check=True)
-    for name in ["district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
+    for name in ["plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
         snap = Path(work) / f"{name}.ppm"
         assert snap.stat().st_size > 1280 * 720 * 3
         assert len(set(snap.read_bytes()[40::499])) > 100, name
