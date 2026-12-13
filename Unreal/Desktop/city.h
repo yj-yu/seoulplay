@@ -1,7 +1,7 @@
 #pragma once
 #include "ghost.h"
 #include "tread.h"
-#include "Dispatch.h"
+#include "districts.h"
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "requests.h"
@@ -210,6 +210,66 @@ struct Game
     Dispatch dispatch;
     RoadAtlas roads;
     Directions preview;
+    DistrictJournal journal;
+    Directions districtRoute;
+    int planned = -1;
+    bool canRoute() const
+    {
+        return !dispatch.active && !race.active && !flying && !request.active();
+    }
+    bool nearStop() const
+    {
+        return (sim.car - DistrictJournal::stop(hover)).length() < 300.;
+    }
+    void selectDistrict(int district)
+    {
+        hover = district;
+        if (planned == district)
+            return;
+        planned = district;
+        districtRoute.clear();
+        if (canRoute())
+            districtRoute.plan(roads, sim, DistrictJournal::stop(hover));
+    }
+    void openMap()
+    {
+        map = true;
+        planned = -1;
+        if (journal.target >= 0)
+            hover = journal.target;
+        if (dispatch.directions.live())
+            districtRoute.clear();
+        else
+            selectDistrict(hover);
+    }
+    void clearRoute()
+    {
+        if (!canRoute())
+            return;
+        dispatch.directions.clear();
+        journal.cancel();
+        selectDistrict(hover);
+    }
+    void visit()
+    {
+        if (!canRoute())
+            return;
+        if (journal.target == hover)
+        {
+            map = false;
+            return;
+        }
+        selectDistrict(hover);
+        if (!districtRoute.live() || (nearStop() && !journal.owns(hover)))
+            return;
+        startRoute(std::move(districtRoute));
+        journal.target = hover;
+    }
+    bool stopping() const
+    {
+        return request.active() || journal.target >= 0;
+    }
+
     double arrived = 0;
     Game()
     {
@@ -236,6 +296,7 @@ struct Game
             switchFlight();
         if (!dispatch.navigate(roads, sim))
             return;
+        journal.cancel();
         request = {};
         replay.reset();
         race.cancel();
@@ -245,20 +306,27 @@ struct Game
     }
     void pin(Pos goal)
     {
-        if (dispatch.active || race.active || flying || request.active())
+        if (!canRoute())
             return;
+        Directions next;
+        if (next.plan(roads, sim, roads.places[roads.nearest(goal)].p))
+            startRoute(std::move(next));
+    }
+    void startRoute(Directions next)
+    {
+        journal.cancel();
         request = {};
         dispatch.cancel();
         replay.reset();
         race.cancel();
         arrived = 0;
-        dispatch.directions.plan(roads, sim, roads.places[roads.nearest(goal)].p);
+        dispatch.directions = std::move(next);
         map = paused = false;
     }
     Camera camera;
     Pos drone;
     double altitude = 0, look = 0, pitch = .19, hold = 0, time = 0, flash = 0;
-    int weather = 0, view = 0, site = 3, paint = 0, hover = 9;
+    int weather = 0, view = 0, site = 3, paint = 0, hover = 16;
     bool flying = false, paused = false, map = false, hide = false, brake = false, mute = false;
     fs::path save;
     Pos positionNow() const
@@ -278,7 +346,8 @@ struct Game
         out << garage.owned << " " << garage.medals << "\n";
         auto& b = dispatch.book;
         out << b.done << " " << b.choices << " " << b.press << "\n";
-        out << helped << " " << race.best[Neon::id] << " " << receipts << " " << echo.state << "\n";
+        out << helped << " " << race.best[Neon::id] << " " << receipts << " " << echo.state << " "
+            << journal.collected << "\n";
     }
     void read()
     {
@@ -316,12 +385,15 @@ struct Game
             receipts = (in >> recovered) ? (recovered & 3) : 0;
             int stage = 0;
             echo.restore((in >> stage) ? stage : 0);
+            unsigned unlocked = 0;
+            journal.collected = (in >> unlocked) ? (unlocked & DistrictJournal::mask) : 0;
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
     void travel(int i, int event = -1)
     {
         auto& world = city.world;
+        journal.cancel();
         replay.reset();
         race.cancel();
         dispatch.cancel();
@@ -460,7 +532,20 @@ struct Game
             site = request.site;
             write();
         }
-        if (!onRequest)
+        journal.notice = std::max(0., journal.notice - dt);
+        if (journal.target >= 0)
+        {
+            if (dispatch.directions.advance(roads, sim, dt, std::abs(sim.velocity) < 1.2))
+            {
+                int reward = journal.finish();
+                if (reward)
+                {
+                    dispatch.balance += reward;
+                    write();
+                }
+            }
+        }
+        else if (!onRequest)
             dispatch.update(sim, dt, &roads);
         if (!onRequest && enRoute && !dispatch.directions.live())
         {

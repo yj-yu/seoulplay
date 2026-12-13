@@ -159,14 +159,32 @@ struct Session
         {
             if (tileOf(g.sim.car) == Neon::key)
                 return;
-            g.map = !g.map;
+            if (g.map)
+                g.map = false;
+            else
+                g.openMap();
+            gridSelected = false;
             cursor();
             return;
         }
-        if (g.map && code == SDLK_BACKSPACE && !g.dispatch.active && !g.request.active())
-            g.dispatch.directions.clear();
         if (g.map)
+        {
+            if (code == SDLK_BACKSPACE)
+                g.clearRoute();
+            if (code == SDLK_RETURN || code == SDLK_KP_ENTER)
+                g.visit();
+            if (code == SDLK_SPACE)
+                g.travel(g.hover);
+            if (code == SDLK_LEFT || code == SDLK_UP || code == SDLK_RIGHT || code == SDLK_DOWN)
+            {
+                int step = code == SDLK_LEFT || code == SDLK_UP ? -1 : 1;
+                gridSelected = true;
+                g.selectDistrict(DistrictStart + (g.hover - DistrictStart + step + DistrictJournal::count) %
+                                                     DistrictJournal::count);
+            }
+            cursor();
             return;
+        }
         if (code >= SDLK_1 && code <= SDLK_9)
         {
             g.travel(code - SDLK_1);
@@ -221,11 +239,21 @@ struct Session
             break;
         }
     }
+    bool gridSelected = false;
     void pointer(int x, int y)
     {
         int w, h;
         SDL_GetWindowSize(window, &w, &h);
-        game.hover = hud.nearest(x / double(std::max(w, 1)), y / double(std::max(h, 1)));
+        if (w <= 0 || h <= 0)
+            return;
+        hud.screen(w, h);
+        double mx = x / double(w), my = y / double(h);
+        if (!gridSelected && hud.onMap(mx, my))
+        {
+            int id = hud.nearest(mx, my);
+            if ((hud.mapPoint(mx, my) - DistrictJournal::stop(id)).length() * hud.mapSize() / 40000. <= 16)
+                game.selectDistrict(id);
+        }
     }
     void events()
     {
@@ -245,22 +273,34 @@ struct Session
                 auto code = pad.key(e.cbutton, game);
                 if (game.map && pad.pad)
                 {
-                    if (code == SDLK_t || code == SDLK_v)
-                        game.hover = DistrictStart + (game.hover - DistrictStart + 24) % 25;
-                    else if (code == SDLK_j || code == SDLK_p)
-                        game.hover = DistrictStart + (game.hover - DistrictStart + 1) % 25;
-                    else if (e.cbutton.button == SDL_CONTROLLER_BUTTON_X)
+                    if (SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad.pad)) != e.cbutton.which)
+                        break;
+                    switch (e.cbutton.button)
                     {
-                        game.pin(place(game.hover));
-                        cursor();
-                    }
-                    else if (e.cbutton.button == SDL_CONTROLLER_BUTTON_A)
-                    {
-                        game.travel(game.hover);
-                        cursor();
-                    }
-                    else
+                    case SDL_CONTROLLER_BUTTON_DPAD_UP:
+                    case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+                        key(SDLK_LEFT);
+                        break;
+                    case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+                    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+                        key(SDLK_RIGHT);
+                        break;
+                    case SDL_CONTROLLER_BUTTON_X:
+                        key(SDLK_RETURN);
+                        break;
+                    case SDL_CONTROLLER_BUTTON_A:
+                        key(SDLK_SPACE);
+                        break;
+                    case SDL_CONTROLLER_BUTTON_Y:
+                        key(SDLK_BACKSPACE);
+                        break;
+                    case SDL_CONTROLLER_BUTTON_B:
+                        key(SDLK_ESCAPE);
+                        break;
+                    default:
                         key(code);
+                        break;
+                    }
                 }
                 else
                     key(code);
@@ -299,15 +339,28 @@ struct Session
                 {
                     int w, h;
                     SDL_GetWindowSize(window, &w, &h);
-                    if (w > 0 && h > 0 && std::abs(e.button.x - w * .5) < h * .48 &&
-                        std::abs(e.button.y - h * .5) < h * .48)
+                    if (w <= 0 || h <= 0)
+                        break;
+                    hud.screen(w, h);
+                    double mx = e.button.x / double(w), my = e.button.y / double(h);
+                    int item = hud.gridHit(mx, my);
+                    if (item >= 0 && e.button.button == SDL_BUTTON_LEFT)
                     {
-                        pointer(e.button.x, e.button.y);
+                        gridSelected = true;
+                        game.selectDistrict(item);
+                    }
+                    else if (hud.visitHit(mx, my) && e.button.button == SDL_BUTTON_LEFT)
+                    {
+                        game.visit();
+                        cursor();
+                    }
+                    else if (hud.onMap(mx, my))
+                    {
+                        gridSelected = false;
                         if (e.button.button == SDL_BUTTON_RIGHT)
-                            game.pin({(e.button.x - .5 * w) * 40000 / (.96 * h),
-                                      (.5 * h - e.button.y) * 40000 / (.96 * h)});
+                            game.pin(hud.mapPoint(mx, my));
                         else
-                            game.travel(game.hover);
+                            game.travel(hud.nearest(mx, my));
                         cursor();
                     }
                 }
@@ -411,7 +464,7 @@ struct Session
             }
         }
         if (mode == "map")
-            g.map = true;
+            g.openMap();
         if (mode == "pause")
             g.paused = true;
         if (mode == "flight")

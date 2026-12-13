@@ -174,41 +174,129 @@ struct HUD
         disk(point(route.destination), 8, dark);
         disk(point(route.destination), 5, cyan);
     }
-    void mapView(const Game& g)
+    double mapSize() const
     {
-        double size = height * .96, x = (width - size) * .5, y = height * .02;
-        box(0, 0, width, height, 0x07131eff);
-        box(x, y, size, size, white, 0, 2, 0, 1, 1);
-        badge(28, 35);
-        text("서울 전역", 28, 110, 27);
-        text(names[g.hover], 28, 151, 26, lime);
-        text("클릭   빠른 이동", 28, height - 100, 18);
-        text("M   지도 닫기", 28, height - 68, 18, muted);
-        auto pin = [&](Pos p, U c) {
-            Pos pt{width * .5 + p.x * size / 40000., height * .5 - p.y * size / 40000.};
-            disk(pt, 10, dark);
-            disk(pt, 7, c);
-        };
-        routeMap(g.dispatch.directions, g.sim.car, x, y, size);
-        if (!g.race.active && !g.dispatch.active && !g.flying && !g.request.active())
-        {
-            text("우클릭   길 안내", 28, height - 135, 18, cyan);
-            if (g.dispatch.directions.live())
-                text("BACKSPACE   취소", 28, height - 168, 17, muted);
-        }
-        if (g.dispatch.directions.live())
-            text(kilometres(g.dispatch.directions.left), 28, 201, 24, cyan);
-        pin(g.positionNow(), white);
-        pin(place(g.hover), lime);
+        return std::min(height * .96, width - 540.);
+    }
+    Pos mapPoint(double x, double y) const
+    {
+        return Pos{(x - .5) * width, (.5 - y) * height} * (40000. / mapSize());
+    }
+    bool onMap(double x, double y) const
+    {
+        Pos p = mapPoint(x, y);
+        return std::abs(p.x) < 20000 && std::abs(p.y) < 20000;
     }
     int nearest(double x, double y) const
     {
-        Pos mouse{(x - .5) * width * 40000 / (.96 * height), (.5 - y) * 40000 / .96};
-        int pick = DistrictStart;
-        for (int i = pick + 1; i < SiteCount; i++)
-            if ((place(i) - mouse).length() < (place(pick) - mouse).length())
-                pick = i;
-        return pick;
+        Pos p = mapPoint(x, y);
+        int best = DistrictStart;
+        for (int i = best + 1; i < SiteCount; ++i)
+            if ((DistrictJournal::stop(i) - p).length() < (DistrictJournal::stop(best) - p).length())
+                best = i;
+        return best;
+    }
+    int gridHit(double x, double y) const
+    {
+        double u = x * width - (width - mapSize()) * .5 + 246;
+        double v = y * height - height * .5 + 370 - 197;
+        if (u < 0 || u >= 220 || v < 0 || v >= 190 || std::fmod(u, 44.) >= 41 || std::fmod(v, 38.) >= 32)
+            return -1;
+        return DistrictStart + int(u / 44) + int(v / 38) * 5;
+    }
+    bool visitHit(double x, double y) const
+    {
+        double u = x * width - (width + mapSize()) * .5 - 24;
+        double v = y * height - height * .5 + 370 - 608;
+        return u >= 0 && u < 216 && v >= 0 && v < 48;
+    }
+    void mapView(const Game& g)
+    {
+        double size = mapSize(), x = (width - size) * .5, y = (height - size) * .5;
+        double l = x - 246, r = x + size + 24, base = height * .5 - 370;
+        const auto& journal = g.journal;
+        const int site = g.hover;
+        const auto& entry = DistrictJournal::entry(site);
+        bool unlocked = journal.owns(site);
+        bool preview = g.districtRoute.live();
+        const auto& route = preview ? g.districtRoute : g.dispatch.directions;
+        box(0, 0, width, height, 0x09151eff);
+        box(x, y, size, size, white, 0, 2, 0, 1, 1);
+        badge(l, base + 8);
+        text("서울의 목소리", l, base + 90, 31);
+        text(print("수집    %02d   /   25", journal.total()), l, base + 147, 20, cyan);
+        for (int i = 0; i < DistrictJournal::count; ++i)
+        {
+            int id = DistrictStart + i;
+            double bx = l + i % 5 * 44, by = base + 197 + i / 5 * 38;
+            box(bx, by, 38, 32, id == site ? lime : journal.owns(id) ? 0x157e87ff : 0x192e3eff, 3);
+            text(print("%02d", i + 1), bx + 20, by + 7, 15,
+                 id == site         ? dark
+                 : journal.owns(id) ? white
+                                    : muted,
+                 .5);
+        }
+        text("각 구의 기록 지점까지", l, base + 420, 18);
+        text("직접 운전해 정차하세요.", l, base + 451, 18);
+        text("첫 기록    +3,000 KRW", l, base + 505, 17, amber);
+        text("전 구 완성    +25,000 KRW", l, base + 536, 16, amber);
+        text("방향키    지역 선택", l, base + 631, 17);
+        text("SPACE / A    빠른 이동", l, base + 668, 17, muted);
+        text("M / B    닫기", l, base + 705, 17, muted);
+        routeMap(route, g.sim.car, x, y, size);
+        auto project = [&](Pos p) {
+            return Pos{width * .5 + p.x * size / 40000., height * .5 - p.y * size / 40000.};
+        };
+        for (int i = DistrictStart; i < SiteCount; ++i)
+        {
+            auto pos = project(DistrictJournal::stop(i));
+            disk(pos, 7, dark);
+            disk(pos, 4.5, journal.owns(i) ? cyan : muted);
+        }
+        auto active = project(DistrictJournal::stop(site));
+        disk(active, 13, lime);
+        disk(active, 10, dark);
+        disk(active, 5, lime);
+        auto here = project(g.positionNow());
+        disk(here, 9, dark);
+        disk(here, 6, white);
+        text(print("SEOUL   /   %02d", site - DistrictStart + 1), r, base + 9, 17, lime);
+        text(names[site], r, base + 59, 36);
+        text(entry.title, r, base + 124, 23, white);
+        box(r, base + 176, 214, 2, 0x344b5aff);
+        text("도시 AI    /    한", r, base + 205, 16, cyan);
+        text(entry.benefit, r, base + 242, 16);
+        text(unlocked ? entry.speaker : "주민 기록    /    미수집", r, base + 310, 16, amber);
+        text(unlocked ? entry.line1 : "도착하면 주민의 이야기를", r, base + 347, 16);
+        text(unlocked ? entry.line2 : "읽을 수 있습니다.", r, base + 376, 16);
+        box(r, base + 450, 214, 2, 0x344b5aff);
+        if (route.live())
+        {
+            text(preview ? "경로 미리보기" : "안내 중인 경로", r, base + 474, 17, muted);
+            text(kilometres(route.left), r, base + 509, 28, cyan);
+            if (preview)
+                text(print("회전   %d회", int(route.turns.size())), r, base + 557, 17, muted);
+        }
+        bool tooClose = !unlocked && g.nearStop();
+        if (g.canRoute())
+        {
+            if (journal.target == site)
+                text("안내 중    /    M 복귀", r, base + 615, 16, cyan);
+            else if (g.planned == site && !preview)
+                text("경로를 찾지 못했습니다", r, base + 615, 16, amber);
+            else if (!tooClose)
+            {
+                box(r, base + 608, 210, 48, lime, 6);
+                text("ENTER / X    직접 주행", r + 108, base + 620, 17, dark, .5);
+            }
+            else
+                text("300 m 밖에서 출발하세요", r, base + 615, 16, amber);
+            text("우클릭    자유 목적지", r, base + 673, 16, muted);
+            if (g.dispatch.directions.live())
+                text("BACKSPACE / Y   안내 취소", r, base + 706, 15, muted);
+        }
+        else
+            text("자유 주행 중 선택 가능", r, base + 615, 16, muted);
     }
     void radar(const Game& g)
     {
@@ -684,13 +772,14 @@ struct HUD
         auto& s = g.sim;
         double x = width - 342;
         box(x, 32, 300, 99, dark, 10);
-        const auto cue = nav.advice(s.velocity, g.request.active());
+        const auto cue = nav.advice(s.velocity, g.stopping());
         bool slow = s.driving && cue.slow;
         U tone = slow ? amber : cyan;
         box(x, 128, 300, 3, tone);
-        text(g.request.active()     ? print("의뢰   /   %s", names[g.request.site])
-             : g.dispatch.inbound() ? print("사건   /   %s", names[g.dispatch.site])
-                                    : "지정한 목적지",
+        text(g.request.active()      ? print("의뢰   /   %s", names[g.request.site])
+             : g.dispatch.inbound()  ? print("사건   /   %s", names[g.dispatch.site])
+             : g.journal.target >= 0 ? print("기록   /   %s", names[g.journal.target])
+                                     : "지정한 목적지",
              x + 26, 45, 17, muted);
         text(kilometres(nav.left), x + 282, 45, 18, cyan, 1);
         bool back = std::abs(nav.bend) > 2.29;
@@ -740,7 +829,12 @@ struct HUD
                      x + 280, 184, 18, white, 1);
             }
         }
-        if (g.request.active())
+        if (g.journal.target >= 0 && s.driving && nav.left < 65)
+        {
+            box(width * .5 - 188, 32, 376, 54, dark, 8);
+            text("하늘색 원 안에서 정차하세요", width * .5, 46, 20, cyan, .5);
+        }
+        else if (g.request.active())
         {
             const auto& r = g.request;
             double mid = width * .5;
@@ -934,7 +1028,19 @@ struct HUD
         badge(55, 45);
         text(tileOf(s.car) == Neon::key ? "강남 상공" : names[closest], 51, 78, 19);
         text(skies[g.weather], 247, 79, 17, muted, 1);
-        if (g.arrived > 0)
+        if (g.journal.notice > 0)
+        {
+            int site = g.journal.latest;
+            const auto& entry = DistrictJournal::entry(site);
+            double center = width * .5;
+            box(center - 290, 133, 580, 127, 0x091521f4, 10);
+            text(print("%s    /    %s    ·    %02d/25", names[site], entry.speaker, g.journal.total()),
+                 center - 258, 151, 18, cyan);
+            text(g.journal.total() == 25 ? "+28,000 KRW" : "+3,000 KRW", center + 258, 151, 18, amber, 1);
+            text(entry.line1, center, 189, 20, white, .5);
+            text(entry.line2, center, 219, 20, white, .5);
+        }
+        else if (g.arrived > 0)
             shadow("목적지 도착", width * .5, 150, 25, cyan, .5);
         if (g.dispatch.directions.live())
             navigate(g);

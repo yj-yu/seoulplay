@@ -154,6 +154,14 @@ int main(int argc, char** argv)
         snap("board");
         press(SDLK_RETURN);
         assert(g.dispatch.inbound() && (origin - g.sim.car).length() == 0);
+        auto originalGoal = g.dispatch.directions.destination;
+        press(SDLK_m);
+        press(SDLK_RIGHT);
+        press(SDLK_RETURN);
+        press(SDLK_BACKSPACE);
+        assert(g.map && g.dispatch.inbound() &&
+               (g.dispatch.directions.destination - originalGoal).length() < .01);
+        press(SDLK_ESCAPE);
         assert(!g.dispatch.scanning() && g.dispatch.time == 0);
         snap("route");
         {
@@ -332,19 +340,19 @@ int main(int argc, char** argv)
         assert(virtualId >= 0);
         app.pad.pad = SDL_GameControllerOpen(virtualId);
         assert(app.pad.pad);
-        auto rb = [&]() {
+        auto button = [&](int which = SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
             SDL_Event e{};
             e.type = SDL_CONTROLLERBUTTONDOWN;
             e.cbutton.which = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(app.pad.pad));
-            e.cbutton.button = SDL_CONTROLLER_BUTTON_RIGHTSHOULDER;
+            e.cbutton.button = which;
             assert(SDL_PushEvent(&e) == 1);
             app.events();
         };
         for (int i = 0; i < 100; i++)
             g.tick({1.}, 0, 1. / 60);
-        rb();
+        button();
         g.tick({}, 0, .1);
-        rb();
+        button();
         assert(!g.replay.playing && g.replay.ready > 0 && g.replay.used == 2);
         for (int i = 0; i < 70; ++i)
             g.tick({1.}, 0, 1. / 60);
@@ -367,6 +375,88 @@ int main(int argc, char** argv)
         assert(separate.award(g.race, payout) == 0);
         press(SDLK_F5);
         assert(!g.race.assisted && !g.replay.used);
+        press(SDLK_r);
+        assert(!g.journal.collected);
+        auto startCash = g.dispatch.balance;
+        button(SDL_CONTROLLER_BUTTON_BACK);
+        assert(g.map);
+        int previous = g.hover;
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+        assert(g.hover != previous && g.districtRoute.live());
+        button(SDL_CONTROLLER_BUTTON_X);
+        assert(!g.map && g.journal.target == g.hover);
+        button(SDL_CONTROLLER_BUTTON_BACK);
+        button(SDL_CONTROLLER_BUTTON_Y);
+        assert(g.journal.target < 0 && !g.dispatch.directions.live());
+        button(SDL_CONTROLLER_BUTTON_B);
+        assert(!g.map);
+        press(SDLK_m);
+        snap("district");
+        SDL_Event click{};
+        click.type = SDL_MOUSEBUTTONDOWN;
+        click.button.button = SDL_BUTTON_LEFT;
+        click.button.x = 100;
+        click.button.y = 220;
+        assert(SDL_PushEvent(&click) == 1);
+        app.events();
+        assert(g.map && g.hover == DistrictStart && g.districtRoute.live());
+        const auto carOrigin = g.sim.car;
+        g.sim.car = DistrictJournal::stop(g.hover);
+        press(SDLK_RETURN);
+        assert(g.map && !g.dispatch.directions.live());
+        g.sim.car = carOrigin;
+        click.button.x = 1150;
+        click.button.y = 590;
+        assert(SDL_PushEvent(&click) == 1);
+        app.events();
+        assert(!g.map && g.journal.target == DistrictStart);
+        press(SDLK_m);
+        press(SDLK_SPACE);
+        assert(!g.map && !g.journal.collected && g.journal.target < 0);
+        g.travel(3);
+        for (int id = DistrictStart; id < SiteCount; ++id)
+        {
+            press(SDLK_m);
+            if (id != DistrictStart)
+                press(SDLK_RIGHT);
+            assert(g.hover == id && g.districtRoute.live());
+            auto dest = g.districtRoute.path.back();
+            press(SDLK_RETURN);
+            assert(!g.map && g.journal.target == id);
+            g.city.prime(dest.p);
+            g.sim.car = dest.p;
+            g.sim.carZ = dest.height;
+            g.sim.velocity = 8;
+            g.tick({}, 0, .01);
+            assert(g.journal.target == id && !g.journal.owns(id));
+            g.sim.velocity = 0;
+            g.tick({}, 0, .01);
+            assert(g.journal.owns(id) && g.journal.notice > 0 && g.journal.target < 0);
+            if (id == 16)
+                snap("voice");
+            if (id == DistrictStart)
+            {
+                press(SDLK_m);
+                press(SDLK_RETURN);
+                g.tick({}, 0, .01);
+                assert(g.dispatch.balance == startCash + 3000 && g.journal.target < 0);
+            }
+            g.travel(3);
+        }
+        restored.read();
+        assert(restored.journal.total() == 25 && restored.dispatch.balance == startCash + 100000);
+        // Alpha 10 ended at the private inbox state. Load it without resetting other progress.
+        std::ifstream modern(g.save);
+        std::string data((std::istreambuf_iterator<char>(modern)), {});
+        modern.close();
+        std::ofstream(g.save) << data.substr(0, data.rfind(' ')) << "\n";
+        restored.read();
+        assert(!restored.journal.total() && restored.echo.state == g.echo.state &&
+               restored.dispatch.balance == g.dispatch.balance);
+        g.write();
+        std::cout
+            << "Verified 25 district routes, stopping, first rewards, collection save and virtual controller"
+            << std::endl;
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

@@ -20,7 +20,7 @@ void trails(const Game& g)
     auto& route = g.dispatch.directions;
     if (route.live() && g.sim.driving && !g.hide)
     {
-        const auto cue = route.advice(g.sim.velocity, g.request.active());
+        const auto cue = route.advice(g.sim.velocity, g.stopping());
         for (size_t i = route.at + 1; i < route.path.size(); i++)
         {
             double ahead = route.left - route.remaining[i];
@@ -50,7 +50,7 @@ void trails(const Game& g)
             }
         }
     }
-    if (g.request.active() && route.live() && g.sim.driving && !g.hide && route.left < 140.)
+    if (g.stopping() && route.live() && g.sim.driving && !g.hide && route.left < 140.)
     {
         // A projected stopping area stays on the destination's deck at interchanges.
         double h = route.path.back().height;
