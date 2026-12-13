@@ -678,7 +678,9 @@ int main(int argc, char** argv)
         std::ifstream saved13(g.save);
         std::string alpha13((std::istreambuf_iterator<char>(saved13)), {});
         saved13.close();
-        auto alpha16 = alpha13.substr(0, alpha13.rfind(' '));
+        auto alpha19 = alpha13.substr(0, alpha13.rfind(' '));
+        alpha19.resize(alpha19.rfind(' '));
+        auto alpha16 = alpha19.substr(0, alpha19.rfind(' '));
         auto alpha15 = alpha16.substr(0, alpha16.rfind(' '));
         auto alpha14 = alpha15.substr(0, alpha15.rfind(' '));
         alpha13 = alpha14.substr(0, alpha14.rfind(' '));
@@ -1164,6 +1166,120 @@ int main(int argc, char** argv)
             snap("weather" + std::to_string(hour));
         }
         std::cout << "Verified Gangnam gallery, entrance access and four shelter notices\n";
+        // A legacy profile has no receipts. Walk in, invite a neighbour,
+        // cook on both input devices, then check the bill survives travel.
+        {
+            std::ifstream file(g.save);
+            std::string prior((std::istreambuf_iterator<char>(file)), {});
+            prior.resize(prior.rfind(' '));
+            prior.resize(prior.rfind(' '));
+            std::ofstream(g.save) << prior << "\n";
+            g.read();
+            assert(!g.supper.total() && g.visits.count() == 25 && g.album.total() == 25);
+            Supper locked;
+            Encounters stranger;
+            locked.restore(~0u, ~0u, stranger);
+            locked.show(stranger, 9);
+            locked.invite(stranger);
+            assert(locked.page == Supper::Guests && !locked.meals && !locked.passes);
+            auto& q = g.supper;
+            g.onFoot();
+            auto balance = g.dispatch.balance;
+            assert(balance >= Supper::price);
+            walkTo(15, -6);
+            walkTo(15, .45);
+            assert(g.atDiner() && !g.sim.driving);
+            g.hover = DistrictStart;
+            press(SDLK_e);
+            assert(q.page == Supper::Guests && g.paused);
+            snap("invite");
+            button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+            assert(q.guest == DistrictStart + 1);
+            button(SDL_CONTROLLER_BUTTON_A);
+            assert(q.page == Supper::Welcome);
+            snap("supper");
+            press(SDLK_RETURN);
+            press(SDLK_RETURN);
+            assert(q.page == Supper::Cooking && q.missed && !q.step);
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(q.page == Supper::Guests && !q.meals && g.dispatch.balance == balance);
+            auto serve = [&]() {
+                press(SDLK_RETURN);
+                assert(q.page == Supper::Welcome);
+                button(SDL_CONTROLLER_BUTTON_A);
+                for (int stage = 0; stage < 3; ++stage)
+                {
+                    assert(q.page == Supper::Cooking && q.step == stage);
+                    for (int f = 0; f < 120 && q.cursor() < q.center(); ++f)
+                        g.tick({}, 0, 1. / 60);
+                    if (!q.total())
+                        snap(stage == 0 ? "emptyBowls" : stage == 1 ? "cook" : "noodles");
+                    if (stage % 2)
+                        press(SDLK_RETURN);
+                    else
+                        button(SDL_CONTROLLER_BUTTON_A);
+                }
+                assert(q.page == Supper::Bill);
+            };
+            serve();
+            snap("bill");
+            g.dispatch.balance = 0;
+            button(SDL_CONTROLLER_BUTTON_X);
+            assert(q.page == Supper::Bill && !q.total());
+            g.dispatch.balance = balance;
+            button(SDL_CONTROLLER_BUTTON_X);
+            assert(q.page == Supper::Memory && !q.passes && q.total() == 1);
+            press(SDLK_2);
+            assert(g.dispatch.balance == balance - Supper::price);
+            restored.read();
+            assert(restored.supper.meals == q.meals && restored.dispatch.balance == g.dispatch.balance);
+            button(SDL_CONTROLLER_BUTTON_Y);
+            int friendId = q.guest;
+            assert(g.map && !g.paused && g.hover == friendId);
+            press(SDLK_SPACE);
+            approach(friendId);
+            snap("afterSupper");
+            press(SDLK_ESCAPE);
+            press(SDLK_m);
+            button(SDL_CONTROLLER_BUTTON_RIGHTSTICK);
+            assert(!g.map && !g.sim.driving && (g.sim.walker - Supper::door).length() < 6);
+            walkTo(15, 0);
+            button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+            assert(q.guest == DistrictStart);
+            serve();
+            press(SDLK_1);
+            assert(q.page == Supper::Memory && q.total() == 2 && q.passes == 1);
+            press(SDLK_RETURN);
+            press(SDLK_RETURN);
+            assert(q.page == Supper::Memory && g.dispatch.balance == balance - Supper::price);
+            press(SDLK_ESCAPE);
+            press(SDLK_ESCAPE);
+            assert(!g.paused && !q.open());
+            restored.read();
+            assert(restored.supper.passes == 1 && restored.supper.meals == 3);
+            // Every guest has a reachable timing window and two distinct outcomes.
+            for (int id = DistrictStart; id < SiteCount; id++)
+            {
+                for (bool pass : {true, false})
+                {
+                    Supper meal;
+                    int64_t cash = 2000;
+                    meal.show(g.visits, id);
+                    meal.invite(g.visits);
+                    meal.cook();
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        for (int f = 0; f < 40 && meal.cursor() < meal.center(); ++f)
+                            meal.tick(.125);
+                        meal.cook();
+                    }
+                    assert(meal.pay(pass, cash) && cash == (pass ? 2000 : 0));
+                    assert(!meal.pay(!pass, cash));
+                    assert(meal.later(id) == Supper::stories[id - DistrictStart].later[pass ? 0 : 1]);
+                }
+            }
+            std::cout << "Verified supper for 25 residents, cooking, payment, revisit and Alpha 19 restore\n";
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

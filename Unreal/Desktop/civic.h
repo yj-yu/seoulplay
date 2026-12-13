@@ -9,7 +9,8 @@ enum Display
     Print = 10,
     Notice = 12,
     Name = 14,
-    Forecast = 16
+    Forecast = 16,
+    Diner = 18
 };
 inline void face(Mesh& signs, Point a, Point b, Point c, Point d, Display display, int y, int height)
 {

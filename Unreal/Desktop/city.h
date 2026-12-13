@@ -6,6 +6,7 @@
 #include "busking.h"
 #include "album.h"
 #include "pavilion.h"
+#include "noodles.h"
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "boulevard.h"
@@ -60,6 +61,7 @@ struct Block
         boulevard(*t, block->signs);
         Civic::gallery(*t, t->meshes[Solid], block->signs);
         pavilion(*t, block->signs, block->trees);
+        noodles(*t, block->signs);
         photoShop(*t, block->signs);
         return block;
     }
@@ -168,6 +170,18 @@ struct Game
     Workshop workshop;
     Busking gig;
     Album album;
+    Supper supper;
+    bool atDiner() const
+    {
+        auto d = sim.walker - Supper::door;
+        return walkingFree() && std::abs(d.x) < 1.54 && d.y > -.65 && d.y < 1.5 &&
+               inReach(Supper::door + Pos{0, 1.35}, 2.45);
+    }
+    void visitDiner()
+    {
+        travel(3);
+        startWalk(Supper::door + Pos{0, -5.6}, 0);
+    }
     bool canPose() const
     {
         int id = album.district();
@@ -377,6 +391,12 @@ struct Game
     }
     void talk()
     {
+        if (atDiner())
+        {
+            supper.show(visits, hover);
+            paused = true;
+            return;
+        }
         if (atTable())
         {
             studio.begin(visits.answer(Studio::district));
@@ -587,7 +607,7 @@ struct Game
         out << helped << " " << race.best[Neon::id] << " " << receipts << " " << echo.state << " "
             << journal.collected << " " << shelter.save() << "\n";
         out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << " "
-            << gig.save() << " " << album.save() << "\n";
+            << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << "\n";
     }
     void read()
     {
@@ -641,6 +661,10 @@ struct Game
             gig.restore((in >> performance) ? performance : 0, song());
             int display = 0;
             album.restore(save, (in >> display) ? display : 0, visits);
+            unsigned meals = 0, passes = 0;
+            if (!(in >> meals >> passes))
+                meals = passes = 0;
+            supper.restore(meals, passes, visits);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -704,6 +728,7 @@ struct Game
         workshop.open = false;
         gig.page = Busking::Closed;
         album.page = Album::Closed;
+        supper.page = Supper::Closed;
         communityNotice = 0;
         echo.open = false;
         board = flying = paused = map = false;
@@ -784,6 +809,7 @@ struct Game
     {
         city.pump(positionNow());
         touch.notice = std::max(0., touch.notice - dt);
+        supper.tick(dt);
         if (gig.advance(dt))
             write();
         if (paused || map)
@@ -899,6 +925,15 @@ struct Game
         double h = sim.ground(p);
         double dist = sim.driving ? (view == 1 ? 11. : 7.16 + .52 * fovKick) : (view == 1 ? 5.7 : 3.6);
         double focus = sim.driving ? 1.03 : 1.22;
+        if (supper.open())
+        {
+            V table = at(Supper::door, city.world.elevation(Supper::door));
+            if (supper.page == Supper::Cooking)
+                camera.view(table + V{0, -1.63, 2.34}, {0, -.18, -1.4}, aspect, 2.08);
+            else
+                camera.view(table + V{.06, -.87, 1.32}, {-.03, -1., -.153}, aspect, 2.16);
+            return;
+        }
         if (album.page == Album::Lens)
         {
             // The tested pedestrian approach doubles as a clear portrait sightline.

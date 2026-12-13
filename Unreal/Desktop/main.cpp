@@ -140,6 +140,46 @@ struct Session
         }
         cursor();
     }
+    void supperKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& meal = g.supper;
+        bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER;
+        if (code == SDLK_ESCAPE || (meal.page == Supper::Memory && enter))
+        {
+            if (meal.page == Supper::Guests)
+            {
+                meal.page = Supper::Closed;
+                g.paused = false;
+            }
+            else
+                meal.page = Supper::Guests;
+        }
+        else if (meal.page == Supper::Guests)
+        {
+            int step = code == SDLK_LEFT ? -1 : code == SDLK_RIGHT ? 1 : code == SDLK_UP ? -5 :
+                       code == SDLK_DOWN ? 5 : 0;
+            meal.guest = DistrictStart + (meal.guest - DistrictStart + step + 25) % 25;
+            if (enter)
+                meal.invite(g.visits);
+        }
+        else if (meal.page == Supper::Bill && (code == SDLK_1 || code == SDLK_2))
+        {
+            if (meal.pay(code == SDLK_1, g.dispatch.balance) && !capturing)
+                g.write();
+        }
+        else if (enter)
+            meal.cook();
+        if (code == SDLK_m && (meal.page == Supper::Guests || meal.page == Supper::Memory))
+        {
+            meal.page = Supper::Closed;
+            g.paused = false;
+            g.hover = meal.guest;
+            gridSelected = true;
+            g.openMap();
+        }
+        cursor();
+    }
     void key(SDL_Keycode code)
     {
         auto& g = game;
@@ -149,6 +189,8 @@ struct Session
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             return;
         }
+        if (g.supper.open())
+            return supperKey(code);
         if (g.album.page != Album::Closed)
             return albumKey(code);
         if (code == SDLK_l && g.walkingFree() && !g.gig.open())
@@ -405,6 +447,12 @@ struct Session
         }
         if (g.map)
         {
+            if (code == SDLK_d && g.walkingFree())
+            {
+                g.visitDiner();
+                cursor();
+                return;
+            }
             if (code == SDLK_TAB && g.workshop.guide() && g.walkingFree())
             {
                 gridSelected = true;
@@ -690,6 +738,31 @@ struct Session
             g.view = 2;
             g.pitch = cross ? .12 : .02;
             g.hide = true;
+        }
+        if (mode == "diner" || mode == "invite" || mode == "supper" || mode == "cook" || mode == "receipt")
+        {
+            g.visitDiner();
+            if (mode != "diner")
+            {
+                g.hover = DistrictStart + 15;
+                g.visits.restore(0x1b9f1, 0x24, DistrictJournal::mask);
+                g.dispatch.balance = 9000;
+                g.startWalk(Supper::door, 0);
+                key(SDLK_e);
+                if (mode != "invite")
+                    key(SDLK_RETURN);
+                if (mode == "cook" || mode == "receipt")
+                {
+                    key(SDLK_RETURN);
+                    int hits = mode == "cook" ? 2 : 3;
+                    for (int i = 0; i < hits; ++i)
+                    {
+                        for (int f = 0; f < 120 && g.supper.cursor() < g.supper.center(); ++f)
+                            g.supper.tick(1. / 60);
+                        key(SDLK_RETURN);
+                    }
+                }
+            }
         }
         if (mode == "garden" || mode == "notice" || mode == "gallery")
         {

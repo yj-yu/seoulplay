@@ -8,7 +8,8 @@ int outfit = fitting ? g.workshop.cursor : g.workshop.equipped;
 bool recycled = g.visits.answer(Workshop::cutter) == 2;
 bool buttons = g.visits.answer(Workshop::mender) == 2;
 constexpr V coat[] = {{.018, .024, .047}, {.81, .152, .041}, {.16, .492, .50}, {.95, .64, .32}};
-int district = fitting ? -1 : Encounters::nearby(s.player());
+bool seated = g.supper.seated();
+int district = fitting ? -1 : seated ? g.supper.guest : Encounters::nearby(s.player());
 const int residents = int(g.street.people.size());
 for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.size()); ++index)
 {
@@ -19,11 +20,13 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
         continue;
     bool witness = index == -5;
     bool self = index == -4;
-    bool guitarist = witness && district == Busking::club;
+    bool guitarist = witness && !seated && district == Busking::club;
     int role = index + 3;
     Sidewalk::Resident fixed;
     if (g.album.page == Album::Lens && !witness &&
         (self || (index >= 0 && (g.street.people[index].point - Encounters::spot(g.album.district()).resident).length() < 5.)))
+        continue;
+    if (g.supper.open() && !witness)
         continue;
     if (self)
     {
@@ -54,6 +57,14 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
         fixed.yaw = std::atan2(d.x, d.y);
         fixed.seed = Encounters::seed(district);
         fixed.clock = g.time + district + (g.gig.open() ? g.gig.time : 0.);
+        if (seated)
+        {
+            fixed.point = Supper::seat;
+            fixed.h = g.city.world.elevation(Supper::door) + .565 - .946 * Encounters::scale(fixed.seed);
+            fixed.clock += g.supper.clock;
+            fixed.yaw = 3.14159265;
+            fixed.glance = .06 * std::sin(fixed.clock * 1.8);
+        }
     }
     else if (index < 0)
     {
@@ -104,7 +115,7 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
                         ((s.walker - r.point).length() < 4 && !s.driving))
             : !commuter && g.request.phase == Request::Offer && r.seed == g.request.speaker;
     auto delta = s.walker - r.point;
-    double yaw = talking && !(witness && g.album.page == Album::Lens) ? std::atan2(delta.x, delta.y) : r.yaw;
+    double yaw = talking && !seated && !(witness && g.album.page == Album::Lens) ? std::atan2(delta.x, delta.y) : r.yaw;
     auto root = Mat::model(r.point, r.h + .021 + .024 * r.gait * std::cos(r.stride * 2), yaw) *
                 Mat::axes({size, 0, 0}, {0, size, 0}, {0, 0, size});
     const int identity = Request::identity(r.seed);
@@ -166,8 +177,9 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
     {
         const double phase = r.stride + (side == "L" ? 0. : 3.14159265359);
         double step = std::sin(phase) * r.gait, bend = std::max(.0, std::cos(phase)) * r.gait;
-        Mat hip = joint("Hip" + side, root, {}, .325 * step + .22 * bend);
-        Mat knee = joint("Knee" + side, hip, models.at("LocalHip" + side).pivot, -.72 * bend - .025);
+        Mat hip = joint("Hip" + side, root, {}, seated ? 1.47 : .325 * step + .22 * bend);
+        Mat knee =
+            joint("Knee" + side, hip, models.at("LocalHip" + side).pivot, seated ? -1.47 : -.72 * bend - .025);
         joint("Boot" + side, knee, models.at("LocalKnee" + side).pivot, -.31 * step + .37 * bend);
         if (guitarist)
         {
@@ -191,10 +203,12 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
             continue;
         }
         bool inside = role == Shelter::Guest && g.shelter.ending >= 2;
-        bool holding = !self && !inside && !bot && rain && side == "R";
-        Mat arm = joint("Arm" + side, torso, waist, holding ? .14 : -.27 * step - .11);
-        Mat hand =
-            joint("Hand" + side, arm, models.at("LocalArm" + side).pivot, holding ? 1.77 : .22 + .15 * r.gait);
+        bool holding = !seated && !self && !inside && !bot && rain && side == "R";
+        Mat arm = joint("Arm" + side, torso, waist, seated ? .26 : holding ? .14 : -.27 * step - .11);
+        Mat hand = joint("Hand" + side, arm, models.at("LocalArm" + side).pivot,
+                         seated    ? 1.23
+                         : holding ? 1.77
+                                   : .22 + .15 * r.gait);
         if (holding)
         {
             Mat grip = hand * Mat::rotate(-1.91, {.004, 0, -.312});

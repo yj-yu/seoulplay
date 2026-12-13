@@ -1,7 +1,7 @@
-in vec3 P,C;in vec2 U;
+in vec3 P,C,relativePos;in vec2 U;
 uniform int layer,captureEnv,streetPhoto;
 uniform sampler2D prints,portraits;
-uniform int featured, shelterEnding;
+uniform int featured, shelterEnding, servings;
 uniform float braking;
 uniform sampler2D normalMap;
 uniform float cycle;
@@ -24,9 +24,11 @@ float stroke(vec2 p,vec2 a,vec2 b){
 void main(){
  vec4 leaf=vec4(1.);
  if(layer==7){leaf=texture(trees,U);if(leaf.a<.42)discard;}
- vec3 n=normalize(cross(dFdx(P),dFdy(P))),v=normalize(eye-P);
+ // Interpolate camera-relative coordinates before differencing. World-space
+ // steps at street scale can round adjacent pixels to the same position.
+ vec3 n=normalize(cross(dFdx(relativePos),dFdy(relativePos))),v=normalize(-relativePos);
  if(dot(n,v)<0.) n=-n;
- float dist=length(eye-P);
+ float dist=length(relativePos);
  float lit=direct(n);
  vec3 glow=vec3(0.); vec3 base=pow(C,vec3(2.2));float metal=0.;
  if(layer==1||layer==2){
@@ -85,7 +87,9 @@ void main(){
     metal*=.91+.13*tracks;
     if(weather==2)metal*=.25+.75*noise(st*4.);
  }else if(layer==6){
-    if(U.x>9.5){
+    if(U.x>17.5){
+        base=pow(texture(signs,vec2((1.+fract(U.x))/3.,U.y)).rgb,vec3(2.2));
+    }else if(U.x>9.5){
         // Outdoor prints, the live placement notice, the name and weather strip.
         float row=U.y;
         if(U.x>15.5)row+=float(weather)*80./4096.;
@@ -160,7 +164,9 @@ void main(){
     float lamp=mix(.46,inset*(1.-smoothstep(.29,.42,edge)),fine);
     rgb=rgb*.12+tint*lamp*(.37+1.55*pulse)*(weather==3?.54:1.);
  }
- if(layer==3 && U.x < -19.){
+ if(layer==3 && U.x < -29.5){
+    if(int(round(-29.-U.x))>servings)discard;
+ }else if(layer==3 && U.x < -19.){
     int lens=int(round(-20.-U.x));
     float phase=mod(cycle+U.y,36.);
     int live=phase<13.5?2:phase<16.5?1:0;

@@ -65,6 +65,10 @@ void surfacePass(const Game& g)
     city.set("prints", 15);
     city.set("portraits", 11);
     city.set("featured", g.album.featured);
+    auto& meal = g.supper;
+    city.set("servings", meal.page == Supper::Cooking                                  ? meal.step
+                         : meal.page == Supper::Welcome || meal.page == Supper::Guests ? 0
+                                                                                       : 3);
     city.set("shelterEnding", g.shelter.ending);
     city.set("streetPhoto", g.studio.stage == 2 ? g.visits.answer(Studio::district) : 0);
     city.set("trees", 10);
