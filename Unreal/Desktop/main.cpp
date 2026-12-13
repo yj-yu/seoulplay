@@ -281,6 +281,80 @@ struct Session
         g.paused = r.inside() && r.page != Room::Floor;
         cursor();
     }
+    void companionKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& f = g.friendWalk;
+        bool back = code == SDLK_ESCAPE,
+             enter = code == SDLK_RETURN || code == SDLK_KP_ENTER || code == SDLK_e;
+        if (g.map)
+        {
+            if (back || code == SDLK_m)
+                g.map = false;
+            else if (code == SDLK_SPACE)
+                g.fastTravel(g.hover);
+            else if (code == SDLK_LEFT || code == SDLK_RIGHT || code == SDLK_UP || code == SDLK_DOWN)
+            {
+                int step = code == SDLK_LEFT || code == SDLK_UP ? -1 : 1;
+                gridSelected = true;
+                g.selectDistrict(DistrictStart + (g.hover - DistrictStart + step + DistrictJournal::count) %
+                                                     DistrictJournal::count);
+            }
+        }
+        else if (f.page == Companion::Off)
+        {
+            f.guest = g.portraitSite();
+            f.page = Companion::Invite;
+        }
+        else if (f.page == Companion::Invite)
+        {
+            if (back)
+                f.stop();
+            else if (enter)
+                g.startTogether();
+        }
+        else if (f.page == Companion::Walk)
+        {
+            if (back)
+                g.paused = !g.paused;
+            else if (code == SDLK_BACKSPACE)
+            {
+                f.stop();
+                g.paused = false;
+            }
+            else if (!g.paused && code == SDLK_m)
+            {
+                if (!f.policy(f.guest))
+                    g.hover = f.host();
+                gridSelected = true;
+                g.openMap();
+            }
+            else if (!g.paused && enter)
+                g.introduce();
+        }
+        else if (f.page == Companion::Meet)
+        {
+            if (back)
+            {
+                f.page = Companion::Walk;
+                g.paused = false;
+            }
+            else if (code == SDLK_1 || code == SDLK_2)
+            {
+                g.dispatch.balance += f.decide(code == SDLK_1 ? 1 : 2);
+                if (!capturing)
+                    g.write();
+            }
+        }
+        else if (back || enter)
+        {
+            f.stop();
+            g.paused = false;
+            if (enter)
+                g.talk();
+        }
+        cursor();
+    }
     void surveyKey(SDL_Keycode code)
     {
         auto& g = game;
@@ -348,6 +422,12 @@ struct Session
         }
         if (g.room.inside())
             return roomKey(code);
+        if (g.friendWalk.active())
+        {
+            bool setting = code == SDLK_t || code == SDLK_h || code == SDLK_c || code == SDLK_n;
+            if (g.friendWalk.page != Companion::Walk || g.map || !(g.paused ? code == SDLK_x : setting))
+                return companionKey(code);
+        }
         if (g.freq.page == Frequency::Field)
         {
             if (code != SDLK_n && code != SDLK_c && code != SDLK_h && !(g.paused && code == SDLK_x))
@@ -355,6 +435,8 @@ struct Session
         }
         else if (g.freq.page != Frequency::Closed || (code == SDLK_o && g.canSurvey()))
             return surveyKey(code);
+        if (code == SDLK_y && g.canSurvey())
+            return companionKey(code);
         if (g.post.page != Post::Closed)
             return postKey(code);
         if (code == SDLK_u && g.walkingFree() && !g.map && !g.home.active() && !g.gig.open())
@@ -991,6 +1073,30 @@ struct Session
                 if (mode != "signal")
                     key(SDLK_e);
                 if (mode == "moaResult")
+                    key(SDLK_2);
+            }
+        }
+        if (site >= DistrictStart &&
+            (mode == "friends" || mode == "duo" || mode == "tandem" || mode == "duoResult"))
+        {
+            g.onFoot();
+            g.fastTravel(site);
+            auto bit = DistrictJournal::bit(site);
+            g.visits.restore(bit, 0, bit);
+            g.journal.collected = bit;
+            g.startWalk(Encounters::spot(site).resident + Welcome::axis(site) * 2., g.look);
+            key(SDLK_e);
+            key(SDLK_y);
+            if (mode != "friends")
+            {
+                key(SDLK_RETURN);
+                key(SDLK_m);
+                key(SDLK_SPACE);
+                for (int frame = 0; frame < (mode == "tandem" ? 218 : 510) && !g.canIntroduce(); ++frame)
+                    g.tick({1., 0., g.look, false}, 0, 1. / 60.);
+                if (mode != "tandem")
+                    key(SDLK_e);
+                if (mode == "duoResult")
                     key(SDLK_2);
             }
         }

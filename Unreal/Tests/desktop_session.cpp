@@ -1873,6 +1873,151 @@ int main(int argc, char** argv)
             std::cout << "Verified 25 on-foot sound surveys, stereo, choices, persistence and replay"
                       << std::endl;
         }
+        {
+            // A right turn and then a second right around a wall. A follower
+            // aiming at the player's current position cuts the corner and sticks.
+            AfterRain::Run player;
+            player.walker = {0, 0};
+            player.walkerZ = 0;
+            player.map.blocks.push_back({.48, -1., 2.22, 3.6});
+            player.car = {15., 5.};
+            Companion follower;
+            follower.begin({0, -1}, 0, 0);
+            for (Pos goal : {Pos{0, 4.2}, Pos{3, 4.2}, Pos{3, 0}})
+            {
+                for (int frame = 0; frame < 150; ++frame)
+                {
+                    auto dir = goal - player.walker;
+                    if (dir.length() < .05)
+                        break;
+                    player.heading = std::atan2(dir.x, dir.y);
+                    player.walkSpeed = 4.;
+                    player.walker = player.walker + forward(player.heading) * (4. / 60.);
+                    follower.follow(player, 1. / 60.);
+                    assert(player.map.clear(follower.point, .24));
+                }
+            }
+            player.walkSpeed = 0;
+            for (int i = 0; i < 120; ++i)
+                follower.follow(player, 1. / 60.);
+            assert((player.walker - follower.point).length() < 1.5);
+        }
+        {
+            auto& f = g.friendWalk;
+            g.onFoot();
+            g.home = {};
+            g.supper = {};
+            g.studio = {};
+            g.visits.restore(DistrictJournal::mask, 0x555555, DistrictJournal::mask);
+            g.journal.collected = DistrictJournal::mask;
+            g.freq.restore(DistrictJournal::mask, 0x55555, g.visits);
+            g.write();
+            restored.read();
+            assert(!restored.friendWalk.done && restored.freq.shared == 0x55555);
+            auto funds = g.dispatch.balance;
+            g.fastTravel(18);
+            approach(18);
+            press(SDLK_y);
+            assert(f.page == Companion::Invite);
+            snap("friendInvite");
+            press(SDLK_ESCAPE);
+            assert(g.visits.open() && !f.active());
+            press(SDLK_y);
+            press(SDLK_RETURN);
+            assert(f.page == Companion::Walk && !g.paused);
+            button(SDL_CONTROLLER_BUTTON_BACK);
+            assert(g.map && g.hover == 27);
+            press(SDLK_LEFT);
+            press(SDLK_SPACE);
+            assert(!g.map && f.guest == 18 && g.site == 26);
+            press(SDLK_f);
+            press(SDLK_q);
+            assert(!g.sim.driving && g.welcome.id < 0);
+            button(SDL_CONTROLLER_BUTTON_START);
+            assert(g.paused);
+            button(SDL_CONTROLLER_BUTTON_B);
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!g.paused && !f.active() && g.dispatch.balance == funds);
+            // Pass the invitation from host to guest and close one circuit.
+            int id = 18;
+            g.fastTravel(id);
+            approach(id);
+            for (int n = 0; n < DistrictJournal::count; ++n)
+            {
+                assert(g.visits.speaker == id && !f.policy(id));
+                if (n % 2)
+                    press(SDLK_y);
+                else
+                    button(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+                assert(f.guest == id && f.page == Companion::Invite);
+                int host = f.host();
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(f.page == Companion::Walk && !g.paused && !g.visits.open());
+                press(SDLK_m);
+                assert(g.hover == host && g.map);
+                if (n == 0)
+                    snap("friendMap");
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(!g.map && f.guest == id && g.site == host && !g.sim.driving);
+                auto parked = g.sim.car;
+                for (int step = 0; step < 660 && !g.canIntroduce(); ++step)
+                {
+                    auto prev = f.point;
+                    g.tick({g.canSpeak(host) ? 0. : 1., 0, g.look, n % 2 != 0}, 0, 1. / 60);
+                    assert((f.point - prev).length() <= .151);
+                    assert(g.city.world.clear(f.point, .22, true));
+                    assert(!g.city.world.floorAt(f.point, f.height).water);
+                    if (step == 130 && n == 0)
+                        snap("friendWalk");
+                }
+                if (!g.canIntroduce())
+                    std::cerr << "Host unreachable " << id << " -> " << host << " gap "
+                              << (f.point - g.sim.walker).length() << std::endl;
+                assert(g.canIntroduce() && (g.sim.car - parked).length() < .001);
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                assert(f.page == Companion::Meet && g.paused);
+                if (n == 0)
+                {
+                    g.tick({}, 0, .12);
+                    snap("friendMeet");
+                    button(SDL_CONTROLLER_BUTTON_B);
+                    assert(!g.paused && g.canIntroduce());
+                    press(SDLK_e);
+                }
+                int option = n % 2 + 1;
+                if (n % 4 < 2)
+                    button(option == 1 ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_X);
+                else
+                    press(option == 1 ? SDLK_1 : SDLK_2);
+                funds += option == 1 ? 4000 : 6000;
+                assert(f.page == Companion::Report && f.policy(id) == option && g.dispatch.balance == funds);
+                assert(g.greetingRange(id) == (option == 1 ? 24 : 12));
+                if (n == 0)
+                    snap("friendReport");
+                press(SDLK_1);
+                assert(!f.decide(1) && f.policy(id) == option && g.dispatch.balance == funds);
+                press(SDLK_RETURN);
+                assert(!f.active() && g.paused && g.visits.open());
+                id = host;
+            }
+            assert(id == 18 && f.done == DistrictJournal::mask);
+            restored.read();
+            assert(restored.friendWalk.done == f.done && restored.friendWalk.automatic == f.automatic);
+            assert(restored.dispatch.balance == funds && restored.freq.shared == g.freq.shared);
+            assert(!restored.friendWalk.active() && restored.visits.second == g.visits.second);
+            press(SDLK_y);
+            press(SDLK_RETURN);
+            g.fastTravel(f.host());
+            for (int i = 0; i < 210; ++i)
+                g.tick({1, 0, g.look, true}, 0, 1. / 60);
+            press(SDLK_e);
+            assert(f.page == Companion::Walk && g.dispatch.balance == funds);
+            press(SDLK_BACKSPACE);
+            assert(!f.active());
+            std::cout
+                << "Verified all 25 introductions, walk continuity, manual and AI outcomes, replay and Alpha 25 restore"
+                << std::endl;
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

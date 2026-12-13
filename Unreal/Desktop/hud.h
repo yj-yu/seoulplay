@@ -235,27 +235,47 @@ struct HUD
             box(bx, by, 38, 32, id == site ? lime : journal.owns(id) ? 0x157e87ff : 0x192e3eff, 3);
             if (walking && g.visits.answer(id))
                 disk({bx + 35, by + 4}, 4, amber);
+            if (walking && g.friendWalk.policy(id))
+                box(bx + 4, by + 28, 30, 3, g.friendWalk.policy(id) == 1 ? cyan : amber);
             text(print("%02d", i + 1), bx + 20, by + 7, 15,
                  id == site         ? dark
                  : journal.owns(id) ? white
                                     : muted,
                  .5);
         }
-        text(walking ? "동네에서 주민을 만나" : "각 구의 기록 지점까지", l, base + 420, 18);
-        text(walking ? "대답을 골라 보세요." : "직접 운전해 정차하세요.", l, base + 451, 18);
-        if (walking)
-            text(print("만난 주민    %02d / 25", g.visits.count()), l, base + 580, 17, cyan);
-        if (g.walkingFree() && !g.home.active())
-            text("H / LS    하루방", l, base + 357, 17, cyan);
-        if (g.walkingFree())
-            text("D / RS    두 그릇 식당", l, base + 389, 17, amber);
-        text("첫 기록    +3,000 KRW", l, base + 505, 17, amber);
-        text("전 구 완성    +25,000 KRW", l, base + 536, 16, amber);
+        if (g.friendWalk.active())
+        {
+            auto& trip = g.friendWalk;
+            text("나란히    /    동행 지도", l, base + 420, 19, amber);
+            text(print("%s 님과 걷는 중", Encounters::story(trip.guest).name), l, base + 466, 18);
+            if (!trip.policy(trip.guest))
+            {
+                text("만나러 갈 이웃", l, base + 530, 16, muted);
+                text(print("%s    /    %s", names[trip.host()], Encounters::story(trip.host()).name), l,
+                     base + 561, 21, cyan);
+            }
+        }
+        else
+        {
+            text(walking ? "동네에서 주민을 만나" : "각 구의 기록 지점까지", l, base + 420, 18);
+            text(walking ? "대답을 골라 보세요." : "직접 운전해 정차하세요.", l, base + 451, 18);
+            if (walking)
+                text(print("만난 주민    %02d / 25", g.visits.count()), l, base + 580, 17, cyan);
+            if (g.walkingFree())
+            {
+                if (!g.home.active())
+                    text("H / LS   하루방", l, base + 387, 14, cyan);
+                text("D / RS   두 그릇", l + 112, base + 387, 14, amber);
+            }
+            text("첫 기록    +3,000 KRW", l, base + 505, 17, amber);
+            text("전 구 완성    +25,000 KRW", l, base + 536, 16, amber);
+        }
         text("방향키    지역 선택", l, base + 631, 17);
         text(walking ? "SPACE / A    도보 탐방" : "SPACE / A    빠른 이동", l, base + 668, 17,
              walking ? lime : muted);
-        text(g.walkingFree() ? "L / LB    사진첩     M / B    닫기" : "M / B    닫기", l, base + 705, 15,
-             muted);
+        text(g.walkingFree() && !g.friendWalk.active() ? "L / LB    사진첩     M / B    닫기"
+                                                       : "M / B    닫기",
+             l, base + 705, 15, muted);
         if (!walking)
             routeMap(route, g.sim.car, x, y, size);
         auto project = [&](Pos p) {
@@ -280,6 +300,9 @@ struct HUD
         box(r, base + 176, 214, 2, 0x344b5aff);
         text("도시 AI    /    한", r, base + 205, 16, cyan);
         text(entry.benefit, r, base + 242, 16);
+        if (walking && g.friendWalk.policy(site))
+            text(g.friendWalk.policy(site) == 1 ? "나란히   /   AI 배정" : "나란히   /   직접 약속", r,
+                 base + 274, 15, cyan);
         text(walking    ? print("%s    /    %s", Encounters::story(site).name, entry.speaker)
              : unlocked ? entry.speaker
                         : "주민 기록    /    미수집",
@@ -318,6 +341,11 @@ struct HUD
                      r, base + 576, 15, amber);
             box(r, base + 608, 210, 48, lime, 6);
             text("SPACE / A    도보 탐방", r + 108, base + 621, 16, dark, .5);
+            if (g.friendWalk.active())
+            {
+                text("함께 이동합니다", r, base + 670, 16, cyan);
+                return;
+            }
             text(!g.canRoute()               ? "이동 시 임무 종료"
                  : !unlocked && g.nearStop() ? "차량 안내는 300 m 밖에서"
                                              : "ENTER / X    차량 안내",
@@ -429,13 +457,13 @@ struct HUD
                 }
             }
         }
-        if (int id = g.nearbyResident(); id >= 0)
+        if (int id = g.nearbyResident(); id >= 0 && id != g.friendWalk.guest)
         {
-            auto delta =
-                project(id == Studio::district && g.visits.answer(id) && !g.studio.stage && g.welcome.id != id
-                            ? Studio::table
-                            : g.welcome.point(id)) -
-                center;
+            auto delta = project(!g.friendWalk.active() && id == Studio::district && g.visits.answer(id) &&
+                                         !g.studio.stage && g.welcome.id != id
+                                     ? Studio::table
+                                     : g.welcome.point(id)) -
+                         center;
             Pos pin = center + delta * std::min(1., 91. / std::max(1., delta.length()));
             disk(pin, 9, dark);
             disk(pin, 6, cyan);
@@ -525,6 +553,13 @@ struct HUD
             Pos pin = center + mark * std::min(1., 93. / std::max(1., mark.length()));
             disk(pin, 9, dark);
             disk(pin, 6, amber);
+        }
+        if (g.friendWalk.page == Companion::Walk)
+        {
+            auto q = project(g.friendWalk.point) - center;
+            auto pin = center + q * std::min(1., 91. / std::max(.01, q.length()));
+            if (q.length() > 12)
+                disk(pin, 6, amber);
         }
         disk(n, 11, dark);
         text("N", n.x, n.y - 7, 15, white, .5);
@@ -1618,9 +1653,10 @@ struct HUD
             {
                 box(mid - 409, height - 184, 818, 85, 0x0b1924f5, 6);
                 text(print("%s     /     %s", Encounters::story(id).name,
-                           range == 24   ? "귀갓길을 함께 걸은 사이"
-                           : range == 18 ? "한 끼를 나눈 사이"
-                                         : "안부를 나눈 사이"),
+                           g.friendWalk.policy(id) == 1 ? "이음 AI로 약속을 잡은 사이"
+                           : range == 24                ? "귀갓길을 함께 걸은 사이"
+                           : range == 18                ? "한 끼를 나눈 사이"
+                                                        : "안부를 나눈 사이"),
                      mid - 384, height - 172, 16, amber);
                 text(g.canSpeak(id) ? "E / LB    대화" : "마중 나오는 중", mid + 384, height - 172, 16, lime,
                      1);
@@ -2349,8 +2385,119 @@ struct HUD
                  x + 32, y + 198, 18, lime);
         }
     }
+    void companionView(const Game& g)
+    {
+        auto& trip = g.friendWalk;
+        auto& link = trip.link();
+        int id = trip.guest, host = trip.host(), choice = trip.policy(id);
+        auto guest = Encounters::story(id).name, local = Encounters::story(host).name;
+        double mid = width * .5;
+        if (g.map)
+            return mapView(g);
+        if (trip.page == Companion::Walk)
+        {
+            if (g.paused)
+            {
+                box(mid - 262, height * .5 - 64, 524, 128, dark, 6);
+                text("나란히    /    일시 정지", mid, height * .5 - 40, 23, cyan, .5);
+                text("ESC / B    계속 걷기       BACKSPACE    헤어지기", mid, height * .5 + 8, 17, white, .5);
+                return;
+            }
+            if (g.hide)
+                return;
+            radar(g);
+            box(32, 32, 343, 101, dark, 5);
+            text(print("나란히    /    %s", guest), 53, 46, 20, amber);
+            text(choice ? "M / VIEW    함께 갈 동네 선택"
+                        : print("M / VIEW    %s   %s 만나기", names[host], local),
+                 53, 91, 17);
+            box(width - 278, 32, 238, 48, dark, 4);
+            text("BACKSPACE / B    헤어지기", width - 159, 44, 16, muted, .5);
+            if (!choice && g.nearbyResident() == host)
+            {
+                auto d = Encounters::spot(host).resident - g.sim.walker;
+                auto gap = d.length();
+                bool ready = g.canIntroduce();
+                box(mid - 242, height - 108, 484, 64, dark, 5);
+                text(ready              ? "E / LB    두 사람 소개하기"
+                     : g.canSpeak(host) ? "친구가 올 때까지 잠시 기다려 주세요"
+                                        : print("%s    /    %.1f m", local, gap),
+                     mid, height - 90, 21, ready ? lime : cyan, .5);
+                if (!g.canSpeak(host))
+                {
+                    Pos a{Flow::dot(d, right(g.look)), -Flow::dot(d, forward(g.look))};
+                    a = a * (1. / std::max(.01, gap));
+                    Pos c{mid - 194, height - 76}, b{a.y, -a.x};
+                    line(c - a * 14, c + a * 14, 3, cyan);
+                    for (int i : {-1, 1})
+                        line(c + a * 14, c + a * 3 + b * (i * 10), 3, cyan);
+                }
+            }
+            return;
+        }
+        double x = mid - 466, y = height - 277;
+        box(x, y, 932, 248, 0x07151ff8, 7);
+        box(x + 7, y, 932, 3, cyan);
+        text(print("나란히    /    %s", link.title), x + 31, y + 18, 23, white);
+        text(print("이웃 연결    %02d / 25", std::popcount(trip.done)), x + 897, y + 23, 17, muted, 1);
+        if (trip.pair())
+        {
+            for (int i : {0, 1})
+            {
+                double px = mid + (i ? 1 : -1) * height * .31;
+                box(px - 89, 36, 178, 43, dark, 3);
+                text(print("%s   /   %s", names[i ? host : id], i ? local : guest), px, 46, 17,
+                     i ? cyan : amber, .5);
+            }
+        }
+        if (choice)
+        {
+            text(choice == 1 ? link.scheduled : link.direct, x + 31, y + 78, 21);
+            text(choice == 1 ? print("이음 AI    /    %s 마중 거리 24 m", guest)
+                             : "직접 약속    /    모임비 2,000원 포함",
+                 x + 31, y + 127, 17, cyan);
+            if (trip.pair())
+            {
+                text(choice == 1 ? "+4,000원" : "+6,000원", x + 894, y + 124, 18, amber, 1);
+                text(print("ENTER / A    %s 님과 대화", local), x + 32, y + 191, 18, lime);
+                text("ESC / B    헤어지기", x + 894, y + 191, 17, muted, 1);
+                return;
+            }
+        }
+        else
+        {
+            text(guest, x + 32, y + 66, 18, amber);
+            text(link.request, x + 119, y + 65, 20);
+            if (trip.pair())
+            {
+                text(local, x + 32, y + 106, 18, cyan);
+                text(link.reply, x + 119, y + 105, 20);
+                text("이음 AI에 두 사람의 일정과 활동 기록을 맡길까요?    /    결정은 저장됩니다.", x + 32,
+                     y + 148, 16, muted);
+                for (int i : {0, 1})
+                {
+                    double left = x + 31 + 443 * i;
+                    box(left, y + 184, 423, 44, 0x1a3442ff, 4);
+                    text(i ? "2 / X    직접 약속   ·   총 6,000원"
+                           : "1 / A    AI 배정   ·   마중 24 m + 4,000원",
+                         left + 17, y + 194, 18, i ? amber : cyan);
+                }
+                return;
+            }
+            text(print("함께 걸을까요? 지도에서 %s로 가서 %s 님을 만나고 싶어요.", names[host], local),
+                 x + 32, y + 120, 19, cyan);
+        }
+        text("ENTER / A    같이 걷기", x + 32, y + 191, 18, lime);
+        text("ESC / B    돌아가기", x + 894, y + 191, 17, muted, 1);
+    }
     void draw(const Game& g)
     {
+        if (g.friendWalk.active())
+        {
+            companionView(g);
+            flush();
+            return;
+        }
         if (g.freq.page != Frequency::Closed)
         {
             if (g.freq.page != Frequency::Field)
@@ -2397,6 +2544,10 @@ struct HUD
             if (g.canSurvey())
             {
                 box(32, 197, 265, 82, dark, 4);
+                box(32, 289, 265, 82, dark, 4);
+                text("나란히", 51, 300, 20, cyan);
+                text(g.friendWalk.policy(id) ? "Y / 십자키 아래   다시 걷기" : "Y / 십자키 아래   동행 초대",
+                     51, 336, 17);
                 text("골목의 주파수", 51, 208, 20, amber);
                 text(g.freq.policy(id) ? "O / 십자키 위   후일담" : "O / 십자키 위   부탁 듣기", 51, 244, 17);
             }

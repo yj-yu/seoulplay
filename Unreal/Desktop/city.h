@@ -11,6 +11,7 @@
 #include "room.h"
 #include "welcome.h"
 #include "frequency.h"
+#include "companion.h"
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "boulevard.h"
@@ -180,6 +181,46 @@ struct Game
     Room room;
     Welcome welcome;
     Frequency freq;
+    Companion friendWalk;
+    void startTogether()
+    {
+        auto& f = friendWalk;
+        auto p = welcome.point(f.guest);
+        auto d = sim.walker - p;
+        f.begin(p, city.world.elevation(p), std::atan2(d.x, d.y));
+        welcome = {};
+        visits.speaker = -1;
+        studio.page = Studio::Closed;
+        paused = false;
+    }
+    bool canIntroduce() const
+    {
+        auto& f = friendWalk;
+        return f.page == Companion::Walk && !f.policy(f.guest) && canSpeak(f.host()) &&
+               (sim.walker - f.point).length() < 3.5 && std::abs(sim.walkerZ - f.height) < 1.35;
+    }
+    void introduce()
+    {
+        if (!canIntroduce())
+            return;
+        auto& f = friendWalk;
+        auto origin = Encounters::spot(f.host()).resident, away = Welcome::axis(f.host());
+        Pos side = {away.y, -away.x};
+        // Keep the two-shot on the approach pavement, even on a narrow street.
+        f.center = origin;
+        for (int step = 0; step <= 16; ++step)
+        {
+            auto p = origin + away * (step * .25);
+            if (city.world.clear(p + side * .48, .23, true) && city.world.clear(p - side * .48, .23, true))
+            {
+                f.center = p;
+                break;
+            }
+        }
+        paused = true;
+        f.page = Companion::Meet;
+        f.conversation = 0;
+    }
     bool canSurvey() const
     {
         return !map && walkingFree() && !gig.open() && !home.active() && post.page == Post::Closed &&
@@ -221,14 +262,14 @@ struct Game
     {
         if (siteId < DistrictStart || siteId >= SiteCount || !visits.answer(siteId))
             return 0;
-        return home.policy(siteId) ? 24 : supper.shared(siteId) ? 18 : 12;
+        return (home.policy(siteId) || friendWalk.policy(siteId) == 1) ? 24 : supper.shared(siteId) ? 18 : 12;
     }
     bool canWave(int id) const
     {
         int range = greetingRange(id);
         return range && std::abs(city.world.elevation(sim.walker) - sim.walkerZ) < 1.35 && !home.active() &&
-               !map && !paused && !freq.outside() && walkingFree() && welcome.state == Welcome::Idle &&
-               Welcome::onPath(id, sim.walker, range);
+               !map && !paused && !friendWalk.active() && !freq.outside() && walkingFree() &&
+               welcome.state == Welcome::Idle && Welcome::onPath(id, sim.walker, range);
     }
     void wave()
     {
@@ -604,7 +645,7 @@ struct Game
     int planned = -1;
     bool canRoute() const
     {
-        return !dispatch.active && !race.active && !flying && !request.active();
+        return !friendWalk.active() && !dispatch.active && !race.active && !flying && !request.active();
     }
     bool nearStop() const
     {
@@ -754,14 +795,17 @@ struct Game
         out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << " "
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
-        if (freq.done)
+        if (freq.done || friendWalk.done)
             out << " " << freq.done << " " << freq.shared;
+        if (friendWalk.done)
+            out << " " << friendWalk.done << " " << friendWalk.automatic;
         out << "\n";
     }
     void read()
     {
         welcome = {};
         freq = {};
+        friendWalk = {};
         char* dir = SDL_GetPrefPath("SeoulPlay", "SeoulPlay");
         if (!dir)
             return;
@@ -827,6 +871,9 @@ struct Game
             unsigned surveys, sent;
             if (in >> surveys >> sent)
                 freq.restore(surveys, sent, visits);
+            unsigned connections, automatic;
+            if (in >> connections >> automatic)
+                friendWalk.restore(connections, automatic, visits);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -857,6 +904,7 @@ struct Game
     void fastTravel(int id)
     {
         bool walking = !sim.driving && !flying;
+        int guest = friendWalk.page == Companion::Walk ? friendWalk.guest : -1;
         travel(id);
         if (!walking)
             return;
@@ -864,6 +912,24 @@ struct Game
         const auto& spot = Encounters::spot(id);
         auto d = spot.resident - spot.arrival;
         startWalk(spot.arrival, std::atan2(d.x, d.y));
+        if (guest >= DistrictStart)
+        {
+            friendWalk.guest = guest;
+            Pos side = right(look);
+            Pos p = spot.arrival + forward(look) * 1.4;
+            for (double offset : {1.08, -1.08})
+            {
+                auto candidate = spot.arrival + side * offset + forward(look) * .38;
+                auto floor = city.world.floorAt(candidate);
+                if (!floor.road && !floor.water && city.world.freeAt(candidate, .28, sim.walkerZ) &&
+                    (sim.car - candidate).length() > 3.)
+                {
+                    p = candidate;
+                    break;
+                }
+            }
+            friendWalk.begin(p, city.world.elevation(p), look);
+        }
     }
     void startWalk(Pos pos, double heading)
     {
@@ -895,6 +961,7 @@ struct Game
         post.page = Post::Closed;
         room.page = Room::Outside;
         freq.page = Frequency::Closed;
+        friendWalk.stop();
         welcome = {};
         communityNotice = 0;
         echo.open = false;
@@ -977,8 +1044,10 @@ struct Game
         city.pump(positionNow());
         touch.notice = std::max(0., touch.notice - dt);
         supper.tick(dt);
-        if (!paused || visits.open() || studioConversation() || freq.closeup())
+        if (!paused || visits.open() || studioConversation() || freq.closeup() || friendWalk.pair())
             expressionTime += dt;
+        if (friendWalk.page == Companion::Meet)
+            friendWalk.conversation += dt;
         if (gig.advance(dt))
             write();
         if (paused || map)
@@ -1024,6 +1093,7 @@ struct Game
             c.sprintScale = 1.2;
         race.advance(sim, c, dt);
         freq.advance(sim.walker);
+        friendWalk.follow(sim, dt);
         if (welcome.state != Welcome::Idle)
         {
             if (!walkingFree() || home.active())
@@ -1106,6 +1176,13 @@ struct Game
     void aim(double aspect)
     {
         V dir = at(forward(look)) * std::cos(pitch) - Up * std::sin(pitch);
+        if (friendWalk.pair())
+        {
+            auto target = friendWalk.center, away = Welcome::axis(friendWalk.host());
+            double z = city.world.elevation(target);
+            camera.view(at(target + away * 2.7, z + 1.55), at(away * (-1.), -.092), aspect, 3.61);
+            return;
+        }
         if (freq.closeup())
         {
             Pos target = freq.robot(), away = freq.approach();

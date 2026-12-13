@@ -53,6 +53,36 @@ struct Pad
             return SDLK_UNKNOWN;
         if (game.map && game.walkingFree() && event.button == SDL_CONTROLLER_BUTTON_LEFTSTICK)
             return SDLK_h;
+        if (game.friendWalk.active() && !game.map)
+        {
+            auto page = game.friendWalk.page;
+            switch (event.button)
+            {
+            case SDL_CONTROLLER_BUTTON_A:
+                return page == Companion::Meet   ? SDLK_1
+                       : page == Companion::Walk ? SDLK_UNKNOWN
+                                                 : SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_X:
+                return page == Companion::Meet ? SDLK_2 : SDLK_UNKNOWN;
+            case SDL_CONTROLLER_BUTTON_B:
+                return page == Companion::Walk && !game.paused ? SDLK_BACKSPACE : SDLK_ESCAPE;
+            case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+                return SDLK_e;
+            case SDL_CONTROLLER_BUTTON_BACK:
+                return SDLK_m;
+            case SDL_CONTROLLER_BUTTON_START:
+                return SDLK_ESCAPE;
+            case SDL_CONTROLLER_BUTTON_DPAD_UP:
+                return SDLK_t;
+            case SDL_CONTROLLER_BUTTON_RIGHTSTICK:
+                return SDLK_c;
+            default:
+                return SDLK_UNKNOWN;
+            }
+        }
+        if (event.button == SDL_CONTROLLER_BUTTON_DPAD_DOWN && game.freq.page == Frequency::Closed &&
+            game.canSurvey())
+            return SDLK_y;
         if (game.freq.page != Frequency::Closed)
         {
             bool vote = game.freq.page == Frequency::Choice;

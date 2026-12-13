@@ -10,20 +10,32 @@ bool buttons = g.visits.answer(Workshop::mender) == 2;
 constexpr V coat[] = {{.018, .024, .047}, {.81, .152, .041}, {.16, .492, .50}, {.95, .64, .32}};
 bool seated = g.supper.seated();
 bool strolling = g.home.active() && !fitting;
-int district = fitting ? -1 : seated ? g.supper.guest : Encounters::nearby(s.player());
+auto& trip = g.friendWalk;
+bool pair = trip.pair();
+bool travelling = pair || trip.page == Companion::Walk;
+int local = fitting ? -1 : seated ? g.supper.guest : Encounters::nearby(s.player());
 const int residents = int(g.street.people.size());
-for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.size()); ++index)
+for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int(g.crossing.size()); ++index)
 {
+    if (pair && index > -5)
+        break;
+    bool visitor = index == -6;
+    int district = visitor ? trip.guest : local;
+    if (index == -5 && travelling && (local < 0 || local == trip.guest))
+        continue;
     if (fitting && index != -4)
         break;
     bool commuter = index >= residents;
     if (commuter && g.album.page == Album::Lens)
         continue;
-    bool witness = index == -5;
+    bool witness = index == -5 || visitor;
+    double turnTime = trip.conversation - (visitor ? 0. : 3.45);
+    bool speaking = trip.page == Companion::Meet && turnTime > 0 && turnTime < 3.15;
     bool greeted = witness && !seated && !strolling && g.welcome.id == district;
-    bool closeUp = witness && (g.album.page == Album::Lens || g.visits.open() || g.studioConversation());
+    bool closeUp =
+        witness && (pair || g.album.page == Album::Lens || g.visits.open() || g.studioConversation());
     bool self = index == -4;
-    bool guitarist = witness && !seated && !strolling && district == Busking::club;
+    bool guitarist = witness && !travelling && !seated && !strolling && district == Busking::club;
     int role = index + 3;
     Sidewalk::Resident fixed;
     if ((g.album.page == Album::Lens || g.visits.open() || g.studioConversation()) && !witness &&
@@ -64,6 +76,25 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
         fixed.yaw = std::atan2(d.x, d.y);
         fixed.seed = Encounters::seed(district);
         fixed.clock = g.expressionTime + district;
+        if (pair)
+        {
+            auto away = Welcome::axis(trip.host());
+            double sign = visitor ? 1. : -1.;
+            fixed.point = trip.center + Pos{away.y, -away.x} * (.48 * sign);
+            fixed.h = g.city.world.elevation(fixed.point);
+            fixed.yaw = std::atan2(away.x, away.y) - sign * .29;
+            // Look at the other speaker, then turn back to the player for the decision.
+            double attention = trip.page == Companion::Meet ? std::clamp(7. - trip.conversation, 0., 1.) : 0.;
+            fixed.glance = sign * (.16 - attention * (speaking ? .32 : .46));
+        }
+        else if (visitor)
+        {
+            fixed.point = trip.point;
+            fixed.h = trip.height;
+            fixed.yaw = trip.yaw;
+            fixed.stride = trip.stride;
+            fixed.gait = trip.gait;
+        }
         if (greeted && !closeUp)
         {
             fixed.gait = g.welcome.gait;
@@ -137,8 +168,8 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
                         ((s.walker - r.point).length() < 4 && !s.driving))
             : !commuter && g.request.phase == Request::Offer && r.seed == g.request.speaker;
     auto delta = s.walker - r.point;
-    double yaw = talking && (!strolling || (g.home.waiting() && !g.home.open())) && !seated && !closeUp &&
-                         !(greeted && g.welcome.state == Welcome::Returning)
+    double yaw = talking && !visitor && (!strolling || (g.home.waiting() && !g.home.open())) && !seated &&
+                         !closeUp && !(greeted && g.welcome.state == Welcome::Returning)
                      ? std::atan2(delta.x, delta.y)
                      : r.yaw;
     auto root = Mat::model(r.point, r.h + .021 + .024 * r.gait * std::cos(r.stride * 2), yaw) *
@@ -196,14 +227,23 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
                                                          : "Head0",
                      torso, waist,
                      guitarist ? -.07 + .062 * std::cos(rhythm) - .17 * wave : .024 * std::sin(r.clock * 3.),
-                     talking ? 0. : r.glance);
+                     pair      ? r.glance
+                     : talking ? 0.
+                               : r.glance);
     if (witness)
     {
         // Eyelids close briefly, except when posing for a photograph.
         double phase = std::fmod(r.clock, 3.8 + .1 * (district % 5));
         double lid = (g.album.page == Album::Lens) ? 1. : std::clamp(std::abs(phase - 2.4) * 12., .085, 1.);
         draw("LocalEyes", head * Mat::axes({1, 0, 0}, {0, 1, 0}, {0, 0, lid}, {0, 0, .039}));
-        draw(greeted || seated || g.album.page == Album::Lens ? "LocalSmile1" : "LocalSmile0", head);
+        bool smile = greeted || seated || visitor || pair || g.album.page == Album::Lens;
+        draw(smile ? "LocalSmile1" : "LocalSmile0", head);
+        if (speaking)
+        {
+            double beat = std::sin(turnTime * 13.6 + .7 * std::sin(turnTime * 6.3));
+            double opening = .1 + .88 * beat * beat * std::min(1., (3.15 - turnTime) * 5.);
+            draw("LocalSpeaking", head * Mat::axes({1, 0, 0}, {0, 1, 0}, {0, 0, opening}, {0, 0, -.031}));
+        }
         if (strolling && !bot)
             draw("LocalMeter", torso);
         if (district == 9 || district == 11 || district == 13 || district == 16 || district == 23 || district == 30 || district == 32)
@@ -252,7 +292,7 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
             continue;
         }
         bool inside = role == Shelter::Guest && g.shelter.ending >= 2;
-        bool holding = !seated && !self && !inside && !bot && rain && side == "R";
+        bool holding = !pair && !seated && !self && !inside && !bot && rain && side == "R";
         bool leftWave = rain && witness;
         double lift = (side == "L") == leftWave ? wave : 0.;
         double swivel = (leftWave ? -1. : 1.) * lift * (.76 + .16 * std::sin(g.welcome.age * 17.));

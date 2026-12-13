@@ -219,3 +219,8 @@ def portraits(loft, capsule, part):
                 6,
             )
         part("Smile" + str(smile), pivot)
+
+    # An opening centred at the lip line. Animate it separately from the head.
+    capsule(ink, 0.113, 0, 0, 0.0028, 0.021, 0.007, 16)
+    capsule(color(0xAE6155), 0.113, 0, -0.006, 0.0024, 0.017, 0.0028, 12)
+    part("Speaking", pivot)
