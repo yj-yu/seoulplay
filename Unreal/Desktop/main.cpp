@@ -140,6 +140,67 @@ struct Session
         }
         cursor();
     }
+    void postKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& p = g.post;
+        bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER;
+        if (code == SDLK_ESCAPE || code == SDLK_u)
+        {
+            // Leave the ordinary conversation open when putting a letter away.
+            p.page = Post::Closed;
+            g.paused = g.visits.open();
+        }
+        else if (p.page == Post::Book)
+        {
+            if (code == SDLK_UP || code == SDLK_DOWN || code == SDLK_LEFT || code == SDLK_RIGHT)
+            {
+                int delta = code == SDLK_UP || code == SDLK_LEFT ? -1 : 1;
+                p.selected = (p.selected + Post::count + delta) % Post::count;
+            }
+            else if (code == SDLK_SPACE && p.total())
+            {
+                p.bag = !p.bag;
+                if (!capturing)
+                    g.write();
+            }
+            else if (enter)
+            {
+                int id = p.target();
+                p.page = Post::Closed;
+                g.paused = false;
+                if (g.nearbyResident() == id && g.canSpeak(id))
+                {
+                    g.talk();
+                    if (g.visits.speaker == id && g.visits.answer(id) && p.stage() < Post::settled)
+                        p.page = Post::Scene;
+                }
+                else
+                    g.fastTravel(id);
+            }
+        }
+        else if (p.page == Post::Receipt)
+        {
+            if (enter)
+            {
+                g.visits.speaker = -1;
+                p.page = Post::Book;
+            }
+        }
+        else if (g.visits.speaker == p.target() && !g.visits.choosing())
+        {
+            bool vote = p.stage() == 2;
+            if (vote ? (code >= SDLK_1 && code <= SDLK_3) : enter)
+            {
+                g.dispatch.balance += p.advance(vote ? code - SDLK_1 + 1 : 0, g.supper);
+                if (p.page == Post::Book)
+                    g.visits.speaker = -1;
+                if (!capturing)
+                    g.write();
+            }
+        }
+        cursor();
+    }
     void supperKey(SDL_Keycode code)
     {
         auto& g = game;
@@ -189,6 +250,27 @@ struct Session
         {
             bool fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+            return;
+        }
+        if (g.post.page != Post::Closed)
+            return postKey(code);
+        if (code == SDLK_u && g.walkingFree() && !g.map && !g.home.active() && !g.gig.open())
+        {
+            if (g.visits.open() && !g.visits.choosing())
+            {
+                int route = g.post.routeFor(g.visits.speaker);
+                if (route >= 0)
+                {
+                    g.post.selected = route;
+                    g.post.page = Post::Scene;
+                }
+            }
+            else if (!g.paused)
+            {
+                g.paused = true;
+                g.post.page = Post::Book;
+            }
+            cursor();
             return;
         }
         if (g.home.open())
@@ -765,6 +847,39 @@ struct Session
             g.view = 2;
             g.pitch = cross ? .12 : .02;
             g.hide = true;
+        }
+        if (mode == "post" || mode == "letter" || mode == "satchel" || mode == "postPaid")
+        {
+            auto& post = g.post;
+            post.selected = 0;
+            post.progress = {2, 6, 1};
+            g.supper.restore(DistrictJournal::bit(26), 0, g.visits);
+            post.bag = true;
+            g.visits.restore(DistrictJournal::mask, 0, DistrictJournal::mask);
+            g.journal.collected = g.visits.met;
+            g.dispatch.balance = 24000;
+            if (mode == "postPaid")
+                post.progress[0] = 5;
+            int id = post.target();
+            g.startWalk(Encounters::spot(id).arrival, 0);
+            g.fastTravel(id);
+            if (mode == "post")
+                key(SDLK_u);
+            else if (mode == "satchel")
+            {
+                g.pitch = .22;
+                for (int i = 0; i < 123; i++)
+                    g.tick({1., 0., g.look, false}, 0, 1. / 60.);
+            }
+            else
+            {
+                for (int i = 0; i < 300 && !g.canSpeak(id); ++i)
+                    g.tick({1., 0., g.look, true}, 0, 1. / 60.);
+                key(SDLK_e);
+                key(SDLK_u);
+                if (mode == "postPaid")
+                    key(SDLK_RETURN);
+            }
         }
         if (mode == "diner" || mode == "invite" || mode == "supper" || mode == "cook" || mode == "receipt")
         {

@@ -678,7 +678,8 @@ int main(int argc, char** argv)
         std::ifstream saved13(g.save);
         std::string alpha13((std::istreambuf_iterator<char>(saved13)), {});
         saved13.close();
-        auto alpha20 = alpha13.substr(0, alpha13.rfind(' '));
+        auto alpha21 = alpha13.substr(0, alpha13.rfind(' '));
+        auto alpha20 = alpha21.substr(0, alpha21.rfind(' '));
         alpha20.resize(alpha20.rfind(' '));
         auto alpha19 = alpha20.substr(0, alpha20.rfind(' '));
         alpha19.resize(alpha19.rfind(' '));
@@ -1173,7 +1174,7 @@ int main(int argc, char** argv)
         {
             std::ifstream file(g.save);
             std::string prior((std::istreambuf_iterator<char>(file)), {});
-            for (int n = 0; n < 4; ++n)
+            for (int n = 0; n < 5; ++n)
                 prior.resize(prior.rfind(' '));
             std::ofstream(g.save) << prior << "\n";
             g.read();
@@ -1286,8 +1287,8 @@ int main(int argc, char** argv)
         {
             std::ifstream file(g.save);
             std::string prior((std::istreambuf_iterator<char>(file)), {});
-            prior.resize(prior.rfind(' '));
-            prior.resize(prior.rfind(' '));
+            for (int n = 0; n < 3; ++n)
+                prior.resize(prior.rfind(' '));
             std::ofstream(g.save) << prior << "\n";
             auto& w = g.home;
             w.finished = w.adaptive = ~0u;
@@ -1398,6 +1399,143 @@ int main(int argc, char** argv)
             assert(!w.active() && g.visits.open());
             std::cout
                 << "Verified all 25 walks, both trials, changed votes, reward, return and Alpha 20 migration"
+                << std::endl;
+        }
+        {
+            press(SDLK_ESCAPE);
+            std::ifstream in(g.save);
+            std::string old((std::istreambuf_iterator<char>(in)), {});
+            old.resize(old.rfind(' '));
+            std::ofstream(g.save) << old << "\n";
+            g.read();
+            auto& p = g.post;
+            assert(!p.total() && !p.bag && p.page == Post::Closed);
+            assert(g.home.finished == DistrictJournal::mask && g.supper.total() == 25 && g.album.total() == 25);
+            // Each decision is irrevocable and paid only when the reply reaches its writer.
+            for (int route = 0; route < Post::count; ++route)
+            {
+                for (int option : {1, 2, 3})
+                {
+                    Post flow;
+                    flow.selected = route;
+                    for (int stage = 0; stage < 3; stage++)
+                    {
+                        assert(flow.target() == flow.letter().stops[stage]);
+                        flow.page = Post::Scene;
+                        if (stage == 2)
+                        {
+                            assert(!flow.advance(0, g.supper) && flow.stage() == 2);
+                            assert(!flow.advance(3, Supper{}) && flow.stage() == 2);
+                        }
+                        assert(!flow.advance(stage == 2 ? option : 0, g.supper));
+                    }
+                    assert(flow.choice() == option && flow.target() == flow.letter().stops[0]);
+                    Post invalid;
+                    invalid.restore(flow.save(), Encounters{}, Supper{});
+                    assert(!invalid.stage());
+                    flow.page = Post::Scene;
+                    assert(flow.advance(0, g.supper) == Post::pay && flow.bag && flow.total() == 1);
+                    flow.page = Post::Scene;
+                    assert(!flow.advance(0, g.supper));
+                    invalid.restore(flow.save(), g.visits, g.supper);
+                    assert(invalid.save() == flow.save());
+                }
+            }
+            // Start in the plaza. A driver and a reader with only a car recording
+            // must still meet the resident on foot.
+            g.travel(3);
+            press(SDLK_u);
+            assert(p.page == Post::Closed);
+            g.onFoot();
+            g.workshop.equipped = Workshop::Everyday;
+            g.visits = {};
+            g.home = {};
+            g.supper = {};
+            auto funds = g.dispatch.balance;
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(p.page == Post::Book && g.paused && !p.stage());
+            snap("post");
+            button(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+            assert(p.selected == 1);
+            press(SDLK_UP);
+            for (int route = 0; route < Post::count; route++)
+            {
+                assert(p.selected == route);
+                for (int leg = 0; leg < 4; leg++)
+                {
+                    int site = p.target();
+                    assert(p.page == Post::Book);
+                    button(SDL_CONTROLLER_BUTTON_A);
+                    assert(!g.paused && g.walkingFree() && p.page == Post::Closed);
+                    approach(site);
+                    if (!leg)
+                        press(SDLK_u);
+                    assert(p.page == Post::Closed);
+                    if (leg < 3)
+                    {
+                        assert(g.visits.choosing());
+                        press(leg % 2 ? SDLK_2 : SDLK_1);
+                    }
+                    assert(!g.visits.choosing());
+                    button(SDL_CONTROLLER_BUTTON_X);
+                    assert(p.page == Post::Scene && g.paused);
+                    if (!leg)
+                    {
+                        button(SDL_CONTROLLER_BUTTON_B);
+                        assert(g.visits.open() && p.page == Post::Closed && !p.stage());
+                        press(SDLK_u);
+                    }
+                    if (leg == 2)
+                    {
+                        if (!route)
+                            snap("postVote");
+                        press(SDLK_RETURN);
+                        assert(p.stage() == 2);
+                        button(SDL_CONTROLLER_BUTTON_Y);
+                        assert(p.stage() == 2 && p.page == Post::Scene);
+                        if (route == 2)
+                        {
+                            g.supper.restore(DistrictJournal::bit(p.letter().stops[1]), 0, g.visits);
+                            button(SDL_CONTROLLER_BUTTON_Y);
+                            assert(p.choice() == 3);
+                        }
+                        else if (route % 2)
+                            button(SDL_CONTROLLER_BUTTON_A);
+                        else
+                            button(SDL_CONTROLLER_BUTTON_X);
+                    }
+                    else
+                        press(SDLK_RETURN);
+                    if (leg == 3)
+                    {
+                        funds += Post::pay;
+                        assert(p.page == Post::Receipt && p.total() == route + 1);
+                        if (!route)
+                            snap("postReceipt");
+                        for (int contact : p.letter().stops)
+                            assert(p.followUp(contact));
+                        button(SDL_CONTROLLER_BUTTON_A);
+                    }
+                    assert(p.page == Post::Book && !g.visits.open() && g.dispatch.balance == funds);
+                    restored.read();
+                    assert(restored.post.save() == p.save() && restored.dispatch.balance == funds);
+                }
+                if (route + 1 < Post::count)
+                    press(SDLK_DOWN);
+            }
+            assert(p.total() == 3 && p.bag);
+            press(SDLK_ESCAPE);
+            assert(!g.paused);
+            g.onFoot();
+            snap("satchel");
+            press(SDLK_u);
+            button(SDL_CONTROLLER_BUTTON_X);
+            restored.read();
+            assert(!restored.post.bag && restored.post.total() == 3);
+            press(SDLK_ESCAPE);
+            snap("noBag");
+            std::cout
+                << "Verified three cross-district letters, nine outcomes, pins, payouts and Alpha 21 migration"
                 << std::endl;
         }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);

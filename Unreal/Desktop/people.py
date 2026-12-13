@@ -174,6 +174,26 @@ def residents(file):
     orange = (221, 91, 43, 0)
     ivory = (230, 215, 172, 0)
     storm = (34, 54, 74, 0)
+    # The post bag replaces the everyday rucksack. Each route adds one enamel pin.
+    leather = (143, 61, 32, 0)
+    canvas = (211, 116, 52, 0)
+    drum(leather, -.031, .258, .092, .227, -.179)
+    drum(canvas, .096, .264, .103, .226, -.187)
+    drum(ink, .085, .114, .017, .19, -.274)
+    for s in (-1, 1):
+        drum(leather, .04, .22, .014, .021, -.288, s*.146)
+        drum(brass, .067, .106, .017, .024, -.302, s*.146)
+    for k in range(22):
+        t = k/21
+        capsule(leather, -.113, .152-.267*t, .46-.35*t, .035, .028, .031, 6)
+        capsule(leather, .12, .152-.295*t, .46-.45*t, .035, .029, .033, 6)
+    capsule(leather, .0, .15, .45, .138, .031, .022, 8)
+    part("PostBag", (0, 0, .994))
+    for j, tint in enumerate([(119, 211, 197, 13), (247, 195, 89, 13), (230, 148, 155, 13)]):
+        y = (j-1)*.067
+        capsule(ink, -.289, y, .183, .009, .031, .031)
+        capsule(tint, -.297, y, .183, .009, .023, .023)
+        part("Pin"+str(j), (0,0,.994))
     # Loaned survey sash. Two reflective bands frame the light meter on the back.
     reflector = (216, 201, 147, 13)
     for side in (-1, 1):

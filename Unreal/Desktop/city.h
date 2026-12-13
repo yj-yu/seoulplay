@@ -8,6 +8,7 @@
 #include "pavilion.h"
 #include "noodles.h"
 #include "homewalk.h"
+#include "post.h"
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "boulevard.h"
@@ -173,6 +174,7 @@ struct Game
     Album album;
     Supper supper;
     HomeWalk home;
+    Post post;
     bool beginHome(int siteId)
     {
         if (!walkingFree() || !supper.shared(siteId) || home.policy(siteId))
@@ -677,7 +679,7 @@ struct Game
             << journal.collected << " " << shelter.save() << "\n";
         out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << " "
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
-            << home.finished << " " << home.adaptive << "\n";
+            << home.finished << " " << home.adaptive << " " << post.save() << "\n";
     }
     void read()
     {
@@ -739,6 +741,8 @@ struct Game
             if (!(in >> finished >> adaptive))
                 finished = adaptive = 0;
             home.restore(finished, adaptive, supper);
+            unsigned mail = 0;
+            post.restore((in >> mail) ? mail : 0, visits, supper);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -804,6 +808,7 @@ struct Game
         album.page = Album::Closed;
         supper.page = Supper::Closed;
         home.stop();
+        post.page = Post::Closed;
         communityNotice = 0;
         echo.open = false;
         board = flying = paused = map = false;

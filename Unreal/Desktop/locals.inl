@@ -148,14 +148,23 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
         return m;
     };
     V waist = models.at("LocalBody0").pivot;
+    bool carrying = self && !outfit && g.post.bag;
     Mat torso =
-        joint(((self && outfit) || (witness && strolling)) ? "Shell"
-              : slim                                       ? "Body1"
-                                                           : "Body0",
+        joint(((self && outfit) || carrying || (witness && strolling)) ? "Shell"
+              : slim                                                   ? "Body1"
+                                                                       : "Body0",
               root, {}, -.04 * r.gait + .012 * std::sin(r.clock * 2.5), .052 * r.gait * std::sin(r.stride));
     double rhythm = 6.283185307 * (g.gig.open() ? g.gig.time : g.time) / Busking::beat;
     if (guitarist)
-        draw("LocalGuitar", torso * Mat::axes({0, -.964, .266}, {0, -.266, -.964}, {1,0,0}, {.214,.083,.092}));
+        draw("LocalGuitar",
+             torso * Mat::axes({0, -.964, .266}, {0, -.266, -.964}, {1, 0, 0}, {.214, .083, .092}));
+    if (carrying)
+    {
+        draw("LocalPostBag", torso);
+        for (int i = 0; i < Post::count; ++i)
+            if (g.post.progress[i] >= Post::settled)
+                draw("LocalPin" + std::to_string(i), torso);
+    }
     if (self && outfit)
     {
         draw("LocalGear" + std::to_string(outfit), torso);

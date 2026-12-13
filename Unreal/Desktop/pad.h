@@ -39,6 +39,34 @@ struct Pad
             return SDLK_UNKNOWN;
         if (game.map && game.walkingFree() && event.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
             return SDLK_d;
+        if (game.post.page != Post::Closed)
+        {
+            switch (event.button)
+            {
+            case SDL_CONTROLLER_BUTTON_A:
+                return game.post.page == Post::Scene && game.post.stage() == 2 ? SDLK_1 : SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_X:
+                return game.post.page == Post::Book ? SDLK_SPACE : SDLK_2;
+            case SDL_CONTROLLER_BUTTON_Y:
+                return SDLK_3;
+            case SDL_CONTROLLER_BUTTON_B:
+                return SDLK_ESCAPE;
+            case SDL_CONTROLLER_BUTTON_DPAD_UP:
+            case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+                return SDLK_UP;
+            case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+                return SDLK_DOWN;
+            default:
+                return SDLK_UNKNOWN;
+            }
+        }
+        if (game.walkingFree() && !game.home.active() && !game.map && !game.paused &&
+            event.button == SDL_CONTROLLER_BUTTON_B)
+            return SDLK_u;
+        if (game.visits.open() && !game.visits.choosing() && !game.gig.open() &&
+            game.post.routeFor(game.visits.speaker) >= 0 && event.button == SDL_CONTROLLER_BUTTON_X)
+            return SDLK_u;
         if (game.home.open())
         {
             if (event.button == SDL_CONTROLLER_BUTTON_A)

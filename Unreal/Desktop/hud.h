@@ -1931,7 +1931,7 @@ struct HUD
         auto nearby = g.guideList();
         if (!nearby[0])
             return;
-        double top = 180;
+        double top = g.post.routeFor(g.nearbyResident()) >= 0 ? 217 : 180;
         for (auto person : nearby)
         {
             if (!person)
@@ -1951,8 +1951,195 @@ struct HUD
             top += 74;
         }
     }
+    static constexpr U inks[] = {0x72dfcfff, 0xffbb59ff, 0xfda7aeff};
+    // Miniature postage designs for the bus, repair co-op and sound archive.
+    void stamp(int route, double x, double y)
+    {
+        constexpr U paper = 0xfff5dfff, navy = 0x133041ff;
+        box(x, y, 95, 100, paper);
+        for (int i = 0; i < 10; i++)
+            for (double side : {0., 1.})
+            {
+                disk({x + i * 10 + 2, y + 100 * side}, 2.2, navy, 8);
+                disk({x + 95 * side, y + i * 10 + 5}, 2.2, navy, 8);
+            }
+        box(x + 6, y + 6, 83, 88, inks[route]);
+        if (route == 0)
+        {
+            disk({x + 61, y + 29}, 15, paper);
+            for (int i = 0; i < 4; ++i)
+                box(x + 10 + 9 * i, y + 34 - (i % 3) * 8, 8, 32 + (i % 3) * 8, 0x2f8583ff);
+            box(x + 16, y + 42, 62, 29, navy);
+            for (int i = 0; i < 5; i++)
+                box(x + 20 + 11 * i, y + 46, 9, 12, paper);
+            for (int i : {28, 65})
+                disk({x + i, y + 70}, 6, navy);
+        }
+        else if (route == 1)
+        {
+            for (int i = 0; i < 12; i++)
+                line(Pos{x + 48, y + 43} + forward(i * .523599) * 19,
+                     Pos{x + 48, y + 43} + forward(i * .523599) * 31, 8, navy);
+            disk({x + 48, y + 43}, 24, navy);
+            disk({x + 48, y + 43}, 14, paper);
+            disk({x + 48, y + 43}, 7, inks[route]);
+        }
+        else
+        {
+            for (int i = 0; i < 15; ++i)
+            {
+                int h = 6 + (i * 11) % 25;
+                box(x + 11 + i * 5, y + 42 - h, 3, h * 2, navy);
+            }
+        }
+        text(print("SEOUL  0%d", route + 1), x + 47, y + 78, 11, navy, .5);
+    }
+    void postView(const Game& g)
+    {
+        auto& p = g.post;
+        auto& l = p.letter();
+        auto id = p.target();
+        auto tone = inks[p.selected];
+        const bool done = p.stage() >= Post::settled;
+        double mid = width * .5;
+        if (p.page != Post::Book)
+        {
+            bool vote = p.stage() == 2;
+            double x = mid - 495, y = height - (vote ? 391 : 284);
+            box(x, y, 990, height - y - 32, 0x081721fa, 6);
+            box(x + 6, y, 990, 4, tone);
+            text(print("새벽우편     /     %s", l.title), x + 35, y + 24, 18, tone);
+            text(print("%s   ·   %s", names[id], Encounters::story(id).name), x + 955, y + 20, 23, white, 1);
+            text(p.line(g.visits), x + 35, y + 70, 22);
+            if (vote)
+            {
+                for (int i = 0; i < 2; ++i)
+                {
+                    double left = x + 35 + 466 * i;
+                    box(left, y + 124, 453, 99, 0x1d3442ff);
+                    text(print("%s    %s", i ? "2 / X" : "1 / A", l.options[i]), left + 18, y + 137, 21, tone);
+                    text(l.cost[i], left + 18, y + 183, 16);
+                }
+                bool trusted = g.supper.shared(l.stops[1]);
+                box(x + 35, y + 232, 919, 55, 0x1d3442ff);
+                text(trusted ? print("3 / Y    %s", l.options[2]) : "3 / Y    이웃의 제안", x + 53, y + 247, 19,
+                     trusted ? lime : muted);
+                text(trusted ? l.cost[2]
+                             : print("‘두 그릇’에서 %s 초대 후 열립니다.", Encounters::story(l.stops[1]).name),
+                     x + 338, y + 249, 16, trusted ? white : muted);
+                text("선택하면 답장이 저장됩니다", x + 35, y + 303, 18, muted);
+            }
+            else
+            {
+                text(done            ? l.echo[p.choice() - 1]
+                     : p.stage() < 2 ? l.subject
+                                     : print("내가 전한 결정    /    %s", l.options[p.choice() - 1]),
+                     x + 35, y + 117, 20, tone);
+                text(done             ? "ENTER / A    수첩으로     +12,000원   ·   우편 가방 핀 획득"
+                     : p.stage() == 0 ? "ENTER / A    편지 받기"
+                     : p.stage() == 1 ? "ENTER / A    증언 기록하기"
+                                      : "ENTER / A    전달 완료하기",
+                     x + 35, y + 185, 19, lime);
+            }
+            text("ESC / B    대화로", x + 955, height - 96, 17, muted, 1);
+            return;
+        }
+        const U paper = 0xf8efdbff, navy = 0x112737ff;
+        double x = mid - 559, y = height * .5 - 342;
+        box(0, 0, width, height, 0x041019df);
+        box(x, y, 1118, 684, 0x0b1d29ff);
+        box(x, y, 1118, 5, tone);
+        text("새벽우편", x + 31, y + 25, 37);
+        text("서울    /    주민 배달 수첩", x + 224, y + 40, 17, muted);
+        text(print("전달 완료     %d / 3", p.total()), x + 1086, y + 33, 21, tone, 1);
+        for (int i = 0; i < Post::count; i++)
+        {
+            auto& item = Post::letters[i];
+            double top = y + 100 + i * 150;
+            bool active = i == p.selected;
+            box(x + 30, top, 375, 137, active ? 0x244052ff : 0x142a39ff);
+            if (active)
+                box(x + 30, top, 5, 137, inks[i]);
+            stamp(i, x + 51, top + 18);
+            text(item.group, x + 167, top + 18, 15, inks[i]);
+            text(item.title, x + 167, top + 50, 21);
+            text(p.progress[i] >= Post::settled ? "전달 완료"
+                 : p.progress[i] >= 3           ? "답장 도착"
+                 : p.progress[i]                ? "배달 중"
+                                                : "새 편지",
+                 x + 167, top + 94, 16, active ? white : muted);
+        }
+        double r = x + 430, t = y + 100;
+        box(r, t, 658, 437, paper);
+        text(l.title, r + 25, t + 19, 28, navy);
+        text(print("SEOUL  /  0%d", p.selected + 1), r + 630, t + 28, 16, navy, 1);
+        text(l.subject, r + 25, t + 69, 19, navy);
+        for (int i = 0; i < 49; ++i)
+            box(r + 24 + 12.5 * i, t + 107, 6, 1, 0x988f7fff);
+        // Use the same world-to-map transform as the main map, zoomed around this letter.
+        Pos center{};
+        for (int site : l.stops)
+            center = center + Encounters::spot(site).resident * (1. / 3);
+        double extent = 4500.;
+        for (int site : l.stops)
+        {
+            auto d = Encounters::spot(site).resident - center;
+            extent = std::max({extent, std::abs(d.x) * 1.21, std::abs(d.y) * 1.21});
+        }
+        double range = extent * 2;
+        center.x = std::clamp(center.x, extent - 20000., 20000. - extent);
+        center.y = std::clamp(center.y, extent - 20000., 20000. - extent);
+        box(r + 24, t + 128, 284, 284, white, 0, 2.5 + (center.x - extent) / 40000.,
+            .5 - (center.y + extent) / 40000., range / 40000., range / 40000.);
+        Pos points[3];
+        for (int i = 0; i < 3; i++)
+        {
+            auto d = Encounters::spot(l.stops[i]).resident - center;
+            points[i] = {r + 166 + d.x * 284 / range, t + 270 - d.y * 284 / range};
+            if (i)
+                line(points[i - 1], points[i], 4, tone);
+        }
+        if (p.stage() >= 3)
+            line(points[2], points[0], 3, tone);
+        for (int i = 0; i < 3; i++)
+        {
+            int site = l.stops[i];
+            bool here = id == site;
+            disk(points[i], 15, navy);
+            disk(points[i], 12, here ? tone : paper);
+            text(std::to_string(i + 1), points[i].x, points[i].y - 9, 16, navy, .5);
+            double a = r + 334, b = t + 134 + 72 * i;
+            if (here)
+                box(a - 7, b - 5, 309, 63, 0xddd5c1ff);
+            text(print("0%d   %s     %s", i + 1, names[site], Encounters::story(site).name), a + 5, b + 1, 19,
+                 navy);
+            text(i == 0 ? "의뢰인" : i == 1 ? "참고인" : "결정 담당자", a + 5, b + 32, 15, 0x4b5d65ff);
+            text(here ? p.task() : p.stage() > i ? "확인" : "방문 전", a + 291, b + 32, 15, navy, 1);
+        }
+        text(p.choice() ? "나의 결정" : "사례비", r + 339, t + 360, 15, 0x4b5d65ff);
+        text(p.choice() ? l.options[p.choice() - 1] : "12,000원   +   우편 가방 핀", r + 339, t + 384, 18,
+             navy);
+        bool atAddress = g.nearbyResident() == id && g.canSpeak(id);
+        text(done ? l.echo[p.choice() - 1]
+                  : print("다음   /   %s   %s    ·    %s", names[id], Encounters::story(id).name, p.task()),
+             x + 32, y + 561, 19, tone);
+        text("방향키    편지 선택", x + 32, y + 627, 17, muted);
+        if (p.total())
+            text(p.bag ? "SPACE / X    평상복 가방 끄기" : "SPACE / X    평상복 가방 켜기", x + 229, y + 627,
+                 17, white);
+        text("ESC / B    닫기", x + 596, y + 627, 17, muted);
+        box(x + 778, y + 606, 309, 57, tone, 5);
+        text(atAddress ? "ENTER / A    말 걸기" : print("ENTER / A    %s 이동", names[id]), x + 934, y + 623, 19,
+             navy, .5);
+    }
     void draw(const Game& g)
     {
+        if (g.post.page != Post::Closed)
+        {
+            postView(g);
+            flush();
+            return;
+        }
         if (g.home.open())
         {
             walkingTogether(g);
@@ -1968,6 +2155,21 @@ struct HUD
         if (!g.gig.open() && (g.visits.open() || g.studioConversation()))
         {
             int id = g.visits.open() ? g.visits.speaker : Studio::district;
+            int route = g.post.routeFor(id);
+            if (route >= 0 && g.visits.answer(id))
+            {
+                double x = width * .5 - 456;
+                box(x, 121, 912, 49, dark, 4);
+                text(print("새벽우편    /    %s", Post::letters[route].title), x + 23, 134, 18, inks[route]);
+                text("U / X   편지 이야기", x + 883, 134, 18, lime, 1);
+            }
+            else if (auto note = g.post.followUp(id))
+            {
+                double x = width * .5 - 456;
+                box(x, 121, 912, 49, dark, 4);
+                text("새벽우편", x + 23, 134, 18, amber);
+                text(note, x + 139, 134, 17);
+            }
             if (g.supper.shared(id))
             {
                 double x = width * .5 - 456;
@@ -2120,8 +2322,16 @@ struct HUD
             foot(g);
             if (g.walkingFree() && !g.home.active())
             {
-                box(36, 119, 237, 39, dark, 7);
-                text("I / RB    공방      L    사진첩", 51, 129, 16, cyan);
+                box(36, 119, 382, 39, dark, 7);
+                text("U / B    새벽우편", 51, 129, 16, amber);
+                text("I / RB    공방      L    사진첩", 203, 129, 16, cyan);
+                int route = g.post.routeFor(g.nearbyResident());
+                if (route >= 0)
+                {
+                    box(36, 169, 382, 39, dark, 7);
+                    text(print("%s    /    E 또는 LB로 대화", Post::letters[route].title), 51, 179, 16,
+                         inks[route]);
+                }
                 guide(g);
             }
         }
