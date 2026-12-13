@@ -134,6 +134,7 @@ struct Game
     Phone::Hud overlay;
     Phone::Garage garage;
 
+    bool board = false;
     int prize = 0;
     double fovKick = 0, lean = 0;
     Flow flow;
@@ -160,6 +161,8 @@ struct Game
             out << t << "\n";
         out << dispatch.balance << " " << dispatch.stamps << "\n";
         out << garage.owned << " " << garage.medals << "\n";
+        auto& b = dispatch.book;
+        out << b.done << " " << b.choices << " " << b.press << "\n";
     }
     void read()
     {
@@ -181,6 +184,9 @@ struct Game
             garage.owned = (garage.owned & 63) | 1 | (1 << paint);
             garage.selected = paint;
             garage.medals &= 255;
+            int n, k, m;
+            if (in >> n >> k >> m)
+                dispatch.book.restore(n, k, m);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -190,7 +196,7 @@ struct Game
         race.cancel();
         dispatch.cancel();
         flow.reset(world);
-        flying = paused = map = false;
+        board = flying = paused = map = false;
         touch.open(Phone::Page::Road);
         site = i;
         prize = 0;
@@ -213,18 +219,18 @@ struct Game
         if (!race.active)
             flow.tick(world, sim, 0);
     }
-    void courier()
+    void courier(bool story = false)
     {
-        if (dispatch.active)
+        if (dispatch.active && !story)
         {
             dispatch.cancel();
             return;
         }
-        int id = site;
+        int id = story ? dispatch.book.lead().site : site;
         travel(id);
         flow.reset(city.world);
         city.prime(assignment(id).guide.front());
-        if (!dispatch.begin(id, sim))
+        if (!dispatch.begin(id, sim, story))
             throw std::runtime_error("Dispatch start unavailable");
         look = sim.yaw;
         flow.tick(city.world, sim, 0);
@@ -234,7 +240,11 @@ struct Game
         if (flying || race.active)
             return;
         if (dispatch.handOff(sim))
+        {
+            if (dispatch.story)
+                board = paused = true;
             write();
+        }
         else
             sim.interact();
     }

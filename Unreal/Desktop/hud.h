@@ -226,6 +226,11 @@ struct HUD
                     prev = road[i];
                 }
             clip(project(prev), project(job.job().door), 3.5, amber);
+            if (job.scanning())
+            {
+                Pos focus = project(job.marker()) - center;
+                disk(center + focus * std::min(1., 94. / std::max(1., focus.length())), 8, lime);
+            }
             Pos q = project(job.target(g.sim)) - center;
             disk(center + q * std::min(1., 94. / std::max(1., q.length())), 5.4, amber);
         }
@@ -391,11 +396,84 @@ struct HUD
                        alpha(g.ghost.split > 0 ? amber : lime, r.pulse / .55), .5);
         }
     }
+    void dossier(const Game& g)
+    {
+        auto& job = g.dispatch;
+        auto& b = job.book;
+        int i = b.index();
+        double x = width * .5 - 562, y = height * .5 - 319;
+        box(0, 0, width, height, 0x040b14d9);
+        box(x, y, 1124, 638, 0x0a1420ff);
+        box(x, y, 1124, 4, lime);
+        badge(x + 34, y + 30);
+        text("서울 전역   /   사건 기록", x + 1086, y + 27, 21, muted, 1);
+        box(x + 22, y + 86, 530, 530, white, 0, 2, 0, 1, 1);
+        auto pin = [&](int n) {
+            auto p = assignment(leads[n].site).door;
+            return Pos{x + 287 + p.x * 530 / 40000., y + 351 - p.y * 530 / 40000.};
+        };
+        for (int j = 1; j <= i; j++)
+            line(pin(j - 1), pin(j), 2, 0xc8ff3aaa);
+        for (int j = 0; j < 25; j++)
+        {
+            auto p = pin(j);
+            disk(p, 7, dark);
+            disk(p, 4, j < b.done ? lime : muted);
+        }
+        Pos p = pin(i);
+        disk(p, 15, amber);
+        disk(p, 11, dark);
+        disk(p, 6, amber);
+        double l = x + 581;
+        text(print("CASE   01      /      CHAPTER   %02d", i / 5 + 1), l, y + 98, 16, lime);
+        text(b.ended() ? "서울, 그다음 날" : chapters[i / 5], l, y + 135, 37);
+        for (int n = 0; n < 25; n++)
+            box(l + n * 20, y + 202, 16, 5, n < b.done ? lime : n == i ? amber : 0x344656ff);
+        text(print("증거   %02d / 25       보도   %d       증인 보호   %d", b.done, b.publicity(),
+                   b.choices - b.publicity()),
+             l, y + 226, 18, muted);
+        text(b.ended() ? "사건 종결" : print("%s    /    %s", names[b.lead().site], b.lead().title), l, y + 287,
+             25, amber);
+        std::string note = b.ended() ? b.ending() : b.lead().note;
+        size_t cut = note.rfind(' ', note.size() * 57 / 100);
+        if (cut == std::string::npos)
+            cut = note.size();
+        text(note.substr(0, cut), l, y + 335, 19);
+        if (cut < note.size())
+            text(note.substr(cut + 1), l, y + 366, 19);
+        if (b.decide())
+        {
+            text("이번 장의 증거를 누구에게 맡길까?", l, y + 422, 20, white);
+            text("1    언론에 공개     /     이후 취재비 상승", l, y + 487, 19, lime);
+            text("2    주민 상담소     /     제보자 신원 보호", l, y + 523, 19, lime);
+        }
+        else if (!b.ended())
+        {
+            text(job.stop()   ? "두 지점에서 1초씩 정차해 녹음을 확보하세요."
+                 : job.slow() ? "두 지점을 시속 40km 이하로 통과해 촬영하세요."
+                              : "두 현장 표식을 지나 필름을 수집하세요.",
+                 l, y + 416, 18);
+            text("마지막 목적지에서 내려 F로 증언을 기록하세요.", l, y + 447, 18, muted);
+            box(l, y + 500, 497, 51, lime, 6);
+            text(job.story && job.active ? "ENTER     조사 계속" : "ENTER     출발지로 이동해 조사 시작",
+                 l + 249, y + 513, 20, 0x09131dff, .5);
+        }
+        if (job.delivered && job.story)
+            text(print("증거 확보   +%d KRW", job.fee), l + 116, y + 580, 15, lime);
+        text("B    닫기", l, y + 580, 17, muted);
+        text(print("%lld KRW", (long long)job.balance), x + 1080, y + 580, 18, amber, 1);
+    }
     void delivery(const Game& g)
     {
         auto& task = g.dispatch;
         auto& s = g.sim;
         double mid = width * .5;
+        if (task.story && task.delivered)
+        {
+            box(mid - 201, 38, 402, 68, dark, 9);
+            text(print("증거 확보   +%d KRW", task.fee), mid, 57, 24, lime, .5);
+            return;
+        }
         if (task.delivered)
         {
             box(mid - 213, 40, 426, 103, dark, 8);
@@ -406,15 +484,60 @@ struct HUD
         }
         double left = task.remaining(s);
         box(width - 373, 32, 331, 91, dark, 9);
-        text(print("필름 배달     %.0f m     %02d:%02d", left, int(task.time) / 60, int(task.time) % 60),
+        text(task.story
+                 ? print("현장   %d / 2      %.0f m", task.scans,
+                         task.scanning() ? (task.marker() - s.player()).length() : left)
+                 : print("필름 배달     %.0f m     %02d:%02d", left, int(task.time) / 60, int(task.time) % 60),
              width - 344, 47, 19, amber);
         const char* hint = task.ready(s) ? "F    필름 전달"
                            : !s.driving  ? "걸어서 수령처까지 이동"
                            : left < 31   ? "정차 후 F 키로 내리기"
                                          : "주황색 경로를 따라 이동";
+        if (task.story)
+        {
+            if (task.scanning())
+                hint = !s.driving    ? "F    차량 탑승"
+                       : task.stop() ? "표식에서 1초 정차"
+                       : task.slow() ? "시속 40km 이하로 통과"
+                                     : "현장 표식 통과";
+            else if (task.ready(s))
+                hint = "F    증언 기록";
+            else if (!s.driving)
+                hint = "걸어서 제보자에게 이동";
+            box(mid - 173, 32, 346, 46, dark, 6);
+            text(print("B    %s    /    %s", names[task.site], task.book.lead().title), mid, 43, 20, lime, .5);
+        }
         text(hint, width - 348, 84, 19);
+        if (task.scanning())
+        {
+            double dist = (task.marker() - s.car).length();
+            if (dist < 105 && s.driving)
+            {
+                auto center = task.marker();
+                auto project = [&](double angle) {
+                    auto pos = center + forward(angle) * 12.9;
+                    V relative = at(pos, s.map.height(pos, s.carZ) + .14) - g.camera.eye;
+                    double front = g.camera.front.dot(relative);
+                    double scale = height * .5 * g.camera.scale / std::max(1., front);
+                    return V{mid + g.camera.across.dot(relative) * scale,
+                             height * .5 - g.camera.up.dot(relative) * scale, front};
+                };
+                for (int i = 0; i < 64; i++)
+                {
+                    auto a = project(i * .09817477), b = project((i + .84) * .09817477);
+                    if (a.z > 1 && b.z > 1)
+                        line({a.x, a.y}, {b.x, b.y}, 4, dist < 13 ? lime : amber);
+                }
+                if (task.stop() && dist < 13)
+                {
+                    box(mid - 119, height - 104, 238, 40, dark, 6);
+                    text(task.dwell > 0 ? "녹음 중" : "정차하세요", mid, height - 96, 18, lime, .5);
+                    box(mid - 119, height - 64, 238 * task.dwell, 5, lime);
+                }
+            }
+        }
         Pos point = task.target(s);
-        V d = at(point, g.city.world.elevation(point) + 1.55) - g.camera.eye;
+        V d = at(point, g.city.world.elevation(point) + (task.story ? 2.35 : 1.55)) - g.camera.eye;
         double z = g.camera.front.dot(d);
         double k = height * .5 * g.camera.scale / std::max(1., z);
         double x = std::clamp(mid + g.camera.across.dot(d) * k, 52., width - 52.);
@@ -454,6 +577,12 @@ struct HUD
     }
     void draw(const Game& g)
     {
+        if (g.board)
+        {
+            dossier(g);
+            flush();
+            return;
+        }
         if (g.map)
         {
             mapView(g);
@@ -494,7 +623,9 @@ struct HUD
             sprint(g);
         else
         {
-            box(width - 456, 32, 415, 40, dark, 6);
+            box(width - 594, 32, 553, 40, dark, 6);
+            text("B", width - 574, 40, 20, lime);
+            text("사건 기록", width - 548, 42, 17);
             text("G", width - 438, 40, 20, lime);
             text("차고", width - 410, 42, 17);
             text("K", width - 342, 40, 20, amber);

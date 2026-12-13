@@ -189,12 +189,10 @@ struct Renderer
                 scene.set("ghost", 0);
             }
         }
-        if (!s.driving && (shadow || g.view != 2 || g.flying))
-        {
-            double amount = std::min(1., s.walkSpeed * .215);
-            Mat root = Mat::model(
-                s.walker, s.map.height(s.walker, s.walkerZ) + amount * .046 * std::abs(std::sin(s.stride)),
-                s.heading);
+        auto pedestrian = [&](Pos point, double z, double heading, double amount, bool witness) {
+            if (!shadow)
+                scene.set("witness", int(witness));
+            Mat root = Mat::model(point, z + amount * .046 * std::abs(std::sin(s.stride)), heading);
             auto pivot = [&](std::string name) { return models.at("Rider" + name).pivot; };
             auto limb = [&](std::string key, const Mat& parent, V origin, double angle) {
                 Mat model = parent * Mat::rotate(angle, pivot(key) - origin);
@@ -210,8 +208,23 @@ struct Renderer
                 auto hip = limb("Hip" + side, root, {}, .55 * step + .19 * bend);
                 auto knee = limb("Knee" + side, hip, pivot("Hip" + side), -.83 * bend);
                 limb("Boot" + side, knee, pivot("Knee" + side), -.4 * step + .46 * bend);
-                auto arm = limb("Arm" + side, coat, pivot("Jacket"), -.49 * step);
+                auto arm = limb("Arm" + side, coat, pivot("Jacket"),
+                                witness && side == "R" ? .63 + .06 * std::sin(g.time * 2) : -.49 * step);
                 limb("Glove" + side, arm, pivot("Arm" + side), .16 + .43 * amount);
+            }
+        };
+        if (!s.driving && (shadow || g.view != 2 || g.flying))
+            pedestrian(s.walker, s.map.height(s.walker, s.walkerZ), s.heading, std::min(1., s.walkSpeed * .215),
+                       false);
+        if (g.dispatch.story && g.dispatch.active && !g.dispatch.scanning())
+        {
+            auto door = g.dispatch.job().door;
+            auto delta = s.player() - door;
+            if (delta.length() < 150.)
+            {
+                pedestrian(door, s.map.height(door), std::atan2(delta.x, delta.y), 0, true);
+                if (!shadow)
+                    scene.set("witness", 0);
             }
         }
     }

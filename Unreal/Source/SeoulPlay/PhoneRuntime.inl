@@ -16,6 +16,7 @@ void ARainPawn::LoadProfile()
         return;
     auto& Job = Stream->CourierJob;
     auto& Collection = Stream->Garage;
+    Job.book.restore(Save->EvidenceCount, Save->Decisions, Save->PressMask);
     Job.balance = std::clamp<int64>(Save->Earnings, 0, 1000000000000LL);
     Job.stamps = uint64(Save->Stamps) & ((uint64(1) << Metro::SiteCount) - 1);
     Weather = FMath::Clamp(Save->Weather, 0, 3);
@@ -38,6 +39,9 @@ void ARainPawn::Persist()
     auto* Save = Cast<USeoulProfile>(UGameplayStatics::CreateSaveGameObject(USeoulProfile::StaticClass()));
     if (!Save)
         return;
+    Save->EvidenceCount = Stream->CourierJob.book.done;
+    Save->Decisions = Stream->CourierJob.book.choices;
+    Save->PressMask = Stream->CourierJob.book.press;
     Save->Earnings = Stream->CourierJob.balance;
     Save->Stamps = int64(Stream->CourierJob.stamps);
     Save->Weather = Weather;
@@ -93,7 +97,7 @@ void ARainPawn::MixEngine(bool Braking, bool Hit)
     if (Frames <= 0)
         return;
     const auto& Pad = Stream->Pad;
-    const bool Quiet = Flying || MapOpen || Pad.muted || Pad.page != Phone::Page::Road;
+    const bool Quiet = Flying || MapOpen || CaseOpen || Pad.muted || Pad.page != Phone::Page::Road;
     TArray<float> Samples;
     TArray<int16> PCM;
     Samples.SetNumUninitialized(Frames * 2);
@@ -154,6 +158,7 @@ void ARainPawn::Use()
         return;
     if (Stream && Stream->CourierJob.handOff(Sim))
     {
+        CaseOpen = Stream->CourierJob.story;
         Persist();
         return;
     }

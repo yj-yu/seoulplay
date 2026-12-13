@@ -73,6 +73,35 @@ struct Session
             cursor();
             return;
         }
+        if (g.board)
+        {
+            auto& job = g.dispatch;
+            if (code == SDLK_ESCAPE || code == SDLK_b)
+                g.board = g.paused = false;
+            else if (job.book.decide())
+            {
+                if (code == SDLK_1 || code == SDLK_2)
+                {
+                    job.book.choose(code == SDLK_1);
+                    g.write();
+                }
+            }
+            else if (code == SDLK_RETURN || code == SDLK_KP_ENTER)
+            {
+                if (job.book.ended() || (job.story && job.active))
+                    g.board = g.paused = false;
+                else
+                    g.courier(true);
+            }
+            cursor();
+            return;
+        }
+        if (code == SDLK_b && !g.map)
+        {
+            g.board = g.paused = true;
+            cursor();
+            return;
+        }
         if (code == SDLK_g && !g.map)
         {
             g.touch.open(Phone::Page::Garage);
@@ -122,6 +151,7 @@ struct Session
             break;
         case SDLK_f:
             g.interact();
+            cursor();
             break;
         case SDLK_k:
             g.courier();
@@ -316,6 +346,10 @@ struct Session
         }
         if (mode == "race" && count == 1)
             g.race.elapsed = g.rival.clock.elapsed = 0;
+        if (mode == "board")
+            key(SDLK_b);
+        if (mode == "story")
+            g.courier(true);
         if (mode == "garage")
             key(SDLK_g);
         std::ofstream track(folder / "audio.f32", std::ios::binary);

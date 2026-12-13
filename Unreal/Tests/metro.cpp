@@ -220,7 +220,57 @@ void assignments()
         assert(task.handOff(sim) && !task.handOff(sim));
         assert(task.balance == 35000 * (site + 1));
         assert(task.count() == site + 1);
+        if (site >= DistrictStart)
+        {
+            int index = 0;
+            while (index < 25 && leads[index].site != site)
+                index++;
+            assert(index < 25);
+            task.book.restore(index, index / 5, 0);
+            auto old = task.balance;
+            assert(task.begin(site, sim, true));
+            for (int i = 0; i < 2; i++)
+            {
+                auto target = task.marker();
+                assert(world.clear(target, 1.0));
+                sim.car = target;
+                sim.carZ = sim.map.height(target);
+                sim.velocity = 25;
+                task.update(sim, .1);
+                if (task.slow() || task.stop())
+                    assert(task.scans == i);
+                sim.velocity = 0;
+                for (int f = 0; f < 11; f++)
+                    task.update(sim, .1);
+                assert(task.scans == i + 1);
+            }
+            sim.driving = false;
+            sim.walker = task.job().door;
+            sim.walkerZ = sim.map.height(sim.walker);
+            assert(task.handOff(sim) && !task.handOff(sim));
+            assert(task.book.done == index + 1 && task.balance == old + 25000);
+            task.balance = old;
+        }
     }
+    std::set<std::string> endings;
+    for (int mask = 0; mask < 32; mask++)
+    {
+        Casebook b;
+        for (int n = 0; n < 25; n++)
+        {
+            assert(!b.ended() && !b.decide() && b.index() == n);
+            ++b.done;
+            Casebook copy;
+            copy.restore(b.done, b.choices, b.press);
+            assert(copy.decide() == b.decide());
+            if (b.decide())
+                assert(b.choose((mask >> b.choices) & 1));
+        }
+        assert(b.ended() && b.press == mask && !b.choose(true));
+        endings.insert(b.ending());
+    }
+    assert(endings.size() == 3);
+    std::cout << "25 investigation sites, 50 field markers and 32 decision paths verified\n";
     std::cout << "Validated dispatch from all " << SiteCount << " arrival points\n";
 }
 void controls()

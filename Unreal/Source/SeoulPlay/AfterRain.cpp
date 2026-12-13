@@ -470,6 +470,39 @@ void ARainPawn::Tick(float Delta)
     {
         auto Press = [&](const FKey& Key) { return PC->WasInputKeyJustPressed(Key); };
         auto& Pad = Stream->Pad;
+        if (CaseOpen)
+        {
+            auto& Job = Stream->CourierJob;
+            auto& Book = Job.book;
+            if (Press(EKeys::Escape) || Press(EKeys::B))
+                CaseOpen = false;
+            else if (Book.decide())
+            {
+                if (Press(EKeys::One) || Press(EKeys::Two))
+                {
+                    Book.choose(Press(EKeys::One));
+                    Persist();
+                }
+            }
+            else if (Press(EKeys::Enter))
+            {
+                CaseOpen = false;
+                if (!Book.ended() && !(Job.active && Job.story))
+                {
+                    Travel(Book.lead().site);
+                    if (!Failure.IsEmpty() || !Job.begin(Site, Sim, true))
+                        Failure = TEXT("Investigation unavailable");
+                    Look = Sim.yaw;
+                }
+            }
+            MixEngine(false, false);
+            return;
+        }
+        if (!MapOpen && Pad.page == Phone::Page::Road && Press(EKeys::B))
+        {
+            CaseOpen = true;
+            return;
+        }
         if (Pad.page == Phone::Page::Garage)
         {
             Pad.notice = std::max(0., Pad.notice - Delta);
@@ -790,6 +823,29 @@ void ARainHUD::DrawHUD()
     const float W = Canvas->SizeX, H = Canvas->SizeY;
     const float K = FMath::Clamp(W / 1440.f, .76f, 1.65f);
     const FLinearColor Lime(.65f, 1, .081f), Ink(.006f, .016f, .029f, .83f);
+    if (P->CaseOpen && P->Stream)
+    {
+        const auto& Book = P->Stream->CourierJob.book;
+        float L = W * .5f - 408 * K, Top = H * .5f - 155 * K;
+        DrawRect(Ink, L, Top, 816 * K, 310 * K);
+        DrawRect(Lime, L, Top, 816 * K, 4 * K);
+        auto Line = [&](FString T, float Y, FLinearColor Color) {
+            DrawText(T, Color, L + 28 * K, Top + Y * K, GEngine->GetMediumFont(), 1.26f * K);
+        };
+        Line(FString::Printf(TEXT("SEOUL   /   %d of 25     %s"), Book.done,
+                             UTF8_TO_TCHAR(Metro::chapters[Book.index() / 5])),
+             24, Lime);
+        Line(FString::Printf(TEXT("%s    /    %s"), UTF8_TO_TCHAR(Metro::sites[Book.lead().site].name),
+                             UTF8_TO_TCHAR(Book.lead().title)),
+             74, FLinearColor::White);
+        Line(UTF8_TO_TCHAR(Book.ended() ? Book.ending() : Book.lead().note), 122, FLinearColor::White);
+        Line(Book.decide()  ? TEXT("1  Publish     2  Protect witnesses")
+             : Book.ended() ? TEXT("CASE CLOSED")
+                            : TEXT("Enter   Start or resume"),
+             207, Lime);
+        Line(TEXT("B   Close"), 255, FLinearColor::White);
+        return;
+    }
     if (P->MapOpen)
     {
         const float Size = .96f * FMath::Min(W, H);
@@ -861,7 +917,7 @@ void ARainHUD::DrawHUD()
         const auto& Race = P->Stream->Race;
         const auto& Rival = P->Stream->Rival;
         const auto& Task = P->Stream->CourierJob;
-        FString Status = TEXT("F1-F4  Sprint     K  Film dispatch     G  Garage");
+        FString Status = TEXT("B  Case    F1-F4  Sprint    K  Film    G  Garage");
         if (Task.active)
         {
             const Pos Goal = Task.target(S);
@@ -869,6 +925,17 @@ void ARainHUD::DrawHUD()
                                      Task.ready(S) ? TEXT("F to deliver")
                                      : S.driving   ? TEXT("F to park and exit")
                                                    : TEXT("Deliver on foot"));
+            if (Task.story)
+            {
+                const TCHAR* Hint = Task.scanning() ? (Task.stop()   ? TEXT("Park for 1 second")
+                                                       : Task.slow() ? TEXT("Drive at 40 km/h or below")
+                                                                     : TEXT("Pass marker"))
+                                    : Task.ready(S) ? TEXT("F  Record testimony")
+                                                    : TEXT("Exit and walk to witness");
+                Status = FString::Printf(
+                    TEXT("CASE   %d/2   %.0fm    %s"), Task.scans,
+                    Task.scanning() ? (Task.marker() - S.player()).length() : Task.remaining(S), Hint);
+            }
             FVector2D Mark;
             if (PlayerOwner &&
                 PlayerOwner->ProjectWorldLocationToScreen(ToWorld(Goal, S.map.height(Goal) + 2), Mark, true))
@@ -878,7 +945,9 @@ void ARainHUD::DrawHUD()
             }
         }
         else if (Task.delivered)
-            Status = FString::Printf(TEXT("Delivered    +%d KRW    %d / 34"), Task.fee, Task.count());
+            Status = Task.story
+                         ? TEXT("Evidence secured    B  Case file")
+                         : FString::Printf(TEXT("Delivered    +%d KRW    %d / 34"), Task.fee, Task.count());
         if (Race.active)
         {
             const Pos Goal = Race.goal().p;

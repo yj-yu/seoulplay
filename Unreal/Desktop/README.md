@@ -10,6 +10,7 @@ ZIP 전체를 풀고 Windows에서는 `SeoulPlay.exe`, Linux에서는 `./SeoulPl
 
 처음에는 강남역에서 출발합니다. `WASD`로 운전하고 `F`로 승하차합니다. `ESC` 메뉴에서 기록과 조작법을 볼 수 있습니다. [전체 조작법](PLAY.txt)에는 게임패드 배치도 있습니다.
 
+- `B`로 사건 기록을 열고 `Enter`로 서울 25개 구 캠페인을 시작합니다. 구마다 두 곳에서 통과, 저속 촬영 또는 정차 녹음을 마치고 제보자에게 걸어가 `F`로 증언을 받습니다. 장마다 `1`로 보도, `2`로 증인 보호를 선택합니다.
 - `M`으로 지도에서 구를 고르거나 `1~9`로 주요 지점으로 이동합니다.
 - `K`로 지역별 필름 배달을 시작합니다. 주황색 선은 추천 경로입니다. 목적지에서 내려 주황색 표시로 걸어간 다음 `F`로 전달합니다.
 - `J` 또는 `F1~F4`로 주황색 라이벌과 경주합니다. 시속 58km 이상으로 게이트 중앙을 공략하면 부스트를 회복합니다. 연두색 게이트를 통과하면 개인 최고 기록과 시간 차이가 나옵니다. 최고 기록의 차량은 충돌하지 않습니다.
@@ -49,7 +50,7 @@ g++ -std=c++20 -O3 -ISource/SeoulPlay Tools/contracts.cpp -o /tmp/contracts
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/drive 0 1 150 1280 race
 ```
 
-`race`는 0~3번 코스를 고릅니다. `drive`, `walk`, `flight`, `courier`, `orbit`, `pause`, `garage`, `slide`, `boost`, `map` 모드는 0~33번 출발 지점을 사용합니다. 날씨는 0부터 차례로 맑음, 노을, 비, 심야입니다.
+`board`는 사건 기록 화면을 열고 `story`는 첫 조사를 시작합니다. `race`는 0~3번 코스를 고릅니다. `drive`, `walk`, `flight`, `courier`, `orbit`, `pause`, `garage`, `slide`, `boost`, `map` 모드는 0~33번 출발 지점을 사용합니다. 날씨는 0부터 차례로 맑음, 노을, 비, 심야입니다.
 
 ## 범위
 

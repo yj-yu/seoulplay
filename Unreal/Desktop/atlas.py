@@ -85,7 +85,7 @@ en = ImageFont.truetype(
 )
 ko = kr(51)
 chars = {chr(c) for c in range(32, 127)}
-for file in list(here.glob("*.h")) + list(here.glob("*.cpp")):
+for file in list(here.glob("*.h")) + list(here.glob("*.cpp")) + [here.parent / "Source/SeoulPlay/Casebook.h"]:
     chars.update(c for c in file.read_text(encoding="utf8") if ord(c) > 127)
 img = Image.new("L", (2048, 64 * ((len(chars) + 31) // 32)))
 draw = ImageDraw.Draw(img)

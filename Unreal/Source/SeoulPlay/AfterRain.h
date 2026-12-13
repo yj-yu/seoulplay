@@ -23,6 +23,9 @@ class USeoulProfile : public USaveGame
     UPROPERTY(SaveGame) int32 Owned = 1;
     UPROPERTY(SaveGame) int32 Paint = 0;
     UPROPERTY(SaveGame) int32 Medals = 0;
+    UPROPERTY(SaveGame) int32 EvidenceCount = 0;
+    UPROPERTY(SaveGame) int32 Decisions = 0;
+    UPROPERTY(SaveGame) int32 PressMask = 0;
     UPROPERTY(SaveGame) bool Muted = false;
     UPROPERTY(SaveGame) TArray<double> Records;
 };
@@ -63,6 +66,7 @@ class ARainPawn : public APawn
     double Rain = 0, Golden = 0, Night = 0;
     bool Flying = false;
     bool MapOpen = false;
+    bool CaseOpen = false;
     bool TouchLayout = false;
     UPROPERTY() TObjectPtr<UTexture2D> PhoneAtlas;
     int32 Destination = 9;

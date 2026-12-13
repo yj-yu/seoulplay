@@ -1,5 +1,5 @@
 #pragma once
-#include "Metro.h"
+#include "Casebook.h"
 
 namespace Metro
 {
@@ -19,6 +19,27 @@ inline const Assignment& assignment(int site)
 // The driving line is guidance, not a checkpoint lock. Taking a different route is legal.
 struct Dispatch
 {
+    Casebook book;
+    bool story = false;
+    int scans = 0;
+    Pos marker() const
+    {
+        auto& path = job().guide;
+        return path[path.size() * (scans + 1) / 3];
+    }
+    bool scanning() const
+    {
+        return active && story && scans < 2;
+    }
+    bool slow() const
+    {
+        return book.index() % 3 == 1;
+    }
+    bool stop() const
+    {
+        return book.index() % 3 == 2;
+    }
+    double dwell = 0;
     int site = 0, waypoint = 0, fee = 0;
     int64_t balance = 0;
     uint64_t stamps = 0;
@@ -38,12 +59,16 @@ struct Dispatch
     }
     void cancel()
     {
-        active = delivered = false;
+        active = delivered = story = false;
+        scans = 0;
+        dwell = 0;
         waypoint = fee = 0;
         time = 0;
     }
-    bool begin(int id, AfterRain::Run& run)
+    bool begin(int id, AfterRain::Run& run, bool caseRun = false)
     {
+        if (caseRun && (book.ended() || book.decide() || id != book.lead().site))
+            return false;
         site = id;
         cancel();
         auto& road = job().guide;
@@ -58,6 +83,7 @@ struct Dispatch
         run.energy = 1;
         run.boosting = false;
         run.driving = true;
+        story = caseRun;
         active = true;
         return true;
     }
@@ -67,7 +93,7 @@ struct Dispatch
     }
     bool ready(const AfterRain::Run& run) const
     {
-        return active && !run.driving && remaining(run) < 2.85 &&
+        return active && !scanning() && !run.driving && remaining(run) < 2.85 &&
                std::abs(run.walkerZ - run.map.height(job().door)) < 1.6;
     }
     bool handOff(const AfterRain::Run& run)
@@ -76,14 +102,20 @@ struct Dispatch
             return false;
         uint64_t bit = uint64_t(1) << site;
         fee = 18000 + (time < 75 ? 7000 : 0) + (stamps & bit ? 0 : 10000);
+        if (story)
+        {
+            fee = 20000 + book.publicity() * 3000 + (time < 100 ? 5000 : 0);
+            ++book.done;
+        }
+        else
+            stamps |= bit;
         balance += fee;
-        stamps |= bit;
         active = false;
         delivered = true;
         time = 0;
         return true;
     }
-    void update(const AfterRain::Run& run, double dt)
+    void update(AfterRain::Run& run, double dt)
     {
         if (!active && !delivered)
             return;
@@ -93,6 +125,24 @@ struct Dispatch
             if (time > 5)
                 cancel();
             return;
+        }
+        if (scanning())
+        {
+            bool inside = (run.car - marker()).length() < 13 && run.driving &&
+                          std::abs(run.carZ - run.map.height(marker())) < 2.;
+            double speed = std::abs(run.velocity);
+            if (inside && (!slow() || speed <= 40. / 3.6) && (!stop() || speed < .6))
+            {
+                dwell += std::clamp(dt, 0., .125);
+                if (!stop() || dwell >= 1)
+                {
+                    scans++;
+                    dwell = 0;
+                    run.energy = std::min(1., run.energy + .25);
+                }
+            }
+            else
+                dwell = 0;
         }
         auto& road = job().guide;
         double best = 1e10;
@@ -108,6 +158,8 @@ struct Dispatch
     }
     Pos target(const AfterRain::Run& run) const
     {
+        if (scanning() && (!run.driving || waypoint + 3 >= int(job().guide.size() * (scans + 1) / 3)))
+            return marker();
         const auto& road = job().guide;
         if (!run.driving || remaining(run) < 52 || waypoint + 3 >= int(road.size()))
             return job().door;

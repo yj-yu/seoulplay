@@ -2,7 +2,7 @@ in vec3 P,N,C;in vec2 U;
 flat in int code;
 uniform vec3 paint;
 uniform float braking;
-uniform int ghost,rival;
+uniform int ghost,rival,witness;
 uniform samplerCube environment;
 uniform sampler2D plate;
 uniform sampler2DShadow shadow;
@@ -17,6 +17,7 @@ void main(){
     vec4 reflection=textureLod(environment,r,code==5?.6:code==1?1.1:2.6);
     env=env*(1.-clamp(reflection.a,0.,1.))+reflection.rgb;
     vec3 base=code==1?paint:pow(C,vec3(2.2));
+    if(witness==1&&code==0)base=mix(base,vec3(.94,.29,.016),.65*smoothstep(.05,.41,max(C.r,max(C.g,C.b))));
     float b=pow(1.-max(.0,dot(n,v)),4.);
     float diffuse=max(.0,dot(n,sun));
     vec3 key=weather==0?vec3(1.3,1.18,1.):weather==1?vec3(1.71,.8,.4):vec3(.31,.36,.48);

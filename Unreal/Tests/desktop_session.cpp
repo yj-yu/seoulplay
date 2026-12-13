@@ -109,10 +109,27 @@ int main(int argc, char** argv)
         assert(g.flying);
         press(SDLK_v);
         assert(!g.flying);
+        press(SDLK_b);
+        assert(g.board);
+        snap("board");
+        press(SDLK_RETURN);
+        assert(g.dispatch.story && g.site == 16);
+        snap("story");
+        for (int i = 0; i < 2; i++)
+        {
+            g.sim.car = g.dispatch.marker();
+            g.sim.carZ = g.sim.map.height(g.sim.car);
+            g.dispatch.update(g.sim, .1);
+        }
+        g.sim.driving = false;
+        g.sim.walker = g.dispatch.job().door;
+        g.sim.walkerZ = g.sim.map.height(g.sim.walker);
+        press(SDLK_f);
+        assert(g.board && g.dispatch.book.done == 1);
         Game restored;
         restored.read();
         assert(restored.paint == 2 && restored.weather == 3 && restored.garage.medals == 17 &&
-               restored.dispatch.balance == 15000);
+               restored.dispatch.balance == 40000 && restored.dispatch.book.done == 1);
         std::cout << "passed keyboard, garage, mouse, career, replay and audio\n";
     }
     SDL_GL_DeleteContext(ctx);
