@@ -388,10 +388,11 @@ struct HUD
                  best && best <= course(i).gold ? amber : white, 1);
         }
         int lineNo = 0;
-        for (auto s : {"W A S D    운전 / 이동", "SHIFT    부스트 / 달리기", "SPACE    핸드브레이크",
-                       "F    승하차     C    시점", "T    날씨       G    차고     P    도색",
-                       "V    비행       Q / E    높이", "M    지도       1 - 9    이동",
-                       "R    복귀       J    도전", "H    화면 표시     N    소리", "F11    전체 화면"})
+        for (auto s :
+             {"W A S D    운전 / 이동", "SHIFT    부스트 / 달리기", "SPACE    핸드브레이크",
+              "F    승하차     C    시점", "T    날씨       G    차고     P    도색",
+              "V    비행       Q / E    높이", "M    지도       1 - 9    이동", "R    복귀       J    도전",
+              "H    화면 표시     N    소리", "F11    전체 화면", "Z    경기 되감기   /   2회"})
         {
             text(s, x + 566, y + 170 + lineNo++ * 31, 19);
         }
@@ -409,12 +410,15 @@ struct HUD
             box(mid - 262, 38, 524, 179, dark, 16);
             auto place = g.rival.ahead(r, g.sim) ? 2 : 1;
             text(print("%d / 2", place), mid - 222, 55, 21, place == 1 ? lime : amber);
-            text(r.elapsed <= r.route().gold ? "GOLD" : "", mid + 227, 55, 21, amber, 1);
+            text(r.assisted ? "보조" : r.elapsed <= r.route().gold ? "GOLD" : "", mid + 227, 55, 21, amber, 1);
             text(print("PERFECT   %d / %d       +%d KRW", r.perfect, int(r.route().gates.size()), g.prize), mid,
                  177, 19, amber, .5);
             text(r.record ? "개인 최고 기록" : "완주", mid + 7, 52, 23, lime, .5);
-            text(print("%.2f s", r.elapsed), mid, 80, 43, r.elapsed <= r.route().gold ? amber : white, .5, .14);
-            text(print("BEST  %.2f     /     J   다음 코스", r.best[r.id]), mid, 139, 18, white, .5);
+            text(print("%.2f s", r.elapsed), mid, 80, 43,
+                 !r.assisted && r.elapsed <= r.route().gold ? amber : white, .5, .14);
+            text(r.assisted ? "되감기 사용   /   기록 제외     J   다음 코스"
+                            : print("BEST  %.2f     /     J   다음 코스", r.best[r.id]),
+                 mid, 139, 18, white, .5);
             return;
         }
         if (r.id == Neon::id)
@@ -423,7 +427,38 @@ struct HUD
             box(31, 116, 249, 37, dark, 7);
             text(print("SKYLINE     LAP   %d / 2", int(1 + r.passed / n)), 53, 124, 18, cyan);
         }
-        if (r.id == Neon::id && g.sim.velocity > r.limit() + 1.5)
+        const auto& replay = g.replay;
+        const double top = r.id == Neon::id ? 159. : 116.;
+        const bool charged = replay.available(r);
+        box(31, top, 249, 37, dark, 7);
+        text("Z   /   RB     되감기", 52, top + 8, 17, charged ? white : muted);
+        for (int i = 0; i < RaceRewind::charges; ++i)
+            box(210 + 24 * i, top + 12, 17, 12,
+                i < RaceRewind::charges - replay.used ? (charged ? cyan : muted) : 0x344456ff, 2);
+        if (replay.busy())
+        {
+            const double y0 = height - 157;
+            const double seconds = std::max(0., replay.start - r.elapsed);
+            const double fraction = seconds / RaceRewind::duration;
+            box(mid - 244, y0, 488, 115, 0x07121ef2, 10);
+            for (int i = 0; i < 2; i++)
+                for (double j : {-1., 1.})
+                    line({mid - 217 + i * 12, y0 + 32}, {mid - 206 + i * 12, y0 + 32 + j * 10}, 4, cyan);
+            text(replay.playing ? "되감는 중" : "주행 재개", mid - 174, y0 + 18, 22, white);
+            text(print("-%.2f s", seconds), mid + 213, y0 + 14, 28, cyan, 1);
+            box(mid - 214, y0 + 59, 428, 4, 0x3f596fff);
+            double pointer = mid + 214 - 428 * fraction;
+            box(pointer, y0 + 59, 428 * fraction, 4, cyan);
+            for (int i = 0; i <= 32; ++i)
+                box(mid - 214 + 428 * i / 32., y0 + 56, 1, i % 8 ? 8 : 14, muted);
+            box(pointer - 2, y0 + 51, 4, 18, white);
+            text(replay.playing ? "Z / RB   여기서 재개" : "조향과 가속을 준비하세요", mid - 214, y0 + 78, 16,
+                 white);
+            text("개인 기록 제외", mid + 214, y0 + 78, 16, muted, 1);
+            if (!replay.playing)
+                box(mid - 223, y0 + 111, 446 * (1. - replay.ready / RaceRewind::settle), 3, lime);
+        }
+        if (!replay.busy() && r.id == Neon::id && g.sim.velocity > r.limit() + 1.5)
         {
             box(mid - 111, height - 111, 222, 42, dark, 6);
             text(print("감속    %.0f KM/H", r.limit() * 3.6), mid, height - 101, 19, amber, .5);
@@ -502,6 +537,8 @@ struct HUD
         double section = 356. / r.route().gates.size();
         for (size_t i = 0; i < r.route().gates.size(); i++)
             box(mid - 178 + i * section, 99, section - 2, 5, int(i) <= r.passed ? lime : muted);
+        if (replay.busy())
+            return;
         if (r.elapsed < .65)
         {
             shadow(r.elapsed < 0 ? print("%d", int(std::ceil(-r.elapsed))) : "GO", mid, 128, 74, lime, .5, .12);
@@ -563,7 +600,7 @@ struct HUD
             text("03:17   /   연두색 제보자와 서킷 기록 대조", x + 285, y + 15, 16, muted);
             text("두리 수령증", x + 285, y + 42, 17, g.receipts & 1 ? lime : muted);
             text("연우 의수 기록", x + 420, y + 42, 17, g.receipts & 2 ? lime : muted);
-            text("F5   완주 기록", x + 580, y + 42, 17, g.race.best[Neon::id] > 0 ? lime : muted);
+            text("F5   완주 기록", x + 580, y + 42, 17, (g.garage.medals & 256) ? lime : muted);
         }
         text("서울 전역   /   사건 기록", x + 1086, y + 27, 21, muted, 1);
         box(x + 22, y + 86, 530, 530, white, 0, 2, 0, 1, 1);

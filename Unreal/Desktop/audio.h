@@ -9,6 +9,7 @@ struct Audio
     // Stereo street noise follows camera yaw. Smooth all gains across queued buffers.
     double passing[2]{}, road[2]{}, air[2]{}, beat = 0, heel = 0, signal = 0, phase = 0, hz = 0;
     int lastStep = 0;
+    double scrub = 0, sweep = 0;
     bool arrived = false;
     double cuePan = 0, announced = -1;
     Request::Phase previous = Request::Idle;
@@ -81,7 +82,14 @@ struct Audio
         {
             phase = std::fmod(phase + hz * .0001308996939, 12.566370614);
             beat = std::fmod(beat + .0104, 6.283185307);
-            double cue = (std::sin(phase) + .33 * std::sin(phase * 1.5)) * signal;
+            scrub += ((g.replay.playing ? 1. : 0.) - scrub) * .003;
+            sweep = std::fmod(
+                sweep + (180. +
+                         650. * std::clamp((g.replay.start - g.race.elapsed) / RaceRewind::duration, 0., 1.)) *
+                            .0001308996939,
+                6.2831853);
+            double cue = scrub * (.051 * std::sin(sweep) + .018 * std::sin(2 * sweep)) +
+                         (std::sin(phase) + .33 * std::sin(phase * 1.5)) * signal;
             for (int j = 0; j < 2; j++)
             {
                 passing[j] += (std::min(.26, gain[j]) - passing[j]) * .0008;
@@ -128,7 +136,7 @@ struct Audio
             return;
         std::vector<float> buf(count * 2);
         motor.render(g.sim, g.race, g.weather == 2, g.brake, g.flash > .5,
-                     g.paused || g.map || g.mute || g.flying, buf.data(), count);
+                     g.paused || g.map || g.mute || g.flying || g.replay.busy(), buf.data(), count);
         ambience(g, buf.data(), count);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));

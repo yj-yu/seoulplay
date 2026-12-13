@@ -2,7 +2,7 @@
 #include "ghost.h"
 #include "tread.h"
 #include "Dispatch.h"
-#include "Rival.h"
+#include "RaceRewind.h"
 #include "Signs.h"
 #include "requests.h"
 #include "echo.h"
@@ -139,6 +139,7 @@ struct Game
     AfterRain::Run sim;
     Sprint race;
     Rival rival;
+    RaceRewind replay;
     Tread tread;
     Phone::Pad touch;
     Phone::Hud overlay;
@@ -159,7 +160,7 @@ struct Game
     }
     bool linked() const
     {
-        return receipts == 3 && race.best[Neon::id] > 0;
+        return receipts == 3 && (garage.medals & 256);
     }
     const Sidewalk::Resident* contact() const
     {
@@ -200,6 +201,7 @@ struct Game
         }
         request.phase = Request::Collect;
         dispatch.cancel();
+        replay.reset();
         race.cancel();
         arrived = 0;
         dispatch.directions = std::move(request.preview);
@@ -235,6 +237,7 @@ struct Game
         if (!dispatch.navigate(roads, sim))
             return;
         request = {};
+        replay.reset();
         race.cancel();
         ghost.start(save.parent_path(), race);
         board = paused = false;
@@ -246,6 +249,7 @@ struct Game
             return;
         request = {};
         dispatch.cancel();
+        replay.reset();
         race.cancel();
         arrived = 0;
         dispatch.directions.plan(roads, sim, roads.places[roads.nearest(goal)].p);
@@ -318,6 +322,7 @@ struct Game
     void travel(int i, int event = -1)
     {
         auto& world = city.world;
+        replay.reset();
         race.cancel();
         dispatch.cancel();
         flow.reset(world);
@@ -415,6 +420,16 @@ struct Game
                                   1450.);
             return;
         }
+        if (replay.tick(race, sim, rival, dt))
+        {
+            flash = hold = lean = fovKick = 0;
+            pitch = .19;
+            look = sim.yaw;
+            brake = false;
+            tread = {};
+            ghost.step(race, sim);
+            return;
+        }
         brake = c.brake || c.gas * sim.velocity < 0;
         if (!race.active && tileOf(sim.car) != Neon::key)
             flow.tick(city.world, sim, dt);
@@ -428,6 +443,7 @@ struct Game
         if (active)
         {
             rival.tick(race, dt);
+            replay.remember(race, sim, rival);
             ghost.step(race, sim);
         }
         fovKick += ((sim.boosting ? 1. : 0.) - fovKick) * (1 - std::exp(-dt * 5.));

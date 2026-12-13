@@ -58,6 +58,13 @@ struct Ghost
             lap.clear();
             return;
         }
+        if (race.assisted)
+        {
+            while (!lap.empty() && lap.back().time > race.elapsed)
+                lap.pop_back();
+            if (lap.empty() || lap.back().passed != race.passed)
+                hasSplit = false;
+        }
         if (!lap.empty() && lap.back().passed < race.passed)
         {
             auto it = std::find_if(previous.begin(), previous.end(),

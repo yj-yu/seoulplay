@@ -174,6 +174,9 @@ struct Session
         }
         switch (code)
         {
+        case SDLK_z:
+            g.replay.press(g.race);
+            break;
         case SDLK_j:
             race((g.race.id + (g.race.finished ? 1 : 0)) % TotalEvents);
             break;
@@ -362,7 +365,7 @@ struct Session
         fs::create_directories(folder);
         auto& g = game;
         g.weather = weather;
-        if (mode == "race")
+        if (mode == "race" || mode == "rewind")
         {
             g.travel(course(site).site, site);
         }
@@ -444,6 +447,8 @@ struct Session
         int every = count == 1 && skip == 0 ? 1 : 3;
         for (int frame = -skip; frame < count; ++frame)
         {
+            if (mode == "rewind" && frame + skip == 188)
+                key(SDLK_z);
             for (int i = 0; i < every; i++)
             {
                 double turn = 0;
@@ -543,7 +548,7 @@ int main(int argc, char** argv)
             {
                 auto site = std::atoi(argv[3]);
                 std::string mode = argc > 7 ? argv[7] : "drive";
-                if (site < 0 || site >= (mode == "race" ? TotalEvents : SiteCount))
+                if (site < 0 || site >= ((mode == "race" || mode == "rewind") ? TotalEvents : SiteCount))
                     throw std::runtime_error("Invalid site");
                 session.capture(argv[2], site, std::clamp(std::atoi(argv[4]), 0, 3), std::atoi(argv[5]), mode,
                                 argc > 8 ? std::clamp(std::atoi(argv[8]), 0, 4000) : 0);

@@ -84,6 +84,8 @@ struct Pad
                 return SDLK_UNKNOWN;
             }
         }
+        if (game.race.active && !game.paused && event.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
+            return SDLK_z;
         if (game.paused && event.button == SDL_CONTROLLER_BUTTON_X)
             return SDLK_g;
         switch (event.button)

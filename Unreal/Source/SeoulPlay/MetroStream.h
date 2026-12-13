@@ -3,7 +3,7 @@
 #include "Dispatch.h"
 #include "PhoneHud.h"
 #include "Motor.h"
-#include "Rival.h"
+#include "RaceRewind.h"
 #include "Signs.h"
 #include "Async/Async.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -26,6 +26,7 @@ struct FSeoulStream
     Metro::Flow Traffic;
     Metro::Sprint Race;
     Metro::Rival Rival;
+    Metro::RaceRewind Replay;
     Metro::Dispatch CourierJob;
     Metro::RoadAtlas Roads;
     Phone::Pad Pad;
@@ -198,6 +199,7 @@ struct FSeoulStream
                 return false;
         }
         Traffic.reset(World);
+        Replay.reset();
         Race.cancel();
         CourierJob.cancel();
         const auto& S = Metro::sites[Site];

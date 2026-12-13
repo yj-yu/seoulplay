@@ -92,7 +92,7 @@ constexpr int Events = 4, TotalEvents = Events + 1;
 struct Sprint
 {
     int id = 0, passed = 0, perfect = 0, streak = 0;
-    bool active = false, finished = false, record = false;
+    bool active = false, finished = false, record = false, assisted = false;
     double elapsed = 0, pulse = 0;
     std::array<double, TotalEvents> best{};
     const Course& route() const
@@ -105,7 +105,7 @@ struct Sprint
     }
     void cancel()
     {
-        active = finished = record = false;
+        active = finished = record = assisted = false;
         passed = perfect = streak = 0;
         elapsed = pulse = 0;
     }
@@ -185,7 +185,7 @@ struct Sprint
         {
             active = false;
             finished = true;
-            record = best[id] == 0 || elapsed < best[id];
+            record = !assisted && (best[id] == 0 || elapsed < best[id]);
             if (record)
                 best[id] = elapsed;
         }

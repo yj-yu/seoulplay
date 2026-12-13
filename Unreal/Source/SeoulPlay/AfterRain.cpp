@@ -502,6 +502,7 @@ void ARainPawn::Tick(float Delta)
                         ToggleFlight();
                     if (Metro::tileOf(Sim.car) == Metro::Neon::key)
                         Travel(3);
+                    Stream->Replay.reset();
                     Stream->Race.cancel();
                     if (!Job.navigate(Stream->Roads, Sim))
                         Failure = TEXT("No route to the investigation");
@@ -654,9 +655,26 @@ void ARainPawn::Tick(float Delta)
         const double Before = Sim.velocity;
         const bool WasRacing = Stream->Race.active;
         const bool Braking = Keys.brake || Keys.gas * Before < 0;
+        if (PC->WasInputKeyJustPressed(EKeys::Z) || PC->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder))
+            Stream->Replay.press(Stream->Race);
+        if (Stream->Replay.tick(Stream->Race, Sim, Stream->Rival, Delta))
+        {
+            Look = Sim.yaw;
+            Pitch = .153;
+            Hold = 0;
+            if (Tail)
+                Tail->SetScalarParameterValue(TEXT("BrakePower"), 3.f);
+            MixEngine(false, false);
+            UpdateTraffic();
+            Animate();
+            return;
+        }
         Stream->Race.advance(Sim, Keys, Delta);
         if (WasRacing)
+        {
             Stream->Rival.tick(Stream->Race, Delta);
+            Stream->Replay.remember(Stream->Race, Sim, Stream->Rival);
+        }
         if (WasRacing && Stream->Race.finished)
         {
             Stream->LastAward = Stream->Garage.award(Stream->Race, Stream->CourierJob);
@@ -991,6 +1009,13 @@ void ARainHUD::DrawHUD()
                          : FString::Printf(TEXT("Delivered    +%d KRW    %d / 34"), Task.fee, Task.count());
         if (Race.active)
         {
+            const auto& Replay = P->Stream->Replay;
+            Text(FString::Printf(TEXT("%s    Z / RB    %d left"),
+                                 Replay.playing     ? TEXT("REWIND")
+                                 : Replay.ready > 0 ? TEXT("READY")
+                                                    : TEXT("Rewind"),
+                                 Metro::RaceRewind::charges - Replay.used),
+                 26, H - 75 * K, 1.f, Lime);
             const Pos Goal = Race.goal().p;
             const int32 Rank = Rival.ahead(Race, S) ? 2 : 1;
             DrawRect(Ink, W - 278 * K, 26, 251 * K, 68 * K);
@@ -1014,9 +1039,11 @@ void ARainHUD::DrawHUD()
             }
         }
         else if (Race.finished)
-            Status = FString::Printf(TEXT("%d/2   %.2fs   BEST %.2fs   +%d KRW   J next"),
-                                     Rival.ahead(Race, S) ? 2 : 1, Race.elapsed, Race.best[Race.id],
-                                     P->Stream->LastAward);
+            Status = Race.assisted ? FString::Printf(TEXT("Assisted   %.2fs   +%d KRW   J next"), Race.elapsed,
+                                                     P->Stream->LastAward)
+                                   : FString::Printf(TEXT("%d/2   %.2fs   BEST %.2fs   +%d KRW   J next"),
+                                                     Rival.ahead(Race, S) ? 2 : 1, Race.elapsed,
+                                                     Race.best[Race.id], P->Stream->LastAward);
         DrawRect(Ink, 26, 26 + 80 * K, 440 * K, 36 * K);
         Text(Status, 26 + 15 * K, 26 + 88 * K, 1.05f, Lime);
         Text(TEXT("M map    1-9 travel    F interact    V flight    Q / E altitude    T weather    H HUD    R "

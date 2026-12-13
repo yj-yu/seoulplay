@@ -288,6 +288,89 @@ int main(int argc, char** argv)
         assert(!g.ghost.previous.empty());
         press(SDLK_r);
         assert(!g.race.active && tileOf(g.sim.car) != Neon::key);
+        // A new attempt must not overwrite either the official time or the ghost.
+        press(SDLK_z);
+        assert(!g.replay.busy());
+        for (int id = 0; id < TotalEvents; ++id)
+        {
+            press(SDLK_F1 + id);
+            assert(g.race.id == id && g.replay.used == 0 && g.replay.frames.empty());
+            press(SDLK_z);
+            assert(!g.race.assisted);
+            for (int i = 0; i < 390; ++i)
+                g.tick({1., 0., g.look, i > 230}, 0., 1. / 60);
+            assert(g.replay.available(g.race));
+            auto restore = g.replay.frames.front();
+            auto stamp = g.race.elapsed;
+            press(SDLK_z);
+            g.tick({}, 0, .1);
+            assert(g.race.elapsed < stamp && g.replay.playing && g.race.assisted);
+            if (id == 0)
+                snap("rewind");
+            press(SDLK_ESCAPE);
+            double paused = g.race.elapsed;
+            g.tick({}, 0, .1);
+            assert(g.race.elapsed == paused);
+            press(SDLK_ESCAPE);
+            for (int i = 0; i < 200 && g.replay.busy(); ++i)
+                g.tick({}, 0, 1. / 60);
+            assert(!g.replay.busy() && g.replay.used == 1);
+            assert(g.race.elapsed == restore.player.elapsed && g.race.passed == restore.player.passed);
+            assert(g.sim.energy == restore.car.energy && g.sim.velocity == restore.car.velocity);
+            assert((g.sim.car - restore.car.car).length() < 1.e-6);
+            assert(g.rival.times == restore.opponent.times &&
+                   g.rival.clock.elapsed == restore.opponent.clock.elapsed);
+            assert(g.ghost.lap.empty() || g.ghost.lap.back().time <= g.race.elapsed);
+        }
+        auto official = g.race.best[Neon::id];
+        assert(official > 0 && !g.ghost.previous.empty());
+        auto original = bytes(g.ghost.path.string());
+        // Exercise a second rewind on a virtual Xbox-style controller.
+        assert(SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0);
+        int virtualId = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX,
+                                                  SDL_CONTROLLER_BUTTON_MAX, 0);
+        assert(virtualId >= 0);
+        app.pad.pad = SDL_GameControllerOpen(virtualId);
+        assert(app.pad.pad);
+        auto rb = [&]() {
+            SDL_Event e{};
+            e.type = SDL_CONTROLLERBUTTONDOWN;
+            e.cbutton.which = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(app.pad.pad));
+            e.cbutton.button = SDL_CONTROLLER_BUTTON_RIGHTSHOULDER;
+            assert(SDL_PushEvent(&e) == 1);
+            app.events();
+        };
+        for (int i = 0; i < 100; i++)
+            g.tick({1.}, 0, 1. / 60);
+        rb();
+        g.tick({}, 0, .1);
+        rb();
+        assert(!g.replay.playing && g.replay.ready > 0 && g.replay.used == 2);
+        for (int i = 0; i < 70; ++i)
+            g.tick({1.}, 0, 1. / 60);
+        press(SDLK_z);
+        assert(!g.replay.busy());
+        for (int i = 0; g.race.active && i < 60 * 140; ++i)
+        {
+            auto d = g.race.goal().p - g.sim.car;
+            double e = std::remainder(std::atan2(d.x, d.y) - g.sim.yaw, 6.2831853);
+            double speed = g.race.limit();
+            double gas = g.sim.velocity < speed ? 1. : g.sim.velocity > speed + 2. ? -1. : 0.;
+            g.tick({gas, std::clamp(e * 2., -1., 1.), g.look}, 0, 1. / 60);
+        }
+        assert(g.race.finished && g.race.assisted && !g.race.record && g.race.best[Neon::id] == official);
+        assert(original == bytes(g.ghost.path.string()));
+        Phone::Garage separate;
+        Dispatch payout;
+        assert(g.race.elapsed <= g.race.route().gold);
+        assert(separate.award(g.race, payout) == 15000 && separate.medals == 256);
+        assert(separate.award(g.race, payout) == 0);
+        press(SDLK_F5);
+        assert(!g.race.assisted && !g.replay.used);
+        assert(SDL_JoystickDetachVirtual(virtualId) == 0);
+        app.events();
+        std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"
+                  << std::endl;
         std::cout << "passed keyboard, garage, mouse, career, replay, street jobs and audio\n";
     }
     SDL_GL_DeleteContext(ctx);

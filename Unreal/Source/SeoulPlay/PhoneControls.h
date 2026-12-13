@@ -275,7 +275,7 @@ struct Garage
             medals |= completion;
             credit += 15000;
         }
-        if (race.elapsed <= race.route().gold && !(medals & gold))
+        if (!race.assisted && race.elapsed <= race.route().gold && !(medals & gold))
         {
             medals |= gold;
             credit += 25000;
