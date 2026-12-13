@@ -24,7 +24,10 @@ struct Session
             return;
         renderer.render(game, width, height);
         hud.screen(width, height);
-        hud.draw(game);
+        if (game.touch.page == Phone::Page::Garage)
+            hud.garage(game, width, height);
+        else
+            hud.draw(game);
     }
     void cursor()
     {
@@ -44,6 +47,39 @@ struct Session
         {
             bool fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+            return;
+        }
+        if (g.touch.page == Phone::Page::Garage)
+        {
+            if (code == SDLK_LEFT || code == SDLK_RIGHT)
+            {
+                g.touch.paint = (g.touch.paint + (code == SDLK_LEFT ? 5 : 1)) % 6;
+                g.touch.notice = 0;
+            }
+            if (code == SDLK_RETURN || code == SDLK_KP_ENTER)
+            {
+                if (!g.garage.equip(g.touch.paint, g.dispatch))
+                {
+                    g.touch.flash(2);
+                    return;
+                }
+                g.paint = g.garage.selected;
+                g.write();
+            }
+            else if (code != SDLK_ESCAPE && code != SDLK_g)
+                return;
+            g.touch.open(Phone::Page::Road);
+            g.paused = false;
+            cursor();
+            return;
+        }
+        if (code == SDLK_g && !g.map)
+        {
+            g.touch.open(Phone::Page::Garage);
+            g.touch.paint = g.paint;
+            g.touch.notice = 0;
+            g.paused = true;
+            cursor();
             return;
         }
         if (code == SDLK_ESCAPE)
@@ -91,11 +127,15 @@ struct Session
             g.courier();
             break;
         case SDLK_t:
-            g.weather = (g.weather + 1) % 3;
+            g.weather = (g.weather + 1) % 4;
             g.write();
             break;
         case SDLK_p:
-            g.paint = (g.paint + 1) % 6;
+            do
+            {
+                g.paint = (g.paint + 1) % 6;
+            } while (!g.garage.has(g.paint));
+            g.garage.selected = g.paint;
             g.write();
             break;
         case SDLK_r:
@@ -168,7 +208,23 @@ struct Session
                 }
                 break;
             case SDL_MOUSEBUTTONDOWN:
-                if (game.map && e.button.button == SDL_BUTTON_LEFT)
+                if (game.touch.page == Phone::Page::Garage && e.button.button == SDL_BUTTON_LEFT)
+                {
+                    int w, h;
+                    SDL_GetWindowSize(window, &w, &h);
+                    auto& t = game.touch;
+                    auto action = t.hit({t.w * e.button.x / std::max(1, w), t.h * e.button.y / std::max(1, h)});
+                    if (action.action == Phone::Act::Paint)
+                    {
+                        t.paint = action.value;
+                        t.notice = 0;
+                    }
+                    if (action.action == Phone::Act::Buy)
+                        key(SDLK_RETURN);
+                    if (action.action == Phone::Act::Pause)
+                        key(SDLK_ESCAPE);
+                }
+                else if (game.map && e.button.button == SDL_BUTTON_LEFT)
                 {
                     int w, h;
                     SDL_GetWindowSize(window, &w, &h);
@@ -259,7 +315,9 @@ struct Session
             g.hide = true;
         }
         if (mode == "race" && count == 1)
-            g.race.elapsed = 0;
+            g.race.elapsed = g.rival.clock.elapsed = 0;
+        if (mode == "garage")
+            key(SDLK_g);
         std::ofstream track(folder / "audio.f32", std::ios::binary);
         int every = count == 1 ? 1 : 3;
         for (int frame = 0; frame < count; ++frame)
@@ -273,9 +331,13 @@ struct Session
                     turn = std::clamp(std::remainder(std::atan2(delta.x, delta.y) - g.sim.yaw, 6.2831853) * 2.,
                                       -1., 1.);
                 }
+                if (mode == "slide" && frame >= 52)
+                    turn = frame < 70 ? .86 : -.28;
                 if (mode == "orbit")
                     g.look += .0022;
-                g.tick({count == 1 || mode == "orbit" ? 0. : 1., turn, g.look, false, false}, 0, 1. / 60.);
+                g.tick({count == 1 || mode == "orbit" ? 0. : 1., turn, g.look, mode == "boost",
+                        mode == "slide" && frame >= 52 && frame < 71},
+                       0, 1. / 60.);
             }
             sound.mix(g, 2400, &track);
             display();
@@ -352,7 +414,7 @@ int main(int argc, char** argv)
                 std::string mode = argc > 7 ? argv[7] : "drive";
                 if (site < 0 || site >= (mode == "race" ? Events : SiteCount))
                     throw std::runtime_error("Invalid site");
-                session.capture(argv[2], site, std::clamp(std::atoi(argv[4]), 0, 2), std::atoi(argv[5]), mode);
+                session.capture(argv[2], site, std::clamp(std::atoi(argv[4]), 0, 3), std::atoi(argv[5]), mode);
             }
             else
                 session.play();
@@ -369,4 +431,5 @@ int main(int argc, char** argv)
         SDL_Quit();
         return 1;
     }
+    return 0;
 }

@@ -93,12 +93,12 @@ struct Mesh
     {
         indices.insert(indices.end(), {a, b, c});
     }
-    void quad(Point a, Point b, Point c, Point d, uint32_t color, float u = 1, float v = 1)
+    void quad(Point a, Point b, Point c, Point d, uint32_t color, float u = 1, float v = 1, float phase = 0)
     {
-        auto k = add(a, color, 0, v);
-        add(b, color, u, v);
-        add(c, color, u, 0);
-        add(d, color, 0, 0);
+        auto k = add(a, color, phase, v);
+        add(b, color, phase + u, v);
+        add(c, color, phase + u, 0);
+        add(d, color, phase, 0);
         tri(k, k + 1, k + 2);
         tri(k, k + 2, k + 3);
     }
@@ -254,6 +254,7 @@ struct Tile
     std::vector<Parcel> buildings;
     std::vector<Segment> roads;
     std::vector<Signal> signals;
+    std::vector<Point> bulbs;
     float sample(float x, float z) const
     {
         float u = std::clamp(x * .1f, 0.f, 50.f), v = std::clamp(z * .1f, 0.f, 50.f);
@@ -365,7 +366,8 @@ struct Tile
             if (len < .05f)
                 continue;
             wall.quad({a.x, a.z, bottom}, {c.x, c.z, bottom}, c, a, tint,
-                      std::max(.25f, std::round(len / 2.75f) * .25f), (a.h - bottom) / 13.2f);
+                      std::max(.25f, std::round(len / 2.75f) * .25f), (a.h - bottom) / 13.2f,
+                      float((b.id * 13 + j) % 37));
             if (b.h > 9 && len > 2)
                 roof.quad(a, c, {c.x, c.z, c.h + .49f}, {a.x, a.z, a.h + .49f}, 0x969793);
         }
@@ -474,6 +476,7 @@ struct Tile
                 box(-.081f, .081f, .081f, 1.15f, 8.9f, 0, 0x657380);
                 box(0, 2.36f, .072f, 8.74f, 8.9f, .64f, 0x657380);
                 box(2.21f, 3.32f, .21f, 9.29f, 9.49f, 0, 0x394451);
+                bulbs.push_back(p(2.76f, 0, 9.23f));
                 box(2.3f, 3.22f, .16f, 9.23f, 9.29f, 0, 0xffffcc);
                 if (!deck)
                     box(-.091f, .091f, .091f, 1.54f, 2.38f, 0, 0x28709e);

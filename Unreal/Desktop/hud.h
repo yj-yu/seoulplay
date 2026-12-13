@@ -49,10 +49,10 @@ struct HUD
         width = w / k;
         height = h / k;
     }
-    void flush()
+    void flush(int atlas = 8)
     {
         program.use();
-        program.set("textAtlas", 8);
+        program.set("textAtlas", atlas);
         program.set("city", 9);
         Uniform2f(program.loc("canvas"), width, height);
         BindVertexArray(buffer.vao);
@@ -237,6 +237,10 @@ struct HUD
         }
         if (g.race.active)
         {
+            Pos rival = project(g.rival.car.car) - center;
+            auto spot = center + rival * std::min(1., 93. / std::max(.01, rival.length()));
+            disk(spot, 8, dark);
+            disk(spot, 6, amber);
             Pos from = here;
             for (size_t i = g.race.passed; i < g.race.route().gates.size(); ++i)
             {
@@ -284,7 +288,7 @@ struct HUD
         }
         int lineNo = 0;
         for (auto s : {"W A S D    운전 / 이동", "SHIFT    부스트 / 달리기", "SPACE    핸드브레이크",
-                       "F    승하차     C    시점", "T    날씨       P    도색",
+                       "F    승하차     C    시점", "T    날씨       G    차고     P    도색",
                        "V    비행       Q / E    높이", "M    지도       1 - 9    이동",
                        "R    복귀       J    도전", "H    화면 표시     N    소리", "F11    전체 화면"})
         {
@@ -301,12 +305,26 @@ struct HUD
         double mid = width * .5;
         if (r.finished)
         {
-            box(mid - 252, 38, 504, 138, dark, 16);
+            box(mid - 262, 38, 524, 179, dark, 16);
+            auto place = g.rival.ahead(r, g.sim) ? 2 : 1;
+            text(print("%d / 2", place), mid - 222, 55, 21, place == 1 ? lime : amber);
+            text(r.elapsed <= r.route().gold ? "GOLD" : "", mid + 227, 55, 21, amber, 1);
+            text(print("PERFECT   %d / %d       +%d KRW", r.perfect, int(r.route().gates.size()), g.prize), mid,
+                 177, 19, amber, .5);
             text(r.record ? "개인 최고 기록" : "완주", mid + 7, 52, 23, lime, .5);
             text(print("%.2f s", r.elapsed), mid, 80, 43, r.elapsed <= r.route().gold ? amber : white, .5, .14);
             text(print("BEST  %.2f     /     J   다음 코스", r.best[r.id]), mid, 139, 18, white, .5);
             return;
         }
+        bool behind = g.rival.ahead(r, g.sim);
+        box(width - 279, 32, 237, 78, dark, 9);
+        text(behind ? "2" : "1", width - 253, 40, 46, behind ? white : lime, 0, .12);
+        text("/ 2", width - 207, 60, 19, muted);
+        text("라이벌", width - 62, 42, 17, amber, 1);
+        text(g.rival.clock.finished ? "FINISH"
+             : g.rival.comparison   ? print("%+.2f s", g.rival.split)
+                                    : print("%.0f m", (g.rival.car.car - g.sim.car).length()),
+             width - 62, 71, 20, white, 1);
         auto& gate = r.goal();
         Pos target = gate.p, delta = target - g.sim.car;
         auto& c = g.camera;
@@ -337,7 +355,17 @@ struct HUD
                 }
                 line({x, y - 11}, {x + j * 15, y - 22}, 6, lime);
             }
-            line({x - radius, y + 3 * k}, {x + radius, y + 3 * k}, 4, 0xbdff4ca8);
+            double floor = y + 3 * k;
+            line({x - radius, floor}, {x + radius, floor}, 3, 0xbdff4c99);
+            line({x - radius * .58, floor}, {x + radius * .58, floor}, 6, lime);
+            if (radius > 43.)
+                for (double j : {-1., 1.})
+                    for (int n = 0; n < 3; n++)
+                    {
+                        double edge = x + j * (radius - 9. - n * 10.);
+                        line({edge, floor - 17}, {edge - j * 6, floor - 24}, 3, lime);
+                        line({edge, floor - 31}, {edge - j * 6, floor - 24}, 3, lime);
+                    }
         }
         if (r.elapsed >= .65)
         {
@@ -356,8 +384,11 @@ struct HUD
         }
         else if (r.pulse > 0)
         {
-            shadow(g.ghost.hasSplit ? print("%+.2f s", g.ghost.split) : "CHECKPOINT", mid, 125, 24,
-                   alpha(g.ghost.hasSplit && g.ghost.split > 0 ? amber : lime, r.pulse / .55), .5, .12);
+            shadow(r.streak ? print("PERFECT   x%d   /   BOOST", r.streak) : "CHECKPOINT", mid, 117, 23,
+                   alpha(r.streak ? lime : white, r.pulse / .55), .5, .12);
+            if (g.ghost.hasSplit)
+                shadow(print("PB    %+.2f s", g.ghost.split), mid, 148, 17,
+                       alpha(g.ghost.split > 0 ? amber : lime, r.pulse / .55), .5);
         }
     }
     void delivery(const Game& g)
@@ -399,6 +430,28 @@ struct HUD
             for (double j : {-1., 1.})
                 line({x, y + 6}, {x + j * 10, y - 4}, 5, amber);
     }
+    void garage(Game& g, int w, int h)
+    {
+        auto& panel = g.touch;
+        panel.resize(w, h);
+        width = panel.w;
+        height = panel.h;
+        g.overlay.paint(panel, {g.sim, g.city.world, g.race, g.dispatch, g.garage, g.site, g.weather, g.flying,
+                                g.positionNow(), g.look, g.prize});
+        for (const auto& q : g.overlay.list)
+        {
+            auto p = q.box.middle();
+            double a = q.angle * .01745329252, c = std::cos(a), s = std::sin(a);
+            for (int i : {0, 1, 2, 0, 2, 3})
+            {
+                int j = i == 1 || i == 2, k = i >= 2;
+                double dx = (j - .5) * q.box.w, dy = (k - .5) * q.box.h;
+                vertex(p.x + dx * c - dy * s, p.y + dx * s + dy * c, q.ink,
+                       q.uv.x + j * q.uv.w + (q.map ? 2 : 0), q.uv.y + k * q.uv.h);
+            }
+        }
+        flush(14);
+    }
     void draw(const Game& g)
     {
         if (g.map)
@@ -430,7 +483,7 @@ struct HUD
         for (int i = 0; i < SiteCount; i++)
             if ((p - place(i)).length() < (p - place(closest)).length())
                 closest = i;
-        const char* skies[] = {"맑음", "노을", "비"};
+        const char* skies[] = {"맑음", "노을", "비", "심야"};
         box(31, 32, 249, 78, 0x09131de5, 10);
         badge(55, 45);
         text(names[closest], 51, 78, 19);
@@ -441,7 +494,9 @@ struct HUD
             sprint(g);
         else
         {
-            box(width - 363, 32, 322, 40, dark, 6);
+            box(width - 456, 32, 415, 40, dark, 6);
+            text("G", width - 438, 40, 20, lime);
+            text("차고", width - 410, 42, 17);
             text("K", width - 342, 40, 20, amber);
             text("배달", width - 313, 42, 17);
             text("J", width - 238, 40, 20, lime);

@@ -1,5 +1,9 @@
 #include "CityLife.h"
 #include "Dispatch.h"
+#include "Rival.h"
+#include "PhoneHud.h"
+#include "Motor.h"
+#include "Signs.h"
 #include "extras.h"
 #include <cassert>
 #include <iostream>
@@ -219,6 +223,53 @@ void assignments()
     }
     std::cout << "Validated dispatch from all " << SiteCount << " arrival points\n";
 }
+void controls()
+{
+    Phone::Pad pad;
+    Phone::Hud hud;
+    Surface world;
+    AfterRain::Run sim;
+    Sprint race;
+    Dispatch job;
+    Phone::Garage garage;
+    Motor mixer;
+    sim.driving = true;
+    for (auto size : {std::pair{800, 450}, std::pair{2560, 1080}, std::pair{2532, 1170}})
+    {
+        pad.resize(size.first, size.second);
+        for (auto page :
+             {Phone::Page::Garage, Phone::Page::Cup, Phone::Page::Menu, Phone::Page::Map, Phone::Page::Road})
+        {
+            pad.open(page);
+            hud.paint(pad, {sim, world, race, job, garage, 3, 3, false, {}, 0});
+            assert(!hud.list.empty() && !pad.hits.empty());
+            for (auto button : pad.hits)
+            {
+                auto mid = button.area.middle();
+                assert(mid.x >= 0 && mid.x <= pad.w && mid.y >= 0 && mid.y <= pad.h);
+                if (page == Phone::Page::Garage)
+                    assert(pad.hit(mid) == button.key);
+            }
+        }
+        Phone::Fingers fingers{};
+        for (auto& hit : pad.hits)
+            if (hit.key.action == Phone::Act::Gas)
+                fingers[0] = {hit.area.middle() * pad.scale, true};
+        fingers[1] = {(pad.stick + Pos{45, 0}) * pad.scale, true};
+        auto input = pad.step(fingers, true, 36, .016).input;
+        assert(input.gas == 1 && input.turn > .5);
+        fingers[0].at.y -= 40 * pad.scale;
+        assert(pad.step(fingers, true, 36, .016).input.boost);
+        pad.open(Phone::Page::Menu);
+        assert(pad.step(fingers, true, 36, .016).input.gas == 0);
+        assert(pad.step({}, true, 36, .016).tap.action == Phone::Act::Idle);
+    }
+    std::array<float, 4096> out{};
+    mixer.render(sim, race, true, false, false, false, out.data(), 2048);
+    assert(std::any_of(out.begin(), out.end(), [](float v) { return std::abs(v) > .001; }));
+    for (float v : out)
+        assert(std::isfinite(v) && std::abs(v) <= 1);
+}
 void sprints()
 {
     for (int id = 0; id < Events; id++)
@@ -253,6 +304,10 @@ void sprints()
         sim.map.surface = &world;
         sim.buses.clear();
         assert(race.begin(id, world, sim));
+        sim.velocity = 55;
+        sim.advance({1, 0}, 1. / 60);
+        assert(sim.velocity > 54 && sim.velocity < 55);
+        assert(race.begin(id, world, sim));
         flow.tick(world, sim, 0);
         assert(!flow.cars.empty());
         auto first = flow.cars.front().p;
@@ -264,12 +319,29 @@ void sprints()
         assert(!flow.cars.empty() && (flow.cars.front().p - first).length() > 1);
         assert((sim.car - c.start).length() == 0);
         flow.reset(world);
+        Rival rival;
+        assert(rival.begin(id, world));
+        rival.clock.elapsed = race.elapsed;
+        assert(rival.ahead(race, sim));
         for (int f = 0; f < 120 * 60 && !race.finished; f++)
         {
             Pos delta = race.goal().p - sim.car;
             double err = std::remainder(std::atan2(delta.x, delta.y) - sim.yaw, 6.2831853);
             race.advance(sim, {sim.velocity < 21 ? 1. : 0., std::clamp(err * 3., -1., 1.)}, 1. / 60);
+            rival.tick(race, 1. / 60);
         }
+        assert(rival.clock.finished && rival.ahead(race, sim));
+        assert(rival.comparison && rival.split > 0 && race.perfect > 0);
+        Phone::Garage garage;
+        Dispatch job;
+        assert(!garage.equip(1, job));
+        assert(garage.award(race, job) == 15000 && garage.award(race, job) == 0);
+        assert(garage.equip(1, job) && job.balance == 0 && garage.has(1));
+        race.elapsed = c.gold;
+        assert(garage.award(race, job) == 25000 && garage.award(race, job) == 0);
+        assert(garage.equip(0, job) && garage.equip(1, job) && job.balance == 25000);
+        assert(!garage.equip(-1, job) && !garage.equip(6, job));
+        race.elapsed = race.best[id];
         assert(race.finished && race.record && race.elapsed == race.best[id]);
         std::cout << c.title << " " << race.passed << " gates in " << race.elapsed << " seconds\n";
     }
@@ -372,6 +444,7 @@ int main()
     approaches();
     audit();
     visit();
+    controls();
     sprints();
     assignments();
 }

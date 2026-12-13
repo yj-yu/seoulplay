@@ -89,7 +89,11 @@ def shader(name, data):
         )
         return n
 
-    if data["tex"]:
+    if name == "Paint":
+        base = node(ue.MaterialExpressionVectorParameter, -710, 0)
+        base.set_editor_property("parameter_name", "BodyColor")
+        base.set_editor_property("default_value", ue.LinearColor(*data["rgb"], 1.0))
+    elif data["tex"]:
         base = sample(data["tex"], False)
     else:
         base = node(ue.MaterialExpressionConstant3Vector, -710, 0)
@@ -115,7 +119,14 @@ def shader(name, data):
         connect(scalar(data["rough"], 260), prop.MP_ROUGHNESS)
     if data["emission"]:
         mult = node(ue.MaterialExpressionMultiply, -330, -130)
-        mult.set_editor_property("const_b", data["emission"] * 2.4)
+        if name == "Brake":
+            intensity = node(ue.MaterialExpressionScalarParameter, -690, -220)
+            intensity.set_editor_property("parameter_name", "BrakePower")
+            intensity.set_editor_property("default_value", 3.0)
+            if not edit.connect_material_expressions(intensity, "", mult, "B"):
+                raise RuntimeError("Brake connection failed")
+        else:
+            mult.set_editor_property("const_b", data["emission"] * 2.4)
         if not edit.connect_material_expressions(base, "", mult, "A"):
             raise RuntimeError("Emission connection failed")
         connect(mult, prop.MP_EMISSIVE_COLOR)
@@ -163,10 +174,11 @@ for name, slots in palette["meshes"].items():
         mesh.set_material(idx, materials[slotname if slotname in slots else slots[0]])
     assets.save_loaded_asset(mesh, False)
 assets.save_directory(PACKAGE, only_if_is_dirty=False, recursive=True)
-for label in ["Ground", "Wall", "Office", "Solid", "Asphalt", "Water"]:
+for label in ["Ground", "Wall", "Office", "Solid", "Asphalt", "Water", "StreetSigns", "SeoulTrees"]:
     if not assets.does_asset_exist(PACKAGE + "/M_Metro_" + label):
         raise RuntimeError("Missing metro material " + label)
-if not assets.does_asset_exist(PACKAGE + "/T_SeoulMap"):
-    raise RuntimeError("Missing map texture")
+for label in ("SeoulMap", "PhoneHud", "StreetSigns", "SeoulTrees"):
+    if not assets.does_asset_exist(PACKAGE + "/T_" + label):
+        raise RuntimeError("Missing texture " + label)
 (ROOT / "Saved" / "CityImported.txt").write_text(str(len(palette["meshes"])), encoding="ascii")
 ue.log("SeoulPlay import complete")

@@ -70,7 +70,7 @@ inline const Course& course(int id)
 constexpr int Events = 4;
 struct Sprint
 {
-    int id = 0, passed = 0;
+    int id = 0, passed = 0, perfect = 0, streak = 0;
     bool active = false, finished = false, record = false;
     double elapsed = 0, pulse = 0;
     std::array<double, Events> best{};
@@ -85,7 +85,7 @@ struct Sprint
     void cancel()
     {
         active = finished = record = false;
-        passed = 0;
+        passed = perfect = streak = 0;
         elapsed = pulse = 0;
     }
     bool begin(int event, Surface& world, AfterRain::Run& run)
@@ -130,6 +130,17 @@ struct Sprint
                               0., 1.);
         if ((to - delta * u).length() > goal().radius)
             return;
+        // Crossing the inner part of a gate at speed restores a burst of boost.
+        // Measure lateral error along the approach. The first contact itself lies on the rim.
+        double miss = std::abs(to.x * delta.y - to.y * delta.x) / std::max(.00001, delta.length());
+        if (miss < goal().radius * .58 && run.velocity > 16 && delta.length() > .00001)
+        {
+            ++perfect;
+            ++streak;
+            run.energy = std::min(1., run.energy + .19);
+        }
+        else
+            streak = 0;
         pulse = .85;
         if (++passed == int(route().gates.size()))
         {

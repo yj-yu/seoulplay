@@ -1,5 +1,6 @@
 in vec2 U;out vec4 frag;
 uniform sampler2D frame,depth;
+uniform float velocity,burst;
 uniform vec3 front,across,up;
 float linear(float h){return .18*4400./(4400.-h*4399.82);}
 // Filter along a high-contrast edge without softening the instrument layer.
@@ -82,6 +83,18 @@ void main(){
     float surface=texelFetch(frame,ivec2(gl_FragCoord.xy),0).a;
     a=reflectedScene(a,d,len,surface);
     a*=exp(-ao*.057);
+    // Short radial shutter, depth-aware so the car and instruments stay crisp.
+    float shutter=(.022*smoothstep(17.,52.,velocity)+.024*burst)*smoothstep(.15,.56,length(U-.5));
+    if(shutter>.0008 && !(abs(U.x-.5)<.19&&U.y<.45&&len<10.)){
+        vec3 sum=vec3(0.);float weight=.01;
+        for(int i=1;i<=6;i++){
+            vec2 q=U-(U-vec2(.5,.46))*shutter*float(i)/6.;
+            float same=1.-smoothstep(.6,5.,abs(linear(textureLod(depth,q,0.).x)-len));
+            sum+=textureLod(frame,q,0.).rgb*same;
+            weight+=same;
+        }
+        a=mix(a,sum/weight,clamp(shutter*24.,0.,.66)*smoothstep(0.,3.,weight));
+    }
  }
  if(weather==2){
     vec2 line=vec2(U.x+.127*U.y,U.y+time*1.53)*vec2(480.,10.);
@@ -94,6 +107,15 @@ void main(){
     glow+=max(vec3(0),texture(frame,U+texel*vec2(cos(t),sin(t))*(1.+.65*float(j))).rgb-1.1);
  }
  a+=glow*.038;
+ if(weather==3){
+    vec3 halo=vec3(0.);
+    for(int i=1;i<=16;i++){
+        float t=float(i)*2.4;
+        vec2 v=texel*vec2(cos(t),sin(t))*(1.1+float(i)*1.36);
+        halo+=min(vec3(4.),max(vec3(0.),texture(frame,U+v).rgb-.54));
+    }
+    a+=halo*.013;
+ }
  a*=1.04-.58*dot(U-.5,U-.5);
  a=(a*(2.51*a+.03))/(a*(2.43*a+.59)+.14);
  frag=vec4(pow(clamp(a,0.,1.),vec3(.4545)),1.);

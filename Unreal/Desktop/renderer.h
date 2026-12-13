@@ -15,6 +15,8 @@ struct Renderer
     Mat light;
     static constexpr V paints[] = {{.017, .098, .49},  {.91, .135, .016}, {.81, .818, .735},
                                    {.021, .024, .036}, {.42, .012, .02},  {.012, .26, .215}};
+#include "reflection.inl"
+#include "effects.inl"
     Renderer(int size) : res(size)
     {
         GenVertexArrays(1, &blank);
@@ -26,6 +28,9 @@ struct Renderer
         asset(8, "font", true);
         asset(9, "SeoulMap");
         asset(10, "trees");
+        asset(13, "roadNormal");
+        asset(14, "phone", true);
+        createProbe();
         GenFramebuffers(1, &frame);
         GenFramebuffers(1, &sunmap);
         BindFramebuffer(GL_FRAMEBUFFER, sunmap);
@@ -108,7 +113,9 @@ struct Renderer
         if (!shadow)
         {
             prepare(scene, g);
+            lightStreet(scene);
             scene.set("plate", 5);
+            scene.set("environment", 12);
         }
         auto draw = [&](const std::string& key, const Mat& model) {
             shader.set("model", model);
@@ -152,6 +159,24 @@ struct Renderer
             if (shadow || g.view != 2 || !s.driving || g.flying)
                 car(Mat::model(s.car, s.map.height(s.car, s.carZ) + .018, s.yaw, std::clamp(slope, -.3, .3)),
                     g.paint, s.roll, s.steer, g.brake);
+        }
+        if (g.race.active && g.rival.clock.active)
+        {
+            auto& target = g.rival.car;
+            auto d = (s.car - target.car).length();
+            if (d > 3. && d < 520.)
+            {
+                auto front = forward(target.yaw) * 1.42;
+                double bank = std::atan2(s.map.height(target.car + front, target.carZ) -
+                                             s.map.height(target.car - front, target.carZ),
+                                         2.84);
+                if (!shadow)
+                    scene.set("rival", 1);
+                car(Mat::model(target.car, target.carZ + .025, target.yaw, bank), 1, target.roll, target.steer,
+                    false);
+                if (!shadow)
+                    scene.set("rival", 0);
+            }
         }
         if (!shadow && g.ghost.current)
         {
@@ -224,18 +249,12 @@ struct Renderer
                 m->batches[Count + 1].draw();
         depth.set("cutout", 0);
         actors(g, true);
+        findLamps(g);
+        reflectCity(g);
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         glViewport(0, 0, w, h);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        prepare(city, g);
-        city.set("cycle", g.flow.elapsed);
-        city.set("wall", 0);
-        city.set("office", 1);
-        city.set("asphalt", 6);
-        city.set("signs", 7);
-        city.set("trees", 10);
-        city.set("chassis", at(g.sim.car, g.sim.map.height(g.sim.car, g.sim.carZ)));
-        city.set("axis", at(forward(g.sim.yaw)));
+        surfacePass(g);
         for (auto& [k, m] : blocks)
         {
             if (!cam.visible(m->center, 490))
@@ -250,11 +269,14 @@ struct Renderer
             }
         }
         actors(g, false);
+        trails(g);
         glDisable(GL_DEPTH_TEST);
         BindFramebuffer(GL_FRAMEBUFFER, 0);
         prepare(sky, g);
         sky.set("frame", 3);
         sky.set("depth", 4);
+        sky.set("velocity", g.flying ? 0. : std::abs(g.sim.velocity));
+        sky.set("burst", g.fovKick);
         sky.set("front", cam.front);
         sky.set("across", cam.across * (cam.aspect / cam.scale));
         sky.set("up", cam.up * (1. / cam.scale));

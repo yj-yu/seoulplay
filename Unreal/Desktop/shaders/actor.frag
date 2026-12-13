@@ -2,7 +2,8 @@ in vec3 P,N,C;in vec2 U;
 flat in int code;
 uniform vec3 paint;
 uniform float braking;
-uniform int ghost;
+uniform int ghost,rival;
+uniform samplerCube environment;
 uniform sampler2D plate;
 uniform sampler2DShadow shadow;
 out vec4 frag;
@@ -13,18 +14,26 @@ void main(){
     vec3 q=(light*vec4(P+.12*n,1.)).xyz*.5+.5;
     float lit=any(greaterThan(abs(q.xy-.5),vec2(.499)))?.65:texture(shadow,q-vec3(0,0,.00007));
     vec3 r=reflect(-v,n),env=sky(r);
-    // A streak of broken skyline at the horizon in the clear coat.
-    float horizon=.06+.22*hash(floor(r.xy*45.));
-    if(r.z<horizon)env*=r.z<0.?.08:.27;
+    vec4 reflection=textureLod(environment,r,code==5?.6:code==1?1.1:2.6);
+    env=env*(1.-clamp(reflection.a,0.,1.))+reflection.rgb;
     vec3 base=code==1?paint:pow(C,vec3(2.2));
     float b=pow(1.-max(.0,dot(n,v)),4.);
     float diffuse=max(.0,dot(n,sun));
     vec3 key=weather==0?vec3(1.3,1.18,1.):weather==1?vec3(1.71,.8,.4):vec3(.31,.36,.48);
     vec3 color=base*(diffuse*lit*key+vec3(.25,.31,.39)*(.72+.35*n.z));
+    if(weather==3){
+        key=vec3(.1,.16,.33);
+        color=base*(vec3(.13,.19,.34)+diffuse*lit*key)+street(P,n,r,base,code==1?.98:.27);
+    }
     float spec=pow(max(.0,dot(r,sun)),370.);
-    float gloss=code==5?.62:code==1?.23:code==6?.42:.025;
+    float gloss=code==5?.81:code==1?.48:code==6?.56:.025;
+    if(code==1){
+        color*=.71+.42*pow(1.-abs(dot(v,n)),2.);
+        color+=paint*env*(.23+.42*b);
+        if(rival==1&&abs(U.y-.5)<.018)color+=vec3(.54,.13,.024);
+    }
     color+=gloss*(env*(.28+b*1.43)+key*lit*spec*9.);
-    if(code==4) color=pow(texture(plate,U).rgb,vec3(2.2))*.88;
+    if(code==4) color=pow(texture(plate,U).rgb,vec3(2.2))*(weather==3?.31:.88);
     if(code==2) color=vec3(4,6,8);
     if(code==3) color=vec3(1.,.002,.004)*(1.6+braking*9.);
     if(code==7) color=vec3(1.6,.52,.06);

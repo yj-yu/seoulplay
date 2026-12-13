@@ -1,6 +1,10 @@
 #pragma once
 #include "CityLife.h"
 #include "Dispatch.h"
+#include "PhoneHud.h"
+#include "Motor.h"
+#include "Rival.h"
+#include "Signs.h"
 #include "Async/Async.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -13,11 +17,21 @@
 struct FSeoulStream
 {
     using Key = Metro::Key;
-    using Result = std::shared_ptr<Metro::Tile>;
+    struct TileData : Metro::Tile
+    {
+        Metro::Mesh Signs, Canopy;
+    };
+    using Result = std::shared_ptr<TileData>;
     Metro::Surface World;
     Metro::Flow Traffic;
     Metro::Sprint Race;
+    Metro::Rival Rival;
     Metro::Dispatch CourierJob;
+    Phone::Pad Pad;
+    Phone::Hud Hud;
+    Phone::Garage Garage;
+    Metro::Motor Motor;
+    int32 LastAward = 0;
     std::map<Key, UProceduralMeshComponent*> Components;
     std::map<Key, TFuture<Result>> Jobs;
     std::set<Key> Missing;
@@ -55,7 +69,7 @@ struct FSeoulStream
                 UE_LOG(LogTemp, Fatal, TEXT("SeoulPlay roadwork.bin is missing or invalid"));
             return Data;
         }();
-        auto T = std::make_shared<Metro::Tile>();
+        auto T = std::make_shared<TileData>();
         if (Reader->IsError() || !T->read(K, Bytes.GetData(), Bytes.Num(), Plan))
             return {};
         static const TArray<uint8> Trees = []() {
@@ -63,7 +77,8 @@ struct FSeoulStream
             FFileHelper::LoadFileToArray(Grid, *(FPaths::ProjectContentDir() / TEXT("Seoul/Metro/trees.grid")));
             return Grid;
         }();
-        T->greenery(Trees.GetData(), Trees.Num());
+        T->greenery(Trees.GetData(), Trees.Num(), &T->Canopy);
+        Metro::streetLevel(T.get(), T->Signs);
         TArray<uint8> Hero;
         const FString File =
             FPaths::ProjectContentDir() / FString::Printf(TEXT("Seoul/Metro/h_%d_%d.bin"), K.first, K.second);
@@ -85,9 +100,11 @@ struct FSeoulStream
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetCanEverAffectNavigation(false);
         Part->bUseAsyncCooking = true;
-        for (int32 Layer = 0; Layer < Metro::Count; ++Layer)
+        for (int32 Layer = 0; Layer < Metro::Count + 2; ++Layer)
         {
-            auto& Geo = Data->meshes[Layer];
+            auto& Geo = Layer < Metro::Count    ? Data->meshes[Layer]
+                        : Layer == Metro::Count ? Data->Signs
+                                                : Data->Canopy;
             if (Geo.indices.empty())
                 continue;
             const int32 N = static_cast<int32>(Geo.vertices.size());
@@ -107,7 +124,10 @@ struct FSeoulStream
                 Colors.Add(
                     FLinearColor::FromSRGBColor(FColor(uint8(V.rgb >> 16), uint8(V.rgb >> 8), uint8(V.rgb)))
                         .ToFColor(false));
-                UV.Emplace(V.u, V.v);
+                if (Layer == Metro::Asphalt)
+                    UV.Emplace((Data->east + V.p.x) * .18, (Data->south + V.p.z) * .18);
+                else
+                    UV.Emplace(V.u, V.v);
             }
             for (size_t J = 0; J < Geo.indices.size(); J += 3)
             {
@@ -127,7 +147,10 @@ struct FSeoulStream
                 if (!Normal.Normalize())
                     Normal = FVector::UpVector;
                 const FVector Axis = FMath::Abs(Normal.Z) > .9 ? FVector::RightVector : FVector::UpVector;
-                Tangents.Emplace(FVector::CrossProduct(Axis, Normal).GetSafeNormal(), false);
+                if (Layer == Metro::Asphalt)
+                    Tangents.Emplace(FVector::RightVector, false);
+                else
+                    Tangents.Emplace(FVector::CrossProduct(Axis, Normal).GetSafeNormal(), false);
             }
             Part->CreateMeshSection(Layer, Points, Faces, Normals, UV, Colors, Tangents, false);
             Part->SetMaterial(Layer, Mats[Layer]);

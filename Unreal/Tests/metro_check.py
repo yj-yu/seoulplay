@@ -26,7 +26,7 @@ for name, digest in meta["packs"].items():
 heroes = json.loads((folder / "landmarks.json").read_text(encoding="utf8"))
 assert len({s["id"] for s in heroes}) == 41 and all(s["triangles"] > 0 for s in heroes)
 assert set(s["file"] for s in heroes) == {p.name for p in folder.glob("h_*.bin")}
-for name in ["SeoulWall", "SeoulOffice", "SeoulMap"]:
+for name in ["SeoulWall", "SeoulOffice", "SeoulMap", "StreetSigns", "SeoulTrees", "PhoneHud"]:
     assert (root / "Art" / (name + ".png")).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 print("Verified", len(heroes), "landmarks and", len(meta["packs"]), "packs.", flush=True)
 with tempfile.TemporaryDirectory() as work:

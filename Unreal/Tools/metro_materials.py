@@ -64,7 +64,49 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         wire(uv, leds, port="LensUV")
         wire(phase, leds, port="CycleSeconds")
         wire(leds, prop.MP_EMISSIVE_COLOR)
-    if wet is not None or texture:
+    if key == "M_Metro_SeoulTrees":
+        material.set_editor_property("blend_mode", ue.BlendMode.BLEND_MASKED)
+        material.set_editor_property("opacity_mask_clip_value", 0.42)
+        wire(tex, prop.MP_OPACITY_MASK, "A")
+    elif key == "M_Metro_StreetSigns":
+        light = node(ue.MaterialExpressionMultiply, -370, -330)
+        light.set_editor_property("const_b", 0.58)
+        wire(tex, light, port="A")
+        wire(light, prop.MP_EMISSIVE_COLOR)
+    elif key == "M_Metro_Asphalt":
+        detail = node(ue.MaterialExpressionTextureSample, -650, 860)
+        detail.set_editor_property("texture", get_texture("asphalt_02_nor_gl.jpg", True))
+        detail.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+        wire(detail, prop.MP_NORMAL)
+    elif key in ("M_Metro_Wall", "M_Metro_Office"):
+        uv = node(ue.MaterialExpressionTextureCoordinate, -940, -230)
+        night = node(ue.MaterialExpressionScalarParameter, -900, -420)
+        night.set_editor_property("parameter_name", "Night")
+        night.set_editor_property("default_value", 0.0)
+        rooms = node(ue.MaterialExpressionCustom, -440, -240)
+        pins = []
+        for name in ("WallUV", "Glazing", "NightLevel"):
+            pin = ue.CustomInput()
+            pin.set_editor_property("input_name", name)
+            pins.append(pin)
+        rooms.set_editor_property("inputs", pins)
+        rooms.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
+        rooms.set_editor_property(
+            "code",
+            """
+            float2 suite = floor(WallUV * float2(4.,4.));
+            float2 pane = floor(WallUV * float2(8.,4.));
+            float id = frac(sin(dot(suite,float2(57.2,17.81)))*7231.2);
+            float shade = frac(sin(dot(pane,float2(5.91,13.74)))*4071.);
+            float3 tone = lerp(float3(1.,.62,.36),float3(.52,.76,1.),step(.81,id));
+            return tone * step(.63,id) * (.24+.76*shade)*Glazing*Glazing*NightLevel;
+        """,
+        )
+        wire(uv, rooms, port="WallUV")
+        wire(tex, rooms, "A", "Glazing")
+        wire(night, rooms, port="NightLevel")
+        wire(rooms, prop.MP_EMISSIVE_COLOR)
+    if wet is not None or key in ("M_Metro_Wall", "M_Metro_Office"):
         mix = node(ue.MaterialExpressionLinearInterpolate, -310, 520)
         mix.set_editor_property("const_a", rough)
         mix.set_editor_property("const_b", wet if wet is not None else 0.18)
@@ -88,7 +130,10 @@ metro_material("M_Metro_Ground")
 metro_material("M_Metro_Wall", "SeoulWall.png")
 metro_material("M_Metro_Office", "SeoulOffice.png", 0.49, metal=0.24)
 metro_material("M_Metro_Solid")
-metro_material("M_Metro_Asphalt", rough=0.76, wet=0.12)
+metro_material("M_Metro_Asphalt", "asphalt_02_Diffuse.jpg", rough=0.76, wet=0.12)
 metro_material("M_Metro_Water", rough=0.15, metal=0.36)
 
+metro_material("M_Metro_StreetSigns", "StreetSigns.png", rough=0.43)
+metro_material("M_Metro_SeoulTrees", "SeoulTrees.png")
 get_texture("SeoulMap.png", False)
+get_texture("PhoneHud.png", False)

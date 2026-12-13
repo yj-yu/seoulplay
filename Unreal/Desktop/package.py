@@ -22,7 +22,18 @@ required = [
     "vehicles.bin",
     *[
         s + ".raw"
-        for s in ["Plate", "SeoulWall", "SeoulMap", "SeoulOffice", "asphalt", "font", "trees", "signs"]
+        for s in [
+            "Plate",
+            "SeoulWall",
+            "SeoulMap",
+            "SeoulOffice",
+            "asphalt",
+            "font",
+            "trees",
+            "signs",
+            "roadNormal",
+            "phone",
+        ]
     ],
 ]
 with zipfile.ZipFile(opt.output, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:

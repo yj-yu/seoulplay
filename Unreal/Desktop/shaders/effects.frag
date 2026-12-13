@@ -1,0 +1,18 @@
+in vec4 Q;
+in vec3 P;
+out vec4 frag;
+void main(){
+    float edge=length(Q.xy);
+    if(Q.w<.5){
+        float stripe=1.-.43*smoothstep(.78,1.,cos(24.*Q.x));
+        frag=vec4(.006,.007,.009,.79*Q.z*stripe*(1.-smoothstep(.75,1.,abs(Q.x))));
+    }else if(Q.w>2.5){
+        vec3 fire=mix(vec3(.09,.34,2.6),vec3(1.2,2.1,3.8),exp(-edge*edge*26.));
+        frag=vec4(fire,Q.z*exp(-edge*edge*5.));
+    }else{
+        float density=Q.z*(1.-smoothstep(.06,1.,edge));
+        density*=.34+.95*noise(P.xy*3.+P.z*.9+time*.64);
+        vec3 color=Q.w>1.5?vec3(.53,.71,.82):weather==3?vec3(.18,.22,.32):vec3(.59,.55,.53);
+        frag=vec4(color,density);
+    }
+}

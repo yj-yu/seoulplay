@@ -20,6 +20,10 @@ for key in ("SeoulWall", "SeoulOffice", "Plate", "SeoulMap"):
 save(Image.open(here.parents[1] / "assets/asphalt_02_Diffuse.jpg").convert("RGBA"), "asphalt")
 
 
+save(Image.open(here.parents[1] / "assets/asphalt_02_nor_gl.jpg").convert("RGBA"), "roadNormal")
+save(Image.open(here.parent / "Art/PhoneHud.png").getchannel("A"), "phone")
+
+
 def kr(size):
     return ImageFont.truetype(
         os.environ.get("SEOUL_FONT", "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"),

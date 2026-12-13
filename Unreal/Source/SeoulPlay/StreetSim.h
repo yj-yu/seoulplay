@@ -283,7 +283,7 @@ struct Run
             return;
         }
         steer += (c.turn - steer) * (1 - std::exp(-dt * 9));
-        boosting = c.boost && energy > .035 && velocity > 3 && c.gas > 0 && !c.brake;
+        boosting = c.boost && energy > (boosting ? .005 : .16) && velocity > 3 && c.gas > 0 && !c.brake;
         energy = std::clamp(energy + dt * (boosting ? -.42 : .125), 0., 1.);
         const double speed = std::abs(velocity);
         const double throttle = (c.gas * velocity < 0 ? 24. : 11.) * c.gas + (boosting ? 18. : 0.);
@@ -292,7 +292,9 @@ struct Run
         if (map.surface ? map.surface->offRoadAt(car, carZ) : map.height(car) > 0)
             drag += speed * 1.4;
         velocity = std::copysign(std::max(0., std::abs(velocity) - dt * drag), velocity);
-        velocity = std::clamp(velocity, -9., boosting ? 56. : 47.);
+        // Let drag dissipate excess speed after releasing boost. A hard reset
+        // to the normal top speed can otherwise look like a collision.
+        velocity = std::clamp(velocity, -9., boosting ? 56. : std::max(47., speed));
         const double angular =
             steer * std::clamp(velocity * .205, -1.96, 1.96) * (c.brake ? 1.43 : 1.) / (1. + speed * .021);
         slip = (slip - angular * velocity * dt) * std::exp(-dt * (c.brake ? 1.9 : 9.1));

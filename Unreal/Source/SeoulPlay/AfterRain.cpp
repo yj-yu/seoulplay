@@ -1,6 +1,10 @@
 #include "AfterRain.h"
 #include "HAL/FileManager.h"
 #include "MetroStream.h"
+#include "Kismet/GameplayStatics.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundWaveProcedural.h"
+#include "Misc/CoreDelegates.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Camera/CameraTypes.h"
@@ -55,6 +59,8 @@ template <class T> T* Outdoor(UWorld* World, FVector P)
     return Component;
 }
 } // namespace
+
+#include "PhoneRuntime.inl"
 
 AAfterRainMode::AAfterRainMode()
 {
@@ -211,8 +217,8 @@ bool ARainPawn::LoadDistrict()
     if (MetroPlay)
     {
         Stream = MakeShared<FSeoulStream>();
-        for (const TCHAR* Label :
-             {TEXT("Ground"), TEXT("Wall"), TEXT("Office"), TEXT("Solid"), TEXT("Asphalt"), TEXT("Water")})
+        for (const TCHAR* Label : {TEXT("Ground"), TEXT("Wall"), TEXT("Office"), TEXT("Solid"), TEXT("Asphalt"),
+                                   TEXT("Water"), TEXT("StreetSigns"), TEXT("SeoulTrees")})
         {
             FString AssetPath = FString::Printf(TEXT("/Game/Baked/M_Metro_%s.M_Metro_%s"), Label, Label);
             auto* Base = LoadObject<UMaterialInterface>(nullptr, *AssetPath);
@@ -223,7 +229,20 @@ bool ARainPawn::LoadDistrict()
         Atlas = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Baked/T_SeoulMap.T_SeoulMap"));
         if (!Atlas)
             return false;
-        Travel(3);
+        TouchLayout = PLATFORM_IOS || FParse::Param(FCommandLine::Get(), TEXT("Touch"));
+        PhoneAtlas = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Baked/T_PhoneHud.T_PhoneHud"));
+        if (!PhoneAtlas)
+            return false;
+        Site = 3;
+        LoadProfile();
+        const int32 PaintSlot = Chassis->GetMaterialIndex(TEXT("Paint"));
+        const int32 BrakeSlot = Chassis->GetMaterialIndex(TEXT("Brake"));
+        if (PaintSlot != INDEX_NONE)
+            Finish = Chassis->CreateDynamicMaterialInstance(PaintSlot);
+        if (BrakeSlot != INDEX_NONE)
+            Tail = Chassis->CreateDynamicMaterialInstance(BrakeSlot);
+        Repaint();
+        Travel(Site);
         if (!Failure.IsEmpty())
             return false;
     }
@@ -328,6 +347,7 @@ void ARainPawn::MapControls(APlayerController* PC)
 void ARainPawn::Travel(int32 Target)
 {
     Site = Target;
+    LampTimer = 0;
     Flying = false;
     if (!Stream->Jump(Site, this, Surfaces, Sim))
     {
@@ -342,24 +362,78 @@ void ARainPawn::Travel(int32 Target)
 void ARainPawn::Climate(float Delta)
 {
     const double Blend = 1. - std::exp(-Delta * 2.);
-    const double Previous = Rain, PriorSun = Golden;
+    const double Previous = Rain, PriorSun = Golden, PriorNight = Night;
+    Night += ((Weather == 3 ? 1. : 0.) - Night) * Blend;
     Rain += ((Weather == 2 ? 1. : 0.) - Rain) * Blend;
     Golden += ((Weather == 1 ? 1. : 0.) - Golden) * Blend;
-    if (Delta < 1 && std::abs(Rain - Previous) + std::abs(Golden - PriorSun) < .00001)
+    if (Delta < 1 &&
+        std::abs(Rain - Previous) + std::abs(Golden - PriorSun) + std::abs(Night - PriorNight) < .00001)
         return;
     Sun->SetWorldRotation(FRotator(-47 + 39 * Golden + 12 * Rain, 143 - 23 * Golden, 0));
-    Sun->SetLightColor(
-        FLinearColor(1 - .32 * Rain, .966 - .51 * Golden - .17 * Rain, .90 - .69 * Golden + .10 * Rain));
-    Sun->SetIntensity(float(59. - 50. * Golden - 54. * Rain));
-    Fill->SetIntensity(float(1.18 + .3 * Rain));
-    Mist->SetFogDensity(float(.005 + .021 * Golden + .052 * Rain));
+    Sun->SetLightColor(FLinearColor(1 - .32 * Rain - .6 * Night, .966 - .51 * Golden - .17 * Rain - .39 * Night,
+                                    .90 - .69 * Golden + .10 * Rain + .1 * Night));
+    Sun->SetIntensity(float(59. - 50. * Golden - 54. * Rain - 58.42 * Night));
+    Fill->SetIntensity(float(1.18 + .3 * Rain - .75 * Night));
+    Mist->SetFogDensity(float(.005 + .021 * Golden + .052 * Rain + .013 * Night));
     Mist->SetFogHeightFalloff(.19f);
-    Mist->SetFogInscatteringColor(FLinearColor(.16 + .25 * Golden, .26 + .025 * Golden, .39 - .2 * Golden));
+    Mist->SetFogInscatteringColor(FLinearColor(
+        .16 + .25 * Golden - .15 * Night, .26 + .025 * Golden - .24 * Night, .39 - .2 * Golden - .33 * Night));
     if (Stream)
-        Surfaces[Metro::Asphalt]->SetScalarParameterValue(TEXT("Wetness"), float(Rain));
-    if (Delta < 1 && std::max(std::abs(Previous - Rain), std::abs(PriorSun - Golden)) < .001 &&
-        std::max(std::abs(Previous - Rain), std::abs(PriorSun - Golden)) >= .001 * (1 - Blend))
+    {
+        Surfaces[Metro::Asphalt]->SetScalarParameterValue(TEXT("Wetness"), float(Rain + .57 * Night));
+        for (int32 Layer : {Metro::Wall, Metro::Office})
+            Surfaces[Layer]->SetScalarParameterValue(TEXT("Night"), float(Night + .26 * Golden));
+    }
+    if (Delta < 1 &&
+        std::max({std::abs(Previous - Rain), std::abs(PriorSun - Golden), std::abs(PriorNight - Night)}) <
+            .001 &&
+        std::max({std::abs(Previous - Rain), std::abs(PriorSun - Golden), std::abs(PriorNight - Night)}) >=
+            .001 * (1 - Blend))
         Fill->RecaptureSky();
+}
+void ARainPawn::StreetLights(float Delta)
+{
+    LampTimer -= Delta;
+    if (LampTimer > 0)
+        return;
+    LampTimer = .125;
+    int32 Used = 0;
+    if (Night > .01 && !Flying)
+    {
+        const auto Here = Sim.player();
+        std::vector<std::pair<double, FVector>> Nearby;
+        Stream->World.nearby(Here, 112, [&](const Metro::Tile& Tile, float X, float Z) {
+            for (const auto& Bulb : Tile.bulbs)
+            {
+                double D = std::hypot(Bulb.x - X, Bulb.z - Z);
+                if (D < 112)
+                    Nearby.emplace_back(D, ToWorld({Tile.east + Bulb.x, -Tile.south - Bulb.z}, Bulb.h - .12));
+            }
+        });
+        std::sort(Nearby.begin(), Nearby.end(), [](const auto& A, const auto& B) { return A.first < B.first; });
+        for (const auto& Pair : Nearby)
+        {
+            if (Used >= 14)
+                break;
+            if (Lamps.Num() == Used)
+            {
+                auto* Lamp = NewObject<UPointLightComponent>(this);
+                Lamp->SetMobility(EComponentMobility::Movable);
+                Lamp->SetIntensityUnits(ELightUnits::Lumens);
+                Lamp->SetAttenuationRadius(2530);
+                Lamp->SetCastShadows(false);
+                Lamp->SetLightColor(FLinearColor(1.f, .76f, .48f));
+                Lamp->RegisterComponent();
+                Lamps.Add(Lamp);
+            }
+            auto* Lamp = Lamps[Used++].Get();
+            Lamp->SetVisibility(true);
+            Lamp->SetWorldLocation(Pair.second);
+            Lamp->SetIntensity(float(8100. * Night * std::clamp((112. - Pair.first) / 38., 0., 1.)));
+        }
+    }
+    while (Used < Lamps.Num())
+        Lamps[Used++]->SetVisibility(false);
 }
 void ARainPawn::BeginPlay()
 {
@@ -371,6 +445,11 @@ void ARainPawn::BeginPlay()
         return;
     }
     SetLights();
+    if (Stream)
+    {
+        FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this, &ARainPawn::SuspendGame);
+        StartAudio();
+    }
     Animate();
 }
 
@@ -380,14 +459,73 @@ void ARainPawn::Tick(float Delta)
     APlayerController* PC = Cast<APlayerController>(GetController());
     if (!PC || !Failure.IsEmpty())
         return;
-    if (Stream)
+    AfterRain::Controls Keys;
+    double Climb = 0;
+    if (TouchLayout)
     {
-        MapControls(PC);
-        if (MapOpen || !Failure.IsEmpty())
+        if (!TouchControls(PC, Delta, Keys, Climb))
             return;
     }
+    else if (Stream)
+    {
+        auto Press = [&](const FKey& Key) { return PC->WasInputKeyJustPressed(Key); };
+        auto& Pad = Stream->Pad;
+        if (Pad.page == Phone::Page::Garage)
+        {
+            Pad.notice = std::max(0., Pad.notice - Delta);
+            if (Press(EKeys::Right) || Press(EKeys::Left))
+            {
+                Pad.paint = (Pad.paint + (Press(EKeys::Right) ? 1 : 5)) % 6;
+                Pad.notice = 0;
+            }
+            if (Press(EKeys::Escape) || Press(EKeys::G))
+                Pad.open(Phone::Page::Road);
+            if (Press(EKeys::Enter))
+            {
+                if (Stream->Garage.equip(Pad.paint, Stream->CourierJob))
+                {
+                    Repaint();
+                    Persist();
+                    Pad.open(Phone::Page::Road);
+                }
+                else
+                    Pad.flash(2);
+            }
+            MixEngine(false, false);
+            return;
+        }
+        if (!MapOpen && Press(EKeys::G))
+        {
+            Pad.paint = Stream->Garage.selected;
+            Pad.notice = 0;
+            Pad.open(Phone::Page::Garage);
+            return;
+        }
+        if (!MapOpen && Press(EKeys::N))
+        {
+            Pad.muted = !Pad.muted;
+            Persist();
+        }
+        if (!MapOpen && Press(EKeys::P))
+        {
+            int32 Color = Stream->Garage.selected;
+            do
+            {
+                Color = (Color + 1) % 6;
+            } while (!Stream->Garage.has(Color));
+            Stream->Garage.selected = Color;
+            Repaint();
+            Persist();
+        }
+        MapControls(PC);
+        if (MapOpen || !Failure.IsEmpty())
+        {
+            MixEngine(false, false);
+            return;
+        }
+    }
     if (PC->WasInputKeyJustPressed(EKeys::T))
-        Weather = (Weather + 1) % 3;
+        Weather = (Weather + 1) % 4;
     Climate(Delta);
     if (Stream)
     {
@@ -397,53 +535,25 @@ void ARainPawn::Tick(float Delta)
             if (PC->WasInputKeyJustPressed(Stops[I]))
                 Travel(I);
         auto& Race = Stream->Race;
+        const FKey Courses[] = {EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4};
+        for (int32 I = 0; I < Metro::Events; I++)
+            if (PC->WasInputKeyJustPressed(Courses[I]))
+                BeginSprint(I);
         if (PC->WasInputKeyJustPressed(EKeys::J))
-        {
-            const int Id = (Race.id + (Race.finished ? 1 : 0)) % Metro::Events;
-            Travel(Metro::course(Id).site);
-            if (!Failure.IsEmpty() || !Race.begin(Id, Stream->World, Sim))
-                Failure = TEXT("Course start unavailable");
-            Look = Sim.yaw;
-        }
-        auto& Task = Stream->CourierJob;
+            BeginSprint((Race.id + (Race.finished ? 1 : 0)) % Metro::Events);
         if (PC->WasInputKeyJustPressed(EKeys::K))
-        {
-            if (Task.active)
-                Task.cancel();
-            else
-            {
-                Travel(Site);
-                if (!Failure.IsEmpty() || !Task.begin(Site, Sim))
-                    Failure = TEXT("Dispatch start unavailable");
-                Look = Sim.yaw;
-            }
-        }
-        if (PC->WasInputKeyJustPressed(EKeys::V) && !Race.active && !Task.active)
-        {
-            Flying = !Flying;
-            if (Flying)
-            {
-                Drone = Sim.player();
-                Altitude = Sim.map.height(Drone) + 160;
-                Pitch = .52;
-            }
-            else
-            {
-                Pitch = .15;
-                Look = Sim.driving ? Sim.yaw : Sim.heading;
-            }
-        }
+            ToggleJob();
+        if (PC->WasInputKeyJustPressed(EKeys::V))
+            ToggleFlight();
         if (PC->WasInputKeyJustPressed(EKeys::R))
             Travel(Site);
         Stream->Pump(Flying ? Drone : Sim.player(), this, Surfaces);
+        StreetLights(Delta);
         if (!Failure.IsEmpty())
             return;
     }
     if (!Flying && (!Stream || !Stream->Race.active) && PC->WasInputKeyJustPressed(EKeys::F))
-    {
-        if (!Stream || !Stream->CourierJob.handOff(Sim))
-            Sim.interact();
-    }
+        Use();
     if (!Stream && PC->WasInputKeyJustPressed(EKeys::R))
     {
         Sim.reset();
@@ -456,7 +566,8 @@ void ARainPawn::Tick(float Delta)
     if (PC->WasInputKeyJustPressed(EKeys::H))
         HideUI = !HideUI;
     float X = 0, Y = 0;
-    PC->GetInputMouseDelta(X, Y);
+    if (!TouchLayout)
+        PC->GetInputMouseDelta(X, Y);
     if (FMath::Abs(X) + FMath::Abs(Y) > .01f)
     {
         Look += X * .0031;
@@ -469,11 +580,14 @@ void ARainPawn::Tick(float Delta)
         Look += FMath::FindDeltaAngleRadians(Look, Sim.yaw) * (1 - std::exp(-Delta * 6.3));
         Pitch += (.153 - Pitch) * (1 - std::exp(-Delta * 4.7));
     }
-    AfterRain::Controls Keys;
-    Keys.gas = PC->IsInputKeyDown(EKeys::W) - PC->IsInputKeyDown(EKeys::S);
-    Keys.turn = PC->IsInputKeyDown(EKeys::D) - PC->IsInputKeyDown(EKeys::A);
-    Keys.boost = PC->IsInputKeyDown(EKeys::LeftShift);
-    Keys.brake = PC->IsInputKeyDown(EKeys::SpaceBar);
+    if (!TouchLayout)
+    {
+        Keys.gas = PC->IsInputKeyDown(EKeys::W) - PC->IsInputKeyDown(EKeys::S);
+        Keys.turn = PC->IsInputKeyDown(EKeys::D) - PC->IsInputKeyDown(EKeys::A);
+        Keys.boost = PC->IsInputKeyDown(EKeys::LeftShift);
+        Keys.brake = PC->IsInputKeyDown(EKeys::SpaceBar);
+        Climb = PC->IsInputKeyDown(EKeys::E) - PC->IsInputKeyDown(EKeys::Q);
+    }
     Keys.view = Look;
     if (Flying)
     {
@@ -482,17 +596,30 @@ void ARainPawn::Tick(float Delta)
             Drone + (AfterRain::forward(Look) * Keys.gas + AfterRain::right(Look) * Keys.turn) * TravelM;
         if (Stream->World.find(Metro::tileOf(Next)))
             Drone = Next;
-        const int32 Up = PC->IsInputKeyDown(EKeys::E) - PC->IsInputKeyDown(EKeys::Q);
-        Altitude = FMath::Clamp(Altitude + Up * TravelM, Stream->World.elevation(Drone) + 2., 1450.);
+        Altitude = FMath::Clamp(Altitude + Climb * TravelM, Stream->World.elevation(Drone) + 2., 1450.);
         return;
     }
     if (Stream && !Stream->World.find(Metro::tileOf(Sim.player())))
         return;
     if (Stream)
     {
-        Stream->Traffic.tick(Stream->World, Sim, Delta);
+        if (!Stream->Race.active)
+            Stream->Traffic.tick(Stream->World, Sim, Delta);
         Surfaces[Metro::Solid]->SetScalarParameterValue(TEXT("SignalSeconds"), float(Stream->Traffic.elapsed));
+        const double Before = Sim.velocity;
+        const bool WasRacing = Stream->Race.active;
+        const bool Braking = Keys.brake || Keys.gas * Before < 0;
         Stream->Race.advance(Sim, Keys, Delta);
+        if (WasRacing)
+            Stream->Rival.tick(Stream->Race, Delta);
+        if (WasRacing && Stream->Race.finished)
+        {
+            Stream->LastAward = Stream->Garage.award(Stream->Race, Stream->CourierJob);
+            Persist();
+        }
+        if (Tail)
+            Tail->SetScalarParameterValue(TEXT("BrakePower"), Braking ? 32.f : 3.f);
+        MixEngine(Braking, std::abs(Sim.velocity - Before) > 6);
         Stream->CourierJob.update(Sim, Delta);
         UpdateTraffic();
     }
@@ -504,8 +631,27 @@ void ARainPawn::Tick(float Delta)
 void ARainPawn::UpdateTraffic()
 {
     int32 CarsUsed = 0, BusCount = 0;
-    for (const auto& Car : Stream->Traffic.cars)
+    // Use the traffic mesh pool without adding a collision object to the race.
+    const auto& Driver = Stream->Rival.car;
+    const double Range = (Sim.car - Driver.car).length();
+    const bool Show = Stream->Race.active && Stream->Rival.clock.active && Range > 3. && Range < 520.;
+    Metro::Flow::Car Challenger{};
+    if (Show)
     {
+        Challenger.p = Driver.car;
+        Challenger.yaw = Driver.yaw;
+        Challenger.roll = Driver.roll;
+        Challenger.h = Driver.carZ;
+        Challenger.paint = 1;
+        auto Nose = AfterRain::forward(Driver.yaw) * 1.425;
+        Challenger.path.h0 = Sim.map.height(Driver.car - Nose, Driver.carZ);
+        Challenger.path.h1 = Sim.map.height(Driver.car + Nose, Driver.carZ);
+        Challenger.path.len = 2.85;
+    }
+    const auto& Pool = Stream->Traffic.cars;
+    for (size_t Index = 0; Index < Pool.size() + size_t(Show); ++Index)
+    {
+        const auto& Car = Index < Pool.size() ? Pool[Index] : Challenger;
         UStaticMeshComponent* Body;
         if (Car.bus)
         {
@@ -519,6 +665,9 @@ void ARainPawn::UpdateTraffic()
             {
                 auto* Model = Part(TEXT("Coupe"), RootComponent, FVector::ZeroVector);
                 Commuters.Add(Model);
+                int32 PaintSlot = Model->GetMaterialIndex(TEXT("Paint"));
+                TrafficPaints.Add(PaintSlot == INDEX_NONE ? nullptr
+                                                          : Model->CreateDynamicMaterialInstance(PaintSlot));
                 for (int I = 0; I < 4; ++I)
                     Tyres.Add(
                         Part(TEXT("Wheel"), Model,
@@ -527,6 +676,9 @@ void ARainPawn::UpdateTraffic()
             for (int I = 0; I < 4; ++I)
                 Tyres[CarsUsed * 4 + I]->SetRelativeRotation(
                     FRotator(-FMath::RadiansToDegrees(Car.roll), 0, 0));
+            if (TrafficPaints[CarsUsed])
+                TrafficPaints[CarsUsed]->SetVectorParameterValue(TEXT("BodyColor"),
+                                                                 SeoulColor(Phone::Garage::colors[Car.paint]));
             Body = Commuters[CarsUsed++].Get();
         }
         Body->SetVisibility(true, true);
@@ -660,13 +812,32 @@ void ARainHUD::DrawHUD()
     if (P->Rain > .01)
     {
         const double Time = GetWorld()->GetTimeSeconds();
-        for (int32 I = 1; I <= 410; ++I)
+        for (int32 I = 1; I <= (P->TouchLayout ? 116 : 410); ++I)
         {
             const float X = float(std::fmod(.618034 * I + Time * .043, 1.) * W);
             const float Y = float(std::fmod(.38819 * I + Time * (.91 + .066 * (I % 13)), 1.) * H);
             DrawLine(X, Y, X + 2 * K, Y + (7 + I % 15) * K,
                      FLinearColor(.73, .86, 1.f, float(P->Rain * (.055 + .023 * (I % 6)))), K);
         }
+    }
+    if (P->Stream && (P->TouchLayout || P->Stream->Pad.page == Phone::Page::Garage))
+    {
+        auto& Session = *P->Stream;
+        auto& Pad = Session.Pad;
+        Pad.resize(Canvas->SizeX, Canvas->SizeY);
+        Session.Hud.paint(Pad, {S, Session.World, Session.Race, Session.CourierJob, Session.Garage, P->Site,
+                                P->Weather, P->Flying, P->Flying ? P->Drone : S.player(), P->Look,
+                                Session.LastAward});
+        for (const auto& Q : Session.Hud.list)
+        {
+            const auto& B = Q.box;
+            const auto& Tex = Q.uv;
+            const float D = float(Pad.scale);
+            DrawTexture(Q.map ? P->Atlas.Get() : P->PhoneAtlas.Get(), B.x * D, B.y * D, B.w * D, B.h * D, Tex.x,
+                        Tex.y, Tex.w, Tex.h, SeoulColor(Q.ink), BLEND_Translucent, 1, false, float(Q.angle),
+                        FVector2D(.5, .5));
+        }
+        return;
     }
     if (P->HideUI)
         return;
@@ -676,7 +847,7 @@ void ARainHUD::DrawHUD()
     if (P->Stream)
     {
         const auto Here = P->Flying ? P->Drone : S.player();
-        const TCHAR* Skies[] = {TEXT("CLEAR"), TEXT("SUNSET"), TEXT("RAIN")};
+        const TCHAR* Skies[] = {TEXT("CLEAR"), TEXT("SUNSET"), TEXT("RAIN"), TEXT("NIGHT")};
         DrawRect(Ink, 26, 26, 390 * K, 76 * K);
         DrawRect(Lime, 26, 26, 3 * K, 76 * K);
         Text(FString::Printf(TEXT("SEOULPLAY    /    %s    /    %s"), Skies[P->Weather],
@@ -688,8 +859,9 @@ void ARainHUD::DrawHUD()
                              Metro::longitude(Here), P->Flying ? P->Altitude : S.ground(Here)),
              26 + 15 * K, 26 + 40 * K, 1.04f, FLinearColor::White);
         const auto& Race = P->Stream->Race;
+        const auto& Rival = P->Stream->Rival;
         const auto& Task = P->Stream->CourierJob;
-        FString Status = TEXT("J  City sprint     K  Film dispatch");
+        FString Status = TEXT("F1-F4  Sprint     K  Film dispatch     G  Garage");
         if (Task.active)
         {
             const Pos Goal = Task.target(S);
@@ -710,6 +882,16 @@ void ARainHUD::DrawHUD()
         if (Race.active)
         {
             const Pos Goal = Race.goal().p;
+            const int32 Rank = Rival.ahead(Race, S) ? 2 : 1;
+            DrawRect(Ink, W - 278 * K, 26, 251 * K, 68 * K);
+            Text(FString::Printf(TEXT("%d / 2     RIVAL    %.0fm"), Rank, (Rival.car.car - S.car).length()),
+                 W - 267 * K, 26 + 8 * K, 1.1f, Lime);
+            if (Race.streak > 0 && Race.pulse > 0)
+                Text(FString::Printf(TEXT("PERFECT  x%d   BOOST"), Race.streak), W - 267 * K, 26 + 36 * K, 1.f,
+                     Lime);
+            else if (Rival.comparison)
+                Text(FString::Printf(TEXT("SPLIT   %+.2fs"), Rival.split), W - 267 * K, 26 + 36 * K, 1.f,
+                     FLinearColor::White);
             Status = FString::Printf(TEXT("%s   %d/%d   %.1fs   %.0fm"), UTF8_TO_TCHAR(Race.route().title),
                                      Race.passed + 1, int(Race.route().gates.size()), Race.elapsed,
                                      (Goal - S.car).length());
@@ -722,7 +904,9 @@ void ARainHUD::DrawHUD()
             }
         }
         else if (Race.finished)
-            Status = FString::Printf(TEXT("%.2fs   BEST %.2fs    J next"), Race.elapsed, Race.best[Race.id]);
+            Status = FString::Printf(TEXT("%d/2   %.2fs   BEST %.2fs   +%d KRW   J next"),
+                                     Rival.ahead(Race, S) ? 2 : 1, Race.elapsed, Race.best[Race.id],
+                                     P->Stream->LastAward);
         DrawRect(Ink, 26, 26 + 80 * K, 440 * K, 36 * K);
         Text(Status, 26 + 15 * K, 26 + 88 * K, 1.05f, Lime);
         Text(TEXT("M map    1-9 travel    F interact    V flight    Q / E altitude    T weather    H HUD    R "

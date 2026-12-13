@@ -1,5 +1,7 @@
 in vec3 P,C;in vec2 U;
-uniform int layer;
+uniform int layer,captureEnv;
+uniform float braking;
+uniform sampler2D normalMap;
 uniform float cycle;
 uniform sampler2D wall,office,asphalt,signs,trees;
 uniform vec3 chassis,axis;
@@ -20,12 +22,22 @@ void main(){
  if(dot(n,v)<0.) n=-n;
  float dist=length(eye-P);
  float lit=direct(n);
- vec3 base=pow(C,vec3(2.2));float metal=0.;
+ vec3 glow=vec3(0.); vec3 base=pow(C,vec3(2.2));float metal=0.;
  if(layer==1||layer==2){
     vec4 t=layer==1?texture(wall,U):texture(office,U);
     base*=pow(t.rgb,vec3(2.2));
     metal=t.a*(layer==1?.35:.69);
     base*=.78+.26*hash(floor(P.xy*.048));
+    if(weather==3||weather==1){
+        // Share a temperature across suites, vary blinds and intensity per window.
+        vec2 pane=U*vec2(8.,4.);
+        vec2 block=floor(pane*vec2(.5,1.));
+        float room=hash(block), blinds=hash(floor(pane));
+        float litRoom=smoothstep(.61,.65,room)*smoothstep(.12,.31,blinds);
+        vec3 tint=mix(vec3(1.,.57,.23),vec3(.48,.75,1.),smoothstep(.21,.73,hash(block+13.)));
+        float curtain=.64+.36*smoothstep(.21,.81,fract(pane.y));
+        glow=tint*curtain*litRoom*t.a*t.a*(.21+.73*blinds)*(weather==3?.79:.28);
+    }
  }else if(layer==0){
     base*=.77+.31*noise(P.xy*.16)+.13*noise(P.xy*.61);
     if(max(C.r,max(C.g,C.b))-min(C.r,min(C.g,C.b))<.117){
@@ -38,10 +50,12 @@ void main(){
     n=normalize(n+vec3(.021*noise(P.xy*.67),.034*noise(P.xy*vec2(.22,1.3)+time*.12),0));
     metal=.63;
  }else if(layer==4){
-    metal=weather==2?.64:0.;
+    metal=weather==2?.64:weather==3?.37:0.;
     vec2 st=P.xy*.18;
     vec3 pavement=texture(asphalt,st).rgb;
-    float lines=(1.-smoothstep(.035,.15,abs(fract(U.y*3.)-.5)));
+    float lines=(1.-smoothstep(.015,.19,abs(fract(U.y*3.)-.5)));
+    vec3 roughNormal=texture(normalMap,st).xyz*2.-1.;
+    n=normalize(n+vec3(roughNormal.xy,0.)*(weather==2?.17:.37)*(1.-smoothstep(18.,72.,dist)));
     base*=mix(vec3(1.13),pavement*1.8,.84)*(.85+.25*noise(P.xy*.5));
     base*=1.-.18*lines;
     if(weather==2)metal*=.25+.75*noise(st*4.);
@@ -52,42 +66,55 @@ void main(){
  vec3 r=reflect(-v,n);
  vec3 directColor=weather==0?vec3(1.09,.972,.812):weather==1?vec3(1.52,.68,.29):vec3(.21,.24,.26);
  vec3 indirect=weather==0?vec3(.158,.212,.318):weather==1?vec3(.172,.178,.299):vec3(.18,.269,.375);
- vec3 rgb=base*(directColor*lit*max(0.,dot(n,sun))+indirect*(.76+.24*n.z));
+ if(weather==3){directColor=vec3(.066,.113,.214);indirect=vec3(.054,.076,.147);}
+ vec3 rgb=glow+base*(directColor*lit*max(0.,dot(n,sun))+indirect*(.76+.24*n.z));
  if(metal>.01){
     vec3 env=sky(r);
     float b=pow(1.-max(.0,dot(n,v)),4.);
     float glint=pow(max(0.,dot(r,sun)),260.);
     rgb+=metal*(env*(.08+.28*b)*(r.z<0.?.21:1.)+vec3(.94,.74,.52)*lit*glint*1.47);
  }
+ if(weather==3 && dist<140. && layer!=7)
+    rgb+=street(P,n,r,base,layer==4?.27:metal*.46);
  if(layer==3 && U.x < -19.){
     int lens=int(round(-20.-U.x));
     float phase=mod(cycle+(U.y>.5?0.:18.),36.);
     int live=phase<14.?2:phase<17.?1:0;
     rgb=lens==live?(live==2?vec3(.07,5.,1.42):live==1?vec3(6.,2.1,.04):vec3(6.,.04,.04)):vec3(.018,.022,.028);
  }
- if(layer==3 && C.r>.999 && C.g>.999 && abs(C.b-.8)<.005)rgb=vec3(1.,.79,.53)*(weather==0?.62:4.);
+ if(layer==3 && C.r>.999 && C.g>.999 && abs(C.b-.8)<.005)rgb=vec3(1.,.79,.53)*(weather==0?.62:weather==3?12.:4.);
  if(layer==7)rgb=pow(leaf.rgb,vec3(2.2))*(indirect+directColor*(.34+lit*.56));
  if(layer==6){
     if(U.y>.5&&!gl_FrontFacing) rgb=vec3(.094,.125,.143);
-    else rgb+=base*(weather==0?.42:1.15);
+    else rgb+=base*(weather==0?.42:weather==3?1.97:1.15);
  }
  if(layer==4||layer==0||layer==3){
     vec3 delta=P-chassis;
     float x=dot(axis,delta),y=dot(vec3(-axis.y,axis.x,0),delta);
     float contact=(1.-smoothstep(.78,1.65,length(vec2(x*.48,y))))*(1.-smoothstep(.3,1.15,abs(delta.z)));
     rgb*=1.-.86*contact;
-    if(weather!=0 && x>2.2)
+    if(x<-1.9&&x>-8.&&n.z>.6){
+        float trail=exp(-abs(x+2.5)*1.05-abs(abs(y)-.82)*2.);
+        rgb+=vec3(1.,.012,.002)*trail*(.022+.2*braking)*(weather==2?2.:1.);
+    }
+    if(weather==3 && x>2.1){
+       float slope=delta.z/max(1.,x);
+       float intensity=(1.-smoothstep(9.,53.,x))*(1.-smoothstep(.006,.066,slope));
+       float cone=1.-smoothstep(.45,1.6+x*.17,abs(abs(y)-.99-x*.06));
+       rgb+=base*vec3(.93,1.18,1.54)*cone*intensity;
+    }else if(weather!=0 && x>2.2)
        rgb+=base*vec3(.47,.58,.7)*(1.-smoothstep(7.,34.,x))*(1.-smoothstep(.45,2.+x*.21,abs(y)));
  }
- float fog=1.-exp(-pow(max(0.,dist-55.)*(weather==2?.00108:.000365),1.96));
+ float fog=1.-exp(-pow(max(0.,dist-55.)*(weather==2?.00108:weather==3?.00142:.000365),1.96));
  fog=max(fog,smoothstep(1280.,1910.,dist));
  rgb=mix(rgb,haze(),fog);
  // Reserve HDR alpha for wet surfaces. Negative weights select river ripples.
  float surface=1.;
  if(n.z>.88){
     if(layer==5)surface=-.54;
+    if(weather==3&&layer==4)surface=.07+.19*smoothstep(.23,.73,noise(P.xy*.38));
     if(weather==2&&layer==4)
        surface=.14+.36*smoothstep(.22,.74,noise(P.xy*.49)+noise(P.xy*3.1)*.17);
  }
- frag=vec4(rgb,surface);
+ frag=vec4(rgb,captureEnv==1?1.:surface);
 }
