@@ -3,17 +3,25 @@ constexpr V wardrobe[] = {{.17, .245, .34},  {.57, .135, .055}, {.018, .024, .04
                           {.145, .355, .25}, {.042, .18, .36},  {.77, .53, .14},    {.62, .70, .75},
                           {.23, .17, .16},   {.21, .14, .32},   {.64, .17, .24},    {.058, .068, .09}};
 // Permanent neighbours use the same articulated rig as the ambient crowd.
-int district = Encounters::nearby(s.player());
+bool fitting = g.workshop.open;
+int outfit = fitting ? g.workshop.cursor : g.workshop.equipped;
+bool recycled = g.visits.answer(Workshop::cutter) == 2;
+bool buttons = g.visits.answer(Workshop::mender) == 2;
+constexpr V coat[] = {{.018, .024, .047}, {.81, .152, .041}, {.16, .492, .50}, {.95, .64, .32}};
+int district = fitting ? -1 : Encounters::nearby(s.player());
 for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); ++index)
 {
+    if (fitting && index != -4)
+        break;
     bool witness = index == -5;
     bool self = index == -4;
     int role = index + 3;
     Sidewalk::Resident fixed;
     if (self)
     {
-        if (s.driving || (!shadow && (g.shelter.open() || g.visits.open() || g.studioConversation() ||
-                                      g.request.phase == Request::Offer || (!g.flying && g.view == 2))))
+        if (s.driving ||
+            (!shadow && (g.shelter.open() || g.visits.open() || g.studioConversation() ||
+                         g.request.phase == Request::Offer || (!fitting && !g.flying && g.view == 2))))
             continue;
         fixed.point = s.walker;
         fixed.h = s.walkerZ;
@@ -22,6 +30,12 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
         fixed.clock = g.time;
         fixed.gait = std::min(1., s.walkSpeed * .22);
         fixed.stride = s.stride;
+        if (fitting)
+        {
+            fixed.point = {};
+            fixed.h = fixed.gait = fixed.stride = 0;
+            fixed.yaw = -1.57079632679 + g.workshop.rotation;
+        }
     }
     else if (witness)
     {
@@ -67,7 +81,8 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
     }
     if (!shadow)
     {
-        scene.set("coatTint", self        ? wardrobe[2]
+        scene.set("weave", self && outfit == Workshop::Quilt ? (recycled ? 2 : 1) : 0);
+        scene.set("coatTint", self        ? coat[outfit]
                               : witness   ? wardrobe[district % 12]
                               : index < 0 ? (role == Shelter::Host ? wardrobe[4] : wardrobe[1])
                                           : wardrobe[(r.seed >> 7) % 12]);
@@ -101,11 +116,21 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
         return m;
     };
     V waist = models.at("LocalBody0").pivot;
-    Mat torso = joint(slim ? "Body1" : "Body0", root, {}, -.04 * r.gait + .012 * std::sin(r.clock * 2.5),
-                      .052 * r.gait * std::sin(r.stride));
-    joint(slim           ? "Head1"
-          : (r.seed & 4) ? "Head2"
-                         : "Head0",
+    Mat torso =
+        joint(self && outfit ? "Shell"
+              : slim         ? "Body1"
+                             : "Body0",
+              root, {}, -.04 * r.gait + .012 * std::sin(r.clock * 2.5), .052 * r.gait * std::sin(r.stride));
+    if (self && outfit)
+    {
+        draw("LocalGear" + std::to_string(outfit), torso);
+        if (outfit == Workshop::Quilt && buttons)
+            draw("LocalButtons", torso);
+    }
+    joint(self && outfit == Workshop::Quilt ? "Head0"
+          : slim                            ? "Head1"
+          : (r.seed & 4)                    ? "Head2"
+                                            : "Head0",
           torso, waist, .02 * std::sin(r.clock * 3.), talking ? 0. : r.glance);
     for (std::string side : {"L", "R"})
     {

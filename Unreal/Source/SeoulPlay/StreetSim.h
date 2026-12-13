@@ -44,6 +44,7 @@ struct Controls
 {
     double gas = 0, turn = 0, view = 0;
     bool boost = false, brake = false;
+    double sprintScale = 1.;
 };
 constexpr double NoLevel = -1.e6;
 struct Surface
@@ -259,7 +260,7 @@ struct Run
         {
             Pos v = forward(c.view) * c.gas + right(c.view) * c.turn;
             const double mag = v.length();
-            walkSpeed = mag > .01 ? (c.boost ? 6.6 : 2.42) : 0;
+            walkSpeed = mag > .01 ? (c.boost ? 6.6 * c.sprintScale : 2.42) : 0;
             if (walkSpeed > 0)
             {
                 heading = std::atan2(v.x, v.y);

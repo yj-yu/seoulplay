@@ -2,7 +2,7 @@ in vec3 P,N,C;in vec2 U;
 flat in int code;
 uniform vec3 paint,coatTint,trimTint;
 uniform float braking;
-uniform int ghost,rival,witness;
+uniform int ghost,rival,witness,fitting,weave;
 uniform samplerCube environment;
 uniform sampler2D plate;
 uniform sampler2DShadow shadow;
@@ -20,12 +20,30 @@ void main(){
     if(code==8){
         float seam=abs(fract(U.y*7.+.19*sin(6.28*U.x))-.5);
         float fibres=sin(U.x*376.)*sin(U.y*401.);
+        if(weave!=0){
+            vec2 cloth=vec2(U.x*9.,U.y*7.);
+            cloth.x+=mod(floor(cloth.y),2.)*.5;
+            float swatch=mod(floor(cloth.x)+2.*floor(cloth.y),5.);
+            vec3 teal=weave==2?vec3(.08,.22,.48):vec3(.035,.27,.27);
+            vec3 rust=weave==2?vec3(.26,.39,.57):vec3(.81,.215,.117);
+            vec2 hem=min(fract(cloth),1.-fract(cloth));
+            base*=swatch<2.?teal:swatch<4.?rust:vec3(1.);
+            if(min(hem.x,hem.y)<.021)base=vec3(.06);
+        }
         base*=coatTint*(.91+.05*fibres+.09*smoothstep(.003,.026,seam));
     }
     if(code==9)base*=.59+1.8*trimTint;
     if(code==10)base*=.71+.45*trimTint.g;
     if(code==11)base*=.32+3.*trimTint.r;
     if(code==12)base=trimTint;
+    if(fitting==1){
+        float lamp=clamp(dot(n,normalize(vec3(-.85,.47,.82))),0.,1.);
+        float edge=pow(max(0.,1.-abs(dot(n,v))),3.);
+        vec3 litColor=base*(vec3(.39,.47,.57)+lamp*vec3(.96,.87,.76));
+        litColor+=vec3(.21,.36,.48)*edge+.15*pow(max(0.,dot(n,normalize(vec3(.61,-.59,.53)))),4.);
+        frag=vec4(pow(litColor,vec3(.4545)),1.);
+        return;
+    }
     if(witness==1&&code==0)base=mix(base,vec3(.94,.29,.016),.65*smoothstep(.05,.41,max(C.r,max(C.g,C.b))));
     float b=pow(1.-max(.0,dot(n,v)),4.);
     float diffuse=max(.0,dot(n,sun));

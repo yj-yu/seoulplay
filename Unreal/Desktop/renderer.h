@@ -124,6 +124,14 @@ struct Renderer
             BindVertexArray(geo.vao);
             glDrawArrays(GL_TRIANGLES, 0, geo.count);
         };
+        auto locals = [&]() {
+#include "locals.inl"
+        };
+        if (g.workshop.open)
+        {
+            locals();
+            return;
+        }
         auto car = [&](Mat base, int paint, double roll, double steer, bool brake) {
             if (!shadow)
             {
@@ -190,7 +198,7 @@ struct Renderer
                 scene.set("ghost", 0);
             }
         }
-#include "locals.inl"
+        locals();
         auto pedestrian = [&](Pos point, double z, double heading, double amount, bool witness) {
             if (!shadow)
                 scene.set("witness", int(witness));
@@ -226,6 +234,20 @@ struct Renderer
                     scene.set("witness", 0);
             }
         }
+    }
+    void preview(Game& g, int width, int height)
+    {
+        const int panel = int(width * .51);
+        glViewport(0, 0, panel, height);
+        glEnable(GL_DEPTH_TEST);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        g.camera.view({-3., 0., .95}, {1., 0., -.016}, double(panel) / height, 2.36);
+        scene.use();
+        scene.set("fitting", 1);
+        actors(g, false);
+        scene.set("fitting", 0);
+        glDisable(GL_DEPTH_TEST);
+        glViewport(0, 0, width, height);
     }
     void render(Game& g, int width, int height)
     {

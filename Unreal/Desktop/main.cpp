@@ -22,8 +22,17 @@ struct Session
         SDL_GL_GetDrawableSize(window, &width, &height);
         if (width <= 0 || height <= 0)
             return;
-        renderer.render(game, width, height);
         hud.screen(width, height);
+        if (game.workshop.open)
+        {
+            BindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, width, height);
+            glDisable(GL_DEPTH_TEST);
+            hud.fitting(game);
+            renderer.preview(game, width, height);
+            return;
+        }
+        renderer.render(game, width, height);
         if (game.touch.page == Phone::Page::Garage)
             hud.garage(game, width, height);
         else
@@ -49,6 +58,39 @@ struct Session
         {
             bool fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+            return;
+        }
+        auto& outfit = g.workshop;
+        if (outfit.open)
+        {
+            if (code == SDLK_ESCAPE && outfit.confirm)
+                outfit.confirm = false;
+            else if (code == SDLK_ESCAPE || code == SDLK_i)
+                g.paused = outfit.open = false;
+            else if (code == SDLK_UP || code == SDLK_DOWN)
+                outfit.select(code == SDLK_UP ? -1 : 1);
+            else if (code == SDLK_LEFT || code == SDLK_RIGHT)
+                outfit.rotation += code == SDLK_LEFT ? -.52359878 : .52359878;
+            else if (code == SDLK_RETURN || code == SDLK_KP_ENTER)
+            {
+                if (outfit.apply(g.visits, g.dispatch.balance))
+                    g.write();
+            }
+            else if (code == SDLK_m && outfit.nextContact(g.visits) >= 0)
+            {
+                g.hover = outfit.nextContact(g.visits);
+                g.paused = outfit.open = false;
+                gridSelected = true;
+                g.openMap();
+            }
+            cursor();
+            return;
+        }
+        if (code == SDLK_i && !g.paused && !g.map && g.walkingFree())
+        {
+            outfit.show();
+            g.paused = true;
+            cursor();
             return;
         }
         if (g.studio.open())
@@ -209,6 +251,11 @@ struct Session
         }
         if (g.map)
         {
+            if (code == SDLK_TAB && g.workshop.guide() && g.walkingFree())
+            {
+                gridSelected = true;
+                g.nextResident();
+            }
             if (code == SDLK_BACKSPACE)
                 g.clearRoute();
             if (code == SDLK_RETURN || code == SDLK_KP_ENTER)
@@ -333,6 +380,9 @@ struct Session
                         break;
                     case SDL_CONTROLLER_BUTTON_A:
                         key(SDLK_SPACE);
+                        break;
+                    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+                        key(SDLK_TAB);
                         break;
                     case SDL_CONTROLLER_BUTTON_Y:
                         key(SDLK_BACKSPACE);
@@ -504,6 +554,23 @@ struct Session
             g.startWalk(Studio::door + Pos{mode == "film" ? -2.8 : 6.5, 0.}, -1.57079632679);
             if (mode == "film")
                 key(SDLK_e);
+        }
+        if (mode == "workshop" || mode == "trail" || mode == "guide")
+        {
+            g.onFoot();
+            g.visits.restore(DistrictJournal::mask, 0, DistrictJournal::mask);
+            g.journal.collected = g.visits.met;
+            g.dispatch.balance = 82000;
+            if (mode == "guide")
+            {
+                g.workshop.restore(5 | (Workshop::Guide << 4), g.visits);
+                g.fastTravel(16);
+            }
+            else
+            {
+                key(SDLK_i);
+                g.workshop.cursor = mode == "workshop" ? Workshop::Quilt : Workshop::Trail;
+            }
         }
         if (mode == "courier")
             g.courier();

@@ -2,6 +2,7 @@
 #include "ghost.h"
 #include "tread.h"
 #include "shop.h"
+#include "workshop.h"
 #include "pavilion.h"
 #include "RaceRewind.h"
 #include "Signs.h"
@@ -158,6 +159,7 @@ struct Game
     Shelter shelter;
     Encounters visits;
     Studio studio;
+    Workshop workshop;
     bool atTable() const
     {
         return walkingFree() && visits.answer(Studio::district) && !studio.stage &&
@@ -302,6 +304,34 @@ struct Game
     {
         return receipts == 3 && (garage.medals & 256);
     }
+    std::array<const Sidewalk::Resident*, 3> guideList() const
+    {
+        std::array<const Sidewalk::Resident*, 3> result{};
+        if (!workshop.guide() || !walkingFree())
+            return result;
+        for (size_t i = 0; i < result.size(); ++i)
+        {
+            auto& slot = result[i];
+            double nearest = 45.;
+            for (auto& person : street.people)
+            {
+                auto gap = (person.point - sim.walker).length();
+                if (gap >= nearest || std::abs(person.h - sim.walkerZ) > 3.)
+                    continue;
+                bool duplicate = false;
+                for (size_t j = 0; j < i; ++j)
+                    if (Request::identity(result[j]->seed) == Request::identity(person.seed))
+                        duplicate = true;
+                if (duplicate)
+                    continue;
+                slot = &person;
+                nearest = gap;
+            }
+            if (!slot)
+                break;
+        }
+        return result;
+    }
     const Sidewalk::Resident* contact() const
     {
         if (flying || sim.driving || race.active || dispatch.active || dispatch.directions.live() ||
@@ -399,6 +429,20 @@ struct Game
         districtRoute.clear();
         if (canRoute())
             districtRoute.plan(roads, sim, DistrictJournal::stop(hover));
+    }
+    void nextResident()
+    {
+        if (!workshop.guide() || !walkingFree())
+            return;
+        for (int step = 1; step <= DistrictJournal::count; ++step)
+        {
+            int id = DistrictStart + (hover - DistrictStart + step) % DistrictJournal::count;
+            if (!visits.answer(id))
+            {
+                selectDistrict(id);
+                return;
+            }
+        }
     }
     void openMap()
     {
@@ -517,7 +561,7 @@ struct Game
         out << b.done << " " << b.choices << " " << b.press << "\n";
         out << helped << " " << race.best[Neon::id] << " " << receipts << " " << echo.state << " "
             << journal.collected << " " << shelter.save() << "\n";
-        out << visits.met << " " << visits.second << " " << studio.stage << "\n";
+        out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << "\n";
     }
     void read()
     {
@@ -565,6 +609,8 @@ struct Game
             visits.restore(met, second, journal.collected);
             int printStage = 0;
             studio.restore((in >> printStage) ? printStage : 0, visits.answer(Studio::district));
+            int clothing = 0;
+            workshop.restore((in >> clothing) ? clothing : 0, visits);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -624,6 +670,7 @@ struct Game
         shelter.speaker = -1;
         visits.speaker = -1;
         studio.page = Studio::Closed;
+        workshop.open = false;
         communityNotice = 0;
         echo.open = false;
         board = flying = paused = map = false;
@@ -736,6 +783,8 @@ struct Game
         bool active = race.active;
         auto start = sim.car;
         double yaw = sim.yaw, z = sim.carZ;
+        if (!sim.driving && workshop.quick())
+            c.sprintScale = 1.2;
         race.advance(sim, c, dt);
         updateStreet(dt);
         tread.step(sim, start, yaw, z, time, dt, brake, weather == 2);

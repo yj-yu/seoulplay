@@ -641,7 +641,8 @@ int main(int argc, char** argv)
         std::ifstream saved13(g.save);
         std::string alpha13((std::istreambuf_iterator<char>(saved13)), {});
         saved13.close();
-        alpha13.resize(alpha13.rfind(' '));
+        auto alpha14 = alpha13.substr(0, alpha13.rfind(' '));
+        alpha13 = alpha14.substr(0, alpha14.rfind(' '));
         auto walkStudio = [&](Pos point) {
             for (int step = 0; step < 650; ++step)
             {
@@ -744,6 +745,116 @@ int main(int argc, char** argv)
             }
         std::cout << "Verified photo shop access, strip alignment, deferred decision, all four outcomes and "
                      "Alpha 13 restore\n";
+        g.onFoot();
+        std::ofstream(g.save) << alpha14 << "\n";
+        g.workshop.owned = 15;
+        g.read();
+        auto& w = g.workshop;
+        assert(w.save() == 1 && g.visits.count() == 25);
+        g.visits = {};
+        w.restore(63, g.visits);
+        assert(w.save() == 1); // Recordings alone do not unlock clothes.
+        g.journal = {};
+        g.studio = {};
+        g.dispatch.balance = 0;
+        press(SDLK_i);
+        assert(w.open && g.paused);
+        press(SDLK_DOWN);
+        snap("locked");
+        press(SDLK_RETURN);
+        assert(!w.confirm && !w.quick());
+        press(SDLK_m);
+        assert(g.map && !w.open && g.hover == Workshop::hiker);
+        press(SDLK_SPACE);
+        approach(Workshop::hiker);
+        press(SDLK_1);
+        press(SDLK_RETURN);
+        button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        button(SDL_CONTROLLER_BUTTON_A);
+        assert(w.confirm && !w.quick() && g.dispatch.balance == 3000);
+        button(SDL_CONTROLLER_BUTTON_B);
+        assert(w.open && !w.confirm && g.dispatch.balance == 3000);
+        button(SDL_CONTROLLER_BUTTON_A);
+        button(SDL_CONTROLLER_BUTTON_A);
+        button(SDL_CONTROLLER_BUTTON_B);
+        restored.read();
+        assert(!w.open && !g.paused && restored.workshop.quick() && restored.dispatch.balance == 0);
+        g.onFoot();
+        g.tick({1., 0., g.look, true}, 0, 1. / 60);
+        assert(std::abs(g.sim.walkSpeed - 7.92) < .001);
+        press(SDLK_i);
+        press(SDLK_UP);
+        press(SDLK_RETURN);
+        press(SDLK_ESCAPE);
+        g.tick({1., 0., g.look, true}, 0, 1. / 60);
+        assert(std::abs(g.sim.walkSpeed - 6.6) < .001 && !g.guideList()[0]);
+        press(SDLK_i);
+        press(SDLK_DOWN);
+        press(SDLK_RETURN);
+        assert(w.quick() && g.dispatch.balance == 0);
+        press(SDLK_DOWN);
+        button(SDL_CONTROLLER_BUTTON_Y);
+        assert(g.map && g.hover == Workshop::porter);
+        button(SDL_CONTROLLER_BUTTON_A);
+        approach(Workshop::porter);
+        press(SDLK_2);
+        press(SDLK_RETURN);
+        press(SDLK_i);
+        press(SDLK_DOWN);
+        g.dispatch.balance = 2999;
+        press(SDLK_RETURN);
+        assert(!w.confirm && !w.guide());
+        g.dispatch.balance = 3000;
+        press(SDLK_RETURN);
+        press(SDLK_RETURN);
+        press(SDLK_ESCAPE);
+        assert(g.dispatch.balance == 0 && w.guide() && !w.quick());
+        g.onFoot();
+        auto contacts = g.guideList();
+        assert(contacts[0]);
+        for (size_t i = 0; i < contacts.size() && contacts[i]; ++i)
+        {
+            assert((contacts[i]->point - g.sim.walker).length() < 45.);
+            for (size_t j = 0; j < i; ++j)
+                assert(Request::identity(contacts[j]->seed) != Request::identity(contacts[i]->seed));
+        }
+        snap("guide");
+        g.hover = Workshop::porter - 1;
+        press(SDLK_m);
+        button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+        assert(g.map && g.hover == Workshop::porter + 1);
+        press(SDLK_TAB);
+        assert(g.hover == Workshop::porter + 2);
+        press(SDLK_ESCAPE);
+        for (int id : {Workshop::cutter, Workshop::mender, DistrictStart})
+        {
+            press(SDLK_i);
+            press(SDLK_DOWN);
+            assert(w.nextContact(g.visits) == id);
+            press(SDLK_m);
+            press(SDLK_SPACE);
+            approach(id);
+            press(SDLK_2);
+            press(SDLK_RETURN);
+        }
+        press(SDLK_i);
+        press(SDLK_DOWN);
+        assert(g.visits.count() == 5 && w.nextContact(g.visits) < 0);
+        snap("quilt");
+        press(SDLK_RIGHT);
+        snap("turn");
+        press(SDLK_RETURN);
+        press(SDLK_RETURN);
+        press(SDLK_RETURN);
+        press(SDLK_ESCAPE);
+        restored.read();
+        assert(restored.workshop.owned == 15 && restored.workshop.quick() && restored.workshop.guide() &&
+               restored.dispatch.balance == 3000 && restored.visits.answer(Workshop::mender) == 2);
+        g.travel(3);
+        press(SDLK_i);
+        assert(!w.open && g.sim.driving && !g.guideList()[0]);
+        std::cout << "Verified workshop unlocks, fitting, payment, on-foot perks and Alpha 14 restore\n";
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

@@ -301,8 +301,11 @@ struct HUD
                  : !unlocked && g.nearStop() ? "차량 안내는 300 m 밖에서"
                                              : "ENTER / X    차량 안내",
                  r, base + 670, 15, muted);
-            text(g.dispatch.directions.live() ? "BACKSPACE / Y   안내 취소" : "지도 클릭    도보 탐방", r,
-                 base + 706, 15, muted);
+            text(g.dispatch.directions.live() ? "BACKSPACE / Y   안내 취소"
+                 : g.workshop.guide() && g.walkingFree() && g.visits.count() < DistrictJournal::count
+                     ? "TAB / RB   새 주민 찾기"
+                     : "지도 클릭    도보 탐방",
+                 r, base + 706, 15, muted);
             return;
         }
         if (route.live())
@@ -558,7 +561,7 @@ struct HUD
                               "M    서울 지도",
                               "F    승하차     C    시점",
                               "T    날씨       N    소리",
-                              "F11    전체 화면"};
+                              "I / RB    동네 공방"};
         for (int i = 0; i < int(std::size(keys)); ++i)
             text(keys[i], x + 566, y + 170 + i * 31, 18);
     }
@@ -1360,6 +1363,127 @@ struct HUD
                  mid, height - 69, 19, nearId >= 0 || g.canSpeak(id) || g.atTable() ? lime : cyan, .5);
         }
     }
+    void fitting(const Game& g)
+    {
+        const auto& w = g.workshop;
+        auto& people = g.visits;
+        int id = w.cursor, next = w.nextContact(people);
+        double mid = width * .255, x = width * .51, y = height * .5 - 369, panel = width - x - 52;
+        box(0, 0, width, height, 0x09121dff);
+        // A graduated background keeps the model readable even in dark alleys.
+        for (int i = 0; i < 84; i++)
+        {
+            double r = height * (.55 - .0058 * i);
+            disk({mid, height * .46}, r, 0x69a6a604, 96);
+        }
+        for (int i = -3; i <= 3; ++i)
+            box(mid - 225, height * .5 + i * 81, 450, 1, 0x90b5c51a);
+        for (int side : {-1, 1})
+            for (int i = -15; i <= 15; ++i)
+                box(mid + side * 222 - (side == 1 && i % 5 == 0 ? 12 : 0), height * .5 + i * 16.2,
+                    i % 5 ? 5 : 17, 1, 0xa9c4cb6a);
+        for (int i = 0; i < 20; i++)
+        {
+            double radius = 133 - 5 * i;
+            for (int j = 0; j < 36; ++j)
+            {
+                auto pt = [&](int k) {
+                    double angle = k * 6.2831853 / 36;
+                    return Pos{mid + radius * std::cos(angle), height * .861 + radius * .166 * std::sin(angle)};
+                };
+                vertex(mid, height * .861, 0x01061217);
+                for (int k : {j, j + 1})
+                    vertex(pt(k).x, pt(k).y, 0x01061217);
+            }
+        }
+        badge(48, y + 10);
+        text("좌우    둘러보기", mid, height - 60, 18, muted, .5);
+        box(x - 30, y, 1, 730, 0x31414fff);
+        text("동네 공방", x, y + 4, 34);
+        text(print("%lld KRW", (long long)g.dispatch.balance), x + panel, y + 16, 21, lime, 1);
+        text(print("서울에서 만난 주민    %02d / 25", people.count()), x, y + 66, 18, cyan);
+        text("위아래    옷 선택", x + panel, y + 66, 16, muted, 1);
+        constexpr U colors[] = {0x37465fff, 0xe6703dff, 0x61aaadff, 0xe3b974ff};
+        for (int i = 0; i < Workshop::Count; ++i)
+        {
+            double top = y + 115 + i * 67;
+            bool chosen = id == i;
+            box(x, top, panel, 58, chosen ? 0x224051ff : 0x101e2aff, 4);
+            box(x, top, 5, 58, chosen ? lime : 0x1a2d39ff, 4);
+            disk({x + 38, top + 29}, 10, colors[i]);
+            text(Workshop::names[i], x + 69, top + 15, 21, chosen ? white : muted);
+            text(i == w.equipped ? "착용 중"
+                 : w.has(i)      ? "보유"
+                                 : print("%d KRW", Workshop::cost[i]),
+                 x + panel - 22, top + 18, 17, i == w.equipped ? lime : muted, 1);
+        }
+        const char* benefits[] = {"일상복    /    기본 이동", "경량 배낭    /    달리기 속도 +20%",
+                                  "길잡이    /    45 m 안의 의뢰인 안내",
+                                  "달리기 속도 +20%    /    의뢰인 안내"};
+        text(benefits[id], x, y + 412, 22, amber);
+        const char* story = "강남역에서 처음 걸친 재킷과 낡은 가방.";
+        if (id == Workshop::Trail)
+            story = !people.answer(Workshop::hiker) ? "은평구 산호가 등산 장비를 손보고 있어요."
+                    : people.answer(Workshop::hiker) == 1
+                        ? "산호가 일행과 내려오며 짐을 줄인 방법을 알려 줬어요."
+                        : "산호가 혼자 기다리며 고쳐 놓은 배낭이에요.";
+        if (id == Workshop::Guide)
+            story = !people.answer(Workshop::porter)       ? "용산구 도윤에게 짐 보관소 이야기를 들어 보세요."
+                    : people.answer(Workshop::porter) == 1 ? "도윤이 역의 AI 안내망에 동네 의뢰를 연결했어요."
+                                                           : "도윤이 직접 모은 이웃들의 부탁이 표시돼요.";
+        if (id == Workshop::Quilt)
+            story = next < 0 ? "순영이 천을 모으고 해진이 재킷으로 완성했어요."
+                             : "동대문구 순영과 중랑구 해진을 포함해 5명을 만나세요.";
+        text(story, x, y + 469, 18);
+        if (next >= 0)
+            text(print("다음 만남    /    %s    %s", names[next], Encounters::story(next).name), x, y + 517, 18,
+                 cyan);
+        else if (id == Workshop::Quilt)
+            text(print("%s    ·    %s", people.answer(Workshop::cutter) == 2 ? "헌 교복 조각" : "수업용 조각천",
+                       people.answer(Workshop::mender) == 2 ? "물려받은 단추" : "새 안감"),
+                 x, y + 517, 18, cyan);
+        else if (id == Workshop::Guide)
+            text("도보 지도에서 TAB / RB로 아직 안 만난 주민을 찾으세요.", x, y + 517, 16, muted);
+        bool shortfall = !w.has(id) && g.dispatch.balance < Workshop::cost[id];
+        bool disabled = id == w.equipped || (next < 0 && shortfall);
+        box(x, y + 583, panel, 59, disabled ? 0x20313eff : w.confirm ? amber : lime, 4);
+        text(next >= 0          ? "M / Y    지도에서 만나러 가기"
+             : id == w.equipped ? (w.changed ? "착용 완료    ·    저장됨" : "현재 착용 중")
+             : shortfall        ? "잔액이 부족합니다"
+             : w.has(id)        ? "ENTER / A    갈아입기"
+             : w.confirm        ? print("ENTER / A    %d원 결제하고 착용", Workshop::cost[id])
+                                : "ENTER / A    제작 비용 확인",
+             x + panel * .5, y + 599, 20, disabled ? muted : dark, .5);
+        text(w.confirm ? "ESC / B    취소" : "ESC / B    돌아가기", x + panel, y + 686, 17, muted, 1);
+        flush();
+    }
+    void guide(const Game& g)
+    {
+        if (!g.workshop.guide() || !g.walkingFree())
+            return;
+        auto nearby = g.guideList();
+        if (!nearby[0])
+            return;
+        double top = 180;
+        for (auto person : nearby)
+        {
+            if (!person)
+                break;
+            auto d = person->point - g.sim.walker;
+            auto angle = std::remainder(std::atan2(d.x, d.y) - g.look, 6.283185307);
+            const char* direction = std::abs(angle) < .49    ? "앞"
+                                    : std::abs(angle) > 2.65 ? "뒤"
+                                    : angle < 0              ? "왼쪽"
+                                                             : "오른쪽";
+            auto& note = Request::notes[Request::identity(person->seed)];
+            box(36, top, 285, 66, 0x05131ee8, 5);
+            box(36, top, 3, 66, cyan);
+            text(note.from, 52, top + 9, 16);
+            text(note.title, 52, top + 36, 15, muted);
+            text(print("%s  %.0f m", direction, d.length()), 305, top + 36, 15, cyan, 1);
+            top += 74;
+        }
+    }
     void draw(const Game& g)
     {
         if (g.studio.open())
@@ -1494,7 +1618,15 @@ struct HUD
             text(success ? request.note().reply : "시간이 지나서 접수가 끝났어요.", mid, 167, 19, white, .5);
         }
         if (!s.driving && !g.flying)
+        {
             foot(g);
+            if (g.walkingFree())
+            {
+                box(36, 119, 237, 39, dark, 7);
+                text("I / RB    동네 공방", 51, 129, 16, cyan);
+                guide(g);
+            }
+        }
         if (g.time < 10 && !g.dispatch.active && !g.dispatch.directions.live() && !request.active() &&
             !g.race.active && !g.race.finished && !g.flying && s.driving)
         {
