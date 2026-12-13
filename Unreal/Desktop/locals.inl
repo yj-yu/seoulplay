@@ -15,6 +15,7 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
         break;
     bool witness = index == -5;
     bool self = index == -4;
+    bool guitarist = witness && district == Busking::club;
     int role = index + 3;
     Sidewalk::Resident fixed;
     if (self)
@@ -45,7 +46,7 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
         auto d = spot.arrival - fixed.point;
         fixed.yaw = std::atan2(d.x, d.y);
         fixed.seed = (unsigned(district) * 0x27530u) | (district == 18 ? 14u : unsigned(district % 12));
-        fixed.clock = g.time + district;
+        fixed.clock = g.time + district + (g.gig.open() ? g.gig.time : 0.);
     }
     else if (index < 0)
     {
@@ -121,6 +122,9 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
               : slim         ? "Body1"
                              : "Body0",
               root, {}, -.04 * r.gait + .012 * std::sin(r.clock * 2.5), .052 * r.gait * std::sin(r.stride));
+    double rhythm = 6.283185307 * (g.gig.open() ? g.gig.time : g.time) / Busking::beat;
+    if (guitarist)
+        draw("LocalGuitar", torso * Mat::axes({0, -.964, .266}, {0, -.266, -.964}, {1,0,0}, {.214,.083,.092}));
     if (self && outfit)
     {
         draw("LocalGear" + std::to_string(outfit), torso);
@@ -131,7 +135,8 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
           : slim                            ? "Head1"
           : (r.seed & 4)                    ? "Head2"
                                             : "Head0",
-          torso, waist, .02 * std::sin(r.clock * 3.), talking ? 0. : r.glance);
+          torso, waist, guitarist ? -.07 + .062 * std::cos(rhythm) : .02 * std::sin(r.clock * 3.),
+          talking ? 0. : r.glance);
     for (std::string side : {"L", "R"})
     {
         const double phase = r.stride + (side == "L" ? 0. : 3.14159265359);
@@ -139,6 +144,27 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
         Mat hip = joint("Hip" + side, root, {}, .325 * step + .22 * bend);
         Mat knee = joint("Knee" + side, hip, models.at("LocalHip" + side).pivot, -.72 * bend - .025);
         joint("Boot" + side, knee, models.at("LocalKnee" + side).pivot, -.31 * step + .37 * bend);
+        if (guitarist)
+        {
+            // Solve the elbow against the moving strum and fret positions.
+            bool fret = side == "L";
+            V shoulder = models.at("LocalArm" + side).pivot - waist;
+            V palm = fret ? V{.252, -.365 + .047 * std::cos(rhythm * .25), .212}
+                          : V{.312, .062, .094 + .061 * std::sin(rhythm)};
+            V span = palm - shoulder, axis = span.norm();
+            double reach = std::sqrt(span.dot(span));
+            double along = (reach * reach + .262*.262 - .304*.304) / (2 * reach);
+            V down = fret ? V{0, -.75, -1} : V{.7,1.9,-.18};
+            V elbow = shoulder + axis * along + (down - axis * axis.dot(down)).norm() *
+                       std::sqrt(std::max(0., .262*.262 - along*along));
+            auto bone = [&](std::string name, V a, V b) {
+                V z = (a-b).norm(), y = z.cross({1,0,0}).norm();
+                draw("Local" + name + side, torso * Mat::axes(y.cross(z),y,z,a));
+            };
+            bone("Arm", shoulder, elbow);
+            bone("Hand", elbow, palm);
+            continue;
+        }
         bool inside = role == Shelter::Guest && g.shelter.ending >= 2;
         bool holding = !self && !inside && !bot && rain && side == "R";
         Mat arm = joint("Arm" + side, torso, waist, holding ? .14 : -.27 * step - .11);

@@ -3,6 +3,7 @@
 #include "tread.h"
 #include "shop.h"
 #include "workshop.h"
+#include "busking.h"
 #include "pavilion.h"
 #include "RaceRewind.h"
 #include "Signs.h"
@@ -160,6 +161,19 @@ struct Game
     Encounters visits;
     Studio studio;
     Workshop workshop;
+    Busking gig;
+    int song() const
+    {
+        return visits.answer(Busking::club);
+    }
+    void sign(int choice)
+    {
+        if (int payment = gig.decide(choice))
+        {
+            dispatch.balance += payment;
+            write();
+        }
+    }
     bool atTable() const
     {
         return walkingFree() && visits.answer(Studio::district) && !studio.stage &&
@@ -561,7 +575,8 @@ struct Game
         out << b.done << " " << b.choices << " " << b.press << "\n";
         out << helped << " " << race.best[Neon::id] << " " << receipts << " " << echo.state << " "
             << journal.collected << " " << shelter.save() << "\n";
-        out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << "\n";
+        out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << " "
+            << gig.save() << "\n";
     }
     void read()
     {
@@ -611,6 +626,8 @@ struct Game
             studio.restore((in >> printStage) ? printStage : 0, visits.answer(Studio::district));
             int clothing = 0;
             workshop.restore((in >> clothing) ? clothing : 0, visits);
+            int performance = 0;
+            gig.restore((in >> performance) ? performance : 0, song());
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -671,6 +688,7 @@ struct Game
         visits.speaker = -1;
         studio.page = Studio::Closed;
         workshop.open = false;
+        gig.page = Busking::Closed;
         communityNotice = 0;
         echo.open = false;
         board = flying = paused = map = false;
@@ -751,6 +769,8 @@ struct Game
     {
         city.pump(positionNow());
         touch.notice = std::max(0., touch.notice - dt);
+        if (gig.advance(dt))
+            write();
         if (paused || map)
             return;
         communityNotice = std::max(0., communityNotice - dt);
@@ -880,6 +900,11 @@ struct Game
                     back = i - .25;
                     break;
                 }
+            if (gig.open())
+            {
+                camera.view(at(p - forward(look) * back, h + 1.53), at(forward(look)) - Up * .18, aspect, 3.22);
+                return;
+            }
             camera.view(at(p - forward(look) * back, h + 1.63),
                         at(forward(look - .16)) - Up * (shelter.speaker == Shelter::Book ? .16 : .05), aspect,
                         2.21);

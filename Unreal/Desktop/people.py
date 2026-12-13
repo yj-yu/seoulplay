@@ -137,6 +137,28 @@ def residents(file):
             capsule(skin, .031-.018*i, 0, -.351, .01, .015, .034-.009*abs(i-1), 5)
         part("Hand" + side, (.006, .216 * sign, 1.128))
 
+    # Acoustic guitar in its own frame. The neck follows +X, soundboard faces +Z.
+    maple = (209, 137, 65, 0)
+    rosewood = (93, 43, 28, 0)
+    cream = (244, 207, 148, 0)
+    for center, radius in [(-.094, .197), (.092, .152)]:
+        loft(rosewood, [(-.06,0,0,center),(-.055,radius,radius,center),
+                        (.041,radius,radius,center)], sides=32)
+        loft(cream, [(.041,radius,radius,center), (.048,radius,radius,center)], sides=32)
+        loft(maple, [(.048,radius,radius,center), (.048,0,0,center)], sides=32)
+    for z, radius, color in [(.052,.061,rosewood),(.055,.056,cream),(.058,.049,ink)]:
+        loft(color, [(z,radius,radius,.035),(z+.0005,0,0,.035)], sides=32)
+    capsule(rosewood, .412, 0, .018, .333, .037, .032)
+    capsule(ink, .385, 0, .05, .288, .034, .009)
+    capsule(rosewood, .683, 0, .033, .077, .047, .019)
+    for i in range(16):
+        capsule(metal, .164+.027*i, 0, .059, .002, .032, .002)
+    capsule(ink, -.125, 0, .054, .017, .078, .008)
+    for i in range(6):
+        capsule(cream, .245, (i-2.5)*.008, .063, .372, .0011, .0011, 5)
+        capsule(metal, .648+.034*(i//2), .046*(1 if i%2 else -1), .037, .011, .019, .009)
+    part("Guitar", (0, 0, .994))
+
     # Duri courier. Service covers, recessed optics and a sealed cargo pod.
     ceramic = (218, 216, 198, 0)
     orange = (226, 135, 43, 0)

@@ -105,6 +105,83 @@ struct Audio
             signal *= .99977;
         }
     }
+    // Keep oscillator time continuous between queued buffers. Re-sync after
+    // a pause, a new take, or an audio underrun.
+    double playhead = -1;
+    int previousSource = -1;
+    double clap = 0, clapAge = 1;
+    int lastClap = -1;
+    static double pluck(double hz, double age)
+    {
+        if (age < 0 || age >= 2 * Busking::beat)
+            return 0;
+        double w = 6.283185307 * hz * age;
+        return std::min(1., age * 240) * std::exp(-5.2 * age) *
+               (std::sin(w) + .32 * std::sin(2.002 * w) + .15 * std::sin(3.01 * w));
+    }
+    void music(const Game& g, float* out, int frames, double queued)
+    {
+        auto& b = g.gig;
+        bool live = b.page == Busking::Live;
+        int source = live ? 0 : g.paused || g.map || g.flying ? -1 : b.source(g.sim.player());
+        if (source < 0 || g.mute || !g.song())
+        {
+            previousSource = -1;
+            clapAge = 1;
+            lastClap = -1;
+            return;
+        }
+        double t = (live ? b.time : g.time + Busking::target(0)) + queued;
+        if (previousSource != source || std::abs(t - playhead) > .06)
+            playhead = t;
+        previousSource = source;
+        if (live && b.last >= 0 && b.last != lastClap && b.hit[b.last] > 0 && b.flash > .2)
+        {
+            lastClap = b.last;
+            clapAge = 0;
+        }
+        double gain = 1., pan = 0.;
+        if (!live)
+        {
+            Pos d = Encounters::spot(source).resident - g.sim.player();
+            gain = .62 * (1. - d.length() / 26.);
+            pan = .48 * Flow::dot(d, right(g.look)) / std::max(1., d.length());
+        }
+        constexpr double step = Busking::beat;
+        const auto& melody = Busking::melody[g.song() - 1];
+        bool radio = source == Busking::radio;
+        for (int i = 0; i < frames; ++i, playhead += 1. / 48000)
+        {
+            int beat = int(playhead / step);
+            double age = playhead - beat * step;
+            int note = beat - 4;
+            double signal = live ? .075 * pluck(beat % 4 ? 1050 : 1470, age * 5) : 0.;
+            if (note >= 0 && (!live || note < Busking::notes))
+            {
+                int n = note % Busking::notes;
+                double hz = 261.6256 * std::exp2(melody[n] / 12.);
+                signal += .17 * pluck(hz, age) + .073 * pluck(hz * 1.5, age - .034);
+                if (note)
+                    signal += .17 * pluck(261.6256 * std::exp2(melody[(n + 15) % 16] / 12.), age + step);
+                signal += .107 * pluck(65.4064 * std::exp2(melody[n - n % 4] / 12.), age);
+                if (radio)
+                    signal += .123 * pluck(2 * hz, age - step * .5) + .052 * pluck(hz * .5, age - step * .25);
+            }
+            if (live && clapAge < .16)
+            {
+                clap += (motor.noise() - clap) * .4;
+                double envelope =
+                    std::exp(-90 * clapAge) + (clapAge > .012 ? .65 * std::exp(-36 * (clapAge - .012)) : 0.);
+                signal += .35 * clap * envelope;
+                clapAge += 1. / 48000;
+            }
+            for (int ch : {0, 1})
+            {
+                auto& sample = out[2 * i + ch];
+                sample = float(std::clamp(sample + gain * signal * (ch ? 1 + pan : 1 - pan), -.96, .96));
+            }
+        }
+    }
     void open()
     {
         if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
@@ -127,9 +204,10 @@ struct Audio
     {
         if (!device && !track)
             return;
+        int buffered = 0;
         if (device)
         {
-            int buffered = int(SDL_GetQueuedAudioSize(device) / (2 * sizeof(float)));
+            buffered = int(SDL_GetQueuedAudioSize(device) / (2 * sizeof(float)));
             count = std::max(0, 3600 - buffered);
         }
         if (count <= 0)
@@ -138,6 +216,7 @@ struct Audio
         motor.render(g.sim, g.race, g.weather == 2, g.brake, g.flash > .5,
                      g.paused || g.map || g.mute || g.flying || g.replay.busy(), buf.data(), count);
         ambience(g, buf.data(), count);
+        music(g, buf.data(), count, buffered / 48000.);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)

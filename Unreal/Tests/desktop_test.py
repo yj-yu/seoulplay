@@ -41,7 +41,9 @@ with TemporaryDirectory() as work:
     )
     subprocess.run([exe, work], cwd=root, env=env, check=True)
     assert (Path(work) / "quilt.ppm").read_bytes() != (Path(work) / "turn.ppm").read_bytes()
-    for name in ["locked", "guide", "quilt", "turn", "studio", "restoration", "film", "offer", "fee", "publicPrint", "privatePrint", "walkMap", "districtWalk", "resident", "reflection", "interviewNotes", "plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
+    for left, right in [("firstSong", "secondSong"), ("broadcast", "streetOnly")]:
+        assert (Path(work) / f"{left}.ppm").read_bytes() != (Path(work) / f"{right}.ppm").read_bytes()
+    for name in ["firstSong", "secondSong", "rights", "broadcast", "streetOnly", "locked", "guide", "quilt", "turn", "studio", "restoration", "film", "offer", "fee", "publicPrint", "privatePrint", "walkMap", "districtWalk", "resident", "reflection", "interviewNotes", "plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
         snap = Path(work) / f"{name}.ppm"
         assert snap.stat().st_size > 1280 * 720 * 3
         assert len(set(snap.read_bytes()[40::499])) > 100, name

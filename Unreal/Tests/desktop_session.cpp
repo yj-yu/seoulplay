@@ -641,7 +641,8 @@ int main(int argc, char** argv)
         std::ifstream saved13(g.save);
         std::string alpha13((std::istreambuf_iterator<char>(saved13)), {});
         saved13.close();
-        auto alpha14 = alpha13.substr(0, alpha13.rfind(' '));
+        auto alpha15 = alpha13.substr(0, alpha13.rfind(' '));
+        auto alpha14 = alpha15.substr(0, alpha15.rfind(' '));
         alpha13 = alpha14.substr(0, alpha14.rfind(' '));
         auto walkStudio = [&](Pos point) {
             for (int step = 0; step < 650; ++step)
@@ -855,6 +856,115 @@ int main(int argc, char** argv)
         press(SDLK_i);
         assert(!w.open && g.sim.driving && !g.guideList()[0]);
         std::cout << "Verified workshop unlocks, fitting, payment, on-foot perks and Alpha 14 restore\n";
+        // Import the previous profile with all interviews, before any shows.
+        auto& gig = g.gig;
+        auto musicLevel = [&] {
+            Audio mix;
+            std::vector<float> samples(4800);
+            mix.music(g, samples.data(), 2400, 0);
+            double power = 0;
+            for (float v : samples)
+            {
+                assert(std::isfinite(v) && std::abs(v) < .97);
+                power += v * v;
+            }
+            return power;
+        };
+        for (int song : {1, 2})
+            for (int licence : {1, 2})
+            {
+                std::ofstream(g.save) << alpha15 << "\n";
+                g.read();
+                assert(gig.save() == 0 && g.visits.count() == 25);
+                gig.restore(32 + 9, song);
+                assert(!gig.licence);
+                g.mute = false;
+                // For the second tune, start with only the district recording.
+                if (song == 2)
+                    g.visits.met &= ~DistrictJournal::bit(Busking::club);
+                g.onFoot();
+                g.fastTravel(Busking::club);
+                approach(Busking::club);
+                if (song == 2)
+                    press(SDLK_2);
+                assert(g.song() == song);
+                auto balance = g.dispatch.balance;
+                press(SDLK_SPACE);
+                assert(gig.page == Busking::Ready && g.paused);
+                button(SDL_CONTROLLER_BUTTON_A);
+                g.tick({}, 0, .2);
+                button(SDL_CONTROLLER_BUTTON_B);
+                g.tick({}, 0, .3);
+                assert(gig.page == Busking::Break && gig.time == .2 && musicLevel() == 0);
+                press(SDLK_RETURN);
+                g.tick({}, 0, Busking::target(0) - gig.time);
+                bool firstRight = Busking::pattern[song - 1][0] == 'R';
+                press(firstRight ? SDLK_LEFT : SDLK_RIGHT);
+                press(firstRight ? SDLK_RIGHT : SDLK_LEFT);
+                assert(!gig.score && gig.hit[0] == -1);
+                g.tick({}, 0, 12.);
+                assert(gig.page == Busking::Retry && g.dispatch.balance == balance);
+                press(SDLK_RETURN);
+                for (int i = 0; i < 10; ++i)
+                {
+                    g.tick({}, 0, Busking::target(i) - gig.time);
+                    bool rightKey = Busking::pattern[song - 1][i] == 'R';
+                    if (song == 1)
+                        press(rightKey ? SDLK_RIGHT : SDLK_LEFT);
+                    else
+                        button(rightKey ? SDL_CONTROLLER_BUTTON_DPAD_RIGHT : SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+                    press(rightKey ? SDLK_RIGHT : SDLK_LEFT);
+                    assert(gig.score == i + 1 && gig.streak == i + 1);
+                    if (i == 5 && licence == 1)
+                        snap(song == 1 ? "firstSong" : "secondSong");
+                }
+                assert(musicLevel() > 1.);
+                g.mute = true;
+                assert(musicLevel() == 0);
+                g.mute = false;
+                g.tick({}, 0, 6.);
+                assert(gig.page == Busking::Offer && gig.best == 10 && gig.high == 10 && !gig.streak);
+                press(SDLK_ESCAPE);
+                g.read();
+                assert(!g.paused && gig.pending() && g.dispatch.balance == balance && g.song() == song);
+                press(SDLK_e);
+                button(SDL_CONTROLLER_BUTTON_Y);
+                assert(gig.page == Busking::Offer);
+                if (song == 2 && licence == 1)
+                    snap("rights");
+                button(licence == 1 ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_X);
+                auto fee = licence == 1 ? 16000 : 10000;
+                assert(gig.page == Busking::Result && gig.licence == licence &&
+                       g.dispatch.balance == balance + fee);
+                press(SDLK_2);
+                button(SDL_CONTROLLER_BUTTON_Y);
+                assert(gig.page == Busking::Live);
+                for (int i = 0; i < 16; ++i)
+                {
+                    g.tick({}, 0, Busking::target(i) - gig.time);
+                    press(Busking::pattern[song - 1][i] == 'R' ? SDLK_RIGHT : SDLK_LEFT);
+                }
+                g.tick({}, 0, 1.);
+                assert(gig.page == Busking::Result && gig.best == 16);
+                if (song == 1)
+                    press(SDLK_m);
+                else
+                    button(SDL_CONTROLLER_BUTTON_X);
+                assert(g.map && g.hover == Busking::radio && !gig.open());
+                press(SDLK_ESCAPE);
+                restored.read();
+                assert(!g.paused && restored.gig.licence == licence && restored.gig.best == 16 &&
+                       restored.dispatch.balance == balance + fee);
+                assert((musicLevel() > 0.) == (licence == 2));
+                g.fastTravel(Busking::radio);
+                assert((musicLevel() > 0.) == (licence == 1));
+                approach(Busking::radio);
+                if (song == 2)
+                    snap(licence == 1 ? "broadcast" : "streetOnly");
+                press(SDLK_ESCAPE);
+            }
+        std::cout
+            << "Verified two live songs, timing, retries, licence choices, radio, sound and Alpha 15 restore\n";
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

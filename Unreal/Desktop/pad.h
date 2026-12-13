@@ -88,6 +88,19 @@ struct Pad
         }
         if (game.visits.open())
         {
+            if (event.button == SDL_CONTROLLER_BUTTON_Y)
+                return SDLK_SPACE;
+            if (game.gig.open())
+            {
+                if (event.button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
+                    return SDLK_LEFT;
+                if (event.button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
+                    return SDLK_RIGHT;
+                if (event.button == SDL_CONTROLLER_BUTTON_X && game.gig.page == Busking::Result)
+                    return SDLK_m;
+                if (event.button == SDL_CONTROLLER_BUTTON_A && game.gig.page == Busking::Offer)
+                    return SDLK_1;
+            }
             if (event.button == SDL_CONTROLLER_BUTTON_B)
                 return SDLK_ESCAPE;
             if (event.button == SDL_CONTROLLER_BUTTON_A)

@@ -290,7 +290,9 @@ struct HUD
             text(choice ? "내가 건넨 말" : "주민과의 만남", r, base + 472, 17, cyan);
             text(choice ? Encounters::story(site).answer[choice - 1] : "하늘색 표식에서 E / LB", r, base + 512,
                  15);
-            text(site == Studio::district && choice
+            text(site == Busking::club ? (g.gig.pending() ? "공연 결정 대기" : "거리 합주   /   시온")
+                 : site == Busking::radio && g.gig.licence ? "유경의 공연 소식"
+                 : site == Studio::district && choice
                      ? (g.studio.done() ? "두 번째 인화 완료" : "사진관 후속 의뢰")
                  : choice ? "다시 대화할 수 있어요"
                           : "결정은 바로 저장됩니다",
@@ -572,7 +574,8 @@ struct HUD
         box(x, y, 938, 568, 0x09131df6);
         box(x, y, 938, 4, lime);
         badge(x + 36, y + 38);
-        text(print("주민 의뢰    %d건 완료", g.helped + int(g.shelter.reported) + int(g.studio.done())),
+        text(print("주민 의뢰    %d건 완료",
+                   g.helped + int(g.shelter.reported) + int(g.studio.done()) + int(g.gig.licence != 0)),
              x + 505, y + 42, 17, cyan, 1);
         text("일시정지", x + 905, y + 37, 23, lime, 1);
         text("조작", x + 566, y + 114, 28);
@@ -1208,12 +1211,96 @@ struct HUD
             text(print("지급 완료    %d원", s.reward()), x + 912, y + 163, 17, amber, 1);
         }
     }
+    void concert(const Game& g)
+    {
+        auto& b = g.gig;
+        double x = width * .5 - 495, y = height - 284;
+        bool first = g.song() == 1;
+        box(x, y, 990, 247, 0x081520f6, 7);
+        box(x + 7, y, 990, 3, amber);
+        text("시온    /    마포구 거리 합주", x + 32, y + 19, 19, amber);
+        text(Busking::title(g.song()), x + 495, y + 16, 24, white, .5);
+        text(print("최고 기록   %02d / 16", b.best), x + 958, y + 22, 17, cyan, 1);
+        if (b.page == Busking::Live)
+        {
+            double target = x + 215, row = y + 114, spacing = 119;
+            double zone = spacing * Busking::window / Busking::beat;
+            box(x + 32, row - 39, 926, 78, 0x1b2c39ff);
+            box(target - zone, row - 39, 2 * zone, 78, 0x8fc96855);
+            box(target - 2, row - 42, 4, 84, lime);
+            for (int i = 0; i < Busking::notes; ++i)
+            {
+                double cx = target + (Busking::target(i) - b.time) * spacing / Busking::beat;
+                if (cx < x + 57 || cx > x + 931)
+                    continue;
+                int sign = Busking::pattern[g.song() - 1][i] == 'L' ? -1 : 1;
+                U tone = b.hit[i] > 0 ? lime : b.hit[i] < 0 ? 0xff7766ff : sign < 0 ? cyan : amber;
+                disk({cx, row}, 26, tone);
+                line({cx - 13 * sign, row}, {cx + 12 * sign, row}, 5, dark);
+                for (int d : {-1, 1})
+                    line({cx + 13 * sign, row}, {cx + 2 * sign, row + d * 12}, 5, dark);
+            }
+            if (b.time < 3.5 * Busking::beat)
+                text(print("%d", 4 - int(b.time / Busking::beat)), target - 64, row - 23, 33, white, .5);
+            text(print("%02d / 16    연속 %02d", b.score, b.streak), x + 36, y + 180, 22,
+                 b.score >= 10 ? lime : white);
+            text(b.flash > 0 ? (b.hit[b.last] > 0 ? "성공" : "놓침") : "연두색 선에서 좌우 방향키", x + 495,
+                 y + 182, 19, b.flash > 0 ? (b.hit[b.last] > 0 ? lime : amber) : muted, .5);
+            text("ESC / B    일시정지", x + 954, y + 184, 17, muted, 1);
+            box(x + 34, y + 225, 922, 4, 0x293c47ff);
+            box(x + 34, y + 225, 922 * b.time / (Busking::target(16) + .32), 4, cyan);
+            return;
+        }
+        if (b.page == Busking::Offer)
+        {
+            text("새결FM이 우리 합주를 버스에서 틀겠대요. 대신 AI가 승객 취향에 맞춰 곡을 바꾼대요.", x + 32,
+                 y + 67, 20);
+            text("어디를 자를지는 우리가 못 정해요. 녹음을 지우고 여기서만 계속 연주할 수도 있어요.", x + 32,
+                 y + 103, 20);
+            text("1 / A    AI 편곡 허용    16,000원", x + 34, y + 159, 21, lime);
+            text("2 / X    현장 공연만    10,000원", x + 520, y + 159, 21, cyan);
+            text("결정은 저장됩니다     ESC / B    나중에 결정", x + 34, y + 207, 16, muted);
+            return;
+        }
+        if (b.page == Busking::Result)
+        {
+            text(b.licence == 1 ? "양천구에서 유경 씨가 틀어 줬대요. 밤 근무 마친 분들이 제목을 묻더래요."
+                                : "녹음은 지웠어요. 여기 오면 매번 조금씩 다르게 들릴 거예요.",
+                 x + 32, y + 71, 21);
+            text(b.licence == 1
+                     ? (first ? "후렴이 세 번이나 나와요. 첫 소절에 넣은 동생 이름은 빠졌고요."
+                              : "막차를 놓치는 곡인데, 버스가 도착할 때마다 해피엔딩으로 바뀌어요.")
+                     : (first ? "같이 부르는 목소리가 늘었어요. 지방에 내려간 단골은 못 듣게 됐지만요."
+                              : "가사를 적던 분이 또 왔어요. 이번엔 버스를 놓칠까 봐 2절 전에 가셨어요."),
+                 x + 32, y + 109, 21);
+            text(b.last < 0 ? print("지급 완료   %d원     /     양천구 유경에게 공연 소식 듣기", b.pay())
+                            : print("지급 완료   %d원     /     이번 기록   %02d     /     최장 연속   %02d",
+                                    b.pay(), b.score, b.high),
+                 x + 34, y + 160, 18, amber);
+            text("SPACE / Y    다시 연주", x + 34, y + 205, 18, cyan);
+            text("M / X    양천구 유경 찾아가기", x + 495, y + 205, 18, white, .5);
+            text("ENTER / A    마치기", x + 954, y + 205, 18, lime, 1);
+            return;
+        }
+        bool rest = b.page == Busking::Break;
+        text(rest ? "잠시 멈췄어요. 박자를 이어 갈까요?"
+             : b.page == Busking::Retry
+                 ? print("이번엔 %d개 맞았어요. 제가 다시 네 박자 셀게요. 한 번 더 해 볼까요?", b.score)
+             : first ? "후렴은 다들 알아요. 기타는 제가 칠게요. 손뼉으로 박자를 잡아 주실래요?"
+                     : "아직 제목도 안 붙인 곡이었는데, 버스를 놓친 날 이름이 떠올랐어요. 같이 해 봐요.",
+             x + 32, y + 71, 21);
+        text("화살표가 연두색 선을 지날 때 같은 쪽 방향키를 한 번씩 누르세요.", x + 32, y + 111, 20);
+        text("좌우 방향키 / 십자키     16개 중 10개 성공", x + 32, y + 149, 18, cyan);
+        text(rest ? "ENTER / A    이어서 연주" : "ENTER / A    네 박자 뒤 시작", x + 32, y + 201, 19, lime);
+        text("ESC / B    돌아가기", x + 954, y + 202, 18, muted, 1);
+    }
     void interview(const Game& g)
     {
         int id = g.visits.speaker, answer = g.visits.answer(id);
         auto& story = Encounters::story(id);
         auto& entry = DistrictJournal::entry(id);
-        double x = width * .5 - 468, y = height - (answer ? 246 : 310);
+        bool dj = id == Busking::radio && g.gig.licence && answer;
+        double x = width * .5 - 468, y = height - (answer ? (dj ? 288 : 246) : 310);
         box(x, y, 936, height - y - 35, 0x07151ff8, 8);
         box(x + 8, y, 936, 3, cyan);
         text(story.name, x + 33, y + 19, 26);
@@ -1237,8 +1324,21 @@ struct HUD
         {
             text(print("내가 건넨 말    /    %s", story.answer[answer - 1]), x + 34, y + 65, 17, muted);
             text(story.response[answer - 1], x + 34, y + 101, 21);
-            text(id == Studio::district ? "ENTER / A    옆 사진관에서 한 장 더 인화하기"
-                                        : "ENTER / A    대화 마치기",
+            if (dj)
+            {
+                y += 42;
+                text(g.gig.licence == 1
+                         ? (answer == 1 ? "시온 씨 노래도 편곡이라고 밝혔어요. 안내가 길어서 전주가 잘렸죠."
+                                        : "시온 씨가 버스마다 다른 곡을 녹음했냐고 편지가 왔어요.")
+                         : (answer == 1 ? "제가 직접 홍대까지 걸어가 들었어요. 방송에선 공연 날짜만 읽었죠."
+                                        : "신청곡이 또 왔어요. 틀어 드릴 수가 없어서 약도를 부쳤어요."),
+                     x + 34, y + 101, 20, amber);
+            }
+            text(id == Busking::club
+                     ? (g.gig.pending() ? "SPACE / Y    공연 결정 이어가기     ENTER / A    마치기"
+                                        : "SPACE / Y    거리 합주     ENTER / A    마치기")
+                 : id == Studio::district ? "ENTER / A    옆 사진관에서 한 장 더 인화하기"
+                                          : "ENTER / A    대화 마치기",
                  x + 34, y + 160, 18, lime);
             text(print("만난 주민    %02d / 25", g.visits.count()), x + 905, y + 160, 17, cyan, 1);
         }
@@ -1261,12 +1361,17 @@ struct HUD
         box(x, 32, 4, 126, cyan);
         text(studio ? "두 번째 인화" : entry.title, x + 23, 46, 22);
         text(names[id], x + 302, 50, 16, cyan, 1);
-        text(studio ? g.studio.goal()
-             : met  ? "대화 기록 저장됨"
-                    : print("%s 만나기", entry.speaker),
+        bool playing = g.gig.source(g.sim.walker) == id;
+        text(playing                      ? Busking::title(g.song())
+             : id == Busking::club && met ? (g.gig.pending() ? "시온과 공연 결정하기" : "시온과 거리 합주")
+             : id == Busking::radio && g.gig.licence ? "유경의 공연 소식"
+             : studio                                ? g.studio.goal()
+             : met                                   ? "대화 기록 저장됨"
+                                                     : print("%s 만나기", entry.speaker),
              x + 23, 85, 19, lime);
-        text(work ? "사진관 안 작업대에서 E / LB"
-                  : print("만난 주민  %02d / 25      M  서울 지도", g.visits.count()),
+        text(playing ? (id == Busking::radio ? "새결FM   /   AI 편곡 방송" : "시온   /   현장 공연")
+             : work  ? "사진관 안 작업대에서 E / LB"
+                     : print("만난 주민  %02d / 25      M  서울 지도", g.visits.count()),
              x + 23, 119, 16, muted);
         auto& c = g.camera;
         V d = at(p, g.city.world.elevation(p) + 2.12) - c.eye;
@@ -1349,7 +1454,8 @@ struct HUD
         if (!g.dispatch.active && !g.dispatch.directions.live() && g.request.phase == Request::Idle)
         {
             box(mid - 220, height - 79, 440, 43, dark, 6);
-            text(g.atTable()      ? "E / LB    작업대에서 사진 인화"
+            text(id == Busking::club && g.song() && g.canSpeak(id) ? "E / LB    시온과 대화 및 합주"
+                 : g.atTable()                                     ? "E / LB    작업대에서 사진 인화"
                  : g.canSpeak(id) ? print("E / LB    %s   대화", Encounters::story(id).name)
                  : nearId >= 0    ? print("E / LB    %s   %s", Shelter::names[nearId],
                                           nearId == Shelter::Book ? "조사" : "대화")
@@ -1497,7 +1603,10 @@ struct HUD
         }
         if (g.visits.open())
         {
-            interview(g);
+            if (g.gig.open())
+                concert(g);
+            else
+                interview(g);
             flush();
             return;
         }

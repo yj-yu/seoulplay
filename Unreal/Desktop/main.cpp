@@ -112,8 +112,51 @@ struct Session
             cursor();
             return;
         }
+        if (g.gig.open())
+        {
+            auto& gig = g.gig;
+            bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER;
+            if (code == SDLK_ESCAPE)
+            {
+                if (gig.page == Busking::Live)
+                    gig.page = Busking::Break;
+                else
+                {
+                    gig.page = Busking::Closed;
+                    g.respondToResident(0);
+                }
+            }
+            else if (gig.page == Busking::Live && (code == SDLK_LEFT || code == SDLK_RIGHT))
+                gig.tap(g.song(), code == SDLK_RIGHT);
+            else if (gig.page == Busking::Break && enter)
+                gig.page = Busking::Live;
+            else if ((gig.page == Busking::Ready || gig.page == Busking::Retry) && enter)
+                gig.start();
+            else if (gig.page == Busking::Offer && (code == SDLK_1 || code == SDLK_2))
+                g.sign(code == SDLK_1 ? 1 : 2);
+            else if (gig.page == Busking::Result && code == SDLK_SPACE)
+                gig.start();
+            else if (gig.page == Busking::Result && (enter || code == SDLK_m))
+            {
+                gig.page = Busking::Closed;
+                g.respondToResident(0);
+                if (code == SDLK_m)
+                {
+                    g.hover = Busking::radio;
+                    gridSelected = true;
+                    g.openMap();
+                }
+            }
+            cursor();
+            return;
+        }
         if (g.visits.open())
         {
+            if (code == SDLK_SPACE && g.visits.speaker == Busking::club && g.song())
+            {
+                g.gig.begin();
+                return;
+            }
             if (code == SDLK_ESCAPE ||
                 (!g.visits.choosing() && (code == SDLK_RETURN || code == SDLK_KP_ENTER || code == SDLK_e)))
                 g.respondToResident(0);
@@ -406,6 +449,8 @@ struct Session
             case SDL_WINDOWEVENT:
                 if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && !game.map)
                 {
+                    if (game.gig.page == Busking::Live)
+                        game.gig.page = Busking::Break;
                     game.paused = true;
                     cursor();
                 }
@@ -555,6 +600,29 @@ struct Session
             if (mode == "film")
                 key(SDLK_e);
         }
+        if (mode == "encore" || mode == "rights" || mode == "duet" || mode == "concert")
+        {
+            constexpr int id = Busking::club;
+            g.visits.restore(DistrictJournal::bit(id), DistrictJournal::bit(id), DistrictJournal::mask);
+            g.journal.collected = g.visits.met;
+            auto spot = Encounters::spot(id);
+            auto delta = spot.resident - spot.arrival;
+            g.startWalk(spot.resident - delta * (3.1 / delta.length()), std::atan2(delta.x, delta.y));
+            key(SDLK_e);
+            key(SDLK_SPACE);
+            if (mode == "concert")
+                key(SDLK_RETURN);
+            else if (mode != "duet")
+            {
+                key(SDLK_RETURN);
+                for (int i = 0; i < (mode == "rights" ? 16 : 7); ++i)
+                {
+                    g.gig.advance(Busking::target(i) - g.gig.time);
+                    key(Busking::pattern[g.song() - 1][i] == 'R' ? SDLK_RIGHT : SDLK_LEFT);
+                }
+                g.gig.advance(mode == "rights" ? 1. : .09);
+            }
+        }
         if (mode == "workshop" || mode == "trail" || mode == "guide")
         {
             g.onFoot();
@@ -650,6 +718,12 @@ struct Session
                 key(SDLK_z);
             for (int i = 0; i < every; i++)
             {
+                if (mode == "concert" && g.gig.page == Busking::Live)
+                {
+                    int next = g.gig.last + 1;
+                    if (next < Busking::notes && g.gig.time >= Busking::target(next))
+                        key(Busking::pattern[g.song() - 1][next] == 'R' ? SDLK_RIGHT : SDLK_LEFT);
+                }
                 double turn = 0;
                 if (g.race.active)
                 {
