@@ -174,6 +174,21 @@ def residents(file):
     orange = (221, 91, 43, 0)
     ivory = (230, 215, 172, 0)
     storm = (34, 54, 74, 0)
+    # Loaned survey sash. Two reflective bands frame the light meter on the back.
+    reflector = (216, 201, 147, 13)
+    for side in (-1, 1):
+        for i in range(10):
+            t = i / 9.
+            capsule(orange, -.108, side * (.085 + .042*t), .08 + .36*t, .035, .028, .045, 7)
+        capsule(orange, -.05, .13*side, .448, .094, .028, .02)
+    drum(storm, .08, .34, .046, .142, -.138)
+    drum(orange, .103, .31, .034, .123, -.16)
+    for z in (.14, .264):
+        drum(reflector, z, z+.019, .022, .117, -.181)
+    drum(ink, .169, .252, .027, .071, -.185)
+    for j in range(3):
+        drum(indicator, .188, .2+.014*j, .005, .008, -.213, .029*(j-1))
+    part("Meter", (0, 0, .994))
     for outfit in (1, 2, 3):
         panel = (ink, spruce, storm, (125, 47, 38, 0))[outfit]
         accent = (ink, orange, ivory, brass)[outfit]

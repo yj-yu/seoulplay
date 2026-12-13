@@ -7,6 +7,7 @@
 #include "album.h"
 #include "pavilion.h"
 #include "noodles.h"
+#include "homewalk.h"
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "boulevard.h"
@@ -171,6 +172,63 @@ struct Game
     Busking gig;
     Album album;
     Supper supper;
+    HomeWalk home;
+    bool beginHome(int siteId)
+    {
+        if (!walkingFree() || !supper.shared(siteId) || home.policy(siteId))
+            return false;
+        fastTravel(siteId);
+        auto& w = home;
+        w.id = siteId;
+        // Prefer the right shoulder. Test the entire corridor, including
+        // the turn back onto the original resident's mark at the end.
+        for (double lateral : {.86, -.86, .48, -.48, 0.})
+        {
+            w.side = lateral;
+            bool clear = true;
+            for (int i = 0; i <= 92; i++)
+            {
+                w.distance = w.span().length() * i / 92.;
+                auto p = w.point();
+                auto floor = city.world.floorAt(p);
+                if (floor.water || floor.road || !city.world.clear(p, .28, true))
+                {
+                    clear = false;
+                    break;
+                }
+            }
+            if (clear)
+            {
+                w.distance = 1.8;
+                pitch = .214;
+                return true;
+            }
+        }
+        w.stop();
+        return false;
+    }
+    bool besideFriend() const
+    {
+        return home.active() && home.waiting() && inReach(home.point(), 3.2);
+    }
+    bool homeChoice(int option)
+    {
+        if (!home.open())
+            return false;
+        if (!option || home.page == HomeWalk::Result)
+        {
+            if (home.page == HomeWalk::Result)
+                home.stop();
+            else
+                home.page = HomeWalk::Field;
+            paused = false;
+            return false;
+        }
+        auto reward = home.choose(option);
+        dispatch.balance += reward;
+        paused = home.open();
+        return reward != 0;
+    }
     bool atDiner() const
     {
         auto d = sim.walker - Supper::door;
@@ -391,6 +449,17 @@ struct Game
     }
     void talk()
     {
+        if (home.active())
+        {
+            if (besideFriend())
+            {
+                home.page = home.preview ? HomeWalk::Vote : HomeWalk::Trial;
+                paused = true;
+            }
+            else if (home.preview && !home.waiting())
+                home.preview = 3 - home.preview;
+            return;
+        }
         if (atDiner())
         {
             supper.show(visits, hover);
@@ -607,7 +676,8 @@ struct Game
         out << helped << " " << race.best[Neon::id] << " " << receipts << " " << echo.state << " "
             << journal.collected << " " << shelter.save() << "\n";
         out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << " "
-            << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << "\n";
+            << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
+            << home.finished << " " << home.adaptive << "\n";
     }
     void read()
     {
@@ -665,6 +735,10 @@ struct Game
             if (!(in >> meals >> passes))
                 meals = passes = 0;
             supper.restore(meals, passes, visits);
+            unsigned finished = 0, adaptive = 0;
+            if (!(in >> finished >> adaptive))
+                finished = adaptive = 0;
+            home.restore(finished, adaptive, supper);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -729,6 +803,7 @@ struct Game
         gig.page = Busking::Closed;
         album.page = Album::Closed;
         supper.page = Supper::Closed;
+        home.stop();
         communityNotice = 0;
         echo.open = false;
         board = flying = paused = map = false;
@@ -847,6 +922,13 @@ struct Game
         if (!sim.driving && workshop.quick())
             c.sprintScale = 1.2;
         race.advance(sim, c, dt);
+        if (home.active())
+        {
+            if (!walkingFree() || (sim.walker - home.point()).length() > 38.)
+                home.stop();
+            else
+                home.advance(sim.walker, dt);
+        }
         updateStreet(dt);
         tread.step(sim, start, yaw, z, time, dt, brake, weather == 2);
         if (active)
@@ -925,6 +1007,14 @@ struct Game
         double h = sim.ground(p);
         double dist = sim.driving ? (view == 1 ? 11. : 7.16 + .52 * fovKick) : (view == 1 ? 5.7 : 3.6);
         double focus = sim.driving ? 1.03 : 1.22;
+        if (home.open())
+        {
+            Pos p = home.point();
+            double h = city.world.elevation(p);
+            Pos facing = home.axis();
+            camera.view(at(p - facing * 2.94, h + 1.55), at(facing, -.23), aspect, 2.72);
+            return;
+        }
         if (supper.open())
         {
             V table = at(Supper::door, city.world.elevation(Supper::door));

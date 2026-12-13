@@ -54,11 +54,13 @@ with TemporaryDirectory() as work:
     assert display_patch("notice3", 290, 510) == display_patch("weather1", 290, 510)
     # Overhead view, with both bowl interiors clear of text and the animated guest.
     assert len({display_patch(name, 120, 485) for name in ("emptyBowls", "cook", "noodles")}) == 3
+    # Same camera and player, both policies. Compare pavement below the HUD.
+    assert display_patch("movingLight", 410, 600) != display_patch("constantLight", 410, 600)
     prints = list((Path(work) / "SeoulPlay/SeoulPlay/Portraits").glob("*.bmp"))
     assert len(prints) == 25
     assert len({p.read_bytes() for p in prints}) == 25
     assert all(p.stat().st_size == 54+600*400*3 for p in prints)
-    for name in ["invite", "supper", "cook", "bill", "afterSupper", "lens", "proof", "album", "caption", "window", "firstSong", "secondSong", "rights", "broadcast", "streetOnly", "locked", "guide", "quilt", "turn", "studio", "restoration", "film", "offer", "fee", "publicPrint", "privatePrint", "walkMap", "districtWalk", "resident", "reflection", "interviewNotes", "plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
+    for name in ["together", "trial", "vote", "lights", "revisitWalk", "invite", "supper", "cook", "bill", "afterSupper", "lens", "proof", "album", "caption", "window", "firstSong", "secondSong", "rights", "broadcast", "streetOnly", "locked", "guide", "quilt", "turn", "studio", "restoration", "film", "offer", "fee", "publicPrint", "privatePrint", "walkMap", "districtWalk", "resident", "reflection", "interviewNotes", "plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
         snap = Path(work) / f"{name}.ppm"
         assert snap.stat().st_size > 1280 * 720 * 3
         assert len(set(snap.read_bytes()[40::499])) > 100, name

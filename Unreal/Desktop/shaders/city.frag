@@ -1,5 +1,6 @@
 in vec3 P,C,relativePos;in vec2 U;
-uniform int layer,captureEnv,streetPhoto;
+uniform int layer,captureEnv,streetPhoto,walkLights;
+uniform vec3 walkStart,walkEnd,walkPair;
 uniform sampler2D prints,portraits;
 uniform int featured, shelterEnding, servings;
 uniform float braking;
@@ -212,6 +213,30 @@ void main(){
  if(layer==4&&weather==3&&P.x>23990.){
     float edgeGlow=pow(abs(U.y*.5-1.),4.);
     rgb+=mix(vec3(.54,.008,.092),vec3(.006,.32,.56),smoothstep(.4,3.6,U.y))*edgeGlow*(.4+.6*noise(P.xy*1.6));
+ }
+ // Recessed path lamps on the surveyed pedestrian strip. Adaptive lights
+ // follow the two walkers, fading out when neither is nearby.
+ if(layer==0 && walkLights!=0 && n.z>.64 && dist<100.){
+    vec2 span=walkEnd.xy-walkStart.xy;
+    vec2 axis=normalize(span),delta=P.xy-walkStart.xy;
+    float along=dot(delta,axis);
+    float across=abs(dot(delta,vec2(axis.y,-axis.x)));
+    if(along>=0. && along<length(span) && across<1.95){
+        float seam=abs(across-1.06);
+        float lamp=length(vec2(seam,max(0.,abs(fract(along)-.5)-.19)));
+        float edge=1.-smoothstep(.042,.056,lamp);
+        float inset=1.-smoothstep(.059,.087,lamp);
+        float activeLamp=1.;
+        if(walkLights==1){
+            float reach=min(length(P.xy-walkPair.xy),abs(along-walkPair.z));
+            activeLamp=1.-smoothstep(2.7,5.,reach);
+        }
+        vec3 tone=walkLights==1?vec3(.29,.82,.74):vec3(1.,.61,.26);
+        float intensity=walkLights==3?.28:activeLamp;
+        float illumination=weather==3?1.:.18;
+        rgb=mix(rgb,vec3(.021,.029,.03),inset);
+        rgb+=tone*intensity*(edge*1.42+illumination*(.17*exp(-lamp*6.)+.033*exp(-seam*2.)));
+    }
  }
  float fog=1.-exp(-pow(max(0.,dist-55.)*(weather==2?.00108:weather==3?.00142:.000365),1.96));
  fog=max(fog,smoothstep(1280.,1910.,dist));

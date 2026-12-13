@@ -145,7 +145,9 @@ struct Session
         auto& g = game;
         auto& meal = g.supper;
         bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER;
-        if (code == SDLK_ESCAPE || (meal.page == Supper::Memory && enter))
+        if (code == SDLK_TAB && meal.page == Supper::Memory)
+            g.beginHome(meal.guest);
+        else if (code == SDLK_ESCAPE || (meal.page == Supper::Memory && enter))
         {
             if (meal.page == Supper::Guests)
             {
@@ -189,8 +191,33 @@ struct Session
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             return;
         }
+        if (g.home.open())
+        {
+            if (code == SDLK_ESCAPE || (g.home.page == HomeWalk::Result &&
+                                        (code == SDLK_RETURN || code == SDLK_KP_ENTER || code == SDLK_e)))
+                g.homeChoice(0);
+            else if (g.home.page != HomeWalk::Result && (code == SDLK_1 || code == SDLK_2))
+            {
+                if (g.homeChoice(code == SDLK_1 ? 1 : 2) && !capturing)
+                    g.write();
+            }
+            cursor();
+            return;
+        }
         if (g.supper.open())
             return supperKey(code);
+        if (code == SDLK_TAB && !g.gig.open() &&
+            ((g.visits.open() && !g.visits.choosing()) || g.studioConversation()))
+        {
+            g.beginHome(g.portraitSite());
+            cursor();
+            return;
+        }
+        if (g.home.active() && !g.map && !g.paused && code == SDLK_BACKSPACE)
+        {
+            g.home.stop();
+            return;
+        }
         if (g.album.page != Album::Closed)
             return albumKey(code);
         if (code == SDLK_l && g.walkingFree() && !g.gig.open())
@@ -779,6 +806,38 @@ struct Session
             g.onFoot();
             if (mode == "shelter")
                 key(SDLK_e);
+        }
+        if ((mode == "together" || mode == "trial" || mode == "vote" || mode == "lanterns" ||
+             mode == "along") &&
+            site >= DistrictStart)
+        {
+            const auto bit = DistrictJournal::bit(site);
+            g.visits.restore(bit, 0, bit);
+            g.supper.restore(bit, bit, g.visits);
+            g.startWalk(Encounters::spot(site).arrival, 0);
+            if (!g.beginHome(site))
+                throw std::runtime_error("Home walk unavailable");
+            auto go = [&](int frames) {
+                for (int i = 0; i < frames && !g.besideFriend(); i++)
+                    g.tick({1., 0., g.look, false}, 0, 1. / 60.);
+            };
+            g.pitch = .24;
+            go(mode == "together" ? 135 : 360);
+            if (mode != "together")
+            {
+                key(SDLK_e);
+                if (mode != "trial")
+                {
+                    key(SDLK_1);
+                    go(mode == "along" ? 80 : 360);
+                    if (mode != "along")
+                    {
+                        key(SDLK_e);
+                        if (mode == "lanterns")
+                            key(SDLK_2);
+                    }
+                }
+            }
         }
         if ((mode == "resident" || mode == "districtWalk" || mode == "walkMap") && site >= DistrictStart)
         {

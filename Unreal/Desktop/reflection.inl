@@ -58,6 +58,18 @@ void surfacePass(const Game& g)
     prepare(city, g);
     lightStreet(city);
     city.set("cycle", g.flow.elapsed);
+    int block = Encounters::nearby(g.positionNow());
+    int lights = g.home.policy(block);
+    if (g.home.active() && block == g.home.id)
+        lights = g.home.page == HomeWalk::Result ? lights : g.home.preview ? g.home.preview : 3;
+    city.set("walkLights", lights);
+    if (lights)
+    {
+        const auto& spot = Encounters::spot(block);
+        city.set("walkStart", at(spot.arrival));
+        city.set("walkEnd", at(spot.resident));
+        city.set("walkPair", V{g.sim.walker.x, -g.sim.walker.y, g.home.active() ? g.home.distance : -10.});
+    }
     city.set("wall", 0);
     city.set("office", 1);
     city.set("asphalt", 6);

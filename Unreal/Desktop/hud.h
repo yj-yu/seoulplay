@@ -291,6 +291,13 @@ struct HUD
         if (walking)
         {
             int choice = g.visits.answer(site);
+            int lights = g.home.policy(site);
+            if (choice)
+                text(lights == 1             ? "귀갓길   /   맞춤등"
+                     : lights == 2           ? "귀갓길   /   상시등"
+                     : g.supper.shared(site) ? "귀갓길 동행 가능"
+                                             : "두 그릇 초대 가능",
+                     r, base + 412, 15, lime);
             text(choice ? "내가 건넨 말" : "주민과의 만남", r, base + 472, 17, cyan);
             text(choice ? Encounters::story(site).answer[choice - 1] : "하늘색 표식에서 E / LB", r, base + 512,
                  15);
@@ -1326,11 +1333,13 @@ struct HUD
                 text(names[site], l + 11, t + 19, 15, chosen ? dark : muted);
                 text(Encounters::story(site).name, l + 150, t + 14, 21, chosen ? dark : met ? white : muted, 1);
                 if (q.shared(site))
-                    disk({l + 88, t + 27}, 4, chosen ? dark : lime);
+                    disk({l + 88, t + 27}, 4, chosen ? dark : g.home.policy(site) ? cyan : lime);
             }
             text(!g.visits.answer(id) ? print("먼저 %s에서 만나 대답해 보세요.", names[id])
                  : q.shared(id)
-                     ? "함께 먹은 날의 대화를 다시 봅니다. 추가 결제는 없습니다."
+                     ? (g.home.policy(id)
+                            ? "귀갓길 동행 완료   /   지도에서 이웃의 동네를 다시 찾아가세요."
+                            : "추억을 열고 TAB / RB를 누르면 이웃과 귀갓길을 함께 걸을 수 있어요.")
                      : print("내가 건넨 말     %s", Encounters::story(id).answer[g.visits.answer(id) - 1]),
                  x + 35, y + 423, 19, cyan);
             text("방향키   선택", x + 35, y + 481, 18, muted);
@@ -1374,7 +1383,9 @@ struct HUD
                 bool memory = q.page == Supper::Memory;
                 text(memory ? q.later(id) : Supper::stories[id - DistrictStart].news[g.visits.answer(id) - 1],
                      x + 36, y + 70, 21);
-                text(memory ? "ENTER / A    초대 명단      M / Y    이웃 동네 지도"
+                text(memory ? (g.home.policy(id)
+                                   ? "ENTER / A    초대 명단      M / Y    조명 보러 가기"
+                                   : "TAB / RB    귀갓길 동행      M / Y    지도      ENTER / A    명단")
                             : "ENTER / A    같이 국수 만들기",
                      x + 36, y + 133, 19, lime);
                 if (memory)
@@ -1482,8 +1493,93 @@ struct HUD
         for (double side : {-1., 1.})
             line({px, py + 10}, {px + side * 8, py + 3}, 3, color);
     }
+    void walkingTogether(const Game& g)
+    {
+        auto& w = g.home;
+        double mid = width * .5;
+        auto name = Encounters::story(w.id).name;
+        bool done = w.page == HomeWalk::Result;
+        bool vote = w.page == HomeWalk::Vote;
+        if (w.open())
+        {
+            double x = mid - 477, y = height - (done ? 215 : 310);
+            box(x, y, 954, height - y - 32, 0x0b1b24fa, 7);
+            box(x + 7, y, 954, 3, amber);
+            text(name, x + 33, y + 18, 26);
+            text(print("%s    /    귀갓길 동행", names[w.id]), x + 139, y + 25, 18, cyan);
+            text(done   ? "시범 운영 확정"
+                 : vote ? "두루보행 조합    /    최종 투표"
+                        : "두루보행 조합    /    조명 시연",
+                 x + 920, y + 26, 17, amber, 1);
+            if (done)
+            {
+                text(w.outcome(w.id), x + 33, y + 66, 21);
+                text(print("%s    /    조사비  +5,000원", w.policy(w.id) == 1 ? "맞춤등" : "상시등"), x + 33,
+                     y + 125, 20, lime);
+                text("ENTER / A    걷기", x + 919, y + 126, 18, white, 1);
+                return;
+            }
+            bool linked = g.supper.passes & DistrictJournal::bit(w.id);
+            text(vote ? (w.preview == 1
+                             ? (linked ? "식권에 귀갓길 기록을 잇겠대요. 편하긴 한데, 밥 먹은 곳까지 보이겠죠?"
+                                       : "밥 먹을 땐 기록을 안 남겼죠. 이 불을 쓰면 집에 가는 시간은 남아요.")
+                             : "뒤에 오는 사람도 잘 보이겠죠. 저 창문까지 빛이 닿네요.")
+                      : HomeWalk::stories[w.id - DistrictStart].question,
+                 x + 33, y + 66, 21);
+            for (int i = 0; i < 2; i++)
+            {
+                double l = x + 33 + i * 451;
+                box(l, y + 113, 435, 90, 0x1d323dff, 4);
+                text(i ? "2 / X    상시등" : "1 / A    AI 맞춤등", l + 19, y + 127, 21, i ? amber : cyan);
+                text(i ? "누구나 이용   ·   밤새 창가에 빛이 남음" : "등록자 주변만 점등   ·   이동 시간 기록",
+                     l + 19, y + 167, 17);
+            }
+            text(vote ? "이 동네에 남길 조명을 고르세요. 선택은 저장됩니다."
+                      : "다음 구간에서 시험할 조명을 고르세요. 끝에서 바꿀 수 있어요.",
+                 x + 33, y + 227, 17, lime);
+            text("ESC / B    돌아가기", x + 918, y + 226, 17, muted, 1);
+            return;
+        }
+        double x = width - 406;
+        auto delta = w.point() - g.sim.walker;
+        double gap = delta.length();
+        bool ready = g.besideFriend();
+        box(x, 32, 367, 166, dark, 7);
+        box(x, 32, 4, 166, amber);
+        text("귀갓길 동행", x + 23, 47, 23);
+        text(names[w.id], x + 343, 52, 17, amber, 1);
+        text(!w.preview       ? "첫 구간    /    중간 지점까지"
+             : w.preview == 1 ? "시연    /    AI 맞춤등"
+                              : "시연    /    상시등",
+             x + 23, 88, 18, cyan);
+        box(x + 24, 126, 315, 5, 0x405161ff);
+        box(x + 24, 126, 315 * w.distance / w.span().length(), 5, amber);
+        text("BACKSPACE / B    동행 마치기", x + 23, 150, 16, muted);
+        if (!ready)
+        {
+            auto& c = g.camera;
+            V d = at(w.point(), g.city.world.elevation(w.point()) + 2.1) - c.eye;
+            double depth = c.front.dot(d), dx = c.across.dot(d),
+                   scale = height * .5 * c.scale / std::max(.5, depth);
+            double px =
+                depth < .5 ? (dx > 0 ? width - 119. : 119.) : std::clamp(mid + dx * scale, 119., width - 119.);
+            double py =
+                depth < .5 ? height * .5 : std::clamp(height * .5 - c.up.dot(d) * scale, 233., height - 208.);
+            box(px - 87, py - 30, 174, 34, dark, 4);
+            text(print("%s    %.1f m", name, gap), px, py - 24, 17, cyan, .5);
+        }
+        box(mid - 306, height - 88, 612, 50, dark, 6);
+        text(ready         ? (w.preview ? "E / LB    조명 결정하기" : "E / LB    함께 멈춰 이야기하기")
+             : gap >= 5.5  ? "동행이 기다리고 있어요. 가까이 다가가세요."
+             : w.waiting() ? "동행 옆으로 다가가세요."
+             : w.preview   ? "E / LB    조명 바꿔 보기"
+                           : "바닥등을 따라 나란히 걸어보세요.",
+             mid, height - 75, 20, ready ? lime : white, .5);
+    }
     void foot(const Game& g)
     {
+        if (g.home.active())
+            return walkingTogether(g);
         auto& q = g.shelter;
         double mid = width * .5;
         int nearId = g.neighbour();
@@ -1857,6 +1953,12 @@ struct HUD
     }
     void draw(const Game& g)
     {
+        if (g.home.open())
+        {
+            walkingTogether(g);
+            flush();
+            return;
+        }
         if (g.supper.open())
         {
             supperView(g);
@@ -1870,8 +1972,13 @@ struct HUD
             {
                 double x = width * .5 - 456;
                 box(x, 30, 912, 79, dark, 5);
-                text("두 그릇    /    그날 저녁", x + 23, 40, 16, amber);
-                text(g.supper.later(id), x + 23, 69, 19, white);
+                int mode = g.home.policy(id);
+                text(mode ? (mode == 1 ? "귀갓길 동행    /    맞춤등" : "귀갓길 동행    /    상시등")
+                          : "두 그릇    /    그날 저녁",
+                     x + 23, 40, 16, amber);
+                if (!mode)
+                    text("TAB / RB    귀갓길 동행", x + 884, 40, 16, lime, 1);
+                text(mode ? g.home.outcome(id) : g.supper.later(id), x + 23, 69, 19, white);
             }
         }
         if (g.studio.open())
@@ -2011,7 +2118,7 @@ struct HUD
         if (!s.driving && !g.flying)
         {
             foot(g);
-            if (g.walkingFree())
+            if (g.walkingFree() && !g.home.active())
             {
                 box(36, 119, 237, 39, dark, 7);
                 text("I / RB    공방      L    사진첩", 51, 129, 16, cyan);

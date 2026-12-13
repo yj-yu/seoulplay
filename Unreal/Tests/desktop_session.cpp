@@ -678,7 +678,9 @@ int main(int argc, char** argv)
         std::ifstream saved13(g.save);
         std::string alpha13((std::istreambuf_iterator<char>(saved13)), {});
         saved13.close();
-        auto alpha19 = alpha13.substr(0, alpha13.rfind(' '));
+        auto alpha20 = alpha13.substr(0, alpha13.rfind(' '));
+        alpha20.resize(alpha20.rfind(' '));
+        auto alpha19 = alpha20.substr(0, alpha20.rfind(' '));
         alpha19.resize(alpha19.rfind(' '));
         auto alpha16 = alpha19.substr(0, alpha19.rfind(' '));
         auto alpha15 = alpha16.substr(0, alpha16.rfind(' '));
@@ -1171,8 +1173,8 @@ int main(int argc, char** argv)
         {
             std::ifstream file(g.save);
             std::string prior((std::istreambuf_iterator<char>(file)), {});
-            prior.resize(prior.rfind(' '));
-            prior.resize(prior.rfind(' '));
+            for (int n = 0; n < 4; ++n)
+                prior.resize(prior.rfind(' '));
             std::ofstream(g.save) << prior << "\n";
             g.read();
             assert(!g.supper.total() && g.visits.count() == 25 && g.album.total() == 25);
@@ -1279,6 +1281,124 @@ int main(int argc, char** argv)
                 }
             }
             std::cout << "Verified supper for 25 residents, cooking, payment, revisit and Alpha 19 restore\n";
+        }
+        // Alpha 20 ends at the two supper masks. All trials are transient.
+        {
+            std::ifstream file(g.save);
+            std::string prior((std::istreambuf_iterator<char>(file)), {});
+            prior.resize(prior.rfind(' '));
+            prior.resize(prior.rfind(' '));
+            std::ofstream(g.save) << prior << "\n";
+            auto& w = g.home;
+            w.finished = w.adaptive = ~0u;
+            g.read();
+            assert(g.supper.meals == 3 && g.supper.passes == 1 && !w.finished && !w.adaptive);
+            w.restore(1, ~0u, g.supper);
+            assert(w.finished == 1 && w.adaptive == 1);
+            w.restore(0, 0, g.supper);
+            assert(!g.beginHome(DistrictStart + 2));
+            g.hide = false;
+            g.weather = 3;
+            auto funds = g.dispatch.balance;
+            g.visitDiner();
+            walkTo(15, .25);
+            press(SDLK_e);
+            assert(g.supper.page == Supper::Guests);
+            for (int n = 0; n < 25 && g.supper.guest != DistrictStart; ++n)
+                press(SDLK_RIGHT);
+            press(SDLK_RETURN);
+            assert(g.supper.page == Supper::Memory);
+            button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+            assert(w.active() && !g.supper.open() && !g.paused);
+            auto friendId = w.id;
+            for (int i = 0; i < 120; i++)
+                g.tick({}, 0, 1. / 60.);
+            assert(!w.waiting() && w.distance < 3);
+            press(SDLK_e);
+            assert(!g.paused);
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!w.active() && !w.finished);
+            approach(friendId);
+            press(SDLK_TAB);
+            assert(w.id == friendId);
+            press(SDLK_4);
+            assert(!w.active() && !w.finished);
+            g.supper.restore(DistrictJournal::mask, 1, g.visits);
+            auto walkLeg = [&]() {
+                for (int frame = 0; frame < 360 && !g.besideFriend(); ++frame)
+                {
+                    auto p = w.point();
+                    auto floor = g.city.world.floorAt(p);
+                    assert(!floor.water && !floor.road && g.city.world.clear(p, .24, true));
+                    g.tick({1., 0., g.look, false}, 0, 1. / 60.);
+                    assert((w.point() - p).length() < .07);
+                }
+                if (!g.besideFriend())
+                    std::cerr << "Blocked walk " << w.id << " at " << w.distance << std::endl;
+                assert(g.besideFriend());
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                assert(g.paused && w.open());
+            };
+            for (int id = DistrictStart; id < SiteCount; ++id)
+            {
+                if (!g.beginHome(id))
+                {
+                    std::cerr << "No clear side for " << id << std::endl;
+                    assert(false);
+                }
+                if (id == 24)
+                    snap("together");
+                walkLeg();
+                assert(w.page == HomeWalk::Trial);
+                if (id == 24)
+                    snap("trial");
+                press(SDLK_ESCAPE);
+                assert(!g.paused && w.active());
+                press(SDLK_e);
+                if (id % 2)
+                    press(SDLK_2);
+                else
+                    button(SDL_CONTROLLER_BUTTON_A);
+                assert(w.preview == (id % 2 ? 2 : 1) && !g.paused && !w.policy(id));
+                auto first = w.preview;
+                if (id == 24)
+                    snap("movingLight");
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                assert(w.preview == 3 - first);
+                if (id == 24)
+                    snap("constantLight");
+                press(SDLK_e);
+                assert(w.preview == first);
+                walkLeg();
+                assert(w.page == HomeWalk::Vote);
+                if (id == 24)
+                    snap("vote");
+                if (id % 2)
+                    press(SDLK_1);
+                else
+                    button(SDL_CONTROLLER_BUTTON_X);
+                funds += HomeWalk::reward;
+                assert(w.page == HomeWalk::Result && w.policy(id) == (id % 2 ? 1 : 2));
+                assert(g.dispatch.balance == funds && !g.beginHome(id));
+                if (id == 24)
+                    snap("lights");
+                press(SDLK_1);
+                assert(g.dispatch.balance == funds);
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(!w.active() && !g.paused);
+                restored.read();
+                assert(restored.home.policy(id) == w.policy(id) && restored.dispatch.balance == funds);
+            }
+            assert(w.finished == DistrictJournal::mask);
+            g.fastTravel(24);
+            approach(24);
+            assert(w.policy(24) == 2);
+            snap("revisitWalk");
+            press(SDLK_TAB);
+            assert(!w.active() && g.visits.open());
+            std::cout
+                << "Verified all 25 walks, both trials, changed votes, reward, return and Alpha 20 migration"
+                << std::endl;
         }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();

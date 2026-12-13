@@ -9,6 +9,7 @@ bool recycled = g.visits.answer(Workshop::cutter) == 2;
 bool buttons = g.visits.answer(Workshop::mender) == 2;
 constexpr V coat[] = {{.018, .024, .047}, {.81, .152, .041}, {.16, .492, .50}, {.95, .64, .32}};
 bool seated = g.supper.seated();
+bool strolling = g.home.active() && !fitting;
 int district = fitting ? -1 : seated ? g.supper.guest : Encounters::nearby(s.player());
 const int residents = int(g.street.people.size());
 for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.size()); ++index)
@@ -20,7 +21,7 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
         continue;
     bool witness = index == -5;
     bool self = index == -4;
-    bool guitarist = witness && !seated && district == Busking::club;
+    bool guitarist = witness && !seated && !strolling && district == Busking::club;
     int role = index + 3;
     Sidewalk::Resident fixed;
     if (g.album.page == Album::Lens && !witness &&
@@ -31,7 +32,7 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
     if (self)
     {
         if (s.driving ||
-            (!shadow && (g.shelter.open() || g.visits.open() || g.studioConversation() ||
+            (!shadow && (g.home.open() || g.shelter.open() || g.visits.open() || g.studioConversation() ||
                          g.request.phase == Request::Offer || (!fitting && !g.flying && g.view == 2))))
             continue;
         fixed.point = s.walker;
@@ -57,6 +58,15 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
         fixed.yaw = std::atan2(d.x, d.y);
         fixed.seed = Encounters::seed(district);
         fixed.clock = g.time + district + (g.gig.open() ? g.gig.time : 0.);
+        if (strolling)
+        {
+            fixed.point = g.home.point();
+            fixed.h = g.city.world.elevation(fixed.point);
+            auto axis = g.home.axis();
+            fixed.yaw = std::atan2(axis.x, axis.y) + (g.home.open() ? 3.14159265 : 0.);
+            fixed.stride = g.home.distance * 2.85;
+            fixed.gait = g.home.open() ? 0. : g.home.gait;
+        }
         if (seated)
         {
             fixed.point = Supper::seat;
@@ -115,7 +125,10 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
                         ((s.walker - r.point).length() < 4 && !s.driving))
             : !commuter && g.request.phase == Request::Offer && r.seed == g.request.speaker;
     auto delta = s.walker - r.point;
-    double yaw = talking && !seated && !(witness && g.album.page == Album::Lens) ? std::atan2(delta.x, delta.y) : r.yaw;
+    double yaw = talking && (!strolling || (g.home.waiting() && !g.home.open())) && !seated &&
+                         !(witness && g.album.page == Album::Lens)
+                     ? std::atan2(delta.x, delta.y)
+                     : r.yaw;
     auto root = Mat::model(r.point, r.h + .021 + .024 * r.gait * std::cos(r.stride * 2), yaw) *
                 Mat::axes({size, 0, 0}, {0, size, 0}, {0, 0, size});
     const int identity = Request::identity(r.seed);
@@ -136,9 +149,9 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
     };
     V waist = models.at("LocalBody0").pivot;
     Mat torso =
-        joint(self && outfit ? "Shell"
-              : slim         ? "Body1"
-                             : "Body0",
+        joint(((self && outfit) || (witness && strolling)) ? "Shell"
+              : slim                                       ? "Body1"
+                                                           : "Body0",
               root, {}, -.04 * r.gait + .012 * std::sin(r.clock * 2.5), .052 * r.gait * std::sin(r.stride));
     double rhythm = 6.283185307 * (g.gig.open() ? g.gig.time : g.time) / Busking::beat;
     if (guitarist)
@@ -157,6 +170,8 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
           talking ? 0. : r.glance);
     if (witness)
     {
+        if (strolling && !bot)
+            draw("LocalMeter", torso);
         if (district == 9 || district == 11 || district == 13 || district == 16 || district == 23 || district == 30 || district == 32)
             draw("LocalSpecs",head);
         if (district == 28 || district == 19)
@@ -170,7 +185,7 @@ for (int index = district >= 0 ? -5 : -4; index < residents + int(g.crossing.siz
         if (district == 10 || district == 11 || district == 14 || district == 22 || district == 23 ||
             district == 24 || district == 26 || district == 30 || district == 31)
             draw("LocalPass",torso);
-        if (district == Workshop::hiker)
+        if (district == Workshop::hiker && !strolling)
             draw("LocalGear1",torso);
     }
     for (std::string side : {"L", "R"})

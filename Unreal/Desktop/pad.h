@@ -39,6 +39,22 @@ struct Pad
             return SDLK_UNKNOWN;
         if (game.map && game.walkingFree() && event.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
             return SDLK_d;
+        if (game.home.open())
+        {
+            if (event.button == SDL_CONTROLLER_BUTTON_A)
+                return game.home.page == HomeWalk::Result ? SDLK_RETURN : SDLK_1;
+            if (event.button == SDL_CONTROLLER_BUTTON_X)
+                return SDLK_2;
+            if (event.button == SDL_CONTROLLER_BUTTON_B)
+                return SDLK_ESCAPE;
+            return SDLK_UNKNOWN;
+        }
+        if (event.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER &&
+            (game.supper.page == Supper::Memory || game.studioConversation() ||
+             (game.visits.open() && !game.visits.choosing() && !game.gig.open())))
+            return SDLK_TAB;
+        if (game.home.active() && !game.paused && !game.map && event.button == SDL_CONTROLLER_BUTTON_B)
+            return SDLK_BACKSPACE;
         if (game.supper.open())
         {
             switch (event.button)
