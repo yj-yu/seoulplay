@@ -1,0 +1,261 @@
+#pragma once
+#include "city.h"
+struct Renderer
+{
+    Program city{"city"}, scene{"actor"}, sky{"sky"}, depth{"shadow", false};
+    struct Model
+    {
+        Geometry geo;
+        V pivot;
+    };
+    std::map<std::string, Model> models;
+    GLuint sunmap = 0, frame = 0, color = 0, z = 0, blank = 0;
+    int w = 0, h = 0, res;
+    V sun;
+    Mat light;
+    static constexpr V paints[] = {{.017, .098, .49},  {.91, .135, .016}, {.81, .818, .735},
+                                   {.021, .024, .036}, {.42, .012, .02},  {.012, .26, .215}};
+    Renderer(int size) : res(size)
+    {
+        GenVertexArrays(1, &blank);
+        asset(0, "SeoulWall");
+        asset(1, "SeoulOffice");
+        asset(5, "Plate");
+        asset(6, "asphalt");
+        asset(7, "signs");
+        asset(8, "font", true);
+        asset(9, "SeoulMap");
+        asset(10, "trees");
+        GenFramebuffers(1, &frame);
+        GenFramebuffers(1, &sunmap);
+        BindFramebuffer(GL_FRAMEBUFFER, sunmap);
+        auto map = texture(2, res, res, GL_DEPTH_COMPONENT32F);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, map, 0);
+        glReadBuffer(GL_NONE);
+        glDrawBuffer(GL_NONE);
+        validate();
+        BindFramebuffer(GL_FRAMEBUFFER, 0);
+        auto data = bytes("Desktop/data/vehicles.bin");
+        size_t i = 0;
+        while (i < data.size())
+        {
+            if (i + 40 > data.size())
+                throw std::runtime_error("Asset header");
+            std::string name((const char*)data.data() + i, 24);
+            name.resize(name.find('\0'));
+            Model& m = models[name];
+            float pivot[3];
+            std::memcpy(pivot, &data[i + 24], 12);
+            m.pivot = {pivot[0], pivot[1], pivot[2]};
+            auto& g = m.geo;
+            std::memcpy(&g.count, &data[i + 36], 4);
+            i += 40;
+            if (g.count <= 0 || g.count > 1000000 || i + g.count * 36 > data.size())
+                throw std::runtime_error("Mesh size");
+            g.start();
+            BufferData(GL_ARRAY_BUFFER, g.count * 36, data.data() + i, GL_STATIC_DRAW);
+            g.attrib(0, 3, 0, 36);
+            g.attrib(1, 3, 12, 36);
+            g.attrib(2, 2, 24, 36);
+            g.attrib(3, 4, 32, 36, GL_UNSIGNED_BYTE);
+            i += g.count * 36;
+        }
+    }
+    void validate()
+    {
+        if (CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            throw std::runtime_error("OpenGL framebuffer incomplete");
+    }
+    void resize(int width, int height)
+    {
+        if (w == width && h == height)
+            return;
+        w = width;
+        h = height;
+        BindFramebuffer(GL_FRAMEBUFFER, frame);
+        if (color)
+        {
+            glDeleteTextures(1, &color);
+            glDeleteTextures(1, &z);
+        }
+        color = texture(3, w, h, GL_RGBA16F);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        z = texture(4, w, h, GL_DEPTH_COMPONENT32F);
+        FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
+        FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, z, 0);
+        validate();
+    }
+    void prepare(Program& shader, const Game& g)
+    {
+        shader.use();
+        shader.set("vp", g.camera.vp);
+        shader.set("eye", g.camera.eye);
+        shader.set("sun", sun);
+        shader.set("light", light);
+        shader.set("weather", g.weather);
+        shader.set("time", g.time);
+        shader.set("shadow", 2);
+    }
+    void actors(const Game& g, bool shadow)
+    {
+        auto& s = g.sim;
+        Program& shader = shadow ? depth : scene;
+        if (!shadow)
+        {
+            prepare(scene, g);
+            scene.set("plate", 5);
+        }
+        auto draw = [&](const std::string& key, const Mat& model) {
+            shader.set("model", model);
+            auto& geo = models.at(key).geo;
+            BindVertexArray(geo.vao);
+            glDrawArrays(GL_TRIANGLES, 0, geo.count);
+        };
+        auto car = [&](Mat base, int paint, double roll, double steer, bool brake) {
+            if (!shadow)
+            {
+                scene.set("paint", paints[paint]);
+                scene.set("braking", brake ? 1. : 0.);
+            }
+            draw("Coupe", base);
+            for (int i = 0; i < 4; i++)
+            {
+                double angle = i < 2 ? steer * .41 : 0, si = std::sin(angle), co = std::cos(angle);
+                Mat local = Mat::axes({co, si, 0}, {-si, co, 0}, Up,
+                                      {i < 2 ? 1.425 : -1.425, (i % 2 ? -1 : 1) * (i < 2 ? .88 : .902), .355});
+                draw("Wheel", base * local * Mat::rotate(-roll));
+            }
+        };
+        for (auto& c : g.flow.cars)
+        {
+            V p = at(c.p, c.h);
+            if (!g.camera.visible(p, shadow ? 32 : 6))
+                continue;
+            if (shadow && (c.p - g.positionNow()).length() > 130)
+                continue;
+            Mat m = Mat::model(c.p, c.h + .018, c.yaw, std::atan2(c.path.h1 - c.path.h0, c.path.len));
+            if (c.bus)
+                draw("Bus", m);
+            else
+                car(m, c.paint, c.roll, 0, c.speed < c.cruise - 1);
+        }
+        auto nose = forward(s.yaw) * 1.425;
+        if ((s.car - g.positionNow()).length() < 550)
+        {
+            double slope = std::atan2(s.map.height(s.car + nose) - s.map.height(s.car - nose), 2.85);
+            if (shadow || g.view != 2 || !s.driving || g.flying)
+                car(Mat::model(s.car, s.map.height(s.car) + .018, s.yaw, std::clamp(slope, -.3, .3)), g.paint,
+                    s.roll, s.steer, g.brake);
+        }
+        if (!shadow && g.ghost.current)
+        {
+            auto& replay = *g.ghost.current;
+            double range = (s.car - replay.p).length();
+            if (range > 2.8 && range < 245 && g.city.world.find(tileOf(replay.p)))
+            {
+                scene.set("ghost", 1);
+                car(Mat::model(replay.p, s.map.height(replay.p) + .03, replay.yaw), 0, 0, 0, false);
+                scene.set("ghost", 0);
+            }
+        }
+        if (!s.driving && (shadow || g.view != 2 || g.flying))
+        {
+            double amount = std::min(1., s.walkSpeed * .215);
+            Mat root = Mat::model(
+                s.walker, s.map.height(s.walker) + amount * .046 * std::abs(std::sin(s.stride)), s.heading);
+            auto pivot = [&](std::string name) { return models.at("Rider" + name).pivot; };
+            auto limb = [&](std::string key, const Mat& parent, V origin, double angle) {
+                Mat model = parent * Mat::rotate(angle, pivot(key) - origin);
+                draw("Rider" + key, model);
+                return model;
+            };
+            auto coat = limb("Jacket", root, {}, -.12 * amount);
+            limb("Helmet", coat, pivot("Jacket"), .08 * amount);
+            for (std::string side : {"L", "R"})
+            {
+                double phase = side == "L" ? s.stride : s.stride + 3.14159;
+                double step = std::sin(phase) * amount, bend = std::max(.0, -std::cos(phase)) * amount;
+                auto hip = limb("Hip" + side, root, {}, .55 * step + .19 * bend);
+                auto knee = limb("Knee" + side, hip, pivot("Hip" + side), -.83 * bend);
+                limb("Boot" + side, knee, pivot("Knee" + side), -.4 * step + .46 * bend);
+                auto arm = limb("Arm" + side, coat, pivot("Jacket"), -.49 * step);
+                limb("Glove" + side, arm, pivot("Arm" + side), .16 + .43 * amount);
+            }
+        }
+    }
+    void render(Game& g, int width, int height)
+    {
+        resize(width, height);
+        g.aim(double(w) / h);
+        auto& cam = g.camera;
+        auto& blocks = g.city.resident;
+        V center = at(g.positionNow(), g.city.world.elevation(g.positionNow()));
+        sun = (g.weather == 1 ? V{-.84, -.34, .31} : V{-.61, -.57, .91}).norm();
+        V r = sun.cross(Up).norm();
+        double span = g.flying ? 1024. : 153.;
+        light = Mat::rows(r * (1 / span), r.cross(sun) * (1 / span), sun * (-1. / 1300), center);
+        glEnable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+        BindFramebuffer(GL_FRAMEBUFFER, sunmap);
+        glViewport(0, 0, res, res);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        depth.use();
+        depth.set("light", light);
+        depth.set("model", Mat::axes());
+        for (auto& [k, m] : blocks)
+        {
+            auto d = m->center - center;
+            if (d.dot(d) > std::pow(span + 570, 2))
+                continue;
+            for (int i : {Wall, Office, Solid, Asphalt})
+                m->batches[i].draw();
+        }
+        depth.set("trees", 10);
+        depth.set("cutout", 1);
+        for (auto& [k, m] : blocks)
+            if ((m->center - center).dot(m->center - center) < std::pow(span + 490, 2))
+                m->batches[Count + 1].draw();
+        depth.set("cutout", 0);
+        actors(g, true);
+        BindFramebuffer(GL_FRAMEBUFFER, frame);
+        glViewport(0, 0, w, h);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        prepare(city, g);
+        city.set("wall", 0);
+        city.set("office", 1);
+        city.set("asphalt", 6);
+        city.set("signs", 7);
+        city.set("trees", 10);
+        city.set("chassis", at(g.sim.car, g.sim.map.height(g.sim.car)));
+        city.set("axis", at(forward(g.sim.yaw)));
+        for (auto& [k, m] : blocks)
+        {
+            if (!cam.visible(m->center, 490))
+                continue;
+            auto d = m->center - cam.eye;
+            for (int i = 0; i <= Count + 1; i++)
+            {
+                if (i == Count && d.dot(d) > 970 * 970)
+                    continue;
+                city.set("layer", i);
+                m->batches[i].draw();
+            }
+        }
+        actors(g, false);
+        glDisable(GL_DEPTH_TEST);
+        BindFramebuffer(GL_FRAMEBUFFER, 0);
+        prepare(sky, g);
+        sky.set("frame", 3);
+        sky.set("depth", 4);
+        sky.set("front", cam.front);
+        sky.set("across", cam.across * (cam.aspect / cam.scale));
+        sky.set("up", cam.up * (1. / cam.scale));
+        BindVertexArray(blank);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+};

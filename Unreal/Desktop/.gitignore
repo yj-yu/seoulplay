@@ -1,0 +1,6 @@
+data/
+SeoulPlay
+*.exe
+*.dll
+__pycache__/
+build/

@@ -1,0 +1,357 @@
+#pragma once
+#include "Metro.h"
+
+namespace Metro
+{
+struct Gate
+{
+    Pos p;
+    double radius = 10;
+};
+struct Course
+{
+    int site;
+    const char* title;
+    double gold;
+    Pos start;
+    std::vector<Gate> gates;
+};
+// Anchored on surveyed road centrelines. Bridge gates alternate lanes.
+inline const Course& course(int id)
+{
+    static const Course routes[] = {{2,
+                                     "HANNAM  /  SLALOM",
+                                     22,
+                                     {3266.8, -4595.7},
+                                     {{{3207.5, -4518.9}, 6},
+                                      {{3144.6, -4418.7}, 5},
+                                      {{3069.6, -4332.4}, 5},
+                                      {{3009.7, -4236.1}, 5},
+                                      {{2917.1, -4124.3}, 7}}},
+                                    {3,
+                                     "GANGNAM  /  EXPRESS",
+                                     48,
+                                     {4387.4, -7660.7},
+                                     {{{4434.9, -7783}},
+                                      {{4528.7, -8027.9}},
+                                      {{4621.3, -8267.3}},
+                                      {{4713.9, -8512.2}},
+                                      {{4803.3, -8756.9}},
+                                      {{4897.3, -8997.9}},
+                                      {{4952, -9117.1}},
+                                      {{5029.6, -9219}},
+                                      {{5116.3, -9322.7}}}},
+                                    {4,
+                                     "YEOUIDO  /  SWITCH",
+                                     34,
+                                     {-4739.3, -5006.7},
+                                     {{{-4654.8, -5112.2}},
+                                      {{-4571.9, -5215.6}},
+                                      {{-4409.1, -5418.2}},
+                                      {{-4352, -5477.9}, 14},
+                                      {{-4312.1, -5498.8}},
+                                      {{-4218.5, -5490.4}},
+                                      {{-4057.5, -5475.3}},
+                                      {{-3909.7, -5462.0}}}},
+                                    {0,
+                                     "GWANGHWAMUN  /  SOUTH",
+                                     47,
+                                     {-81.4, 935.6},
+                                     {{{-75.7, 675.2}},
+                                      {{-81.8, 415.2}},
+                                      {{-81.9, 152.8}},
+                                      {{-78.9, -105.3}},
+                                      {{-89.6, -226.9}},
+                                      {{-128.2, -361.7}},
+                                      {{-165.2, -482}},
+                                      {{-204.1, -610.4}}}}};
+    return routes[id];
+}
+constexpr int Events = 4;
+struct Sprint
+{
+    int id = 0, passed = 0;
+    bool active = false, finished = false, record = false;
+    double elapsed = 0, pulse = 0;
+    std::array<double, Events> best{};
+    const Course& route() const
+    {
+        return course(id);
+    }
+    const Gate& goal() const
+    {
+        return route().gates.at(passed);
+    }
+    void cancel()
+    {
+        active = finished = record = false;
+        passed = 0;
+        elapsed = pulse = 0;
+    }
+    bool begin(int event, Surface& world, AfterRain::Run& run)
+    {
+        cancel();
+        id = event;
+        Pos p = route().start;
+        Pos d = goal().p - p;
+        double angle = std::atan2(d.x, d.y);
+        if (!run.freeForCar(p, angle) || world.offRoad(p))
+            return false;
+        run.car = p;
+        run.heading = run.yaw = angle;
+        run.velocity = run.slip = run.roll = run.steer = 0;
+        run.driving = true;
+        run.boosting = false;
+        run.energy = 1;
+        active = true;
+        elapsed = -3;
+        return true;
+    }
+    void advance(AfterRain::Run& run, AfterRain::Controls controls, double dt)
+    {
+        dt = std::clamp(dt, 0., .125);
+        pulse = std::max(0., pulse - dt);
+        if (active)
+        {
+            elapsed += dt;
+            if (elapsed <= 0)
+                return;
+            dt = std::min(dt, elapsed);
+        }
+        Pos last = run.car;
+        run.advance(controls, dt);
+        if (!active || !run.driving)
+            return;
+        // Segment-circle test so a gate cannot be missed between two frames.
+        Pos delta = run.car - last, to = goal().p - last;
+        double u = std::clamp((to.x * delta.x + to.y * delta.y) /
+                                  std::max(.000001, delta.x * delta.x + delta.y * delta.y),
+                              0., 1.);
+        if ((to - delta * u).length() > goal().radius)
+            return;
+        pulse = .85;
+        if (++passed == int(route().gates.size()))
+        {
+            active = false;
+            finished = true;
+            record = best[id] == 0 || elapsed < best[id];
+            if (record)
+                best[id] = elapsed;
+        }
+    }
+};
+
+struct Flow
+{
+    // Each vehicle owns its current short segment, never a pointer into a streamed tile.
+    struct Lane
+    {
+        Pos a, b, axis;
+        double h0, h1, len, half;
+        int kind, flags;
+        bool divided() const
+        {
+            return kind < 5 && (flags & 2);
+        }
+        Pos center(double u) const
+        {
+            return a + axis * u;
+        }
+        double height(double u) const
+        {
+            return h0 + (h1 - h0) * (u / len);
+        }
+        double side(int lane) const
+        {
+            int n = std::max(1, int(half / 3.35));
+            if (divided())
+                return (lane % (2 * n + 1) - n) * (half - 1.45) / n;
+            return (lane % n + .5) * half / n;
+        }
+        Pos point(double u, int lane) const
+        {
+            return center(u) + Pos{axis.y, -axis.x} * side(lane);
+        }
+    };
+    struct Car
+    {
+        Lane path;
+        Pos p;
+        double along, h, yaw, speed, cruise, stopped = 0, roll = 0;
+        int lane, paint;
+        bool bus;
+        double half() const
+        {
+            return bus ? 5. : 2.32;
+        }
+    };
+    std::vector<Car> cars;
+    uint32_t seed = 377;
+    unsigned random32()
+    {
+        seed = 1664525u * seed + 1013904223u;
+        return seed >> 8;
+    }
+    static double dot(Pos a, Pos b)
+    {
+        return a.x * b.x + a.y * b.y;
+    }
+    static Lane lane(const Tile& t, const Segment& s, bool flip)
+    {
+        Point a = flip ? s.b : s.a, b = flip ? s.a : s.b;
+        Pos p{t.east + a.x, -t.south - a.z}, q{t.east + b.x, -t.south - b.z};
+        double len = (q - p).length();
+        return {p, q, (q - p) * (1. / len), a.h, b.h, len, s.half, s.kind, s.flags};
+    }
+    static bool next(const Surface& world, Car& c)
+    {
+        Lane out{};
+        double best = -1;
+        const Lane& prev = c.path;
+        world.nearby(prev.b, 12, [&](const Tile& tile, float x, float z) {
+            for (auto& s : tile.roads)
+            {
+                if (s.half < 3.1 || std::abs(s.a.x - x) > 12 || std::abs(s.a.z - z) > 12)
+                    continue;
+                for (bool flip : {false, true})
+                {
+                    if (flip && s.kind < 5 && (s.flags & 2))
+                        continue;
+                    Point a = flip ? s.b : s.a;
+                    if (std::abs(a.x - x) > .16 || std::abs(a.z - z) > .16 || std::abs(a.h - prev.h1) > 1.2)
+                        continue;
+                    Lane l = lane(tile, s, flip);
+                    double forward = dot(prev.axis, l.axis);
+                    if (forward < -.2)
+                        continue;
+                    double score =
+                        forward + (prev.kind == l.kind ? .22 : 0) - .015 * std::abs(l.half - prev.half);
+                    if (score > best)
+                    {
+                        best = score;
+                        out = l;
+                    }
+                }
+            }
+        });
+        if (best <= -1)
+            return false;
+        c.along -= prev.len;
+        c.path = out;
+        return true;
+    }
+    void populate(const Surface& world, Pos eye, bool reset)
+    {
+        std::vector<Lane> candidates;
+        world.nearby(eye, 305, [&](const Tile& t, float x, float z) {
+            for (auto& s : t.roads)
+            {
+                if (s.half < 3.2 || s.kind == 4 || (s.kind < 5 && (s.flags & 1)))
+                    continue;
+                auto r = std::hypot(s.a.x - x, s.a.z - z);
+                if (r < (reset ? 38 : 158) || r > 294)
+                    continue;
+                if (s.kind == 3 && random32() % 4)
+                    continue;
+                const bool two = s.kind >= 16 || !(s.flags & 2);
+                candidates.push_back(lane(t, s, two && random32() % 2));
+            }
+        });
+        for (int n = 0; n < 160 && cars.size() < 32 && !candidates.empty(); n++)
+        {
+            auto l = candidates[random32() % candidates.size()];
+            int line = int(random32() % 13);
+            Pos p = l.point(0, line);
+            bool bus = l.half > 5 && random32() % 7 == 0;
+            bool clear = true;
+            for (auto& c : cars)
+                if ((c.p - p).length() < 19)
+                {
+                    clear = false;
+                    break;
+                }
+            if (!clear || !world.clear(p, 1.3, true))
+                continue;
+            auto floor = world.floorAt(p);
+            if (!floor.road || std::abs(floor.h - l.h0) > 1.5)
+                continue;
+            double speed = (l.kind >= 16 || l.kind == 0 ? 14. : l.kind == 1 ? 11. : 7.) + random32() % 5;
+            cars.push_back({l, p, 0, l.h0, std::atan2(l.axis.x, l.axis.y), speed, speed, 0, 0, line,
+                            int(random32() % 6), bus});
+        }
+    }
+    double refill = 0;
+    void reset(Surface& world)
+    {
+        world.traffic.clear();
+        cars.clear();
+        seed = 377;
+        refill = 0;
+    }
+    void tick(Surface& world, const AfterRain::Run& run, double dt)
+    {
+        dt = std::clamp(dt, 0., .125);
+        const Pos eye = run.player();
+        if ((refill -= dt) <= 0)
+        {
+            populate(world, eye, cars.empty());
+            refill = .72;
+        }
+        double carHeight = world.elevation(run.car);
+        for (auto& c : cars)
+        {
+            double target = c.cruise;
+            Pos f = AfterRain::forward(c.yaw);
+            auto yieldTo = [&](Pos p, double half, double h) {
+                if (std::abs(h - c.h) > 2.8)
+                    return;
+                Pos v = p - c.p;
+                double front = dot(v, f);
+                if (front <= 0 || front > 38 || std::abs(v.x * f.y - v.y * f.x) > 2.32)
+                    return;
+                target = std::min(target, std::max(0., (front - c.half() - half - 1.4) * 1.25));
+            };
+            yieldTo(run.car, 2.4, carHeight);
+            if (!run.driving)
+                yieldTo(run.walker, .45, world.elevation(run.walker));
+            for (auto& o : cars)
+                if (&c != &o)
+                    yieldTo(o.p, o.half(), o.h);
+            c.speed = std::clamp(target, c.speed - 10 * dt, c.speed + 3 * dt);
+            if (target < 1.8)
+                c.speed = target;
+            c.stopped = c.speed < .1 ? c.stopped + dt : 0;
+            c.along += c.speed * dt;
+            c.roll += c.speed * dt / .355;
+            while (c.along >= c.path.len)
+            {
+                if (!next(world, c))
+                {
+                    c.along = c.path.len;
+                    c.speed = 0;
+                    c.cruise = 0;
+                    break;
+                }
+            }
+            auto& l = c.path;
+            c.h = l.height(c.along);
+            Pos dest = l.point(c.along, c.lane);
+            Pos move = dest - c.p;
+            c.p = c.p + move * std::min(1., dt * (c.speed + 4) / std::max(.001, move.length()));
+            Pos aim = dest + l.axis * 3 - c.p;
+            double yaw = std::atan2(aim.x, aim.y);
+            c.yaw += std::remainder(yaw - c.yaw, 6.28318530718) * (1 - std::exp(-dt * 10));
+        }
+        cars.erase(std::remove_if(cars.begin(), cars.end(),
+                                  [&](auto& c) {
+                                      double range = (c.p - eye).length();
+                                      return range > 340 || (range > 52 && (c.stopped > 5 || c.cruise == 0)) ||
+                                             !world.find(tileOf(c.p));
+                                  }),
+                   cars.end());
+        world.traffic.clear();
+        for (auto& c : cars)
+            world.traffic.push_back({c.p, AfterRain::forward(c.yaw), c.h, c.half()});
+    }
+};
+} // namespace Metro

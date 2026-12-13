@@ -1,0 +1,482 @@
+#pragma once
+#include "city.h"
+#include <cstdio>
+#include <string>
+#include <string_view>
+struct HUD
+{
+    using U = uint32_t;
+    static constexpr U white = 0xffffffff, lime = 0xc8ff3aff, dark = 0x09111ce8, muted = 0xb9c6d3ff,
+                       amber = 0xffb351ff;
+    static constexpr const char* names[] = {
+        "광화문", "을지로 3가", "한남대교", "강남역",   "여의도",   "홍대입구", "잠실역", "성수",   "동대문",
+        "관악구", "강남구",     "서초구",   "송파구",   "영등포구", "용산구",   "종로구", "중구",   "마포구",
+        "성동구", "동작구",     "광진구",   "동대문구", "노원구",   "서대문구", "성북구", "강서구", "구로구",
+        "금천구", "양천구",     "은평구",   "강북구",   "도봉구",   "중랑구",   "강동구"};
+    struct Pixel
+    {
+        float x, y, u, v;
+        uint8_t r, g, b, a;
+    };
+    struct Glyph
+    {
+        int index, width;
+    };
+    Program program{"ui", false};
+    Geometry buffer;
+    std::vector<Pixel> vertices;
+    std::map<U, Glyph> glyphs;
+    double width = 1440, height = 810, rows;
+    HUD()
+    {
+        auto buf = bytes("Desktop/data/glyphs.bin");
+        Reader r{buf.data(), buf.size()};
+        int i = 0;
+        while (r.i < r.n)
+        {
+            U c = r.dword();
+            glyphs[c] = {i++, int(r.dword())};
+        }
+        rows = std::ceil(i / 32.);
+        buffer.start();
+        buffer.attrib(0, 2, 0, 20);
+        buffer.attrib(1, 2, 8, 20);
+        buffer.attrib(2, 4, 16, 20, GL_UNSIGNED_BYTE);
+    }
+    void screen(int w, int h)
+    {
+        double k = std::min(h / 810., w / 1200.);
+        width = w / k;
+        height = h / k;
+    }
+    void flush()
+    {
+        program.use();
+        program.set("textAtlas", 8);
+        program.set("city", 9);
+        Uniform2f(program.loc("canvas"), width, height);
+        BindVertexArray(buffer.vao);
+        BindBuffer(GL_ARRAY_BUFFER, buffer.buffers[0]);
+        BufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(Pixel), vertices.data(), GL_STREAM_DRAW);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDrawArrays(GL_TRIANGLES, 0, int(vertices.size()));
+        glDisable(GL_BLEND);
+        vertices.clear();
+    }
+    void vertex(double x, double y, U color, double u = -1, double v = 0)
+    {
+        vertices.push_back({float(x), float(y), float(u), float(v), uint8_t(color >> 24), uint8_t(color >> 16),
+                            uint8_t(color >> 8), uint8_t(color)});
+    }
+    void box(double x, double y, double w, double h, U color, double skew = 0, double u = -1, double v = 0,
+             double du = 0, double dv = 0)
+    {
+        for (int i : {0, 1, 2, 0, 2, 3})
+        {
+            int j = i == 1 || i == 2, k = i >= 2;
+            vertex(x + j * w + (1 - k) * skew, y + k * h, color, u + du * j, v + dv * k);
+        }
+    }
+    void line(Pos a, Pos b, double w, U color)
+    {
+        Pos d = b - a, side = Pos{d.y, -d.x} * (.5 * w / std::max(.001, d.length()));
+        for (Pos p : {a - side, a + side, b + side, b + side, b - side, a - side})
+            vertex(p.x, p.y, color);
+    }
+    void disk(Pos center, double radius, U color, int count = 40)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            vertex(center.x, center.y, color);
+            for (int j : {i, i + 1})
+            {
+                Pos p = center + forward(6.2831853 * j / count) * radius;
+                vertex(p.x, p.y, color);
+            }
+        }
+    }
+    static U alpha(U c, double a)
+    {
+        return (c & 0xffffff00) | U(255 * std::clamp(a, 0., 1.));
+    }
+    void text(std::string_view str, double x, double y, double size, U color = white, double align = 0,
+              double slant = 0, double spacing = 0)
+    {
+        std::vector<Glyph> list;
+        double k = size / 54., w = 0;
+        U code = 0;
+        for (size_t i = 0; i < str.size(); i++)
+        {
+            uint8_t c = str[i];
+            code = c < 128    ? c
+                   : c >= 240 ? c & 7
+                   : c >= 224 ? c & 15
+                   : c >= 192 ? c & 31
+                              : (code << 6) + (c & 63);
+            if (i + 1 < str.size() && (str[i + 1] & 192) == 128)
+                continue;
+            auto g = glyphs.at(code);
+            list.push_back(g);
+            w += g.width * k + spacing;
+        }
+        x -= align * w;
+        for (auto g : list)
+        {
+            box(x + (g.width - 64) * .5 * k, y - 5 * k, 64 * k, 64 * k, color, slant * size,
+                (g.index % 32) / 32., (g.index / 32) / rows, 1 / 32., 1 / rows);
+            x += g.width * k + spacing;
+        }
+    }
+    template <class... Args> static std::string print(const char* format, Args... args)
+    {
+        char out[256];
+        std::snprintf(out, sizeof out, format, args...);
+        return out;
+    }
+    void shadow(std::string_view s, double x, double y, double size, U color = white, double align = 0,
+                double skew = 0)
+    {
+        text(s, x + 1.6, y + 2, size, 0x000000a0, align, skew);
+        text(s, x, y, size, color, align, skew);
+    }
+    void badge(double x, double y)
+    {
+        for (int i = 0; i < 3; i++)
+            box(x + i * 10, y, 6, 21, i == 2 ? white : lime, 9);
+        text("SEOULPLAY", x + 48, y - 2, 24, white, 0, .13, 1);
+    }
+    void mapView(const Game& g)
+    {
+        double size = height * .96, x = (width - size) * .5, y = height * .02;
+        box(0, 0, width, height, 0x07131eff);
+        box(x, y, size, size, white, 0, 2, 0, 1, 1);
+        badge(28, 35);
+        text("서울 전역", 28, 110, 27);
+        text(names[g.hover], 28, 151, 26, lime);
+        text("클릭   빠른 이동", 28, height - 100, 18);
+        text("M   지도 닫기", 28, height - 68, 18, muted);
+        auto pin = [&](Pos p, U c) {
+            Pos pt{width * .5 + p.x * size / 40000., height * .5 - p.y * size / 40000.};
+            disk(pt, 10, dark);
+            disk(pt, 7, c);
+        };
+        pin(g.positionNow(), white);
+        pin(place(g.hover), lime);
+    }
+    int nearest(double x, double y) const
+    {
+        Pos mouse{(x - .5) * width * 40000 / (.96 * height), (.5 - y) * 40000 / .96};
+        int pick = DistrictStart;
+        for (int i = pick + 1; i < SiteCount; i++)
+            if ((place(i) - mouse).length() < (place(pick) - mouse).length())
+                pick = i;
+        return pick;
+    }
+    void radar(const Game& g)
+    {
+        Pos center{139, height - 141}, here = g.positionNow();
+        double scale = g.flying ? .155 : .55;
+        auto project = [&](Pos p) {
+            auto q = p - here;
+            return center + Pos{Flow::dot(q, right(g.look)), -Flow::dot(q, forward(g.look))} * scale;
+        };
+        auto clip = [&](Pos a, Pos b, double w, U color) {
+            Pos f = b - a;
+            double len = f.length();
+            if (len < .001)
+                return;
+            f = f * (1. / len);
+            double mid = Flow::dot(center - a, f), d = (a + f * mid - center).length();
+            if (d >= 99)
+                return;
+            double ext = std::sqrt(99 * 99 - d * d), lo = std::max(0., mid - ext),
+                   hi = std::min(len, mid + ext);
+            if (lo < hi)
+                line(a + f * lo, a + f * hi, w, color);
+        };
+        disk(center, 106, 0xffffff70, 80);
+        disk(center, 104, 0x0b1725ef, 80);
+        g.city.world.nearby(here, 107 / scale, [&](const Tile& t, float x, float z) {
+            for (auto& s : t.roads)
+            {
+                if (std::abs(s.a.x - x) * scale > 111 || std::abs(s.a.z - z) * scale > 111)
+                    continue;
+                Pos a = project({t.east + s.a.x, -t.south - s.a.z}),
+                    b = project({t.east + s.b.x, -t.south - s.b.z});
+                clip(a, b, std::clamp(1.7 * s.half * scale, 1.3, 9.),
+                     s.kind <= 2 || s.kind >= 16 ? 0x657785ff : 0x334554ff);
+            }
+        });
+        for (auto& c : g.flow.cars)
+        {
+            auto p = project(c.p);
+            if ((p - center).length() < 96)
+                disk(p, 2.6, c.bus ? amber : white, 8);
+        }
+        if (g.dispatch.active)
+        {
+            auto& job = g.dispatch;
+            auto& road = job.job().guide;
+            Pos prev = here;
+            if (g.sim.driving && job.remaining(g.sim) > 48)
+                for (size_t i = job.waypoint + 1; i < road.size(); ++i)
+                {
+                    clip(project(prev), project(road[i]), 3.5, amber);
+                    prev = road[i];
+                }
+            clip(project(prev), project(job.job().door), 3.5, amber);
+            Pos q = project(job.target(g.sim)) - center;
+            disk(center + q * std::min(1., 94. / std::max(1., q.length())), 5.4, amber);
+        }
+        if (g.ghost.current)
+        {
+            auto p = project(g.ghost.current->p);
+            if ((p - center).length() < 96)
+                disk(p, 5, 0x36deffff);
+        }
+        if (g.race.active)
+        {
+            Pos from = here;
+            for (size_t i = g.race.passed; i < g.race.route().gates.size(); ++i)
+            {
+                auto dest = g.race.route().gates[i].p;
+                clip(project(from), project(dest), 3.6, lime);
+                from = dest;
+            }
+            auto delta = project(g.race.goal().p) - center;
+            disk(center + delta * std::min(1., 95. / std::max(.01, delta.length())), 5.3, lime);
+        }
+        auto n = center + Pos{-std::sin(g.look), -std::cos(g.look)} * 103;
+        disk(n, 11, dark);
+        text("N", n.x, n.y - 7, 15, white, .5);
+        auto face = project(here + forward(g.flying        ? g.look
+                                           : g.sim.driving ? g.sim.yaw
+                                                           : g.sim.heading)) -
+                    center;
+        face = face * (1 / scale);
+        Pos side{face.y, -face.x};
+        disk(center, 14, 0x00000086);
+        for (double sign : {-1., 1.})
+            for (Pos p : {center + face * 13, center + side * (sign * 8) - face * 8, center - face * 4})
+                vertex(p.x, p.y, lime);
+    }
+    void controls(const Game& g)
+    {
+        box(0, 0, width, height, 0x020912b9);
+        double x = width / 2 - 469, y = height / 2 - 284;
+        box(x, y, 938, 568, 0x09131df6);
+        box(x, y, 938, 4, lime);
+        badge(x + 36, y + 38);
+        text("일시정지", x + 905, y + 37, 23, lime, 1);
+        text("도심 스프린트", x + 36, y + 114, 28);
+        text("조작", x + 566, y + 114, 28);
+        for (int i = 0; i < Events; ++i)
+        {
+            double top = y + 172 + i * 79;
+            box(x + 36, top, 487, 68, 0x192734ff);
+            text(print("F%d", i + 1), x + 50, top + 19, 25, lime);
+            text(names[course(i).site], x + 125, top + 9, 21);
+            text(course(i).title, x + 125, top + 38, 13, muted);
+            auto best = g.race.best[i];
+            text(best ? print("%.2f s", best) : "--", x + 500, top + 22, 20,
+                 best && best <= course(i).gold ? amber : white, 1);
+        }
+        int lineNo = 0;
+        for (auto s : {"W A S D    운전 / 이동", "SHIFT    부스트 / 달리기", "SPACE    핸드브레이크",
+                       "F    승하차     C    시점", "T    날씨       P    도색",
+                       "V    비행       Q / E    높이", "M    지도       1 - 9    이동",
+                       "R    복귀       J    도전", "H    화면 표시     N    소리", "F11    전체 화면"})
+        {
+            text(s, x + 566, y + 170 + lineNo++ * 31, 19);
+        }
+        text("ESC   계속", x + 36, y + 511, 20, lime);
+        text(print("K   필름 배달    %d/34    %lld KRW", g.dispatch.count(), (long long)g.dispatch.balance),
+             x + 232, y + 511, 19, amber);
+        text("X   게임 종료", x + 903, y + 511, 20, white, 1);
+    }
+    void sprint(const Game& g)
+    {
+        const auto& r = g.race;
+        double mid = width * .5;
+        if (r.finished)
+        {
+            box(mid - 252, 38, 504, 138, dark, 16);
+            text(r.record ? "개인 최고 기록" : "완주", mid + 7, 52, 23, lime, .5);
+            text(print("%.2f s", r.elapsed), mid, 80, 43, r.elapsed <= r.route().gold ? amber : white, .5, .14);
+            text(print("BEST  %.2f     /     J   다음 코스", r.best[r.id]), mid, 139, 18, white, .5);
+            return;
+        }
+        auto& gate = r.goal();
+        Pos target = gate.p, delta = target - g.sim.car;
+        auto& c = g.camera;
+        V d = at(target, g.city.world.elevation(target) + 3) - c.eye;
+        double dist = c.front.dot(d);
+        double k = height * .5 * c.scale / std::max(.5, dist);
+        double x = mid + c.across.dot(d) * k, y = height * .5 - c.up.dot(d) * k;
+        if (dist <= 1 || x < 56 || x > width - 56)
+        {
+            double dir = c.across.dot(d) < 0 ? -1 : 1;
+            x = mid + dir * (mid - 56);
+            y = height * .48;
+            for (double j : {-1., 1.})
+                line({x - dir * 13, y + 14 * j}, {x, y}, 6, lime);
+        }
+        else
+        {
+            y = std::clamp(y, 192., height - 131);
+            double radius = std::min(gate.radius * k, mid * .91);
+            for (double j : {-1., 1.})
+            {
+                double side = x + radius * j;
+                double base = y + 3 * k;
+                for (int i = 0; i < 9; i++)
+                {
+                    double l = std::max(6., k * .79);
+                    box(side - 3, base - (i + 1) * l, 6, l + 1, alpha(lime, .9 - i * .099));
+                }
+                line({x, y - 11}, {x + j * 15, y - 22}, 6, lime);
+            }
+            line({x - radius, y + 3 * k}, {x + radius, y + 3 * k}, 4, 0xbdff4ca8);
+        }
+        if (r.elapsed >= .65)
+        {
+            box(x - 43, y - 61, 86, 28, dark, 4);
+            text(print("%.0f m", delta.length()), x, y - 56, 18, lime, .5);
+        }
+        box(mid - 178, 29, 356, 70, dark, 10);
+        text(print("%02d   /   %02d", r.passed + 1, int(r.route().gates.size())), mid - 145, 48, 25, lime);
+        text(print("%05.2f", std::max(0., r.elapsed)), mid + 144, 42, 38, white, 1, .14);
+        double section = 356. / r.route().gates.size();
+        for (size_t i = 0; i < r.route().gates.size(); i++)
+            box(mid - 178 + i * section, 99, section - 2, 5, int(i) <= r.passed ? lime : muted);
+        if (r.elapsed < .65)
+        {
+            shadow(r.elapsed < 0 ? print("%d", int(std::ceil(-r.elapsed))) : "GO", mid, 128, 74, lime, .5, .12);
+        }
+        else if (r.pulse > 0)
+        {
+            shadow(g.ghost.hasSplit ? print("%+.2f s", g.ghost.split) : "CHECKPOINT", mid, 125, 24,
+                   alpha(g.ghost.hasSplit && g.ghost.split > 0 ? amber : lime, r.pulse / .55), .5, .12);
+        }
+    }
+    void delivery(const Game& g)
+    {
+        auto& task = g.dispatch;
+        auto& s = g.sim;
+        double mid = width * .5;
+        if (task.delivered)
+        {
+            box(mid - 213, 40, 426, 103, dark, 8);
+            text(print("필름 전달 완료    +%d KRW", task.fee), mid, 58, 23, amber, .5);
+            text(print("%d / 34    |    %lld KRW", task.count(), (long long)task.balance), mid, 101, 18, white,
+                 .5);
+            return;
+        }
+        double left = task.remaining(s);
+        box(width - 373, 32, 331, 91, dark, 9);
+        text(print("필름 배달     %.0f m     %02d:%02d", left, int(task.time) / 60, int(task.time) % 60),
+             width - 344, 47, 19, amber);
+        const char* hint = task.ready(s) ? "F    필름 전달"
+                           : !s.driving  ? "걸어서 수령처까지 이동"
+                           : left < 31   ? "정차 후 F 키로 내리기"
+                                         : "주황색 경로를 따라 이동";
+        text(hint, width - 348, 84, 19);
+        Pos point = task.target(s);
+        V d = at(point, g.city.world.elevation(point) + 1.55) - g.camera.eye;
+        double z = g.camera.front.dot(d);
+        double k = height * .5 * g.camera.scale / std::max(1., z);
+        double x = std::clamp(mid + g.camera.across.dot(d) * k, 52., width - 52.);
+        double y = std::clamp(height * .5 - g.camera.up.dot(d) * k, 175., height - 110.);
+        disk({x, y}, 20, dark);
+        if (z < 1 || x <= 52 || x >= width - 52)
+        {
+            double side = g.camera.across.dot(d) > 0 ? 1 : -1;
+            for (double j : {-1., 1.})
+                line({x + side * 5, y}, {x - side * 4, y + 9 * j}, 4, amber);
+        }
+        else
+            for (double j : {-1., 1.})
+                line({x, y + 6}, {x + j * 10, y - 4}, 5, amber);
+    }
+    void draw(const Game& g)
+    {
+        if (g.map)
+        {
+            mapView(g);
+            flush();
+            return;
+        }
+        if (g.paused)
+        {
+            controls(g);
+            flush();
+            return;
+        }
+        if (g.hide)
+            return;
+        if (g.flash > .02)
+        {
+            for (int i = 0; i < 35; i++)
+            {
+                U tint = alpha(0xff4c1cff, g.flash * .62 * (1. - i / 35.));
+                box(0, i, width, 1, tint);
+                box(0, height - i - 1, width, 1, tint);
+            }
+        }
+        auto& s = g.sim;
+        auto p = g.positionNow();
+        int closest = g.site;
+        for (int i = 0; i < SiteCount; i++)
+            if ((p - place(i)).length() < (p - place(closest)).length())
+                closest = i;
+        const char* skies[] = {"맑음", "노을", "비"};
+        box(31, 32, 249, 78, 0x09131de5, 10);
+        badge(55, 45);
+        text(names[closest], 51, 78, 19);
+        text(skies[g.weather], 247, 79, 17, muted, 1);
+        if (g.dispatch.active || g.dispatch.delivered)
+            delivery(g);
+        else if (g.race.active || g.race.finished)
+            sprint(g);
+        else
+        {
+            box(width - 363, 32, 322, 40, dark, 6);
+            text("K", width - 342, 40, 20, amber);
+            text("배달", width - 313, 42, 17);
+            text("J", width - 238, 40, 20, lime);
+            text("스프린트", width - 213, 42, 17);
+            text("M", width - 122, 40, 20, lime);
+            text("지도", width - 93, 42, 17);
+        }
+        if (g.time < 10 && !g.dispatch.active && !g.race.active && !g.race.finished && !g.flying && s.driving)
+        {
+            box(width * .5 - 217, height - 70, 434, 37, 0x08131ee2, 7);
+            text("WASD   운전     SHIFT   부스트     ESC   메뉴", width * .5, height - 61, 18, white, .5);
+        }
+        radar(g);
+        if (s.driving && !g.flying)
+        {
+            double x = width - 258, y = height - 165;
+            shadow(print("%03d", int(std::round(std::abs(s.velocity) * 3.6))), x, y, 80, white, 0, .14);
+            shadow(s.velocity < -.1 ? "R" : print("%d", std::min(6, int(1 + std::abs(s.velocity) * .106))),
+                   x + 195, y + 13, 26, lime, 0, .11);
+            shadow("KM/H", x + 169, y + 49, 18);
+            for (int i = 0; i < 22; i++)
+                box(x + i * 10 - 2, y + 92, 8, 9, i < 22 * s.energy ? (s.boosting ? amber : lime) : 0x151d2aba,
+                    3);
+            box(x - 7, y + 108, 224, 24, 0x071321ad, 4);
+            shadow("BOOST", x - 4, y + 112, 15, white);
+            shadow(print("%d%%", int(s.energy * 100)), x + 215, y + 112, 15, lime, 1);
+        }
+        else
+        {
+            box(width - 254, height - 89, 208, 45, dark, 6);
+            text(g.flying                            ? print("비행    %.0f m", g.altitude)
+                 : (s.walker - s.car).length() < 4.6 ? "F    차량 탑승"
+                                                     : print("차량    %.0f m", (s.walker - s.car).length()),
+                 width - 149, height - 78, 20, lime, .5);
+        }
+        flush();
+    }
+};

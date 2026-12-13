@@ -1,0 +1,70 @@
+in vec3 P,C;in vec2 U;
+uniform int layer;
+uniform sampler2D wall,office,asphalt,signs,trees;
+uniform vec3 chassis,axis;
+uniform sampler2DShadow shadow;
+out vec4 frag;
+float direct(vec3 n){
+ vec3 q=(light*vec4(P+n*.09,1.)).xyz*.5+.5;
+ if(any(greaterThan(abs(q.xy-.5),vec2(.499))))return .6;
+ float lightval=0.;
+ for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)
+ lightval+=texture(shadow,vec3(q.xy+vec2(x,y)*.00032,q.z-.000035));
+ return lightval/9.;
+}
+void main(){
+ vec4 leaf=vec4(1.);
+ if(layer==7){leaf=texture(trees,U);if(leaf.a<.42)discard;}
+ vec3 n=normalize(cross(dFdx(P),dFdy(P))),v=normalize(eye-P);
+ if(dot(n,v)<0.) n=-n;
+ float dist=length(eye-P);
+ float lit=direct(n);
+ vec3 base=pow(C,vec3(2.2));float metal=0.;
+ if(layer==1||layer==2){
+    vec4 t=layer==1?texture(wall,U):texture(office,U);
+    base*=pow(t.rgb,vec3(2.2));
+    metal=t.a*(layer==1?.35:.69);
+    base*=.78+.26*hash(floor(P.xy*.048));
+ }else if(layer==0){
+    base*=.77+.31*noise(P.xy*.16)+.13*noise(P.xy*.61);
+ }else if(layer==5){
+    n=normalize(n+vec3(.021*noise(P.xy*.67),.034*noise(P.xy*vec2(.22,1.3)+time*.12),0));
+    metal=.63;
+ }else if(layer==4){
+    metal=weather==2?.64:0.;
+    vec2 st=P.xy*.18;
+    vec3 pavement=texture(asphalt,st).rgb;
+    float lines=(1.-smoothstep(.035,.15,abs(fract(U.y*3.)-.5)));
+    base*=mix(vec3(1.13),pavement*1.8,.84)*(.85+.25*noise(P.xy*.5));
+    base*=1.-.18*lines;
+    if(weather==2)metal*=.25+.75*noise(st*4.);
+ }else if(layer==6){
+    base=pow(texture(signs,U).rgb,vec3(2.2));
+    metal=.1;
+ }
+ vec3 r=reflect(-v,n);
+ vec3 directColor=weather==0?vec3(1.09,.972,.812):weather==1?vec3(1.52,.68,.29):vec3(.21,.24,.26);
+ vec3 indirect=weather==0?vec3(.158,.212,.318):weather==1?vec3(.172,.178,.299):vec3(.18,.269,.375);
+ vec3 rgb=base*(directColor*lit*max(0.,dot(n,sun))+indirect*(.76+.24*n.z));
+ if(metal>.01){
+    vec3 env=sky(r);
+    float b=pow(1.-max(.0,dot(n,v)),4.);
+    float glint=pow(max(0.,dot(r,sun)),260.);
+    rgb+=metal*(env*(.08+.28*b)*(r.z<0.?.21:1.)+vec3(.94,.74,.52)*lit*glint*1.47);
+ }
+ if(layer==3 && C.r>.999 && C.g>.999 && abs(C.b-.8)<.005)rgb=vec3(1.,.79,.53)*(weather==0?.62:4.);
+ if(layer==7)rgb=pow(leaf.rgb,vec3(2.2))*(indirect+directColor*(.34+lit*.56));
+ if(layer==6) rgb+=base*(weather==0?.42:1.15);
+ if(layer==4||layer==0||layer==3){
+    vec3 delta=P-chassis;
+    float x=dot(axis,delta),y=dot(vec3(-axis.y,axis.x,0),delta);
+    float contact=(1.-smoothstep(.78,1.65,length(vec2(x*.48,y))))*(1.-smoothstep(.3,1.15,abs(delta.z)));
+    rgb*=1.-.86*contact;
+    if(weather!=0 && x>2.2)
+       rgb+=base*vec3(.47,.58,.7)*(1.-smoothstep(7.,34.,x))*(1.-smoothstep(.45,2.+x*.21,abs(y)));
+ }
+ float fog=1.-exp(-pow(max(0.,dist-55.)*(weather==2?.00108:.000365),1.96));
+ fog=max(fog,smoothstep(1280.,1910.,dist));
+ rgb=mix(rgb,haze(),fog);
+ frag=vec4(rgb,1.);
+}

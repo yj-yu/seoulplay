@@ -62,6 +62,10 @@ class ARainPawn : public APawn
     UPROPERTY() TObjectPtr<USceneComponent> Courier;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Wheels;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Buses;
+    UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Commuters;
+    UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> CityBuses;
+    UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Tyres;
+    void UpdateTraffic();
     UPROPERTY() TMap<FString, TObjectPtr<UStaticMeshComponent>> Limbs;
     UPROPERTY() TMap<FString, TObjectPtr<UStaticMesh>> Assets;
     bool LoadDistrict();

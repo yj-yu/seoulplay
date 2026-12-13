@@ -223,7 +223,7 @@ bool ARainPawn::LoadDistrict()
         Atlas = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Baked/T_SeoulMap.T_SeoulMap"));
         if (!Atlas)
             return false;
-        Travel(0);
+        Travel(3);
         if (!Failure.IsEmpty())
             return false;
     }
@@ -396,7 +396,29 @@ void ARainPawn::Tick(float Delta)
         for (int32 I = 0; I < 9; I++)
             if (PC->WasInputKeyJustPressed(Stops[I]))
                 Travel(I);
-        if (PC->WasInputKeyJustPressed(EKeys::V))
+        auto& Race = Stream->Race;
+        if (PC->WasInputKeyJustPressed(EKeys::J))
+        {
+            const int Id = (Race.id + (Race.finished ? 1 : 0)) % Metro::Events;
+            Travel(Metro::course(Id).site);
+            if (!Failure.IsEmpty() || !Race.begin(Id, Stream->World, Sim))
+                Failure = TEXT("Course start unavailable");
+            Look = Sim.yaw;
+        }
+        auto& Task = Stream->CourierJob;
+        if (PC->WasInputKeyJustPressed(EKeys::K))
+        {
+            if (Task.active)
+                Task.cancel();
+            else
+            {
+                Travel(Site);
+                if (!Failure.IsEmpty() || !Task.begin(Site, Sim))
+                    Failure = TEXT("Dispatch start unavailable");
+                Look = Sim.yaw;
+            }
+        }
+        if (PC->WasInputKeyJustPressed(EKeys::V) && !Race.active && !Task.active)
         {
             Flying = !Flying;
             if (Flying)
@@ -417,8 +439,11 @@ void ARainPawn::Tick(float Delta)
         if (!Failure.IsEmpty())
             return;
     }
-    if (!Flying && PC->WasInputKeyJustPressed(EKeys::F))
-        Sim.interact();
+    if (!Flying && (!Stream || !Stream->Race.active) && PC->WasInputKeyJustPressed(EKeys::F))
+    {
+        if (!Stream || !Stream->CourierJob.handOff(Sim))
+            Sim.interact();
+    }
     if (!Stream && PC->WasInputKeyJustPressed(EKeys::R))
     {
         Sim.reset();
@@ -463,8 +488,56 @@ void ARainPawn::Tick(float Delta)
     }
     if (Stream && !Stream->World.find(Metro::tileOf(Sim.player())))
         return;
-    Sim.advance(Keys, Delta);
+    if (Stream)
+    {
+        Stream->Traffic.tick(Stream->World, Sim, Delta);
+        Stream->Race.advance(Sim, Keys, Delta);
+        Stream->CourierJob.update(Sim, Delta);
+        UpdateTraffic();
+    }
+    else
+        Sim.advance(Keys, Delta);
     Animate();
+}
+
+void ARainPawn::UpdateTraffic()
+{
+    int32 CarsUsed = 0, BusCount = 0;
+    for (const auto& Car : Stream->Traffic.cars)
+    {
+        UStaticMeshComponent* Body;
+        if (Car.bus)
+        {
+            if (CityBuses.Num() == BusCount)
+                CityBuses.Add(Part(TEXT("Bus"), RootComponent, FVector::ZeroVector));
+            Body = CityBuses[BusCount++].Get();
+        }
+        else
+        {
+            if (Commuters.Num() == CarsUsed)
+            {
+                auto* Model = Part(TEXT("Coupe"), RootComponent, FVector::ZeroVector);
+                Commuters.Add(Model);
+                for (int I = 0; I < 4; ++I)
+                    Tyres.Add(
+                        Part(TEXT("Wheel"), Model,
+                             FVector(I < 2 ? 142.5 : -142.5, (I % 2 ? -1 : 1) * (I < 2 ? 88. : 90.2), 35.5)));
+            }
+            for (int I = 0; I < 4; ++I)
+                Tyres[CarsUsed * 4 + I]->SetRelativeRotation(
+                    FRotator(-FMath::RadiansToDegrees(Car.roll), 0, 0));
+            Body = Commuters[CarsUsed++].Get();
+        }
+        Body->SetVisibility(true, true);
+        Body->SetWorldLocationAndRotation(
+            ToWorld(Car.p, Car.h + .015),
+            FRotator(FMath::RadiansToDegrees(std::atan2(Car.path.h1 - Car.path.h0, Car.path.len)),
+                     FMath::RadiansToDegrees(Car.yaw), 0));
+    }
+    for (int32 I = CarsUsed; I < Commuters.Num(); ++I)
+        Commuters[I]->SetVisibility(false, true);
+    for (int32 I = BusCount; I < CityBuses.Num(); ++I)
+        CityBuses[I]->SetVisibility(false);
 }
 
 void ARainPawn::Animate()
@@ -612,6 +685,44 @@ void ARainHUD::DrawHUD()
         Text(FString::Printf(TEXT("%.5f N     %.5f E     %.1f m"), Metro::latitude(Here),
                              Metro::longitude(Here), P->Flying ? P->Altitude : S.map.height(Here)),
              26 + 15 * K, 26 + 40 * K, 1.04f, FLinearColor::White);
+        const auto& Race = P->Stream->Race;
+        const auto& Task = P->Stream->CourierJob;
+        FString Status = TEXT("J  City sprint     K  Film dispatch");
+        if (Task.active)
+        {
+            const Pos Goal = Task.target(S);
+            Status = FString::Printf(TEXT("FILM   %.0fm     %s"), Task.remaining(S),
+                                     Task.ready(S) ? TEXT("F to deliver")
+                                     : S.driving   ? TEXT("F to park and exit")
+                                                   : TEXT("Deliver on foot"));
+            FVector2D Mark;
+            if (PlayerOwner &&
+                PlayerOwner->ProjectWorldLocationToScreen(ToWorld(Goal, S.map.height(Goal) + 2), Mark, true))
+            {
+                DrawLine(Mark.X - 12 * K, Mark.Y - 10 * K, Mark.X, Mark.Y, FLinearColor::Yellow, 4 * K);
+                DrawLine(Mark.X + 12 * K, Mark.Y - 10 * K, Mark.X, Mark.Y, FLinearColor::Yellow, 4 * K);
+            }
+        }
+        else if (Task.delivered)
+            Status = FString::Printf(TEXT("Delivered    +%d KRW    %d / 34"), Task.fee, Task.count());
+        if (Race.active)
+        {
+            const Pos Goal = Race.goal().p;
+            Status = FString::Printf(TEXT("%s   %d/%d   %.1fs   %.0fm"), UTF8_TO_TCHAR(Race.route().title),
+                                     Race.passed + 1, int(Race.route().gates.size()), Race.elapsed,
+                                     (Goal - S.car).length());
+            FVector2D Mark;
+            if (PlayerOwner &&
+                PlayerOwner->ProjectWorldLocationToScreen(ToWorld(Goal, S.map.height(Goal) + 3), Mark, true))
+            {
+                DrawLine(Mark.X - 12 * K, Mark.Y - 10 * K, Mark.X, Mark.Y, Lime, 4 * K);
+                DrawLine(Mark.X + 12 * K, Mark.Y - 10 * K, Mark.X, Mark.Y, Lime, 4 * K);
+            }
+        }
+        else if (Race.finished)
+            Status = FString::Printf(TEXT("%.2fs   BEST %.2fs    J next"), Race.elapsed, Race.best[Race.id]);
+        DrawRect(Ink, 26, 26 + 80 * K, 440 * K, 36 * K);
+        Text(Status, 26 + 15 * K, 26 + 88 * K, 1.05f, Lime);
         Text(TEXT("M map    1-9 travel    F interact    V flight    Q / E altitude    T weather    H HUD    R "
                   "reset"),
              26, H - 38 * K, 1.f, FLinearColor::White);

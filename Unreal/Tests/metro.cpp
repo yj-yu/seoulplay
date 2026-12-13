@@ -1,4 +1,5 @@
-#include "Metro.h"
+#include "CityLife.h"
+#include "Dispatch.h"
 #include "extras.h"
 #include <cassert>
 #include <iostream>
@@ -158,9 +159,113 @@ void visit()
         }
     }
 }
+void assignments()
+{
+    AfterRain::Run sim;
+    Dispatch task;
+    for (int site = 0; site < SiteCount; ++site)
+    {
+        Surface world;
+        auto p = position(sites[site].lat, sites[site].lon);
+        auto add = [&](Pos q) {
+            auto [a, b] = tileOf(q);
+            for (int i = -1; i <= 1; i++)
+                for (int j = -1; j <= 1; j++)
+                {
+                    Key k{a + i, b + j};
+                    if (world.find(k))
+                        continue;
+                    if (auto t = load(k))
+                    {
+                        for (auto& mesh : t->meshes)
+                            mesh = Mesh{};
+                        world.tiles[k] = t;
+                    }
+                }
+        };
+        add(p);
+        assert(world.spawn(p, sim));
+        assert(task.begin(site, sim));
+        const auto& road = task.job().guide;
+        assert(!task.handOff(sim));
+        for (auto pt : road)
+        {
+            add(pt);
+            assert(world.clear(pt, 1.0));
+            sim.car = pt;
+            task.update(sim, 1. / 60);
+        }
+        assert((sim.car - task.job().door).length() < 13);
+        assert(sim.interact());
+        assert(world.clear(task.job().door, .57));
+        sim.walker = task.job().door;
+        assert(task.handOff(sim) && !task.handOff(sim));
+        assert(task.balance == 35000 * (site + 1));
+        assert(task.count() == site + 1);
+    }
+    std::cout << "Validated dispatch from all " << SiteCount << " arrival points\n";
+}
+void sprints()
+{
+    for (int id = 0; id < Events; id++)
+    {
+        Surface world;
+        Sprint race;
+        Flow flow;
+        AfterRain::Run sim;
+        auto add = [&](Pos p) {
+            auto [i, j] = tileOf(p);
+            for (int x = -1; x <= 1; x++)
+                for (int z = -1; z <= 1; z++)
+                {
+                    Key k{i + x, j + z};
+                    if (world.find(k))
+                        continue;
+                    if (auto t = load(k))
+                    {
+                        for (auto& m : t->meshes)
+                            m = Mesh{};
+                        world.tiles[k] = t;
+                    }
+                }
+        };
+        auto& c = course(id);
+        add(c.start);
+        for (auto& gate : c.gates)
+        {
+            add(gate.p);
+            assert(!world.offRoad(gate.p));
+        }
+        sim.map.surface = &world;
+        sim.buses.clear();
+        assert(race.begin(id, world, sim));
+        flow.tick(world, sim, 0);
+        assert(!flow.cars.empty());
+        auto first = flow.cars.front().p;
+        for (int f = 0; f < 60; f++)
+        {
+            flow.tick(world, sim, 1. / 60);
+            race.advance(sim, {1, 0}, 1. / 60);
+        }
+        assert(!flow.cars.empty() && (flow.cars.front().p - first).length() > 1);
+        assert((sim.car - c.start).length() == 0);
+        flow.reset(world);
+        for (int f = 0; f < 120 * 60 && !race.finished; f++)
+        {
+            Pos delta = race.goal().p - sim.car;
+            double err = std::remainder(std::atan2(delta.x, delta.y) - sim.yaw, 6.2831853);
+            race.advance(sim, {sim.velocity < 21 ? 1. : 0., std::clamp(err * 3., -1., 1.)}, 1. / 60);
+        }
+        assert(race.finished && race.record && race.elapsed == race.best[id]);
+        std::cout << c.title << " " << race.passed << " gates in " << race.elapsed << " seconds\n";
+    }
+}
+
 int main()
 {
     std::cout << std::unitbuf;
     audit();
     visit();
+    sprints();
+    assignments();
 }

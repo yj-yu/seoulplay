@@ -1,0 +1,56 @@
+# SeoulPlay · City Sprint
+
+![여의도 주행](../../docs/pc-city-sprint.jpg)
+
+Windows x64와 Linux x86-64용 싱글 플레이 알파입니다. 위 화면은 Windows 실행 파일의 주행 리플레이를 Wine과 소프트웨어 OpenGL에서 캡처했습니다. 이 버전은 SDL2와 OpenGL 3.3을 사용합니다. [Unreal Engine 프로젝트](../README.md)와 지형, 건물, 도로, 교통, 주행, 배달, 스프린트 판정 코드를 공유합니다.
+
+## 플레이
+
+ZIP 전체를 풀고 Windows에서는 `SeoulPlay.exe`, Linux에서는 `./SeoulPlay`를 실행합니다. 그래픽 드라이버가 OpenGL 3.3을 지원해야 합니다. 인터넷이나 별도 게임 계정은 필요 없습니다. 배포본은 서명하지 않았습니다.
+
+처음에는 강남역에서 출발합니다. `WASD`로 운전하고 `F`로 승하차합니다. `ESC` 메뉴에서 기록과 조작법을 볼 수 있습니다. [전체 조작법](PLAY.txt)에는 게임패드 배치도 있습니다.
+
+- `M`으로 지도에서 구를 고르거나 `1~9`로 주요 지점으로 이동합니다.
+- `K`로 지역별 필름 배달을 시작합니다. 주황색 선은 추천 경로입니다. 목적지에서 내려 주황색 표시로 걸어간 다음 `F`로 전달합니다.
+- `J` 또는 `F1~F4`로 타임 트라이얼을 시작합니다. 연두색 게이트를 통과하면 개인 최고 기록과 시간 차이가 나옵니다. 최고 기록의 차량은 충돌하지 않습니다.
+- `T`는 맑은 낮, 노을, 비를 순환하고 `P`는 차 색을 바꿉니다. `V`를 누르면 자유 비행을 시작합니다.
+
+![강남역 필름 배달](../../docs/pc-courier.jpg)
+
+## 소스에서 빌드
+
+빌드 스크립트는 Debian 13 x86-64에서 사용했습니다. Blender 4.3, Python 3와 Pillow, g++ 14, fonts-noto-cjk, fonts-dejavu-core, SDL2와 libGL이 필요합니다. Windows 빌드는 추가로 Zig 0.14.1의 C++ 도구 모음을 사용합니다. 원본 FBX와 지도 데이터는 저장소에 있습니다. 아래 명령은 저장소 루트에서 실행합니다.
+
+```bash
+mkdir -p /tmp/seoul-sdk
+curl -fL https://www.libsdl.org/release/SDL2-devel-2.32.10-mingw.tar.gz -o /tmp/seoul-sdk/sdl.tar.gz
+echo '83a5d74012311edc3c0d40ea6faecbe57ad692aa033fa5dc273cc937e3938ff2  /tmp/seoul-sdk/sdl.tar.gz' | sha256sum -c -
+tar xf /tmp/seoul-sdk/sdl.tar.gz -C /tmp/seoul-sdk
+export SDL_SDK=/tmp/seoul-sdk/SDL2-2.32.10
+export ZIG_HOME=/path/to/zig-0.14.1
+cd Unreal
+Desktop/build.sh windows
+Desktop/build.sh linux
+```
+
+결과는 `Unreal/Desktop/build/`의 ZIP 두 개입니다. 산출물 디렉터리를 지정할 때는 두 번째 인자로 절대 경로를 넣습니다. 빌드 스크립트가 Blender에서 FBX의 메쉬, 법선과 재질을 변환하고 한글 글꼴, 가로수, 가상의 간판을 생성합니다. 라이선스와 [지리 정보 출처](../Content/Seoul/Attribution.txt)는 배포본에 동봉합니다. 지도 데이터와 원본 라이선스를 유지하세요.
+
+## 개발용 확인
+
+`Unreal/`에서 실행합니다. 마지막 명령은 SDL 창에 표시할 장면을 PPM과 48 kHz 스테레오 실수 PCM으로 내보냅니다. 캡처 인자는 폴더, 출발지 번호, 날씨 번호, 프레임 수, 가로 해상도와 모드 순서입니다. 여러 장을 출력할 때 게임 시간을 초당 20장으로 고정합니다. 프레임 수는 실시간 성능 지표로 쓸 수 없습니다.
+
+```bash
+python3 Tests/check.py
+python3 Tests/metro_check.py --sanitize
+g++ -std=c++20 -O3 -ISource/SeoulPlay Tools/contracts.cpp -o /tmp/contracts
+/tmp/contracts > /tmp/routes.inl && cmp /tmp/routes.inl Source/SeoulPlay/ContractRoutes.inl
+SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/drive 0 1 150 1280 race
+```
+
+`race`는 0~3번 코스를 고릅니다. `drive`, `walk`, `flight`, `courier`, `orbit`, `pause`, `map` 모드는 0~33번 출발 지점을 사용합니다. 날씨는 0부터 차례로 맑음, 노을, 비입니다.
+
+## 범위
+
+서울 25개 구의 지형과 도로를 바탕으로 만든 게임입니다. 차선·신호 체계, 상점, 건물 외관과 식생에는 절차적 표현이 들어갑니다. 교통은 주변 최대 32대가 연결된 도로를 따라 이동하고 앞차를 만나면 감속하는 방식입니다. 신호 체계, 보행자 군중, 실내, 실제 도로의 모든 입체 교차로가 구현되지는 않았습니다. 일부 구간에서 자동차가 멈추거나 노면과 높이가 어긋날 수 있습니다. `R`로 마지막 출발지에 돌아갈 수 있습니다.
+
+Linux에서 실행하고 Windows 배포본은 Wine의 가상 디스플레이에서 고정 입력으로 주행을 확인했습니다. 실물 Windows PC의 GPU별 성능과 물리 게임패드 동작은 검증 전입니다.

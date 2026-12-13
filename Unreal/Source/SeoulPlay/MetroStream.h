@@ -1,5 +1,6 @@
 #pragma once
-#include "Metro.h"
+#include "CityLife.h"
+#include "Dispatch.h"
 #include "Async/Async.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -14,6 +15,9 @@ struct FSeoulStream
     using Key = Metro::Key;
     using Result = std::shared_ptr<Metro::Tile>;
     Metro::Surface World;
+    Metro::Flow Traffic;
+    Metro::Sprint Race;
+    Metro::Dispatch CourierJob;
     std::map<Key, UProceduralMeshComponent*> Components;
     std::map<Key, TFuture<Result>> Jobs;
     std::set<Key> Missing;
@@ -146,6 +150,9 @@ struct FSeoulStream
     bool Jump(int Site, AActor* Host, const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Mats,
               AfterRain::Run& Sim)
     {
+        Traffic.reset(World);
+        Race.cancel();
+        CourierJob.cancel();
         const auto& S = Metro::sites[Site];
         auto P = Metro::position(S.lat, S.lon);
         Center = Metro::tileOf(P);

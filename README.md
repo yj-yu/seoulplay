@@ -1,12 +1,12 @@
 # SeoulPlay
 
-서울 25개 구의 도로와 지형 위를 걷고, 차를 몰고, 상공에서 둘러보는 PC용 Unreal Engine 5.6 프로젝트입니다. 기본 날씨는 맑은 낮입니다. 기존 을지로 배달 미션과 웹판도 보존했습니다.
+서울 25개 구의 도로와 지형을 탐험하는 PC 싱글 플레이 게임입니다. 강남역에서 운전대를 잡고 34개 지역의 필름 배달과 한남대교, 강남, 여의도, 광화문 스프린트에 도전하세요.
 
-[PC 프로젝트와 검증 범위](Unreal/README.md) · [서울 지도](Unreal/Art/SeoulMap.png) · [을지로 에피소드](Unreal/Episode.md) · [지도 출처](Unreal/Content/Seoul/Attribution.txt)
+![Windows 실행판의 여의도 주행 장면](docs/pc-city-sprint.jpg)
 
-![서울 도심에서 바라본 남산. C++ 도시 메시의 별도 OpenGL 미리보기](docs/metro-namsan-0.jpg)
+[독립 실행판 빌드](Unreal/Desktop/README.md) · [조작법](Unreal/Desktop/PLAY.txt) · [UE 5.6 프로젝트](Unreal/README.md) · [서울 지도](Unreal/Art/SeoulMap.png) · [지도 출처](Unreal/Content/Seoul/Attribution.txt)
 
-위 이미지는 도시 데이터를 확인하기 위한 오프라인 렌더입니다. UE 에디터 빌드와 PC 성능은 검증 전입니다.
+Windows와 Linux 독립 실행판은 SDL2와 OpenGL을 사용합니다. Windows 실행 파일은 Wine에서 구동해 확인했습니다. Unreal Engine 5.6 프로젝트에도 같은 C++ 주행, 교통, 배달, 스프린트 코드를 연결했습니다. UE 빌드와 에디터 화면은 아직 확인하지 못했습니다. 저장소에는 소스와 빌드용 에셋이 들어 있습니다.
 
 ## 웹판 · AFTER RAIN
 

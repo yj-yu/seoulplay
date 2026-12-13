@@ -1,0 +1,89 @@
+#pragma once
+#include "city.h"
+// Hot-plug one SDL controller. Keyboard remains usable when a controller is connected.
+struct Pad
+{
+    SDL_GameController* pad = nullptr;
+    ~Pad()
+    {
+        if (pad)
+            SDL_GameControllerClose(pad);
+    }
+    void connect()
+    {
+        if (pad && SDL_GameControllerGetAttached(pad))
+            return;
+        if (pad)
+        {
+            SDL_GameControllerClose(pad);
+            pad = nullptr;
+        }
+        for (int i = 0; i < SDL_NumJoysticks() && !pad; ++i)
+            if (SDL_IsGameController(i))
+                pad = SDL_GameControllerOpen(i);
+    }
+    double axis(SDL_GameControllerAxis key) const
+    {
+        if (!pad)
+            return 0;
+        double v = SDL_GameControllerGetAxis(pad, key) / 32768.;
+        return std::copysign(std::clamp((std::abs(v) - .145) / .855, 0., 1.), v);
+    }
+    bool held(SDL_GameControllerButton key) const
+    {
+        return pad && SDL_GameControllerGetButton(pad, key);
+    }
+    SDL_Keycode key(const SDL_ControllerButtonEvent& event, const Game& game) const
+    {
+        if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
+            return SDLK_UNKNOWN;
+        switch (event.button)
+        {
+        case SDL_CONTROLLER_BUTTON_START:
+            return SDLK_ESCAPE;
+        case SDL_CONTROLLER_BUTTON_Y:
+            return SDLK_f;
+        case SDL_CONTROLLER_BUTTON_X:
+            return SDLK_k;
+        case SDL_CONTROLLER_BUTTON_RIGHTSTICK:
+            return SDLK_c;
+        case SDL_CONTROLLER_BUTTON_BACK:
+            return SDLK_m;
+        case SDL_CONTROLLER_BUTTON_DPAD_UP:
+            return game.paused ? SDLK_F1 : SDLK_t;
+        case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+            return game.paused ? SDLK_F3 : SDLK_p;
+        case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+            return game.paused ? SDLK_F4 : SDLK_v;
+        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+            return game.paused ? SDLK_F2 : SDLK_j;
+        case SDL_CONTROLLER_BUTTON_LEFTSTICK:
+            return SDLK_r;
+        default:
+            return SDLK_UNKNOWN;
+        }
+    }
+    void apply(Game& g, AfterRain::Controls& controls, double& up, double dt)
+    {
+        if (!pad || g.map || g.paused)
+            return;
+        double x = axis(SDL_CONTROLLER_AXIS_RIGHTX), y = axis(SDL_CONTROLLER_AXIS_RIGHTY);
+        if (x != 0 || y != 0)
+        {
+            g.look += x * dt * 2.75;
+            g.pitch = std::clamp(g.pitch + y * dt * 1.55, -.45, g.flying ? 1.49 : .85);
+            g.hold = 1.2;
+            controls.view = g.look;
+        }
+        auto gas = g.sim.driving && !g.flying
+                       ? axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT) - axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT)
+                       : -axis(SDL_CONTROLLER_AXIS_LEFTY);
+        double steer = axis(SDL_CONTROLLER_AXIS_LEFTX);
+        controls.gas = std::clamp(controls.gas + gas, -1., 1.);
+        controls.turn = std::clamp(controls.turn + steer * (.54 + .46 * std::abs(steer)), -1., 1.);
+        controls.boost |= held(SDL_CONTROLLER_BUTTON_A);
+        controls.brake |= held(SDL_CONTROLLER_BUTTON_B);
+        up = std::clamp(
+            up + held(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) - held(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), -1., 1.);
+    }
+};

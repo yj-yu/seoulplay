@@ -1,0 +1,372 @@
+#include "renderer.h"
+#include "hud.h"
+#include "audio.h"
+#include "pad.h"
+#include <cstdlib>
+
+struct Session
+{
+    SDL_Window* window;
+    Renderer renderer;
+    HUD hud;
+    Game game;
+    Audio sound;
+    Pad pad;
+    int width = 1440, height = 810;
+    bool running = true;
+    Session(SDL_Window* win, int resolution) : window(win), renderer(resolution)
+    {
+    }
+    void display()
+    {
+        SDL_GL_GetDrawableSize(window, &width, &height);
+        if (width <= 0 || height <= 0)
+            return;
+        renderer.render(game, width, height);
+        hud.screen(width, height);
+        hud.draw(game);
+    }
+    void cursor()
+    {
+        bool menu = game.paused || game.map;
+        SDL_SetRelativeMouseMode(menu ? SDL_FALSE : SDL_TRUE);
+        SDL_ShowCursor(menu ? SDL_ENABLE : SDL_DISABLE);
+    }
+    void race(int id)
+    {
+        game.travel(course(id).site, id);
+        cursor();
+    }
+    void key(SDL_Keycode code)
+    {
+        auto& g = game;
+        if (code == SDLK_F11)
+        {
+            bool fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+            SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+            return;
+        }
+        if (code == SDLK_ESCAPE)
+        {
+            if (g.map)
+                g.map = false;
+            else
+                g.paused = !g.paused;
+            cursor();
+            return;
+        }
+        if (code >= SDLK_F1 && code <= SDLK_F4)
+        {
+            race(code - SDLK_F1);
+            return;
+        }
+        if (g.paused)
+        {
+            if (code == SDLK_x)
+                running = false;
+            return;
+        }
+        if (code == SDLK_m)
+        {
+            g.map = !g.map;
+            cursor();
+            return;
+        }
+        if (g.map)
+            return;
+        if (code >= SDLK_1 && code <= SDLK_9)
+        {
+            g.travel(code - SDLK_1);
+            return;
+        }
+        switch (code)
+        {
+        case SDLK_j:
+            race((g.race.id + (g.race.finished ? 1 : 0)) % Events);
+            break;
+        case SDLK_f:
+            g.interact();
+            break;
+        case SDLK_k:
+            g.courier();
+            break;
+        case SDLK_t:
+            g.weather = (g.weather + 1) % 3;
+            g.write();
+            break;
+        case SDLK_p:
+            g.paint = (g.paint + 1) % 6;
+            g.write();
+            break;
+        case SDLK_r:
+            g.travel(g.site);
+            break;
+        case SDLK_v:
+            g.switchFlight();
+            break;
+        case SDLK_c:
+            g.view = (g.view + 1) % 3;
+            break;
+        case SDLK_n:
+            g.mute = !g.mute;
+            g.write();
+            break;
+        case SDLK_h:
+            g.hide = !g.hide;
+            break;
+        }
+    }
+    void pointer(int x, int y)
+    {
+        int w, h;
+        SDL_GetWindowSize(window, &w, &h);
+        game.hover = hud.nearest(x / double(std::max(w, 1)), y / double(std::max(h, 1)));
+    }
+    void events()
+    {
+        SDL_Event e;
+        while (SDL_PollEvent(&e))
+        {
+            switch (e.type)
+            {
+            case SDL_QUIT:
+                running = false;
+                break;
+            case SDL_CONTROLLERDEVICEADDED:
+            case SDL_CONTROLLERDEVICEREMOVED:
+                pad.connect();
+                break;
+            case SDL_CONTROLLERBUTTONDOWN: {
+                auto code = pad.key(e.cbutton, game);
+                if (game.map && pad.pad)
+                {
+                    if (code == SDLK_t || code == SDLK_v)
+                        game.hover = DistrictStart + (game.hover - DistrictStart + 24) % 25;
+                    else if (code == SDLK_j || code == SDLK_p)
+                        game.hover = DistrictStart + (game.hover - DistrictStart + 1) % 25;
+                    else if (e.cbutton.button == SDL_CONTROLLER_BUTTON_A)
+                    {
+                        game.travel(game.hover);
+                        cursor();
+                    }
+                    else
+                        key(code);
+                }
+                else
+                    key(code);
+                break;
+            }
+            case SDL_KEYDOWN:
+                if (!e.key.repeat)
+                    key(e.key.keysym.sym);
+                break;
+            case SDL_WINDOWEVENT:
+                if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && !game.map)
+                {
+                    game.paused = true;
+                    cursor();
+                }
+                break;
+            case SDL_MOUSEBUTTONDOWN:
+                if (game.map && e.button.button == SDL_BUTTON_LEFT)
+                {
+                    int w, h;
+                    SDL_GetWindowSize(window, &w, &h);
+                    if (std::abs(e.button.x - w * .5) < h * .48 && std::abs(e.button.y - h * .5) < h * .48)
+                    {
+                        pointer(e.button.x, e.button.y);
+                        game.travel(game.hover);
+                        cursor();
+                    }
+                }
+                break;
+            case SDL_MOUSEMOTION:
+                if (game.map)
+                    pointer(e.motion.x, e.motion.y);
+                else if (!game.paused)
+                {
+                    game.look += e.motion.xrel * .0029;
+                    game.pitch = std::clamp(game.pitch + e.motion.yrel * .0029, -.45, game.flying ? 1.49 : .85);
+                    game.hold = 1.45;
+                }
+                break;
+            }
+        }
+    }
+    void play()
+    {
+        game.read();
+        game.travel(3);
+        sound.open();
+        cursor();
+        if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0)
+            pad.connect();
+        Uint64 then = SDL_GetPerformanceCounter();
+        while (running)
+        {
+            events();
+            auto now = SDL_GetPerformanceCounter();
+            double dt = std::min(.125, double(now - then) / SDL_GetPerformanceFrequency());
+            then = now;
+            const Uint8* keys = SDL_GetKeyboardState(nullptr);
+            auto axis = [&](SDL_Scancode a, SDL_Scancode b) { return double(keys[a]) - keys[b]; };
+            AfterRain::Controls input{axis(SDL_SCANCODE_W, SDL_SCANCODE_S),
+                                      axis(SDL_SCANCODE_D, SDL_SCANCODE_A), game.look,
+                                      keys[SDL_SCANCODE_LSHIFT] != 0, keys[SDL_SCANCODE_SPACE] != 0};
+            double climb = axis(SDL_SCANCODE_E, SDL_SCANCODE_Q);
+            pad.apply(game, input, climb, dt);
+            double impact = game.flash;
+            game.tick(input, climb, dt);
+            if (pad.pad && game.flash > impact)
+                SDL_GameControllerRumble(pad.pad, 41000, 25000, 155);
+            sound.mix(game, 0);
+            display();
+            SDL_GL_SwapWindow(window);
+            if (game.paused || game.map)
+                SDL_Delay(12);
+        }
+        game.write();
+    }
+    // Fixed-step local replay. Each frame uses the same renderer and simulation as play().
+    void capture(fs::path folder, int site, int weather, int count, std::string mode)
+    {
+        fs::create_directories(folder);
+        auto& g = game;
+        g.weather = weather;
+        if (mode == "race")
+        {
+            g.travel(course(site).site, site);
+        }
+        else
+            g.travel(site);
+        g.city.radius = mode == "flight" ? 4 : 2;
+        g.city.prime(g.sim.car, g.city.radius);
+        if (mode == "courier")
+            g.courier();
+        if (mode == "walk")
+            g.sim.interact();
+        if (mode == "map")
+            g.map = true;
+        if (mode == "pause")
+            g.paused = true;
+        if (mode == "flight")
+            g.switchFlight();
+        if (mode == "orbit")
+        {
+            g.look -= .71;
+            g.pitch = .15;
+            g.hold = 90;
+            g.hide = true;
+        }
+        if (mode == "race" && count == 1)
+            g.race.elapsed = 0;
+        std::ofstream track(folder / "audio.f32", std::ios::binary);
+        int every = count == 1 ? 1 : 3;
+        for (int frame = 0; frame < count; ++frame)
+        {
+            for (int i = 0; i < every; i++)
+            {
+                double turn = 0;
+                if (g.race.active)
+                {
+                    auto delta = g.race.goal().p - g.sim.car;
+                    turn = std::clamp(std::remainder(std::atan2(delta.x, delta.y) - g.sim.yaw, 6.2831853) * 2.,
+                                      -1., 1.);
+                }
+                if (mode == "orbit")
+                    g.look += .0022;
+                g.tick({count == 1 || mode == "orbit" ? 0. : 1., turn, g.look, false, false}, 0, 1. / 60.);
+            }
+            sound.mix(g, 2400, &track);
+            display();
+            if (glGetError())
+                throw std::runtime_error("OpenGL draw failed");
+            std::vector<char> pixels(width * height * 3);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+            std::ofstream out(folder / HUD::print("%05d.ppm", frame), std::ios::binary);
+            out << "P6\n" << width << " " << height << "\n255\n";
+            for (int y = height - 1; y >= 0; --y)
+                out.write(pixels.data() + y * width * 3, width * 3);
+        }
+        std::cout << "Frames " << count << " speed " << g.sim.velocity * 3.6 << " gates " << g.race.passed
+                  << "\n";
+    }
+};
+int main(int argc, char** argv)
+{
+    SDL_SetMainReady();
+    bool capture = argc >= 7 && std::string_view(argv[1]) == "--capture";
+    try
+    {
+        if (SDL_Init(SDL_INIT_VIDEO) != 0)
+            throw std::runtime_error(SDL_GetError());
+        if (!fs::exists("Desktop/data"))
+        {
+            char* dir = SDL_GetBasePath();
+            if (dir)
+            {
+                fs::current_path(fs::path(reinterpret_cast<const char8_t*>(dir)));
+                SDL_free(dir);
+            }
+        }
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+        SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP, "0");
+        int width = capture ? std::clamp(std::atoi(argv[6]), 320, 4096) : 1440;
+        SDL_Rect bounds;
+        if (!capture && !SDL_GetDisplayUsableBounds(0, &bounds))
+            width = std::min(width, std::min(bounds.w - 48, (bounds.h - 96) * 16 / 9));
+        auto* window = SDL_CreateWindow("SeoulPlay    /    CITY SPRINT", SDL_WINDOWPOS_CENTERED,
+                                        SDL_WINDOWPOS_CENTERED, width, width * 9 / 16,
+                                        SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI |
+                                            (capture ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE));
+        if (!window)
+            throw std::runtime_error(SDL_GetError());
+        if (!capture)
+            SDL_SetWindowMinimumSize(window, 800, 450);
+        if (auto* icon = SDL_CreateRGBSurfaceWithFormat(0, 64, 64, 32, SDL_PIXELFORMAT_ARGB8888))
+        {
+            SDL_FillRect(icon, nullptr, 0xff09131d);
+            for (int i = 0; i < 3; i++)
+                for (int y = 0; y < 32; y++)
+                {
+                    SDL_Rect stripe{18 + i * 13 - y / 3, 16 + y, 8, 1};
+                    SDL_FillRect(icon, &stripe, i == 2 ? 0xffffffff : 0xffc8ff3a);
+                }
+            SDL_SetWindowIcon(window, icon);
+            SDL_FreeSurface(icon);
+        }
+        SDL_GLContext context = SDL_GL_CreateContext(window);
+        if (!context)
+            throw std::runtime_error(std::string("OpenGL 3.3 required. ") + SDL_GetError());
+        SDL_GL_SetSwapInterval(capture ? 0 : 1);
+        initGL();
+        {
+            Session session(window, capture && width < 1200 ? 1536 : 3072);
+            if (capture)
+            {
+                auto site = std::atoi(argv[3]);
+                std::string mode = argc > 7 ? argv[7] : "drive";
+                if (site < 0 || site >= (mode == "race" ? Events : SiteCount))
+                    throw std::runtime_error("Invalid site");
+                session.capture(argv[2], site, std::clamp(std::atoi(argv[4]), 0, 2), std::atoi(argv[5]), mode);
+            }
+            else
+                session.play();
+        }
+        SDL_GL_DeleteContext(context);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << error.what() << "\n";
+        if (!capture)
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SeoulPlay", error.what(), nullptr);
+        SDL_Quit();
+        return 1;
+    }
+}

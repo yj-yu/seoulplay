@@ -371,6 +371,78 @@ struct Tile
             }
         }
     }
+    // Add arterial and bridge lighting on the outside of each carriageway.
+    void lighting()
+    {
+        auto& m = meshes[Solid];
+        std::vector<Point> placed;
+        for (auto& s : roads)
+        {
+            bool deck = s.kind >= 16;
+            if (!deck && (s.kind > 2 || s.half < 5.4f || (s.flags & 1)))
+                continue;
+            float dx = s.b.x - s.a.x, dz = s.b.z - s.a.z, len = std::hypot(dx, dz);
+            if (len < 2)
+                continue;
+            for (float side : {-1.f, 1.f})
+            {
+                if (side < 0 && !deck && (s.flags & 2))
+                    continue;
+                float nx = side * dz / len, nz = -side * dx / len;
+                float edge = s.half + (deck ? -.15f : .83f);
+                float x = s.a.x - nx * edge, z = s.a.z - nz * edge;
+                if (x < 0 || z < 0 || x >= 500 || z >= 500)
+                    continue;
+                bool blocked = false;
+                for (auto p : placed)
+                    if ((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < 32 * 32)
+                    {
+                        blocked = true;
+                        break;
+                    }
+                if (blocked)
+                    continue;
+                if (!deck)
+                    for (auto& road : roads)
+                    {
+                        if (std::abs(road.a.x - x) > road.half + 12 || std::abs(road.a.z - z) > road.half + 12)
+                            continue;
+                        float u;
+                        if (dist2(x, z, road.a, road.b, u) < road.half * road.half)
+                        {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                if (blocked)
+                    continue;
+                placed.push_back({x, z, 0});
+                float base = deck ? s.a.h : sample(x, z);
+                auto p = [&](float into, float cross, float h) {
+                    return Point{x + into * nx - nz * cross, z + into * nz + nx * cross, base + h};
+                };
+                auto box = [&](float a, float b, float w, float h, float top, float raise, uint32_t color) {
+                    Point corners[] = {p(a, -w, h),          p(a, w, h),           p(b, w, h + raise),
+                                       p(b, -w, h + raise),  p(a, -w, top),        p(a, w, top),
+                                       p(b, w, top + raise), p(b, -w, top + raise)};
+                    for (int j = 0; j < 4; j++)
+                    {
+                        int k = (j + 1) % 4;
+                        m.quad(corners[j], corners[k], corners[k + 4], corners[j + 4], color);
+                    }
+                    m.quad(corners[4], corners[5], corners[6], corners[7], color);
+                    m.quad(corners[3], corners[2], corners[1], corners[0], color);
+                };
+                box(-.12f, .12f, .12f, -.22f, 1.15f, 0, 0x485461);
+                box(-.081f, .081f, .081f, 1.15f, 8.9f, 0, 0x657380);
+                box(0, 2.36f, .072f, 8.74f, 8.9f, .64f, 0x657380);
+                box(2.21f, 3.32f, .21f, 9.29f, 9.49f, 0, 0x394451);
+                box(2.3f, 3.22f, .16f, 9.23f, 9.29f, 0, 0xffffcc);
+                if (!deck)
+                    box(-.091f, .091f, .091f, 1.54f, 2.38f, 0, 0x28709e);
+            }
+        }
+    }
     bool landmark(const uint8_t* bytes, size_t n)
     {
         Reader r{bytes, n};
@@ -396,7 +468,7 @@ struct Tile
         return r.ok;
     }
     // Species cells are measured. Locations within them and within parks are procedural.
-    void greenery(const uint8_t* bytes, size_t n)
+    void greenery(const uint8_t* bytes, size_t n, Mesh* canopy = nullptr)
     {
         if (n != 20 + 780 * 720 / 4)
             return;
@@ -434,6 +506,23 @@ struct Tile
             used[slot] = true;
             uint32_t shade = kind == 1 ? 0x819d41 : kind == 3 ? 0x285441 : draw() < .5 ? 0x557635 : 0x406b39;
             float radius = h * (kind == 3 ? .24f : .37f);
+            if (canopy)
+            {
+                float phase = draw() * 3.14f;
+                float u = (int(draw() * 4)) * .25f;
+                for (int plane = 0; plane < 2; ++plane)
+                {
+                    float angle = phase + plane * 1.5707963f;
+                    float dx = std::cos(angle) * h * .34f, dz = std::sin(angle) * h * .34f;
+                    uint32_t id = canopy->add({x - dx, z - dz, y - .24f}, 0xffffff, u + .001f, 1);
+                    canopy->add({x + dx, z + dz, y - .24f}, 0xffffff, u + .249f, 1);
+                    canopy->add({x + dx, z + dz, y + h}, 0xffffff, u + .249f, 0);
+                    canopy->add({x - dx, z - dz, y + h}, 0xffffff, u + .001f, 0);
+                    canopy->tri(id, id + 1, id + 2);
+                    canopy->tri(id, id + 2, id + 3);
+                }
+                return;
+            }
             const auto bottom = m.add({x, z, y + h * .34f}, 0x244225);
             auto peak = m.add({x + .21f, z, y + h}, shade + 0x142009);
             const auto ring = peak + 1;
@@ -528,6 +617,8 @@ struct Tile
                 a = b;
             }
         }
+        if (r.ok && r.i == r.n)
+            lighting();
         return r.ok && r.i == r.n;
     }
 };
@@ -537,6 +628,12 @@ namespace Metro
 {
 struct Surface : AfterRain::Surface
 {
+    struct Vehicle
+    {
+        Pos p, axis;
+        double h, half;
+    };
+    std::vector<Vehicle> traffic;
     std::map<Key, std::shared_ptr<Tile>> tiles;
     const Tile* find(Key k) const
     {
@@ -603,6 +700,15 @@ struct Surface : AfterRain::Surface
             auto surface = floorAt(p);
             if (surface.water && !surface.road)
                 return false;
+            for (const auto& v : traffic)
+            {
+                Pos d = p - v.p;
+                if (std::abs(d.x) > 8 || std::abs(d.y) > 8 || std::abs(surface.h - v.h) > 3)
+                    continue;
+                if (std::abs(d.x * v.axis.x + d.y * v.axis.y) < v.half + r &&
+                    std::abs(d.x * v.axis.y - d.y * v.axis.x) < 1. + r)
+                    return false;
+            }
         }
         bool hit = false;
         nearby(p, 130 + r, [&](const Tile& t, float x, float z) {
