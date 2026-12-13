@@ -1,5 +1,6 @@
 in vec3 P,C;in vec2 U;
 uniform int layer;
+uniform float cycle;
 uniform sampler2D wall,office,asphalt,signs,trees;
 uniform vec3 chassis,axis;
 uniform sampler2DShadow shadow;
@@ -27,6 +28,12 @@ void main(){
     base*=.78+.26*hash(floor(P.xy*.048));
  }else if(layer==0){
     base*=.77+.31*noise(P.xy*.16)+.13*noise(P.xy*.61);
+    if(max(C.r,max(C.g,C.b))-min(C.r,min(C.g,C.b))<.117){
+        vec2 p=P.xy*vec2(1.18,2.36);p.x+=.5*mod(floor(p.y),2.);
+        vec2 edge=min(fract(p),1.-fract(p));
+        float grout=1.-smoothstep(.003,.042,min(edge.x,edge.y));
+        base*=mix(.78+.29*hash(floor(p))-.32*grout,1.,smoothstep(20.,72.,dist));
+    }
  }else if(layer==5){
     n=normalize(n+vec3(.021*noise(P.xy*.67),.034*noise(P.xy*vec2(.22,1.3)+time*.12),0));
     metal=.63;
@@ -52,9 +59,18 @@ void main(){
     float glint=pow(max(0.,dot(r,sun)),260.);
     rgb+=metal*(env*(.08+.28*b)*(r.z<0.?.21:1.)+vec3(.94,.74,.52)*lit*glint*1.47);
  }
+ if(layer==3 && U.x < -19.){
+    int lens=int(round(-20.-U.x));
+    float phase=mod(cycle+(U.y>.5?0.:18.),36.);
+    int live=phase<14.?2:phase<17.?1:0;
+    rgb=lens==live?(live==2?vec3(.07,5.,1.42):live==1?vec3(6.,2.1,.04):vec3(6.,.04,.04)):vec3(.018,.022,.028);
+ }
  if(layer==3 && C.r>.999 && C.g>.999 && abs(C.b-.8)<.005)rgb=vec3(1.,.79,.53)*(weather==0?.62:4.);
  if(layer==7)rgb=pow(leaf.rgb,vec3(2.2))*(indirect+directColor*(.34+lit*.56));
- if(layer==6) rgb+=base*(weather==0?.42:1.15);
+ if(layer==6){
+    if(U.y>.5&&!gl_FrontFacing) rgb=vec3(.094,.125,.143);
+    else rgb+=base*(weather==0?.42:1.15);
+ }
  if(layer==4||layer==0||layer==3){
     vec3 delta=P-chassis;
     float x=dot(axis,delta),y=dot(vec3(-axis.y,axis.x,0),delta);
@@ -66,5 +82,12 @@ void main(){
  float fog=1.-exp(-pow(max(0.,dist-55.)*(weather==2?.00108:.000365),1.96));
  fog=max(fog,smoothstep(1280.,1910.,dist));
  rgb=mix(rgb,haze(),fog);
- frag=vec4(rgb,1.);
+ // Reserve HDR alpha for wet surfaces. Negative weights select river ripples.
+ float surface=1.;
+ if(n.z>.88){
+    if(layer==5)surface=-.54;
+    if(weather==2&&layer==4)
+       surface=.14+.36*smoothstep(.22,.74,noise(P.xy*.49)+noise(P.xy*3.1)*.17);
+ }
+ frag=vec4(rgb,surface);
 }

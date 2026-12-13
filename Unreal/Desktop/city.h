@@ -17,9 +17,16 @@ struct Block
     static std::shared_ptr<Block> decode(Key k)
     {
         const std::string base = "Content/Seoul/Metro/";
+        static const auto plan = []() {
+            auto buf = bytes("Content/Seoul/Metro/roadwork.bin");
+            RoadPlan result;
+            if (!result.read(buf.data(), buf.size()))
+                throw std::runtime_error("Invalid road data");
+            return result;
+        }();
         auto data = bytes(base + filename(k), false);
         auto t = std::make_shared<Tile>();
-        if (data.empty() || !t->read(k, data.data(), data.size()))
+        if (data.empty() || !t->read(k, data.data(), data.size(), plan))
             return {};
         static const auto trees = bytes(base + "trees.grid");
         auto block = std::make_shared<Block>();
@@ -35,6 +42,26 @@ struct Block
     }
     void streetLevel()
     {
+        for (const auto& light : tile->signals)
+        {
+            int site = -1;
+            for (int i = 0; i < DistrictStart; i++)
+                if ((light.p - place(i)).length() < 220)
+                    site = i;
+            if (site < 0 || light.half < 3.5)
+                continue;
+            auto atCorner = [&](float x, float up) {
+                Pos q = light.p + light.axis * 1.3 + Pos{light.axis.y, -light.axis.x} * x;
+                return Point{float(q.x - tile->east), float(-q.y - tile->south), float(light.h + 6.92 + up)};
+            };
+            float v = float(16 + site) / 32;
+            uint32_t first = signs.add(atCorner(-2.25f, 0), 0xffffff, .002f, v + .0308f);
+            signs.add(atCorner(2.25f, 0), 0xffffff, .998f, v + .0308f);
+            signs.add(atCorner(2.25f, 1.12f), 0xffffff, .998f, v + .0004f);
+            signs.add(atCorner(-2.25f, 1.12f), 0xffffff, .002f, v + .0004f);
+            signs.tri(first, first + 1, first + 2);
+            signs.tri(first, first + 2, first + 3);
+        }
         // Read signs in the direction an observer outside the building sees them.
         for (auto& b : tile->buildings)
         {
@@ -66,10 +93,10 @@ struct Block
                 };
                 float row = float((seq * 31 + b.id * 3) % 16);
                 float rise = half * .39f;
-                uint32_t i = signs.add(pt(-half, 0), 0xffffff, .002f, (row + .97f) / 16);
-                signs.add(pt(half, 0), 0xffffff, .998f, (row + .97f) / 16);
-                signs.add(pt(half, rise), 0xffffff, .998f, (row + .03f) / 16);
-                signs.add(pt(-half, rise), 0xffffff, .002f, (row + .03f) / 16);
+                uint32_t i = signs.add(pt(-half, 0), 0xffffff, .002f, (row + .97f) / 32);
+                signs.add(pt(half, 0), 0xffffff, .998f, (row + .97f) / 32);
+                signs.add(pt(half, rise), 0xffffff, .998f, (row + .03f) / 32);
+                signs.add(pt(-half, rise), 0xffffff, .002f, (row + .03f) / 32);
                 signs.tri(i, i + 1, i + 2);
                 signs.tri(i, i + 2, i + 3);
             }
@@ -309,7 +336,7 @@ struct Game
         }
         Pos p = sim.player();
         double scale = 2.05 - .005 * std::abs(sim.velocity) - (sim.boosting ? .12 : 0.);
-        double h = city.world.elevation(p);
+        double h = sim.ground(p);
         double dist = sim.driving ? (view == 1 ? 11. : 7.45) : (view == 1 ? 5.7 : 3.6);
         double focus = sim.driving ? 1.11 : 1.22;
         if (view == 2)
@@ -327,7 +354,7 @@ struct Game
             }
         V target = at(p, h + focus);
         V eye = target - dir * dist;
-        eye.z = std::max(eye.z, city.world.elevation({eye.x, -eye.y}) + .42);
+        eye.z = std::max(eye.z, sim.ground({eye.x, -eye.y}) + .42);
         camera.view(eye, (target - eye).norm() + Up * (sim.driving ? .091 : .08), aspect, scale);
     }
 };

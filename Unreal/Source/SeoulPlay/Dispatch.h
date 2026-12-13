@@ -52,6 +52,7 @@ struct Dispatch
         if (!run.freeForCar(road[0], yaw))
             return false;
         run.car = road[0];
+        run.carZ = run.map.height(run.car);
         run.yaw = run.heading = yaw;
         run.velocity = run.steer = run.slip = run.roll = 0;
         run.energy = 1;
@@ -66,7 +67,8 @@ struct Dispatch
     }
     bool ready(const AfterRain::Run& run) const
     {
-        return active && !run.driving && remaining(run) < 2.85;
+        return active && !run.driving && remaining(run) < 2.85 &&
+               std::abs(run.walkerZ - run.map.height(job().door)) < 1.6;
     }
     bool handOff(const AfterRain::Run& run)
     {

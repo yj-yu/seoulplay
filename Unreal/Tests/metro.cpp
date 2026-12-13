@@ -3,6 +3,7 @@
 #include "extras.h"
 #include <cassert>
 #include <iostream>
+#include "road_plan.h"
 #include <fstream>
 #include <filesystem>
 #include <set>
@@ -24,7 +25,7 @@ std::shared_ptr<Tile> load(Key k)
 {
     auto bytes = readPack(fs::path("Content/Seoul/Metro") / filename(k));
     auto t = std::make_shared<Tile>();
-    if (!t->read(k, bytes.data(), bytes.size()))
+    if (!t->read(k, bytes.data(), bytes.size(), roadPlan()))
         return {};
     return t;
 }
@@ -46,7 +47,7 @@ void audit()
         {
             Key k{x * 8 + i % 8, z * 8 + i / 8};
             Tile t;
-            if (!t.read(k, bytes.data(), bytes.size()))
+            if (!t.read(k, bytes.data(), bytes.size(), roadPlan()))
             {
                 Reader r{bytes.data(), bytes.size(), size_t(4 + i * 4)};
                 auto off = r.dword();
@@ -192,13 +193,26 @@ void assignments()
         {
             add(pt);
             assert(world.clear(pt, 1.0));
-            sim.car = pt;
+            auto start = sim.car;
+            int steps = std::max(1, int(std::ceil((pt - start).length() / .4)));
+            for (int i = 1; i <= steps; ++i)
+            {
+                auto next = start + (pt - start) * (double(i) / steps);
+                double h = world.heightAt(next, sim.carZ);
+                if (std::abs(h - sim.carZ) > .45)
+                    std::cerr << "grade break " << site << " at " << next.x << "," << next.y << " " << sim.carZ
+                              << " -> " << h << "\n";
+                assert(std::abs(h - sim.carZ) <= .45 && world.freeAt(next, 1.06, sim.carZ));
+                sim.carZ = h;
+                sim.car = next;
+            }
             task.update(sim, 1. / 60);
         }
         assert((sim.car - task.job().door).length() < 13);
         assert(sim.interact());
         assert(world.clear(task.job().door, .57));
         sim.walker = task.job().door;
+        sim.walkerZ = world.heightAt(sim.walker, sim.walkerZ);
         assert(task.handOff(sim) && !task.handOff(sim));
         assert(task.balance == 35000 * (site + 1));
         assert(task.count() == site + 1);
@@ -261,9 +275,101 @@ void sprints()
     }
 }
 
+void overpasses()
+{
+    Surface world;
+    auto tile = std::make_shared<Tile>();
+    world.tiles[{0, 0}] = tile;
+    tile->roads.push_back({{7, 10, .1f}, {13, 10, .1f}, 3, 1, 0});
+    tile->roads.push_back({{10, 7, 6}, {10, 13, 6}, 3, 16, 1});
+    Pos at{10, -10};
+    assert(std::abs(world.heightAt(at, 0) - .1) < .001 && world.heightAt(at, 6) == 6);
+    world.traffic.push_back({at, {0, 1}, 6, 2.4});
+    assert(world.freeAt(at, 1, 0) && !world.freeAt(at, 1, 6));
+    assert(!world.freeAt({15, -10}, 1, 6));
+    Flow::Car car{};
+    car.p = {0, -3};
+    car.cruise = 12;
+    Signal light{{0, 0}, {0, 1}, 4, 0, true};
+    assert(Flow::limitForSignal(light, car, light.axis, 2) == car.cruise);
+    assert(Flow::limitForSignal(light, car, light.axis, 19) < .1);
+    car.h = 6;
+    assert(Flow::limitForSignal(light, car, light.axis, 19) == car.cruise);
+}
+
+void approaches()
+{
+    Surface world;
+    auto add = [&](Pos p) {
+        auto [i, j] = tileOf(p);
+        for (int x = -1; x <= 1; ++x)
+            for (int z = -1; z <= 1; ++z)
+            {
+                Key k{x + i, z + j};
+                if (world.find(k))
+                    continue;
+                if (auto t = load(k))
+                {
+                    for (auto& m : t->meshes)
+                        m = Mesh{};
+                    world.tiles[k] = t;
+                }
+            }
+    };
+    for (auto& l : Tile::links)
+        add({l.x, -l.z});
+    for (auto& l : Tile::loops)
+        add({l.x, -l.z});
+    int ramps = 0, loops = 0, arrivals = 0, departures = 0;
+    for (auto& [id, t] : world.tiles)
+    {
+        for (auto& seg : t->roads)
+        {
+            if (seg.flags < 256 && seg.kind < 16)
+                continue;
+            if (seg.flags >= 256)
+            {
+                ramps += seg.flags == 259;
+                loops += seg.flags == 515;
+                auto lane = Flow::lane(*t, seg, false);
+                int n = std::max(1, int(std::ceil(lane.len / .4)));
+                for (int i = 0; i <= n; i++)
+                {
+                    double distance = lane.len * i / n;
+                    for (int testLane = -1; testLane < laneCount(float(lane.half), true); ++testLane)
+                    {
+                        Pos p = testLane < 0 ? lane.center(distance) : lane.point(distance, testLane);
+                        double h = lane.height(distance);
+                        auto level = world.floorAt(p, h);
+                        auto ground = world.find(tileOf(p));
+                        assert(ground &&
+                               ground->sample(float(p.x - ground->east), float(-p.y - ground->south)) < h);
+                        assert(level.road && std::abs(level.h - h) < .2 && world.freeAt(p, 1.06, h));
+                    }
+                }
+            }
+            for (int flip = 0; flip <= int(seg.kind >= 16); ++flip)
+            {
+                Flow::Car car{};
+                auto prev = Flow::lane(*t, seg, flip);
+                car.path = prev;
+                car.along = prev.len;
+                assert(Flow::next(world, car));
+                arrivals += prev.flags >= 256 && car.path.kind >= 16;
+                departures += prev.kind >= 16 && car.path.flags >= 256;
+            }
+        }
+    }
+    assert(arrivals == 46 && departures == 46 && ramps == 799 && loops == 90);
+    std::cout << arrivals << " bridge entries and " << departures << " exits linked, " << ramps + loops
+              << " approach segments clear\n";
+}
+
 int main()
 {
     std::cout << std::unitbuf;
+    overpasses();
+    approaches();
     audit();
     visit();
     sprints();

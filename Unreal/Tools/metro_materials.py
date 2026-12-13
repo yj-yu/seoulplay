@@ -37,6 +37,33 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         wire(tex, mul, port="B")
         color = mul
     wire(color, prop.MP_BASE_COLOR)
+    if key == "M_Metro_Solid":
+        # UV.x = -20, -21, -22 marks a red, amber or green LED.
+        uv = node(ue.MaterialExpressionTextureCoordinate, -900, 1020)
+        phase = node(ue.MaterialExpressionScalarParameter, -900, 1140)
+        phase.set_editor_property("parameter_name", "SignalSeconds")
+        phase.set_editor_property("default_value", 0.0)
+        leds = node(ue.MaterialExpressionCustom, -500, 1020)
+        pins = []
+        for name in ("LensUV", "CycleSeconds"):
+            pin = ue.CustomInput()
+            pin.set_editor_property("input_name", name)
+            pins.append(pin)
+        leds.set_editor_property("inputs", pins)
+        leds.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
+        leds.set_editor_property(
+            "code",
+            """
+            float t = fmod(CycleSeconds + (LensUV.y > .5 ? 0.0 : 18.0), 36.0);
+            float live = t < 14.0 ? 2.0 : (t < 17.0 ? 1.0 : 0.0);
+            float3 hue = live > 1.5 ? float3(.04, 4, .67) :
+                         live > .5 ? float3(6, 2, .03) : float3(6, .017, .03);
+            return abs(LensUV.x + 20.0 + live) < .25 ? hue : float3(0,0,0);
+        """,
+        )
+        wire(uv, leds, port="LensUV")
+        wire(phase, leds, port="CycleSeconds")
+        wire(leds, prop.MP_EMISSIVE_COLOR)
     if wet is not None or texture:
         mix = node(ue.MaterialExpressionLinearInterpolate, -310, 520)
         mix.set_editor_property("const_a", rough)

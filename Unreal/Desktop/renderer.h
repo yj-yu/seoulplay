@@ -147,10 +147,11 @@ struct Renderer
         auto nose = forward(s.yaw) * 1.425;
         if ((s.car - g.positionNow()).length() < 550)
         {
-            double slope = std::atan2(s.map.height(s.car + nose) - s.map.height(s.car - nose), 2.85);
+            double slope =
+                std::atan2(s.map.height(s.car + nose, s.carZ) - s.map.height(s.car - nose, s.carZ), 2.85);
             if (shadow || g.view != 2 || !s.driving || g.flying)
-                car(Mat::model(s.car, s.map.height(s.car) + .018, s.yaw, std::clamp(slope, -.3, .3)), g.paint,
-                    s.roll, s.steer, g.brake);
+                car(Mat::model(s.car, s.map.height(s.car, s.carZ) + .018, s.yaw, std::clamp(slope, -.3, .3)),
+                    g.paint, s.roll, s.steer, g.brake);
         }
         if (!shadow && g.ghost.current)
         {
@@ -167,7 +168,8 @@ struct Renderer
         {
             double amount = std::min(1., s.walkSpeed * .215);
             Mat root = Mat::model(
-                s.walker, s.map.height(s.walker) + amount * .046 * std::abs(std::sin(s.stride)), s.heading);
+                s.walker, s.map.height(s.walker, s.walkerZ) + amount * .046 * std::abs(std::sin(s.stride)),
+                s.heading);
             auto pivot = [&](std::string name) { return models.at("Rider" + name).pivot; };
             auto limb = [&](std::string key, const Mat& parent, V origin, double angle) {
                 Mat model = parent * Mat::rotate(angle, pivot(key) - origin);
@@ -226,12 +228,13 @@ struct Renderer
         glViewport(0, 0, w, h);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         prepare(city, g);
+        city.set("cycle", g.flow.elapsed);
         city.set("wall", 0);
         city.set("office", 1);
         city.set("asphalt", 6);
         city.set("signs", 7);
         city.set("trees", 10);
-        city.set("chassis", at(g.sim.car, g.sim.map.height(g.sim.car)));
+        city.set("chassis", at(g.sim.car, g.sim.map.height(g.sim.car, g.sim.carZ)));
         city.set("axis", at(forward(g.sim.yaw)));
         for (auto& [k, m] : blocks)
         {

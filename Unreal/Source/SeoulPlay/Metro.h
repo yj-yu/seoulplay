@@ -136,6 +136,77 @@ struct Reader
         return signedWord() * .1f;
     }
 };
+struct Junction
+{
+    Point center;
+    float dx, dz, width, depth;
+    bool arterial;
+};
+struct RoadPlan
+{
+    struct Change
+    {
+        int segment;
+        float start, end;
+        bool replaced;
+    };
+    std::map<Key, std::vector<std::pair<int, float>>> cuts;
+    std::map<Key, std::vector<Change>> grades;
+    std::map<Key, std::vector<Junction>> junctions;
+    bool read(const uint8_t* data, size_t n)
+    {
+        Reader r{data, n};
+        grades.clear();
+        cuts.clear();
+        junctions.clear();
+        if (r.dword() != 0x33525053)
+            return false;
+        unsigned vertices = r.dword();
+        if (vertices > 1000000 || r.i + 6 * vertices > n)
+            return false;
+        // Lattice nodes on an edge belong to both cells (four cells at a corner).
+        for (unsigned i = 0; i < vertices; ++i)
+        {
+            int x = r.signedWord(), z = r.signedWord();
+            float cap = r.signedWord() * .01f;
+            for (int tx = int(std::floor((x - 1) / 50.)); tx <= int(std::floor(x / 50.)); ++tx)
+                for (int tz = int(std::floor((z - 1) / 50.)); tz <= int(std::floor(z / 50.)); ++tz)
+                    cuts[{tx, tz}].push_back({x - tx * 50 + 51 * (z - tz * 50), cap});
+        }
+        unsigned intersections = r.dword();
+        if (!intersections || intersections > 100000 || r.i + 19 * intersections > n)
+            return false;
+        for (unsigned i = 0; i < intersections; ++i)
+        {
+            float cx = int32_t(r.dword()) * .01f, cz = int32_t(r.dword()) * .01f, cy = r.dm();
+            float dx = r.signedWord() / 30000.f, dz = r.signedWord() / 30000.f;
+            float width = r.word() * .01f, depth = r.word() * .01f;
+            bool arterial = r.byte() != 0;
+            if (width > 44 || depth > 44 || std::abs(cx) > 30000 || std::abs(cz) > 30000)
+                return false;
+            for (int tx = int(std::floor((cx - 86) / 500)); tx <= int(std::floor((cx + 86) / 500)); ++tx)
+                for (int tz = int(std::floor((cz - 86) / 500)); tz <= int(std::floor((cz + 86) / 500)); ++tz)
+                    junctions[{tx, tz}].push_back(
+                        {{cx - 500 * tx, cz - 500 * tz, cy}, dx, dz, width, depth, arterial});
+        }
+        while (r.i < n && r.ok)
+        {
+            Key k{r.signedWord(), r.signedWord()};
+            unsigned count = r.word();
+            if (!count || r.i + count * 7 > n || grades.count(k))
+                return false;
+            auto& group = grades[k];
+            for (unsigned i = 0; i < count; ++i)
+            {
+                Change edit{int(r.word()), r.signedWord() * .01f, r.signedWord() * .01f, r.byte() != 0};
+                if (i && edit.segment <= group.back().segment)
+                    return false;
+                group.push_back(edit);
+            }
+        }
+        return r.ok && !grades.empty();
+    }
+};
 struct Parcel
 {
     int id;
@@ -144,6 +215,11 @@ struct Parcel
     float h, base;
     std::vector<Point> ring;
 };
+inline int laneCount(float half, bool one)
+{
+    return one ? std::clamp(int(std::round(half * 2 / 3.55f)), 1, 8)
+               : 2 * std::clamp(int(std::round(half / 3.55f)), 1, 6);
+}
 struct Segment
 {
     Point a, b;
@@ -157,6 +233,17 @@ inline float dist2(float x, float z, Point a, Point b, float& t)
     const float ax = a.x + dx * t - x, az = a.z + dz * t - z;
     return ax * ax + az * az;
 }
+struct Signal
+{
+    Pos p, axis;
+    double half, h;
+    bool eastWest;
+    int lens(double time) const
+    {
+        double phase = std::fmod(time + (eastWest ? 0 : 18), 36.);
+        return phase < 14 ? 2 : phase < 17 ? 1 : 0;
+    }
+};
 struct Tile
 {
     Key key;
@@ -166,6 +253,7 @@ struct Tile
     std::array<Mesh, Count> meshes;
     std::vector<Parcel> buildings;
     std::vector<Segment> roads;
+    std::vector<Signal> signals;
     float sample(float x, float z) const
     {
         float u = std::clamp(x * .1f, 0.f, 50.f), v = std::clamp(z * .1f, 0.f, 50.f);
@@ -232,6 +320,26 @@ struct Tile
         for (unsigned j = 0; j < n; j++)
         {
             Point p{r.dm(), r.dm(), b.h + b.base};
+            // Set back ten footprints along the new ramp alignments. Use the
+            // same affine transform for the roof, facades and collision ring.
+            if (key == Key{-17, 3} && b.id == 26)
+                p.x = -25 + (p.x + 25) * .80f;
+            if (key == Key{-17, 3} && b.id == 17)
+                p.x += 10;
+            if (key == Key{2, 10} && (b.id == 101 || b.id == 102 || b.id == 105))
+                p.x -= 11;
+            if (key == Key{15, 10} && b.id == 1)
+                p.z += 10;
+            if (key == Key{15, 10} && (b.id == 2 || b.id == 3))
+                p.z -= 6;
+            if (key == Key{32, -2} && b.id == 8)
+                p.x -= 12;
+            if (key == Key{7, 5} && b.id == 26)
+            {
+                float across = (p.x + 2.3f) * .63f + (p.z - 442.5f) * .7766f;
+                p.x -= .63f * across * .68f;
+                p.z -= .7766f * across * .68f;
+            }
             b.x0 = std::min(p.x, b.x0);
             b.x1 = std::max(p.x, b.x1);
             b.z0 = std::min(p.z, b.z0);
@@ -299,78 +407,7 @@ struct Tile
         buildings.push_back(std::move(b));
         return r.ok;
     }
-    void street(Point a, Point b, int kind, int flags, float half, float run)
-    {
-        const float dx = b.x - a.x, dz = b.z - a.z, d = std::hypot(dx, dz);
-        if (d < .05f)
-            return;
-        const bool deck = kind >= 16, drive = kind < 5 || kind == 16 || kind == 18;
-        const float shift = deck ? .25f : .14f - kind * .008f;
-        a.h += shift;
-        b.h += shift;
-        if (drive)
-            roads.push_back({a, b, half, kind, flags});
-        auto pos = [&](Point p, float side, float rise = 0.f, float along = 0.f) {
-            return Point{p.x + (dx * along - dz * side) / d, p.z + (dz * along + dx * side) / d, p.h + rise};
-        };
-        const float extend = std::min(half * .13f, .45f);
-        Point l = pos(a, -half, 0, -extend), r = pos(a, half, 0, -extend), L = pos(b, -half, 0, extend),
-              R = pos(b, half, 0, extend);
-        auto& asphalt = meshes[Asphalt];
-        auto& solid = meshes[Solid];
-        asphalt.quad(l, L, R, r, drive ? 0x545963 : 0xaaa190, d / 6, half / 3);
-        if (drive && half > 3)
-        {
-            auto stripe = [&](float side, uint32_t tint) {
-                solid.quad(pos(a, side - .065f, .028f), pos(b, side - .065f, .028f),
-                           pos(b, side + .065f, .028f), pos(a, side + .065f, .028f), tint);
-            };
-            if (deck || !(flags & 2))
-                stripe(0, 0xefbd57);
-            const int lanes = int(half / 3.35f);
-            for (int lane = 1; lane < lanes; lane++)
-                for (int side : {-1, 1})
-                {
-                    const float x = side * half * lane / lanes;
-                    for (float step = std::floor(run / 9.f) * 9.f; step < run + d; step += 9.f)
-                    {
-                        float lo = std::max(0.f, step - run), hi = std::min(d, step + 4.f - run);
-                        if (hi <= lo)
-                            continue;
-                        auto paint = [&](float t, float offset) {
-                            return pos(a, x + offset, .045f + (b.h - a.h) * t / d, t);
-                        };
-                        solid.quad(paint(lo, -.075f), paint(hi, -.075f), paint(hi, .075f), paint(lo, .075f),
-                                   0xf4f0d6);
-                    }
-                }
-            for (float side : {-half + .24f, half - .24f})
-                stripe(side, 0xdbdbce);
-        }
-        if (deck)
-        {
-            for (float side : {-half, half})
-            {
-                solid.quad(pos(a, side, -1.6f), pos(b, side, -1.6f), pos(b, side, .8f), pos(a, side, .8f),
-                           0x969da1);
-            }
-            if (int(run / 56) != int((run + d) / 56))
-            {
-                for (float side : {-half * .53f, half * .53f})
-                {
-                    Point m = pos(a, side);
-                    for (int k = 0; k < 8; k++)
-                    {
-                        auto p = [&](int j, float h) {
-                            return Point{m.x + 2.2f * std::cos(.78539816f * j),
-                                         m.z + 2.2f * std::sin(.78539816f * j), h};
-                        };
-                        solid.quad(p(k, -3), p(k + 1, -3), p(k + 1, a.h), p(k, a.h), 0xafaca4);
-                    }
-                }
-            }
-        }
-    }
+#include "Roads.inl"
     // Add arterial and bridge lighting on the outside of each carriageway.
     void lighting()
     {
@@ -569,7 +606,7 @@ struct Tile
                 }
             }
     }
-    bool read(Key k, const uint8_t* bytes, size_t n)
+    bool read(Key k, const uint8_t* bytes, size_t n, const RoadPlan& plan = {})
     {
         key = k;
         east = k.first * 500.f;
@@ -593,10 +630,19 @@ struct Tile
         }
         if (!r.ok)
             return false;
+        if (auto it = plan.cuts.find(k); it != plan.cuts.end())
+            for (auto [node, cap] : it->second)
+                height[node] = std::min(height[node], cap);
+        std::vector<Strip> strips;
+        approaches(strips);
         landscape();
         for (unsigned j = 0; j < nb; j++)
             if (!building(r))
                 return false;
+        auto patches = plan.grades.find(k);
+        const std::vector<RoadPlan::Change>* edits = patches == plan.grades.end() ? nullptr : &patches->second;
+        size_t edit = 0;
+        int serial = 0;
         for (unsigned j = 0; j < nl; j++)
         {
             int c = int(r.byte()), f = int(r.byte());
@@ -611,14 +657,34 @@ struct Tile
                 Point b{r.dm(), r.dm(), r.dm()};
                 if (i)
                 {
-                    street(a, b, c, f, half, run);
+                    Point first = a, last = b;
+                    bool keep = true;
+                    if (edits && edit < edits->size() && (*edits)[edit].segment == serial)
+                    {
+                        const auto& change = (*edits)[edit++];
+                        if (c >= 5 || !(f & 1))
+                            return false;
+                        first.h = change.start;
+                        last.h = change.end;
+                        keep = !change.replaced;
+                    }
+                    ++serial;
+                    if (keep && std::hypot(first.x - last.x, first.z - last.z) > .05f)
+                        strips.push_back({first, last, half, c, f, run});
                     run += std::hypot(a.x - b.x, a.z - b.z);
                 }
                 a = b;
             }
         }
+        if (edits && edit != edits->size())
+            return false;
         if (r.ok && r.i == r.n)
+        {
+            auto group = plan.junctions.find(k);
+            static const std::vector<Junction> empty{};
+            pave(strips, group == plan.junctions.end() ? empty : group->second);
             lighting();
+        }
         return r.ok && r.i == r.n;
     }
 };
@@ -653,14 +719,19 @@ struct Surface : AfterRain::Surface
         double h = 0;
         bool road = false, water = false;
     };
-    Floor floorAt(Pos p) const
+    Floor floorAt(Pos p, double level = AfterRain::NoLevel) const
     {
         const Tile* tile = find(tileOf(p));
         if (!tile)
             return {0, false, true};
         const float x = float(p.x - tile->east), z = float(-p.y - tile->south);
         Floor out{tile->sample(x, z), false, tile->wet(x, z)};
-        float best = 1e6f;
+        const double terrain = out.h;
+        const bool tracking = level != AfterRain::NoLevel;
+        double best = 1e9;
+        // Dry land remains available underneath an elevated crossing.
+        if (tracking && !out.water)
+            best = 1.45 + 3.7 * std::abs(level - terrain);
         nearby(p, 40, [&](const Tile& t, float u, float v) {
             for (const auto& s : t.roads)
             {
@@ -672,12 +743,19 @@ struct Surface : AfterRain::Surface
                 const bool deck = s.kind >= 16;
                 if (out.water && !deck && !(s.flags & 1))
                     continue;
-                float score = d2 / (s.half * s.half) - (deck ? 2.f : 0.f);
+                double h = s.a.h + (s.b.h - s.a.h) * w;
+                if (!deck && !(s.flags & 1))
+                    h = std::max(h, terrain + .09);
+                double score = d2 / (s.half * s.half);
+                if (tracking)
+                    score += 3.7 * std::abs(level - h);
+                else if (deck)
+                    score -= 2.;
                 if (score < best)
                 {
                     best = score;
                     out.road = true;
-                    out.h = s.a.h + (s.b.h - s.a.h) * w;
+                    out.h = h;
                 }
             }
         });
@@ -691,13 +769,31 @@ struct Surface : AfterRain::Surface
     {
         return !floorAt(p).road;
     }
+    double heightAt(Pos p, double level) const override
+    {
+        return floorAt(p, level).h;
+    }
+    bool offRoadAt(Pos p, double level) const override
+    {
+        return !floorAt(p, level).road;
+    }
+    bool freeAt(Pos p, double radius, double level) const override
+    {
+        return allowed(p, radius, false, level);
+    }
     bool clear(Pos p, double r, bool buildingsOnly = false) const override
+    {
+        return allowed(p, r, buildingsOnly, AfterRain::NoLevel);
+    }
+    bool allowed(Pos p, double r, bool buildingsOnly, double level) const
     {
         if (!find(tileOf(p)))
             return false;
         if (!buildingsOnly)
         {
-            auto surface = floorAt(p);
+            auto surface = floorAt(p, level);
+            if (level != AfterRain::NoLevel && std::abs(surface.h - level) > 1.15)
+                return false;
             if (surface.water && !surface.road)
                 return false;
             for (const auto& v : traffic)
@@ -761,17 +857,48 @@ struct Surface : AfterRain::Surface
                     f = f * (-1);
                 double yaw = std::atan2(f.x, f.y);
                 Pos point{tile.east + s.a.x + along * (s.b.x - s.a.x),
-                          -tile.south - s.a.z - along * (s.a.z - s.b.z)};
-                point = point + AfterRain::right(yaw) * (one ? 0 : std::min(4.f, s.half * .5f));
-                if (!sim.freeForCar(point, yaw) || !sim.freeForCar(point + f * 5, yaw))
+                          -tile.south - s.a.z - along * (s.b.z - s.a.z)};
+                int lanes = laneCount(s.half, one);
+                double offset =
+                    one ? (lanes % 2 ? 0. : s.half / lanes) : (lanes >= 6 ? 3. : 1.) * s.half / lanes;
+                point = point + AfterRain::right(yaw) * offset;
+                double level = s.a.h + (s.b.h - s.a.h) * along;
+                if (!sim.freeForCar(point, yaw, level) ||
+                    !sim.freeForCar(point + f * 5, yaw, heightAt(point + f * 5, level)))
                     continue;
                 sim.car = point;
+                sim.carZ = heightAt(point, level);
                 sim.yaw = sim.heading = yaw;
                 best = cost;
             }
         });
         if (best >= 1e9)
             return false;
+        // Prefer a centred, straight lane upstream of a stop line to the middle
+        // of a multi-way junction. Never move a bridge spawn onto a local street.
+        const auto initial = sim.car;
+        const auto heading = AfterRain::forward(sim.yaw);
+        double nearest = 65;
+        nearby(initial, 85, [&](const Tile& t, float, float) {
+            for (auto& light : t.signals)
+            {
+                double distance = (light.p - initial).length();
+                if (distance >= nearest || std::abs(light.h - sim.carZ) > 3 ||
+                    heading.x * light.axis.x + heading.y * light.axis.y < .92)
+                    continue;
+                double angle = std::atan2(light.axis.x, light.axis.y);
+                int n = std::max(1, int(std::round(light.half * 2 / 3.55)));
+                auto p = light.p - light.axis * 21 + AfterRain::right(angle) * (n % 2 ? 0 : light.half / n);
+                auto surface = floorAt(p, light.h);
+                if (!surface.road || !sim.freeForCar(p, angle, surface.h) || offRoad(p + light.axis * 10) ||
+                    !clear(p - light.axis * 8, 1., true))
+                    continue;
+                nearest = distance;
+                sim.car = p;
+                sim.carZ = surface.h;
+                sim.yaw = sim.heading = angle;
+            }
+        });
         sim.driving = true;
         sim.boosting = false;
         sim.step = 0;

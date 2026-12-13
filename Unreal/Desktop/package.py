@@ -1,7 +1,8 @@
 """Assemble a standalone distribution; omit the editor, source FBXs, caches and saves."""
 
+import argparse
+import zipfile
 from pathlib import Path
-import argparse, zipfile
 
 here = Path(__file__).resolve().parent
 root = here.parent
@@ -15,10 +16,14 @@ win = opt.exe.suffix.lower() == ".exe"
 if win and not (opt.sdl and opt.zig):
     args.error("Windows distribution needs --sdl and --zig")
 assert len(list((root / "Content/Seoul/Metro").glob("m_*.bin"))) == 68
+assert (root / "Content/Seoul/Metro/roadwork.bin").read_bytes()[:4] == b"SPR3"
 required = [
     "glyphs.bin",
     "vehicles.bin",
-    *[s + ".raw" for s in "Plate SeoulWall SeoulMap SeoulOffice asphalt font trees signs".split()],
+    *[
+        s + ".raw"
+        for s in ["Plate", "SeoulWall", "SeoulMap", "SeoulOffice", "asphalt", "font", "trees", "signs"]
+    ],
 ]
 with zipfile.ZipFile(opt.output, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
 

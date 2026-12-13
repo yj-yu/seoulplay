@@ -1,6 +1,7 @@
 // Bake a short, drivable film courier assignment from each arrival district.
 // Run from Unreal/. The generator uses the exact road connectivity and collision of play.
 #include "CityLife.h"
+#include "../Tests/road_plan.h"
 #include <fstream>
 #include <iostream>
 #include <iomanip>
@@ -25,7 +26,7 @@ void collect(Surface& world, Pos start)
             f.seekg(0);
             f.read((char*)pack.data(), pack.size());
             auto tile = std::make_shared<Tile>();
-            if (tile->read(k, pack.data(), pack.size()))
+            if (tile->read(k, pack.data(), pack.size(), roadPlan()))
             {
                 for (auto& m : tile->meshes)
                     m = Mesh{};
@@ -83,6 +84,7 @@ int main()
             car.path = lane;
             double distance = 0;
             Pos prev{};
+            double level = AfterRain::NoLevel;
             std::vector<Pos> line;
             std::set<Key> visited;
             for (int i = 0; i < 420 && distance < 1100; ++i)
@@ -91,21 +93,44 @@ int main()
                 if (!visited.insert({int(std::round(l.a.x * 10)), int(std::round(l.a.y * 10))}).second)
                     break;
                 Pos p = l.divided() ? l.a : l.point(0, 0);
-                if (!line.empty())
+                // Quantize first so the checks use the actual coordinates shipped in the game.
+                p = {std::round(p.x * 100) * .01, std::round(p.y * 100) * .01};
+                if (line.empty())
                 {
-                    double d = (p - prev).length();
-                    if (std::abs(world.elevation(p) - world.elevation(prev)) > d * .22 + .48 || d > 12)
+                    level = world.elevation(p);
+                    if (std::abs(level - l.h0) > 1.)
                         break;
-                    if (d > 3 && !world.clear((prev + p) * .5, 1.1))
+                }
+                else
+                {
+                    Pos delta = p - prev;
+                    double d = delta.length();
+                    if (d > 12)
+                        break;
+                    int steps = std::max(1, int(std::ceil(d / .4)));
+                    bool connected = true;
+                    for (int step = 1; step <= steps; ++step)
+                    {
+                        Pos q = prev + delta * (double(step) / steps);
+                        double h = world.heightAt(q, level);
+                        if (std::abs(h - level) > .45 || !world.clear(q, 1.08, true))
+                        {
+                            connected = false;
+                            break;
+                        }
+                        level = h;
+                    }
+                    if (!connected || std::abs(level - l.h0) > 1.)
                         break;
                     distance += d;
                 }
-                if (!run.freeForCar(p, std::atan2(l.axis.x, l.axis.y)) || world.offRoad(p))
+                if (!run.freeForCar(p, std::atan2(l.axis.x, l.axis.y), level) || world.offRoadAt(p, level))
                     break;
                 prev = p;
                 line.push_back(p);
                 double score = distance - candidate.cost * .52 + (p - origin).length() * .15;
-                if (distance > 220 && score > best && l.kind < 5 && !(l.flags & 1) && l.half < 12)
+                if (distance > 220 && score > best && l.kind < 5 && !(l.flags & 1) && l.half < 12 &&
+                    std::abs(world.elevation(p) - level) < .5)
                 {
                     for (int side : {1, -1})
                     {
@@ -115,7 +140,7 @@ int main()
                         for (int n = 1; n <= 14; n++)
                         {
                             Pos q = p + (end - p) * (n / 14.);
-                            if (!world.clear(q, .57) || std::abs(world.elevation(q) - world.elevation(p)) > 1.3)
+                            if (!world.freeAt(q, .57, level) || std::abs(world.elevation(q) - level) > 1.)
                             {
                                 safe = false;
                                 break;
@@ -148,7 +173,7 @@ int main()
         point(anchor);
         for (size_t i = 1; i < path.size(); i++)
         {
-            if (i + 1 != path.size() && (path[i] - anchor).length() < 13)
+            if ((path[i] - anchor).length() < .01)
                 continue;
             std::cout << ",";
             point(path[i]);

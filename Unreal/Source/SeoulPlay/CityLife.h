@@ -98,6 +98,7 @@ struct Sprint
         if (!run.freeForCar(p, angle) || world.offRoad(p))
             return false;
         run.car = p;
+        run.carZ = world.elevation(p);
         run.heading = run.yaw = angle;
         run.velocity = run.slip = run.roll = run.steer = 0;
         run.driving = true;
@@ -163,10 +164,9 @@ struct Flow
         }
         double side(int lane) const
         {
-            int n = std::max(1, int(half / 3.35));
-            if (divided())
-                return (lane % (2 * n + 1) - n) * (half - 1.45) / n;
-            return (lane % n + .5) * half / n;
+            int n = laneCount(float(half), divided());
+            double spacing = half * 2 / n;
+            return (divided() ? -half : 0.) + spacing * (.5 + lane % (divided() ? n : n / 2));
         }
         Pos point(double u, int lane) const
         {
@@ -208,20 +208,32 @@ struct Flow
         Lane out{};
         double best = -1;
         const Lane& prev = c.path;
-        world.nearby(prev.b, 12, [&](const Tile& tile, float x, float z) {
+        world.nearby(prev.b, 28, [&](const Tile& tile, float x, float z) {
             for (auto& s : tile.roads)
             {
-                if (s.half < 3.1 || std::abs(s.a.x - x) > 12 || std::abs(s.a.z - z) > 12)
+                if (s.half < 3.1 || std::abs(s.a.x - x) > 26 || std::abs(s.a.z - z) > 26)
                     continue;
                 for (bool flip : {false, true})
                 {
                     if (flip && s.kind < 5 && (s.flags & 2))
                         continue;
                     Point a = flip ? s.b : s.a;
-                    if (std::abs(a.x - x) > .16 || std::abs(a.z - z) > .16 || std::abs(a.h - prev.h1) > 1.2)
+                    const bool portal =
+                        (prev.kind >= 16 && s.flags >= 256) || (prev.flags >= 256 && s.kind >= 16);
+                    if (std::abs(a.h - prev.h1) > 1.2)
+                        continue;
+                    if (!portal && (std::abs(a.x - x) > .16 || std::abs(a.z - z) > .16))
                         continue;
                     Lane l = lane(tile, s, flip);
                     double forward = dot(prev.axis, l.axis);
+                    if (portal)
+                    {
+                        auto& deck = prev.kind >= 16 ? prev : l;
+                        Pos diff = l.a - prev.b;
+                        if (forward < .8 || std::abs(dot(deck.axis, diff)) > .16 ||
+                            std::abs(diff.length() - deck.half * .5) > .2)
+                            continue;
+                    }
                     if (forward < -.2)
                         continue;
                     double score =
@@ -237,6 +249,8 @@ struct Flow
         if (best <= -1)
             return false;
         c.along -= prev.len;
+        if (out.flags == 515)
+            c.speed = std::min(c.speed, 6.);
         c.path = out;
         return true;
     }
@@ -272,36 +286,79 @@ struct Flow
                 }
             if (!clear || !world.clear(p, 1.3, true))
                 continue;
-            auto floor = world.floorAt(p);
+            auto floor = world.floorAt(p, l.h0);
             if (!floor.road || std::abs(floor.h - l.h0) > 1.5)
                 continue;
             double speed = (l.kind >= 16 || l.kind == 0 ? 14. : l.kind == 1 ? 11. : 7.) + random32() % 5;
-            cars.push_back({l, p, 0, l.h0, std::atan2(l.axis.x, l.axis.y), speed, speed, 0, 0, line,
-                            int(random32() % 6), bus});
+            Car car{
+                l,  p, 0, l.h0, std::atan2(l.axis.x, l.axis.y), speed, speed, 0, 0, line, int(random32() % 6),
+                bus};
+            // The first frame after a fast travel should already obey the signal phase.
+            // Start queued vehicles at a safe approach speed and keep the crossing clear.
+            for (const auto& light : signals)
+            {
+                if (light.lens(elapsed) != 0 || std::abs(light.h - car.h) > 3.4 || dot(light.axis, l.axis) < .8)
+                    continue;
+                Pos d = p - light.p;
+                double forward = dot(d, light.axis);
+                if (forward > -car.half() && forward < 44 &&
+                    std::abs(d.x * light.axis.y - d.y * light.axis.x) < light.half + 1)
+                {
+                    clear = false;
+                    break;
+                }
+                car.speed = std::min(car.speed, limitForSignal(light, car, l.axis, elapsed));
+            }
+            if (clear)
+                cars.push_back(car);
         }
     }
-    double refill = 0;
+    std::vector<Signal> signals;
+    double refill = 0, elapsed = 0;
+    static double limitForSignal(const Signal& light, const Car& car, Pos axis, double seconds)
+    {
+        if (light.lens(seconds) == 2 || std::abs(light.h - car.h) > 3.4 || dot(light.axis, axis) < .8)
+            return car.cruise;
+        Pos diff = light.p - car.p;
+        double distance = dot(diff, light.axis) - car.half();
+        if (distance < 0 || distance > 50 ||
+            std::abs(diff.x * light.axis.y - diff.y * light.axis.x) > light.half + 1)
+            return car.cruise;
+        if (light.lens(seconds) == 1 && distance < car.speed * car.speed / 14.)
+            return car.cruise;
+        return std::min(car.cruise, std::max(0., (distance - .65) * .75));
+    }
     void reset(Surface& world)
     {
         world.traffic.clear();
         cars.clear();
         seed = 377;
-        refill = 0;
+        refill = elapsed = 0;
+        signals.clear();
     }
     void tick(Surface& world, const AfterRain::Run& run, double dt)
     {
         dt = std::clamp(dt, 0., .125);
+        elapsed += dt;
         const Pos eye = run.player();
         if ((refill -= dt) <= 0)
         {
+            signals.clear();
+            world.nearby(eye, 455, [&](const Tile& t, float, float) {
+                for (const auto& light : t.signals)
+                    if ((light.p - eye).length() < 455)
+                        signals.push_back(light);
+            });
             populate(world, eye, cars.empty());
             refill = .72;
         }
-        double carHeight = world.elevation(run.car);
+        double carHeight = world.heightAt(run.car, run.carZ);
         for (auto& c : cars)
         {
             double target = c.cruise;
             Pos f = AfterRain::forward(c.yaw);
+            for (auto& light : signals)
+                target = std::min(target, limitForSignal(light, c, f, elapsed));
             auto yieldTo = [&](Pos p, double half, double h) {
                 if (std::abs(h - c.h) > 2.8)
                     return;
@@ -313,7 +370,7 @@ struct Flow
             };
             yieldTo(run.car, 2.4, carHeight);
             if (!run.driving)
-                yieldTo(run.walker, .45, world.elevation(run.walker));
+                yieldTo(run.walker, .45, world.heightAt(run.walker, run.walkerZ));
             for (auto& o : cars)
                 if (&c != &o)
                     yieldTo(o.p, o.half(), o.h);
@@ -345,7 +402,7 @@ struct Flow
         cars.erase(std::remove_if(cars.begin(), cars.end(),
                                   [&](auto& c) {
                                       double range = (c.p - eye).length();
-                                      return range > 340 || (range > 52 && (c.stopped > 5 || c.cruise == 0)) ||
+                                      return range > 340 || (range > 52 && (c.stopped > 26 || c.cruise == 0)) ||
                                              !world.find(tileOf(c.p));
                                   }),
                    cars.end());

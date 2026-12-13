@@ -2,7 +2,9 @@
 
 서울 25개 구의 도로와 지형을 탐험하는 PC 싱글 플레이 게임입니다. 강남역에서 운전대를 잡고 34개 지역의 필름 배달과 한남대교, 강남, 여의도, 광화문 스프린트에 도전하세요.
 
-![Windows 실행판의 여의도 주행 장면](docs/pc-city-sprint.jpg)
+강남역 사거리는 차로를 새로 설계했습니다. 한강 교량 22곳에 진입·진출로 86개와 회차로 세 곳을 만들었습니다. 날씨는 맑은 낮, 노을, 비 중에서 고를 수 있습니다.
+
+![Windows 실행판의 강남역 주행 장면](docs/pc-city-sprint.jpg)
 
 [독립 실행판 빌드](Unreal/Desktop/README.md) · [조작법](Unreal/Desktop/PLAY.txt) · [UE 5.6 프로젝트](Unreal/README.md) · [서울 지도](Unreal/Art/SeoulMap.png) · [지도 출처](Unreal/Content/Seoul/Attribution.txt)
 

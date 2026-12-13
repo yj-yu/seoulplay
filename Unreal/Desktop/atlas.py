@@ -1,8 +1,10 @@
 """Bake the Korean glyph set, sign material and existing textures for the native build."""
 
+import os
+import struct
 from pathlib import Path
+
 from PIL import Image, ImageDraw, ImageFont
-import os, struct
 
 here = Path(__file__).resolve().parent
 out = here / "data"
@@ -22,7 +24,7 @@ def kr(size):
     return ImageFont.truetype(
         os.environ.get("SEOUL_FONT", "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"),
         size,
-        index=int(os.environ.get("SEOUL_FONT_INDEX", 1)),
+        index=int(os.environ.get("SEOUL_FONT_INDEX", "1")),
     )
 
 
@@ -44,19 +46,41 @@ shops = [
     ("고향식당", "8a272a"),
     ("시간의 방", "323842"),
 ]
-img = Image.new("RGBA", (512, 2048))
+img = Image.new("RGBA", (512, 4096))
 draw = ImageDraw.Draw(img)
 for i, (name, tone) in enumerate(shops):
     y = i * 128
     draw.rectangle((0, y, 512, y + 127), "#" + tone)
     draw.line((20, y + 11, 492, y + 11), fill="white", width=2)
     draw.text((256, y + 60), name, font=kr(65), anchor="mm", fill="#fff1d5")
+for i, (name, english) in enumerate(
+    [
+        ("광화문", "Gwanghwamun"),
+        ("을지로3가", "Euljiro 3-ga"),
+        ("한남대교", "Hannam Bridge"),
+        ("강남역", "Gangnam Station"),
+        ("여의도", "Yeouido"),
+        ("홍대입구", "Hongik Univ."),
+        ("잠실역", "Jamsil Station"),
+        ("성수", "Seongsu"),
+        ("동대문", "Dongdaemun"),
+    ]
+):
+    y = (i + 16) * 128
+    draw.rectangle((0, y, 511, y + 127), "#103665")
+    draw.rounded_rectangle(
+        (6, y + 5, 505, y + 122), radius=12, fill="#155ca0", outline="#e3edff", width=4
+    )
+    draw.text((256, y + 36), name, font=kr(57), anchor="mm", fill="white")
+    draw.text((256, y + 92), english, font=kr(29), anchor="mm", fill="white")
+    for x in [22, 473]:
+        draw.rectangle((x, y + 23, x + 16, y + 105), fill="#65c9ff")
 save(img, "signs")
 en = ImageFont.truetype(
     os.environ.get("LATIN_FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"), 54
 )
 ko = kr(51)
-chars = set(chr(c) for c in range(32, 127))
+chars = {chr(c) for c in range(32, 127)}
 for file in list(here.glob("*.h")) + list(here.glob("*.cpp")):
     chars.update(c for c in file.read_text(encoding="utf8") if ord(c) > 127)
 img = Image.new("L", (2048, 64 * ((len(chars) + 31) // 32)))

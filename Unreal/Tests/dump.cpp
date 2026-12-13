@@ -1,5 +1,6 @@
 #include "Metro.h"
 #include "extras.h"
+#include "road_plan.h"
 #include <fstream>
 #include <filesystem>
 #include <cstdio>
@@ -27,7 +28,7 @@ int main(int argc, char** argv)
                 file.read((char*)buf.data(), buf.size());
             }
             Tile t;
-            if (!t.read(k, buf.data(), buf.size()))
+            if (!t.read(k, buf.data(), buf.size(), roadPlan()))
                 continue;
             decorate(t);
             for (int l = 0; l < Count; l++)

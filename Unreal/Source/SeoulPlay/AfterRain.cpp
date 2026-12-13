@@ -491,6 +491,7 @@ void ARainPawn::Tick(float Delta)
     if (Stream)
     {
         Stream->Traffic.tick(Stream->World, Sim, Delta);
+        Surfaces[Metro::Solid]->SetScalarParameterValue(TEXT("SignalSeconds"), float(Stream->Traffic.elapsed));
         Stream->Race.advance(Sim, Keys, Delta);
         Stream->CourierJob.update(Sim, Delta);
         UpdateTraffic();
@@ -543,11 +544,12 @@ void ARainPawn::UpdateTraffic()
 void ARainPawn::Animate()
 {
     const auto Nose = AfterRain::forward(Sim.yaw) * 1.425;
-    const double Front = Sim.map.height(Sim.car + Nose), Rear = Sim.map.height(Sim.car - Nose);
+    const double Front = Sim.map.height(Sim.car + Nose, Sim.carZ),
+                 Rear = Sim.map.height(Sim.car - Nose, Sim.carZ);
     const double Slope =
         Stream ? FMath::Clamp(FMath::RadiansToDegrees(std::atan2(Front - Rear, 2.85)), -18., 18.) : 0.;
     Chassis->SetWorldLocationAndRotation(
-        ToWorld(Sim.car, Sim.map.height(Sim.car) + .005),
+        ToWorld(Sim.car, Sim.map.height(Sim.car, Sim.carZ) + .005),
         FRotator(Slope, FMath::RadiansToDegrees(Sim.yaw), Sim.steer * Sim.velocity * .077));
     for (int32 i = 0; i < Wheels.Num(); i++)
         Wheels[i]->SetRelativeRotation(
@@ -560,7 +562,8 @@ void ARainPawn::Animate()
         return;
     const double Amount = FMath::Min(1., Sim.walkSpeed * .22);
     Courier->SetWorldLocationAndRotation(
-        ToWorld(Sim.walker, Sim.map.height(Sim.walker) + Amount * .043 * std::abs(std::sin(Sim.stride))),
+        ToWorld(Sim.walker,
+                Sim.map.height(Sim.walker, Sim.walkerZ) + Amount * .043 * std::abs(std::sin(Sim.stride))),
         FRotator(0, FMath::RadiansToDegrees(Sim.heading), 0));
     for (int32 i = 0; i < 2; i++)
     {
@@ -607,8 +610,7 @@ void ARainPawn::CalcCamera(float Delta, FMinimalViewInfo& Out)
         if (Sim.driving)
             P = P + AfterRain::forward(Sim.yaw) * .66;
     }
-    Out.Location =
-        ToWorld(P - Forward * Dist, FMath::Max(.38, Eye + Sim.map.height(P) + std::tan(Pitch) * Dist));
+    Out.Location = ToWorld(P - Forward * Dist, FMath::Max(.38, Eye + Sim.ground(P) + std::tan(Pitch) * Dist));
     Out.Rotation = FRotator(-FMath::RadiansToDegrees(Pitch), FMath::RadiansToDegrees(Look), 0);
     Out.FOV = static_cast<float>(78 + std::abs(Sim.velocity) * .23 + (Sim.boosting ? 4 : 0));
     Out.PostProcessBlendWeight = 1.f;
@@ -683,7 +685,7 @@ void ARainHUD::DrawHUD()
                                          : TEXT("WALK")),
              26 + 15 * K, 26 + 11 * K, 1.08f, Lime);
         Text(FString::Printf(TEXT("%.5f N     %.5f E     %.1f m"), Metro::latitude(Here),
-                             Metro::longitude(Here), P->Flying ? P->Altitude : S.map.height(Here)),
+                             Metro::longitude(Here), P->Flying ? P->Altitude : S.ground(Here)),
              26 + 15 * K, 26 + 40 * K, 1.04f, FLinearColor::White);
         const auto& Race = P->Stream->Race;
         const auto& Task = P->Stream->CourierJob;

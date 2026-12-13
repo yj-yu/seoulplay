@@ -46,8 +46,17 @@ struct FSeoulStream
         FMemory::Memcpy(Entry + 4, &Last, 4);
         Reader->Seek(Start);
         Reader->Serialize(Bytes.GetData() + 264, End - Start);
+        static const auto Plan = []() {
+            Metro::RoadPlan Data;
+            TArray<uint8> Buffer;
+            if (!FFileHelper::LoadFileToArray(
+                    Buffer, *(FPaths::ProjectContentDir() / TEXT("Seoul/Metro/roadwork.bin"))) ||
+                !Data.read(Buffer.GetData(), Buffer.Num()))
+                UE_LOG(LogTemp, Fatal, TEXT("SeoulPlay roadwork.bin is missing or invalid"));
+            return Data;
+        }();
         auto T = std::make_shared<Metro::Tile>();
-        if (Reader->IsError() || !T->read(K, Bytes.GetData(), Bytes.Num()))
+        if (Reader->IsError() || !T->read(K, Bytes.GetData(), Bytes.Num(), Plan))
             return {};
         static const TArray<uint8> Trees = []() {
             TArray<uint8> Grid;

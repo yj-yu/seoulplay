@@ -47,11 +47,17 @@
 - [랜드마크 41개](Content/Seoul/Metro/landmarks.json)는 원본 생성기로 만들어 별도 파일에 배치했습니다. 왕십리역은 지형 표본에서 높이를 가져옵니다. 일반 외벽, 지붕 시설, 차선과 수목 위치는 절차적으로 표현했습니다. 수종은 서울시 가로수 격자, 산림은 토지 피복을 참고했습니다.
 - [출처 및 라이선스](Content/Seoul/Attribution.txt)에 KoreaWorld RPG, © OpenStreetMap contributors, Overture Maps, 국토교통부, 행정안전부, 서울시, ESA 등 원자료를 정리했습니다. 변환된 지리 데이터베이스는 ODbL 1.0으로 제공합니다.
 
+## 도로 재설계
+
+- [도로 생성기](Tools/roadworks.py)는 원본 타일에서 교차로 후보 2,668개를 1,631개로 묶고 고가도로의 경사를 조정합니다. 교량 상판과 겹치는 4,950개 구간을 제외하고 63,825개 구간의 높이를 다시 계산합니다. 결과는 `roadwork.bin`에 저장합니다. 지형의 높이도 고가도로 아래에서 보정합니다.
+- [도로 메시](Source/SeoulPlay/Roads.inl)는 강남역 사거리의 기존 진입점 여덟 곳을 네 개 차도로 잇습니다. 한강은 반포 상하부를 포함한 상판 23개의 양끝에 진입·진출로 86개와 회차로 세 곳을 만듭니다. 연결로 인근 건물 열 동을 이동하거나 축소했습니다. 차선과 연결로, 회차로는 게임을 위해 설계했습니다.
+- 차량과 보행자는 이전 프레임의 높이를 기준으로 도로 층을 고릅니다. 주요 교차로의 적색·황색·녹색 신호와 교통 차량은 같은 36초 주기를 사용합니다. 급경사 50개 구간은 양끝의 기존 높이를 유지하기 위해 기본 경사 목표를 넘습니다.
+
 ## 엔진 구성과 한계
 
 `Metro.h`에서 지형과 거리 메시, 건물 외곽 충돌 및 주행 표면을 만듭니다. `MetroStream.h`는 시작 지점의 3×3 셀을 먼저 생성합니다. 주변 최대 9×9 셀까지 백그라운드 작업 3개로 읽고, 게임 스레드에서 프레임마다 최대 한 셀을 추가합니다. 범위를 벗어난 지형은 내립니다. 이동 중 로딩 속도와 프레임 지연은 실제 PC에서 측정해야 합니다.
 
-UE에서는 Procedural Mesh Component, 동적 하늘, 방향광, 안개와 노면 거칠기 변화를 사용합니다. 비는 화면에 그리는 빗줄기 효과입니다. 주변 차량은 도로 연결과 앞차에 반응합니다. 34개 필름 배달과 4개 주행 코스의 판정은 독립 실행판과 공유합니다. UE에서 기록과 잔액은 플레이 세션에만 유지됩니다. 게임패드, 한글 미니맵, 고스트 저장과 엔진음은 독립 실행판에 구현했습니다. 실내, 모든 건물의 정밀 외벽, 랜드마크별 충돌, 교통 규칙과 입체 교차로의 층별 경로 선택은 완성 전입니다. 고가 아래로 진입하면 높이가 바뀌거나 일부 경사로에서 도로가 지면과 겹칠 수 있습니다. 실제 길 안내에는 사용할 수 없습니다.
+UE에서는 Procedural Mesh Component, 동적 하늘, 방향광, 안개와 노면 거칠기 변화를 사용합니다. 비는 화면에 그리는 빗줄기 효과입니다. 주변 차량은 도로 연결, 신호와 앞차에 반응합니다. 34개 필름 배달과 4개 주행 코스의 판정은 독립 실행판과 공유합니다. UE에서 기록과 잔액은 플레이 세션에만 유지됩니다. 게임패드, 한글 미니맵, 고스트 저장과 엔진음은 독립 실행판에 구현했습니다. 실내, 모든 건물의 정밀 외벽, 랜드마크별 충돌, 모든 교통 규칙과 입체 교차로의 구현은 완성 전입니다. 고가 아래로 진입하면 높이가 바뀌거나 일부 경사로에서 도로가 지면과 겹칠 수 있습니다. 실제 길 안내에는 사용할 수 없습니다.
 
 ![해 질 무렵의 잠실](../docs/metro-jamsil-1.jpg)
 
@@ -64,7 +70,7 @@ python3 Tests/metro_check.py --sanitize
 python3 Tests/check.py
 ```
 
-지도 팩과 랜드마크를 전부 읽고 메시 인덱스와 유한 좌표, 타일 경계 6,798개의 높이 및 토지 피복을 확인합니다. 25개 구의 기준점과 9개 빠른 이동 지점에서 도로 선택, 출발, 제동, 하차, 재탑승을 검사합니다. 같은 주행 코드로 한남대교 상판 중앙 610m를 주행합니다. 네 코스의 출발 대기, 주변 차량 이동, 교통을 비운 후 완주 판정, 34개 배달의 시작점, 경유 지점, 하차와 보상 처리도 검사합니다. 서울 전역 모든 도로가 이어진다는 보증은 아닙니다.
+지도 팩과 랜드마크를 전부 읽고 메시 인덱스와 유한 좌표, 타일 경계 6,798개의 높이 및 토지 피복을 확인합니다. 25개 구의 기준점과 9개 빠른 이동 지점에서 도로 선택, 출발, 제동, 하차, 재탑승을 검사합니다. 같은 주행 코드로 한남대교 상판 중앙 610m를 주행합니다. 네 코스의 출발 대기, 주변 차량 이동, 교통을 비운 후 완주 판정, 34개 배달의 시작점, 경유 지점, 하차와 보상 처리도 검사합니다. 새 연결로와 회차로 889개 구간의 중앙 및 차선별 주행 위치를 40cm 이하 간격으로 검사합니다. 건물 충돌과 지형 간섭, 교량 양끝 46곳의 경로 연결을 확인합니다. 서울 전역 모든 도로가 이어진다는 보증은 아닙니다.
 
 OpenGL 검사용 이미지에는 ModernGL, NumPy, Pillow, EGL이 필요합니다. 다음은 남산 구도를 만드는 예입니다.
 
@@ -76,13 +82,16 @@ python3 Tests/preview.py /tmp/civic.bin namsan 0 /tmp/namsan.jpg 1920
 
 ## 원본 데이터로 재생성
 
-제작자용 절차입니다. 원본 저장소는 [9ddefa08](https://github.com/yj-yu/koreaworld-rpg/tree/9ddefa089653f4688212ea89f2d37bea2f646f27)로 고정합니다. Node.js 22 이상, Python 3, NumPy, Pillow, Noto Sans CJK Bold가 필요합니다. 글꼴은 `SEOUL_FONT`와 `SEOUL_FONT_INDEX`로 바꿀 수 있습니다. 저장소 루트에서 `npm ci`를 실행한 뒤 `Unreal`로 이동합니다. 다음 명령은 지도 팩과 텍스처를 다시 씁니다.
+제작자용 절차입니다. 원본 저장소는 [9ddefa08](https://github.com/yj-yu/koreaworld-rpg/tree/9ddefa089653f4688212ea89f2d37bea2f646f27)로 고정합니다. Node.js 22 이상, g++ 14, Python 3.10 이상, NumPy, Pillow, Noto Sans CJK Bold가 필요합니다. 글꼴은 `SEOUL_FONT`와 `SEOUL_FONT_INDEX`로 바꿀 수 있습니다. 저장소 루트에서 `npm ci`를 실행한 뒤 `Unreal`로 이동합니다. 다음 명령은 지도 팩과 텍스처를 다시 씁니다.
 
 ```sh
 git clone --filter=blob:none --no-checkout https://github.com/yj-yu/koreaworld-rpg.git /tmp/seoul-source
 git -C /tmp/seoul-source sparse-checkout set --no-cone '/public/chunks/c_*.bin' '/public/chunks/height_*.bin' '/public/chunks/manifest.json' '/public/data/han-river.json' '/public/data/seoul-street-trees.bin' '/public/data/landmarks-meta.json' '/public/data/world-static.json' '/src/chunk-decode.js' '/src/han-geo.js' '/src/landmarks/' '/src/districts.js' '/package.json'
 git -C /tmp/seoul-source checkout --detach 9ddefa089653f4688212ea89f2d37bea2f646f27
 node Tools/bake_metro.mjs /tmp/seoul-source
+python3 Tools/roadworks.py
+g++ -std=c++20 -O3 -ISource/SeoulPlay Tools/contracts.cpp -o /tmp/contracts
+/tmp/contracts > /tmp/routes.inl && cp /tmp/routes.inl Source/SeoulPlay/ContractRoutes.inl
 node Tools/landmarks.mjs /tmp/seoul-source
 python3 Tools/atlas_metro.py /tmp/seoul-source
 python3 Tools/facades.py

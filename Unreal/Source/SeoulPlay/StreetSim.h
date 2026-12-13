@@ -45,12 +45,27 @@ struct Controls
     double gas = 0, turn = 0, view = 0;
     bool boost = false, brake = false;
 };
+constexpr double NoLevel = -1.e6;
 struct Surface
 {
     virtual ~Surface() = default;
     virtual bool clear(Pos p, double radius, bool buildingsOnly) const = 0;
     virtual double elevation(Pos p) const = 0;
     virtual bool offRoad(Pos p) const = 0;
+    // Height belongs to the moving actor. Two actors can occupy the same XY
+    // on different decks without changing each other's collision queries.
+    virtual bool freeAt(Pos p, double r, double) const
+    {
+        return clear(p, r, false);
+    }
+    virtual double heightAt(Pos p, double) const
+    {
+        return elevation(p);
+    }
+    virtual bool offRoadAt(Pos p, double) const
+    {
+        return offRoad(p);
+    }
 };
 struct City
 {
@@ -77,10 +92,14 @@ struct City
             }
         return true;
     }
-    double height(Pos p) const
+    bool freeAt(Pos p, double r, double level) const
+    {
+        return surface ? surface->freeAt(p, r, level) : clear(p, r);
+    }
+    double height(Pos p, double level = NoLevel) const
     {
         if (surface)
-            return surface->elevation(p);
+            return surface->heightAt(p, level);
         for (const Box& b : blocks)
             if (p.x > b.x0 - 4 && p.x < b.x1 + 4 && p.y > b.y0 - 4 && p.y < b.y1 + 4)
                 return .15;
@@ -99,6 +118,15 @@ struct Run
     double yaw = 0, heading = 0, steer = 0, velocity = 0, slip = 0, roll = 0, energy = 1, walkSpeed = 0,
            stride = 0;
     bool driving = false, boosting = false;
+    double carZ = NoLevel, walkerZ = NoLevel;
+    double playerZ() const
+    {
+        return driving ? carZ : walkerZ;
+    }
+    double ground(Pos p) const
+    {
+        return map.height(p, playerZ());
+    }
     int step = 1, credits = 0, completed = 0;
     double elapsed = 0, best = 0;
     std::vector<Traffic> buses{
@@ -125,12 +153,12 @@ struct Run
             return car;
         }
     }
-    bool freeForCar(Pos p, double angle) const
+    bool freeForCar(Pos p, double angle, double level = NoLevel) const
     {
         for (double d : {-1.27, 0., 1.27})
         {
             Pos q = p + forward(angle) * d;
-            if (!map.clear(q, 1.06))
+            if (!map.freeAt(q, 1.06, level))
                 return false;
             for (const auto& bus : buses)
                 if (std::abs(bus.p.x - q.x) < 2.24 && std::abs(bus.p.y - q.y) < 5.74)
@@ -161,7 +189,7 @@ struct Run
             for (double offset : {1.86, -1.86, 2.54, -2.54})
             {
                 Pos candidate = car + right(yaw) * offset;
-                if (!map.clear(candidate, .35))
+                if (!map.freeAt(candidate, .35, carZ))
                     continue;
                 bool blocked = false;
                 for (const auto& bus : buses)
@@ -170,6 +198,7 @@ struct Run
                 if (blocked)
                     continue;
                 walker = candidate;
+                walkerZ = map.height(walker, carZ);
                 heading = yaw;
                 driving = false;
                 boosting = false;
@@ -177,7 +206,7 @@ struct Run
                 return true;
             }
         }
-        else if ((car - walker).length() < 4.6)
+        else if ((car - walker).length() < 4.6 && (!map.surface || std::abs(walkerZ - carZ) < 2.))
         {
             driving = true;
             if (step == 2)
@@ -194,6 +223,7 @@ struct Run
         car = {5.7, -37};
         walker = {7.66, -38.25};
         driving = boosting = false;
+        carZ = walkerZ = NoLevel;
         heading = yaw = velocity = slip = steer = walkSpeed = elapsed = stride = roll = 0;
         step = 1;
         energy = 1;
@@ -241,13 +271,14 @@ struct Run
                     for (const auto& bus : buses)
                         if (std::abs(bus.p.x - p.x) < 1.55 && std::abs(bus.p.y - p.y) < 5.1)
                             return false;
-                    return !body && map.clear(p, .32);
+                    return (!body || std::abs(walkerZ - carZ) > 2.) && map.freeAt(p, .32, walkerZ);
                 };
                 Pos end = walker + v * (walkSpeed * dt / mag);
                 if (free({end.x, walker.y}))
                     walker.x = end.x;
                 if (free({walker.x, end.y}))
                     walker.y = end.y;
+                walkerZ = map.height(walker, walkerZ);
             }
             return;
         }
@@ -258,7 +289,7 @@ struct Run
         const double throttle = (c.gas * velocity < 0 ? 24. : 11.) * c.gas + (boosting ? 18. : 0.);
         velocity += dt * (c.brake ? 0. : throttle);
         double drag = (.03 + .0048 * speed) * speed + (c.brake ? 16. : (c.gas == 0 ? 2. : 0.));
-        if (map.surface ? map.surface->offRoad(car) : map.height(car) > 0)
+        if (map.surface ? map.surface->offRoadAt(car, carZ) : map.height(car) > 0)
             drag += speed * 1.4;
         velocity = std::copysign(std::max(0., std::abs(velocity) - dt * drag), velocity);
         velocity = std::clamp(velocity, -9., boosting ? 56. : 47.);
@@ -267,10 +298,11 @@ struct Run
         slip = (slip - angular * velocity * dt) * std::exp(-dt * (c.brake ? 1.9 : 9.1));
         const double target = yaw + angular * dt;
         Pos candidate = car + (forward(target) * velocity + right(target) * slip) * dt;
-        if (freeForCar(candidate, target))
+        if (freeForCar(candidate, target, carZ))
         {
             yaw = target;
             car = candidate;
+            carZ = map.height(car, carZ);
             roll += velocity * dt / .355;
         }
         else
