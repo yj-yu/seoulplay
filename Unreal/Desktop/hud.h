@@ -260,7 +260,12 @@ struct HUD
             text(walking ? "동네에서 주민을 만나" : "각 구의 기록 지점까지", l, base + 420, 18);
             text(walking ? "대답을 골라 보세요." : "직접 운전해 정차하세요.", l, base + 451, 18);
             if (walking)
-                text(print("만난 주민    %02d / 25", g.visits.count()), l, base + 580, 17, cyan);
+                text(print("만난 주민    %02d / 25", g.visits.count()), l, base + 571, 17, cyan);
+            if (walking)
+                text(g.garden.policy(site) == 1   ? "온실    /    AI 배송"
+                     : g.garden.policy(site) == 2 ? "온실    /    나눔대"
+                                                  : "새싹 표식    /    옥상 온실",
+                     l, base + 599, 16, amber);
             if (g.walkingFree())
             {
                 if (!g.home.active())
@@ -1425,9 +1430,11 @@ struct HUD
             {
                 text("온기패스 AI가 식사 시각과 동석자를 기록해 다음 식권을 추천한대요.", x + 36, y + 67, 21);
                 text("1 / A    식권 지원    0원", x + 36, y + 122, 20, lime);
-                text(g.dispatch.balance < q.price ? "2 / X    잔액 부족"
-                                                  : "2 / X    현금    2,000원   ·   기록 비공개",
-                     x + 436, y + 122, 20, g.dispatch.balance < q.price ? muted : lime);
+                bool donated = g.garden.policy(id) == 2;
+                text(donated                        ? "2 / X    나눔대 지원   ·   비공개 0원"
+                     : g.dispatch.balance < q.price ? "2 / X    잔액 부족"
+                                                    : "2 / X    현금    2,000원   ·   기록 비공개",
+                     x + 436, y + 122, 20, !donated && g.dispatch.balance < q.price ? muted : lime);
                 text("결제하면 선택이 저장됩니다", x + 36, y + 176, 17, muted);
             }
             else
@@ -1441,8 +1448,9 @@ struct HUD
                             : "ENTER / A    같이 국수 만들기",
                      x + 36, y + 133, 19, lime);
                 if (memory)
-                    text((q.passes & DistrictJournal::bit(id)) ? "며칠 뒤    /    온기패스   ·   식사 기록 공유"
-                                                               : "며칠 뒤    /    현금   ·   식사 기록 비공개",
+                    text((q.passes & DistrictJournal::bit(id))
+                             ? "며칠 뒤    /    온기패스   ·   식사 기록 공유"
+                             : "며칠 뒤    /    식사 기록 비공개",
                          x + 925, y + 23, 17, amber, 1);
             }
         }
@@ -1629,6 +1637,14 @@ struct HUD
                            : "바닥등을 따라 나란히 걸어보세요.",
              mid, height - 75, 20, ready ? lime : white, .5);
     }
+    void directionArrow(Pos c, Pos d, double look, U color)
+    {
+        double angle = std::atan2(d.x, d.y) - look;
+        Pos dir{std::sin(angle), -std::cos(angle)}, side{dir.y, -dir.x};
+        line(c - dir * 12, c + dir * 13, 3, color);
+        for (int sign : {-1, 1})
+            line(c + dir * 13, c + dir * 4 + side * (sign * 9), 3, color);
+    }
     void foot(const Game& g)
     {
         if (g.home.active())
@@ -1640,6 +1656,16 @@ struct HUD
         if (id >= 0)
         {
             meetingGuide(g, id);
+            auto lift = Greenhouse::entrance(id);
+            auto gap = (lift - g.sim.walker).length();
+            if (gap < 25. && g.welcome.state == Welcome::Idle && g.walkingFree())
+            {
+                box(width - 360, 219, 324, 44, dark, 5);
+                if (!g.atLift(id))
+                    directionArrow({width - 331., 241}, lift - g.sim.walker, g.look, lime);
+                text(print("새싹 표식    /    옥상 온실    %.1f m", gap), width - 303, 230, 17,
+                     g.atLift(id) ? lime : white);
+            }
             int range = g.greetingRange(id);
             auto& w = g.welcome;
             if (range && w.state == Welcome::Idle)
@@ -1758,6 +1784,7 @@ struct HUD
                  : g.canSpeak(id) ? print("E / LB    %s   대화", Encounters::story(id).name)
                  : nearId >= 0    ? print("E / LB    %s   %s", Shelter::names[nearId],
                                           nearId == Shelter::Book ? "조사" : "대화")
+                 : g.atLift(id)   ? "E / LB    옥상 온실로 올라가기"
                  : id == Studio::district && g.visits.answer(id) && !g.studio.done()
                      ? "하늘색 표식으로 걸어가세요"
                  : id >= 0 && !g.visits.answer(id) ? "하늘색 표식으로 걸어가세요"
@@ -2213,6 +2240,82 @@ struct HUD
         text(atAddress ? "ENTER / A    말 걸기" : print("ENTER / A    %s 이동", names[id]), x + 934, y + 623, 19,
              navy, .5);
     }
+    void greenhouseView(const Game& g)
+    {
+        auto& p = g.garden;
+        int id = p.id, choice = p.policy(id);
+        auto& letter = Greenhouse::letters[id - DistrictStart];
+        double m = width * .5;
+        constexpr U mint = 0x9decb9ff, ink = 0x0b1f20f5;
+        box(36, 32, 302, 86, ink, 5);
+        box(36, 32, 4, 86, mint);
+        text(print("한뼘온실    /    %s", names[id]), 57, 44, 22);
+        text(print("옥상 농부 조합    ·    수확 %02d / 25", std::popcount(p.finished)), 57, 83, 16, mint);
+        box(width - 234, 32, 198, 47, ink, 4);
+        text(p.page == Greenhouse::Aisle ? "ESC / B    거리로" : "ESC / B    돌아가기", width - 135, 44, 17,
+             white, .5);
+        if (p.page == Greenhouse::Aisle)
+        {
+            int bed = p.bed();
+            box(m - 377, height - 100, 754, 66, ink, 4);
+            text(p.atDesk() && p.ready()
+                     ? choice ? "E / A    주민의 쪽지 읽기" : "E / A    포장대에서 수확물 나누기"
+                 : p.ready() ? "재배대 사이로 걸어가 창가의 포장대를 확인하세요"
+                 : bed >= 0  ? print("E / A    %s 앞에서 물길 조절", Greenhouse::crops[bed])
+                             : "세 재배대 중 하나에 다가가 물길을 맞추세요",
+                 m, height - 80, 20, mint, .5);
+            if (p.ready() && !p.atDesk())
+                directionArrow({m - 333, height - 67}, p.waypoint() - p.feet, g.look, amber);
+            return;
+        }
+        if (p.page == Greenhouse::Valves)
+        {
+            double x = m - 453, y = height - 242;
+            box(x, y, 906, 209, ink, 5);
+            text("물 아홉 칸    /    오른쪽으로 한 칸씩 옮겨 목표량을 맞추세요", x + 26, y + 16, 19);
+            for (int i = 0; i < 3; ++i)
+            {
+                double a = x + 24 + i * 290;
+                bool on = p.cursor == i, matched = p.water[i] == p.goal[i];
+                box(a, y + 57, 278, 83, on ? 0x27504cff : 0x162f31ff, 3);
+                if (on)
+                    box(a, y + 57, 278, 3, amber);
+                text(p.crops[i], a + 13, y + 70, 18, on ? amber : white);
+                text(print("%d   /   목표 %d", p.water[i], p.goal[i]), a + 263, y + 71, 17,
+                     matched ? mint : white, 1);
+                for (int j = 0; j < 9; ++j)
+                    box(a + 14 + 28 * j, y + 108, 23, 14,
+                        j < p.water[i] ? (matched ? mint : cyan) : 0x375958ff);
+            }
+            text("좌우   선택", x + 26, y + 163, 16, muted);
+            text(print("ENTER / A    %s  >  %s", p.crops[p.cursor], p.crops[(p.cursor + 1) % 3]), m, y + 160,
+                 19, amber, .5);
+            text("SPACE / X   되돌리기", x + 880, y + 163, 16, p.history.empty() ? muted : white, 1);
+            return;
+        }
+        double x = m - 461, y = height - 256;
+        box(x, y, 922, 222, ink, 5);
+        box(x + 4, y, 922, 3, mint);
+        text(print("%s    /    %s", Encounters::story(id).name, DistrictJournal::entry(id).speaker), x + 29,
+             y + 19, 20, mint);
+        text(choice ? choice == 1 ? letter.delivery : letter.shelf : letter.request, x + 29, y + 64, 21);
+        if (choice)
+        {
+            text(choice == 1 ? "AI 배송    ·    정산 6,000원" : "동네 나눔대    ·    정산 4,000원", x + 29,
+                 y + 111, 18, amber);
+            text("ENTER / A    온실 둘러보기", x + 29, y + 163, 18, white);
+        }
+        else
+        {
+            text("AI는 등록한 가구에 맞춰 배달해요. 나눔대는 이름을 묻지 않지만 먼저 온 사람이 가져가요.",
+                 x + 29, y + 110, 17, muted);
+            text("1 / A    AI 배송    6,000원", x + 29, y + 164, 19, mint);
+            text(g.supper.shared(id) ? "2 / X    나눔대    4,000원   ·   식사 완료"
+                                     : "2 / X    나눔대    4,000원 + 이웃과 무료 식사",
+                 x + 889, y + 164, 19, amber, 1);
+            text("결정은 바로 저장됩니다", x + 889, y + 22, 16, muted, 1);
+        }
+    }
     void roomView(const Game& g)
     {
         auto& r = g.room;
@@ -2511,6 +2614,12 @@ struct HUD
             }
             else if (!g.hide)
                 signalGuide(g);
+            flush();
+            return;
+        }
+        if (g.garden.inside())
+        {
+            greenhouseView(g);
             flush();
             return;
         }

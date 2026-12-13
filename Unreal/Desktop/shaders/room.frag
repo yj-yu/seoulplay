@@ -1,7 +1,7 @@
 in vec3 P,N,C;
 in vec2 U;
 flat in int code;
-uniform int photo,policy,selected;
+uniform int photo,policy,selected,garden;
 uniform sampler2D portraits;
 out vec4 frag;
 
@@ -29,9 +29,50 @@ vec3 printOnWall(){
     }
     return c;
 }
+// Ambient light from the skyline, a repeating roof shadow and warm work lamps.
+vec3 greenhouse(vec3 n,vec3 v){
+    vec3 c=C;
+    vec2 grain=abs(n.x)>.7?P.yz:abs(n.z)>.7?P.xy:P.xz;
+    if(code==1)c*=.77+.34*noise(grain*vec2(2.,74.)+noise(grain*4.)*2.);
+    if(code==10)c*=.87+.13*noise(P.xy*42.)+.04*noise(P.xy*250.);
+    if(code==2)return pow(c,vec3(2.2))*4.;
+    if(code==13){
+        float x=P.x-round(P.x/2.62)*2.62;
+        return (x+.345)/.077<float(policy)?vec3(.06,1.23,1.08):vec3(.022,.048,.043);
+    }
+    vec3 base=pow(c,vec3(2.2));
+    bool leaves=code==11;
+    // The room uses local north-positive coordinates.
+    vec3 toSun=normalize(sun*vec3(1.,-1.,1.));
+    vec2 q=P.xy+(3.48-P.z)*toSun.xy/max(.28,toSun.z);
+    vec2 ribs=abs(fract(q/vec2(1.21,1.876)+vec2(.5,0.))-.5);
+    float shadow=.4+.6*smoothstep(.017,.049,min(ribs.x,ribs.y));
+    vec2 bed=vec2(P.x-2.62*clamp(round(P.x/2.62),-1.,1.),P.y-.12);
+    float ao=1.;
+    if(P.z<.05){
+        float d=length(max(abs(bed)-.69,vec2(0.)));
+        ao*=.31+.69*smoothstep(0.,.53,d);
+        ao*=.5+.5*smoothstep(0.,.52,3.76-abs(P.x));
+        ao*=.46+.54*smoothstep(0.,.46,length(max(abs(P.xy-vec2(0.,3.79))-vec2(1.54,.56),vec2(0.))));
+        vec2 trail=bed+toSun.xy*.67;
+        shadow*=.22+.78*smoothstep(.01,.35,length(max(abs(trail)-.66,vec2(0.))));
+    }
+    vec3 skyLight=weather==3?vec3(.15,.22,.35):weather==1?vec3(.48,.38,.37):vec3(.48,.59,.68);
+    vec3 key=weather==0?vec3(1.24,1.13,.92):weather==1?vec3(1.66,.67,.24):vec3(.16,.18,.21);
+    float incidence=dot(toSun,n);
+    float diffuse=leaves?.35+.71*abs(incidence):max(0.,incidence);
+    float lampY=clamp(round((P.y+4.69)/1.876),0.,5.)*1.876-4.69;
+    float lamps=bulb(n,vec3(sign(P.x)*2.88,lampY,2.31))+.45*bulb(n,vec3(0.,3.8,2.3));
+    float fill=weather==3?1.65:weather==1?.88:.31;
+    vec3 color=base*ao*(skyLight*(.71+.29*n.z)+key*diffuse*shadow+vec3(1.,.63,.34)*(lamps+.13)*fill);
+    if(leaves)color+=base*(.19+.33*pow(1.-abs(dot(n,v)),2.));
+    if(code==12)color+=vec3(.25,.18,.12)*pow(max(0.,dot(reflect(-toSun,n),v)),20.);
+    return color;
+}
 void main(){
     vec3 v=normalize(eye-P),n=normalize(N);
     if(dot(v,n)<0.)n=-n;
+    if(garden!=0){frag=vec4(greenhouse(n,v),1.);return;}
     vec3 c=C;
     if(code==6)c=policy==0?vec3(.1,.52,.60):policy==1?vec3(.92,.38,.16):vec3(.94,.72,.33);
     if(code==5)c=printOnWall();

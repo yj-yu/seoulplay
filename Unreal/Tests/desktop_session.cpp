@@ -2018,6 +2018,131 @@ int main(int argc, char** argv)
                 << "Verified all 25 introductions, walk continuity, manual and AI outcomes, replay and Alpha 25 restore"
                 << std::endl;
         }
+        {
+            g.onFoot();
+            auto& plot = g.garden;
+            g.supper = {};
+            g.journal.collected = DistrictJournal::mask;
+            g.visits.restore(DistrictJournal::mask, 0x55555, g.journal.collected);
+            g.friendWalk.restore(DistrictJournal::mask, 0x11111, g.visits);
+            g.write();
+            restored.read();
+            assert(!restored.garden.finished && restored.friendWalk.automatic == 0x11111);
+            auto funds = g.dispatch.balance;
+            std::set<std::array<int, 3>> recipes;
+            auto walk = [&](double forward, double side, int count) {
+                for (int i = 0; i < count; ++i)
+                {
+                    g.tick({forward, side, 0}, 0, .02);
+                    assert(plot.clear(plot.feet));
+                }
+            };
+            for (int id = DistrictStart; id < SiteCount; ++id)
+            {
+                g.fastTravel(id);
+                assert(!g.atLift(id));
+                if (id == 18)
+                    snap("gardenLift");
+                for (int i = 0; i < 200; ++i)
+                    g.tick({1, 0, g.look}, 0, 1. / 60);
+                assert(g.atLift(id));
+                auto street = g.sim.walker, car = g.sim.car;
+                auto yaw = g.look;
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                if (!plot.inside())
+                    std::cerr << "Lift unreachable " << id << std::endl;
+                assert(plot.page == Greenhouse::Aisle && plot.id == id && !plot.ready() && !g.paused);
+                assert(recipes.insert(plot.goal).second);
+                if (id == 18)
+                    snap("garden");
+                press(SDLK_F1);
+                press(SDLK_f);
+                press(SDLK_m);
+                assert(!g.race.active && !g.map && !g.sim.driving);
+                walk(1, 0, 80);
+                assert(plot.bed() == 1 && plot.feet.y < -.99);
+                press(SDLK_e);
+                assert(g.paused && plot.page == Greenhouse::Valves);
+                if (id == 18)
+                    snap("valves");
+                auto initial = plot.water;
+                while (plot.water[plot.cursor] > plot.goal[plot.cursor])
+                    button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+                button(SDL_CONTROLLER_BUTTON_A);
+                button(SDL_CONTROLLER_BUTTON_X);
+                assert(plot.water == initial);
+                press(SDLK_ESCAPE);
+                assert(!g.paused && !plot.ready());
+                button(SDL_CONTROLLER_BUTTON_A);
+                for (int i = 0; i < 32 && !plot.ready(); ++i)
+                {
+                    if (plot.water[plot.cursor] > plot.goal[plot.cursor])
+                    {
+                        if (id % 2)
+                            press(SDLK_RETURN);
+                        else
+                            button(SDL_CONTROLLER_BUTTON_A);
+                    }
+                    else
+                        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+                    auto& w = plot.water;
+                    assert(w[0] + w[1] + w[2] == 9 && *std::min_element(w.begin(), w.end()) >= 0);
+                }
+                assert(plot.ready() && !g.paused && !plot.deliver(1));
+                // Follow the same arrow shown to the player from either side.
+                if (id % 2)
+                    walk(0, -1, 8);
+                for (int i = 0; i < 160 && !plot.atDesk(); ++i)
+                {
+                    Pos d = plot.waypoint() - plot.feet;
+                    walk(d.y / d.length(), d.x / d.length(), 1);
+                }
+                assert(plot.atDesk());
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(plot.page == Greenhouse::Dispatch);
+                if (id == 18)
+                    snap("crates");
+                button(SDL_CONTROLLER_BUTTON_B);
+                assert(!plot.policy(id) && g.dispatch.balance == funds);
+                press(SDLK_e);
+                int policy = id % 2 + 1;
+                if (id % 4 < 2)
+                    press(policy == 1 ? SDLK_1 : SDLK_2);
+                else
+                    button(policy == 1 ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_X);
+                funds += policy == 1 ? 6000 : 4000;
+                assert(plot.page == Greenhouse::Receipt && plot.policy(id) == policy);
+                press(SDLK_2);
+                assert(!plot.deliver(2) && g.dispatch.balance == funds);
+                if (id == 18)
+                    snap("gardenReceipt");
+                press(SDLK_RETURN);
+                press(SDLK_ESCAPE);
+                assert(!g.paused && !plot.inside() && g.look == yaw);
+                assert((g.sim.walker - street).length() == 0 && (g.sim.car - car).length() == 0);
+                press(SDLK_e);
+                assert(plot.ready() && plot.policy(id) == policy);
+                button(SDL_CONTROLLER_BUTTON_B);
+            }
+            restored.read();
+            assert(restored.garden.finished == DistrictJournal::mask &&
+                   restored.garden.distributed == plot.distributed);
+            assert(!restored.garden.inside() && restored.dispatch.balance == funds);
+            assert(restored.friendWalk.automatic == 0x11111);
+            g.visitDiner();
+            g.supper.guest = 9;
+            g.supper.page = Supper::Bill;
+            g.paused = true;
+            press(SDLK_2);
+            assert(g.supper.shared(9) && !g.supper.passes && g.dispatch.balance == funds);
+            g.supper.guest = 10;
+            g.supper.page = Supper::Bill;
+            press(SDLK_2);
+            assert(g.supper.shared(10) && g.dispatch.balance == funds - Supper::price);
+            std::cout
+                << "Verified 25 greenhouse lifts, water puzzles, crop allocation, meal costs and Alpha 26 restore"
+                << std::endl;
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

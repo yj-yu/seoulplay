@@ -202,6 +202,13 @@ struct Renderer
             locals();
         // Returned recorders still live in the district. A local wipe grounds the unit.
         int district = g.nearbyResident();
+        if (district >= DistrictStart && !g.paused && !g.home.active() && !g.friendWalk.active() &&
+            !g.freq.outside())
+        {
+            Pos pos = Greenhouse::entrance(district);
+            Pos d = Welcome::axis(district);
+            draw("GardenLift", Mat::model(pos, g.city.world.elevation(pos) + .026, std::atan2(-d.x, -d.y)));
+        }
         int policy = g.freq.policy(district);
         bool survey = g.freq.outside();
         if (survey || (policy && !g.paused && !g.home.active() && !g.map))
@@ -373,11 +380,14 @@ struct Renderer
             }
         }
         actors(g, false);
-        if (g.room.inside())
+        if (g.room.inside() || g.garden.inside())
         {
             // Share the city lens and draw in local metres to retain sub-centimetre detail.
             prepare(interior, g);
-            V eye = cam.eye - at(g.sim.walker, g.sim.walkerZ + Room::height);
+            bool garden = g.garden.inside();
+            V eye = cam.eye - at(g.sim.walker, g.sim.walkerZ + (garden ? Greenhouse::roof : Room::height));
+            interior.set("garden", int(garden));
+            interior.set("vigor", 1.);
             interior.set("eye", V{eye.x, -eye.y, eye.z});
             interior.set("portraits", 11);
             interior.set("photo", g.room.page == Room::Frame ? g.room.cursor - 1 : g.room.photo);
@@ -388,21 +398,41 @@ struct Renderer
                 glDrawArrays(GL_TRIANGLES, 0, geo.count);
             };
             interior.set("selected", g.room.page == Room::Desk ? g.room.cursor : -1);
-            piece("Room");
-            constexpr const char* keepsakes[] = {"NightBus", "Paperweight", "Receiver"};
-            for (int i = 0; i < Post::count; ++i)
-                if (int variant = Room::variant(g.post, i); variant >= 0)
+            if (garden)
+            {
+                auto& plot = g.garden;
+                piece("Atrium");
+                for (int i = 0; i < 3; ++i)
                 {
-                    interior.set("policy", variant);
-                    piece(keepsakes[i]);
+                    double strength =
+                        plot.ready() ? (plot.policy(plot.id) ? 1. : .64 + .36 * std::min(1., plot.age * .8))
+                                     : (plot.water[i] == plot.goal[i] ? .64 : .30);
+                    interior.set("vigor", strength);
+                    interior.set("policy", plot.water[i]);
+                    piece(i == 0 ? "Garden0" : i == 1 ? "Garden1" : "Garden2");
                 }
+                interior.set("vigor", 1.);
+                if (plot.ready())
+                    piece("Baskets");
+            }
+            else
+            {
+                piece("Room");
+                constexpr const char* keepsakes[] = {"NightBus", "Paperweight", "Receiver"};
+                for (int i = 0; i < Post::count; ++i)
+                    if (int variant = Room::variant(g.post, i); variant >= 0)
+                    {
+                        interior.set("policy", variant);
+                        piece(keepsakes[i]);
+                    }
+            }
         }
         else
             trails(g);
         glDisable(GL_DEPTH_TEST);
         BindFramebuffer(GL_FRAMEBUFFER, 0);
         prepare(sky, g);
-        sky.set("indoors", int(g.room.inside()));
+        sky.set("indoors", int(g.room.inside() || g.garden.inside()));
         sky.set("frame", 3);
         sky.set("depth", 4);
         sky.set("velocity", g.flying ? 0. : std::abs(g.sim.velocity));

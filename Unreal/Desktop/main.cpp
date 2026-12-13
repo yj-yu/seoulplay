@@ -228,7 +228,7 @@ struct Session
         }
         else if (meal.page == Supper::Bill && (code == SDLK_1 || code == SDLK_2))
         {
-            if (meal.pay(code == SDLK_1, g.dispatch.balance) && !capturing)
+            if (meal.pay(code == SDLK_1, g.dispatch.balance, g.garden.policy(meal.guest) == 2) && !capturing)
                 g.write();
         }
         else if (enter)
@@ -241,6 +241,42 @@ struct Session
             gridSelected = true;
             g.openMap();
         }
+        cursor();
+    }
+    void greenhouseKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& plot = g.garden;
+        bool enter = code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER;
+        if (code == SDLK_ESCAPE)
+        {
+            if (plot.page == Greenhouse::Aisle)
+            {
+                plot.page = Greenhouse::Outside;
+                g.look = plot.oldLook;
+                g.pitch = plot.oldPitch;
+            }
+            else
+                plot.page = Greenhouse::Aisle;
+        }
+        else if (plot.page == Greenhouse::Aisle && enter)
+            plot.inspect();
+        else if (plot.page == Greenhouse::Valves)
+        {
+            if (code == SDLK_LEFT || code == SDLK_RIGHT)
+                plot.cursor = (plot.cursor + (code == SDLK_LEFT ? 2 : 1)) % 3;
+            if (enter || code == SDLK_SPACE)
+                plot.transfer(code == SDLK_SPACE);
+        }
+        else if (plot.page == Greenhouse::Dispatch && (code == SDLK_1 || code == SDLK_2))
+        {
+            g.dispatch.balance += plot.deliver(code == SDLK_1 ? 1 : 2);
+            if (!capturing)
+                g.write();
+        }
+        else if (plot.page == Greenhouse::Receipt && enter)
+            plot.page = Greenhouse::Aisle;
+        g.paused = plot.inside() && plot.page != Greenhouse::Aisle;
         cursor();
     }
     void roomKey(SDL_Keycode code)
@@ -420,6 +456,8 @@ struct Session
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             return;
         }
+        if (g.garden.inside())
+            return greenhouseKey(code);
         if (g.room.inside())
             return roomKey(code);
         if (g.friendWalk.active())
@@ -913,7 +951,8 @@ struct Session
                     key(e.key.keysym.sym);
                 break;
             case SDL_WINDOWEVENT:
-                if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED && game.room.page == Room::Floor)
+                if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED &&
+                    (game.room.page == Room::Floor || game.garden.page == Greenhouse::Aisle))
                 {
                     game.paused = false;
                     cursor();
@@ -1098,6 +1137,34 @@ struct Session
                     key(SDLK_e);
                 if (mode == "duoResult")
                     key(SDLK_2);
+            }
+        }
+        if (site >= DistrictStart && (mode == "lift" || mode == "garden" || mode == "valves" ||
+                                      mode == "harvest" || mode == "crate" || mode == "shelf"))
+        {
+            g.onFoot();
+            g.fastTravel(site);
+            for (int i = 0; i < (mode == "lift" ? 8 : 195); ++i)
+                g.tick({1, 0, g.look}, 0, 1. / 60);
+            if (mode != "lift")
+                key(SDLK_e);
+            auto& p = g.garden;
+            if (mode == "valves")
+            {
+                p.feet = {0, -1.62};
+                key(SDLK_e);
+            }
+            if (mode == "harvest" || mode == "crate" || mode == "shelf")
+            {
+                p.water = p.goal;
+                p.age = 3.;
+                if (mode != "harvest")
+                {
+                    p.feet = {0, 2.45};
+                    key(SDLK_e);
+                    if (mode == "shelf")
+                        key(SDLK_2);
+                }
             }
         }
         if (mode == "room" || mode == "desk" || mode == "rest")

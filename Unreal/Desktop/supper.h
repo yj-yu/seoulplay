@@ -202,14 +202,14 @@ struct Supper
         if (++step == 3)
             page = Bill;
     }
-    bool pay(bool pass, int64_t& cash)
+    bool pay(bool pass, int64_t& cash, bool donated = false)
     {
-        if (page != Bill || shared(guest) || (!pass && cash < price))
+        if (page != Bill || shared(guest) || (!pass && !donated && cash < price))
             return false;
         meals |= DistrictJournal::bit(guest);
         if (pass)
             passes |= DistrictJournal::bit(guest);
-        else
+        else if (!donated)
             cash -= price;
         page = Memory;
         return true;

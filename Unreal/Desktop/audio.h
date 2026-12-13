@@ -273,7 +273,7 @@ struct Audio
                      g.paused || g.map || g.mute || g.flying || g.replay.busy(), buf.data(), count);
         ambience(g, buf.data(), count);
         music(g, buf.data(), count, buffered / 48000.);
-        if (g.room.inside())
+        if (g.room.inside() || g.garden.inside())
             for (auto& sample : buf)
                 sample *= .12f;
         receiver(g, buf.data(), count);

@@ -9,6 +9,7 @@
 #include "noodles.h"
 #include "homewalk.h"
 #include "room.h"
+#include "greenhouse.h"
 #include "welcome.h"
 #include "frequency.h"
 #include "companion.h"
@@ -179,6 +180,13 @@ struct Game
     HomeWalk home;
     Post post;
     Room room;
+    Greenhouse garden;
+    bool atLift(int id) const
+    {
+        return id >= DistrictStart && id < SiteCount && walkingFree() && !friendWalk.active() &&
+               !home.active() && !freq.outside() && welcome.state == Welcome::Idle &&
+               inReach(Greenhouse::entrance(id), 1.85);
+    }
     Welcome welcome;
     Frequency freq;
     Companion friendWalk;
@@ -416,8 +424,8 @@ struct Game
     }
     bool walkingFree() const
     {
-        return !room.inside() && !sim.driving && !flying && !race.active && !dispatch.active &&
-               !dispatch.directions.live() && request.phase == Request::Idle;
+        return !garden.inside() && !room.inside() && !sim.driving && !flying && !race.active &&
+               !dispatch.active && !dispatch.directions.live() && request.phase == Request::Idle;
     }
     int nearbyResident() const
     {
@@ -612,6 +620,13 @@ struct Game
             paused = true;
             return;
         }
+        if (atLift(id))
+        {
+            garden.enter(id, look, pitch);
+            look = 0;
+            pitch = .08;
+            return;
+        }
         auto r = contact();
         if (!r || !request.offer(roads, sim, r->seed))
             return;
@@ -795,10 +810,12 @@ struct Game
         out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << " "
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
-        if (freq.done || friendWalk.done)
+        if (freq.done || friendWalk.done || garden.finished)
             out << " " << freq.done << " " << freq.shared;
-        if (friendWalk.done)
+        if (friendWalk.done || garden.finished)
             out << " " << friendWalk.done << " " << friendWalk.automatic;
+        if (garden.finished)
+            out << " " << garden.finished << " " << garden.distributed;
         out << "\n";
     }
     void read()
@@ -806,6 +823,7 @@ struct Game
         welcome = {};
         freq = {};
         friendWalk = {};
+        garden = {};
         char* dir = SDL_GetPrefPath("SeoulPlay", "SeoulPlay");
         if (!dir)
             return;
@@ -874,6 +892,9 @@ struct Game
             unsigned connections, automatic;
             if (in >> connections >> automatic)
                 friendWalk.restore(connections, automatic, visits);
+            unsigned crops, delivery;
+            if (in >> crops >> delivery)
+                garden.restore(crops, delivery);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -960,6 +981,7 @@ struct Game
         home.stop();
         post.page = Post::Closed;
         room.page = Room::Outside;
+        garden.page = Greenhouse::Outside;
         freq.page = Frequency::Closed;
         friendWalk.stop();
         welcome = {};
@@ -1052,6 +1074,13 @@ struct Game
             write();
         if (paused || map)
             return;
+        if (garden.inside())
+        {
+            time += dt;
+            garden.age += dt;
+            garden.step(c, dt);
+            return;
+        }
         if (room.inside())
         {
             time += dt;
@@ -1188,6 +1217,27 @@ struct Game
             Pos target = freq.robot(), away = freq.approach();
             double z = city.world.elevation(target);
             camera.view(at(target + away * 1.96, z + 1.41), at(away * (-1.), -.215), aspect, 3.05);
+            return;
+        }
+        if (garden.inside())
+        {
+            Pos eye = garden.feet;
+            double z = 1.58, lens = 1.43;
+            if (garden.page == Greenhouse::Valves)
+            {
+                eye = {0, -3.45};
+                z = 3.22;
+                lens = 1.59;
+                dir = {0, -1, -.56};
+            }
+            else if (garden.page != Greenhouse::Aisle)
+            {
+                eye = {0, 1.83};
+                z = 1.87;
+                lens = 1.91;
+                dir = {0, -1, -.44};
+            }
+            camera.view(at(sim.walker + eye, sim.walkerZ + Greenhouse::roof + z), dir, aspect, lens);
             return;
         }
         if (room.inside())

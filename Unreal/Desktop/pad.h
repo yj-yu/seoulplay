@@ -106,6 +106,27 @@ struct Pad
         }
         if (event.button == SDL_CONTROLLER_BUTTON_DPAD_UP && game.canSurvey())
             return SDLK_o;
+        if (game.garden.inside())
+        {
+            bool offer = game.garden.page == Greenhouse::Dispatch;
+            switch (event.button)
+            {
+            case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+                return SDLK_e;
+            case SDL_CONTROLLER_BUTTON_A:
+                return offer ? SDLK_1 : SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_X:
+                return offer ? SDLK_2 : SDLK_SPACE;
+            case SDL_CONTROLLER_BUTTON_B:
+                return SDLK_ESCAPE;
+            case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+                return SDLK_LEFT;
+            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+                return SDLK_RIGHT;
+            default:
+                return SDLK_UNKNOWN;
+            }
+        }
         if (game.room.inside())
         {
             switch (event.button)
