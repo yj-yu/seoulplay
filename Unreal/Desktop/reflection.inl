@@ -57,6 +57,7 @@ void surfacePass(const Game& g)
 {
     prepare(city, g);
     lightStreet(city);
+    city.set("indoors", int(g.room.inside()));
     city.set("cycle", g.flow.elapsed);
     int block = Encounters::nearby(g.positionNow());
     int lights = g.home.policy(block);

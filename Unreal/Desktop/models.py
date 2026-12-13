@@ -6,6 +6,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "Desktop"))
 from people import residents
+from room import build_room
 
 out = root / "Desktop/data"
 out.mkdir(exist_ok=True)
@@ -60,3 +61,4 @@ with (out / "vehicles.bin").open("wb") as file:
                     )
                 )
     residents(file)
+    build_room(file)

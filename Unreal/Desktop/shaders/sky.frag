@@ -1,7 +1,7 @@
 in vec2 U;out vec4 frag;
 uniform sampler2D frame,depth;
 uniform float velocity,burst,focus;
-uniform int film;
+uniform int film,indoors;
 uniform vec3 front,across,up;
 float linear(float h){return .18*4400./(4400.-h*4399.82);}
 // Filter along a high-contrast edge without softening the instrument layer.
@@ -116,7 +116,7 @@ void main(){
         a=mix(a,sum/count,.87*blur);
     }
  }
- if(weather==2){
+ if(weather==2 && (indoors==0 || linear(z)>10.)){
     vec2 line=vec2(U.x+.127*U.y,U.y+time*1.53)*vec2(480.,10.);
     a+=.08*step(.963,hash(floor(line)))*smoothstep(.47,.5,fract(line.x));
  }

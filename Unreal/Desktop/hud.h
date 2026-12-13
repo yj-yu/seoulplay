@@ -245,6 +245,8 @@ struct HUD
         text(walking ? "대답을 골라 보세요." : "직접 운전해 정차하세요.", l, base + 451, 18);
         if (walking)
             text(print("만난 주민    %02d / 25", g.visits.count()), l, base + 580, 17, cyan);
+        if (g.walkingFree() && !g.home.active())
+            text("H / LS    하루방", l, base + 357, 17, cyan);
         if (g.walkingFree())
             text("D / RS    두 그릇 식당", l, base + 389, 17, amber);
         text("첫 기록    +3,000 KRW", l, base + 505, 17, amber);
@@ -2132,8 +2134,83 @@ struct HUD
         text(atAddress ? "ENTER / A    말 걸기" : print("ENTER / A    %s 이동", names[id]), x + 934, y + 623, 19,
              navy, .5);
     }
+    void roomView(const Game& g)
+    {
+        auto& r = g.room;
+        double m = width * .5;
+        U tea = 0xffcf89ff, paper = 0xffefd4ff;
+        box(36, 34, 290, 88, dark, 5);
+        box(36, 34, 5, 88, tea);
+        text("하루방    /    서울  2035", 60, 49, 21, paper);
+        text(print("창밖   %s      기념품   %d / 3", Room::skies[g.weather], g.post.total()), 60, 87, 16,
+             muted);
+        if (r.page == Room::Floor)
+        {
+            box(width - 233, 34, 197, 48, dark, 5);
+            text("ESC / B    거리로", width - 135, 47, 17, white, .5);
+            auto target = r.nearby();
+            box(m - 358, height - 89, 716, 55, dark, 6);
+            text(target == Room::Bed     ? "E / A    침대에서 쉬기"
+                 : target == Room::Desk  ? "E / A    새벽우편 기념품 살펴보기"
+                 : target == Room::Frame ? "E / A    내 사진 걸기"
+                                         : "침대는 왼쪽   ·   기념품은 창가   ·   사진은 오른쪽 벽에 있어요",
+                 m, height - 73, 19, tea, .5);
+            return;
+        }
+        double x = m - 488, y = height - 194;
+        box(x, y, 976, 169, 0x0c1924f5, 5);
+        box(x, y, 976, 3, tea);
+        int k = r.cursor;
+        if (r.page == Room::Desk)
+        {
+            auto& l = Post::letters[k];
+            int variant = Room::variant(g.post, k);
+            text(print("%02d   /   %s      ·      %s", k + 1, Room::gifts[k], l.title), x + 28, y + 21, 21,
+                 tea);
+            text(variant >= 0 ? print("%s의 쪽지", Encounters::story(l.stops[0]).name) : "빈 자리", x + 943,
+                 y + 23, 18, muted, 1);
+            if (k == 2 && variant >= 0)
+                text(r.playing ? "SPACE / X   음악 끄기" : "SPACE / X   음악 켜기", m + 101, y + 23, 17, lime,
+                     .5);
+            text(variant >= 0 ? Room::notes[k][variant]
+                              : "거리에서 U / B로 새벽우편을 열고 이 편지의 답장을 전해 보세요.",
+                 x + 28, y + 68, 20, paper);
+        }
+        if (r.page == Room::Bed)
+        {
+            text("일어나면 어떤 서울을 보고 싶어요?", x + 28, y + 21, 21, tea);
+            for (int i = 0; i < 4; ++i)
+            {
+                box(x + 28 + i * 232, y + 61, 219, 44, i == k ? tea : 0x273847ff, 4);
+                text(Room::skies[i], x + 136 + i * 232, y + 72, 18, i == k ? dark : white, .5);
+            }
+        }
+        if (r.page == Room::Frame)
+        {
+            int id = k - 1 + DistrictStart;
+            text(k ? print("비공개 액자     /     %s     %s", names[id], Encounters::story(id).name)
+                   : "기본 그림     /     인왕산의 달",
+                 x + 28, y + 21, 21, tea);
+            text(k                 ? Album::inscription(id, g.visits)
+                 : g.album.total() ? "기본 그림으로 돌아갑니다. 사진첩의 원본은 남아요."
+                                   : "주민에게 대답한 뒤 L / LB로 사진을 찍고 저장해 보세요.",
+                 x + 28, y + 68, 20, paper);
+        }
+        text("좌우    선택", x + 28, y + 126, 17, muted);
+        text(r.page == Room::Bed    ? "ENTER / A    쉬기"
+             : r.page == Room::Desk ? "ENTER / A    닫기"
+                                    : "ENTER / A    걸기",
+             m, y + 126, 17, tea, .5);
+        text("ESC / B    돌아가기", x + 943, y + 126, 17, white, 1);
+    }
     void draw(const Game& g)
     {
+        if (g.room.inside())
+        {
+            roomView(g);
+            flush();
+            return;
+        }
         if (g.post.page != Post::Closed)
         {
             postView(g);

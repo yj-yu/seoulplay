@@ -8,7 +8,7 @@
 #include "pavilion.h"
 #include "noodles.h"
 #include "homewalk.h"
-#include "post.h"
+#include "room.h"
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "boulevard.h"
@@ -175,6 +175,16 @@ struct Game
     Supper supper;
     HomeWalk home;
     Post post;
+    Room room;
+    void enterRoom()
+    {
+        if (!walkingFree() || home.active() || !map)
+            return;
+        map = paused = false;
+        room.enter(look, pitch);
+        look = 0;
+        pitch = .137;
+    }
     bool beginHome(int siteId)
     {
         if (!walkingFree() || !supper.shared(siteId) || home.policy(siteId))
@@ -301,8 +311,8 @@ struct Game
     }
     bool walkingFree() const
     {
-        return !sim.driving && !flying && !race.active && !dispatch.active && !dispatch.directions.live() &&
-               request.phase == Request::Idle;
+        return !room.inside() && !sim.driving && !flying && !race.active && !dispatch.active &&
+               !dispatch.directions.live() && request.phase == Request::Idle;
     }
     int nearbyResident() const
     {
@@ -679,7 +689,7 @@ struct Game
             << journal.collected << " " << shelter.save() << "\n";
         out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << " "
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
-            << home.finished << " " << home.adaptive << " " << post.save() << "\n";
+            << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1 << "\n";
     }
     void read()
     {
@@ -743,6 +753,8 @@ struct Game
             home.restore(finished, adaptive, supper);
             unsigned mail = 0;
             post.restore((in >> mail) ? mail : 0, visits, supper);
+            int frame = 0;
+            room.restore((in >> frame) ? frame : 0, album);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -809,6 +821,7 @@ struct Game
         supper.page = Supper::Closed;
         home.stop();
         post.page = Post::Closed;
+        room.page = Room::Outside;
         communityNotice = 0;
         echo.open = false;
         board = flying = paused = map = false;
@@ -894,6 +907,12 @@ struct Game
             write();
         if (paused || map)
             return;
+        if (room.inside())
+        {
+            time += dt;
+            room.step(c, dt);
+            return;
+        }
         communityNotice = std::max(0., communityNotice - dt);
         time += dt;
         hold -= dt;
@@ -1002,6 +1021,30 @@ struct Game
     void aim(double aspect)
     {
         V dir = at(forward(look)) * std::cos(pitch) - Up * std::sin(pitch);
+        if (room.inside())
+        {
+            Pos eye = room.feet;
+            double lens = 1.41;
+            if (room.page == Room::Desk)
+            {
+                eye = {1.66, 1.07};
+                dir = {0, -1, -.545};
+                lens = 1.92;
+            }
+            else if (room.page == Room::Frame)
+            {
+                eye = {1.08, 0};
+                dir = {1, 0, -.075};
+                lens = 1.86;
+            }
+            else if (room.page == Room::Bed)
+            {
+                eye = {.48, -1.41};
+                dir = {-.60, -1, -.26};
+            }
+            camera.view(at(sim.walker + eye, sim.walkerZ + Room::height + 1.57), dir, aspect, lens);
+            return;
+        }
         if (flying)
         {
             camera.view(at(drone, altitude), dir, aspect, 2.08);

@@ -678,7 +678,8 @@ int main(int argc, char** argv)
         std::ifstream saved13(g.save);
         std::string alpha13((std::istreambuf_iterator<char>(saved13)), {});
         saved13.close();
-        auto alpha21 = alpha13.substr(0, alpha13.rfind(' '));
+        auto alpha22 = alpha13.substr(0, alpha13.rfind(' '));
+        auto alpha21 = alpha22.substr(0, alpha22.rfind(' '));
         auto alpha20 = alpha21.substr(0, alpha21.rfind(' '));
         alpha20.resize(alpha20.rfind(' '));
         auto alpha19 = alpha20.substr(0, alpha20.rfind(' '));
@@ -1174,7 +1175,7 @@ int main(int argc, char** argv)
         {
             std::ifstream file(g.save);
             std::string prior((std::istreambuf_iterator<char>(file)), {});
-            for (int n = 0; n < 5; ++n)
+            for (int n = 0; n < 6; ++n)
                 prior.resize(prior.rfind(' '));
             std::ofstream(g.save) << prior << "\n";
             g.read();
@@ -1287,7 +1288,7 @@ int main(int argc, char** argv)
         {
             std::ifstream file(g.save);
             std::string prior((std::istreambuf_iterator<char>(file)), {});
-            for (int n = 0; n < 3; ++n)
+            for (int n = 0; n < 4; ++n)
                 prior.resize(prior.rfind(' '));
             std::ofstream(g.save) << prior << "\n";
             auto& w = g.home;
@@ -1405,6 +1406,7 @@ int main(int argc, char** argv)
             press(SDLK_ESCAPE);
             std::ifstream in(g.save);
             std::string old((std::istreambuf_iterator<char>(in)), {});
+            old.resize(old.rfind(' '));
             old.resize(old.rfind(' '));
             std::ofstream(g.save) << old << "\n";
             g.read();
@@ -1536,6 +1538,114 @@ int main(int argc, char** argv)
             snap("noBag");
             std::cout
                 << "Verified three cross-district letters, nine outcomes, pins, payouts and Alpha 21 migration"
+                << std::endl;
+        }
+        {
+            auto& r = g.room;
+            std::ifstream in(g.save);
+            std::string legacy((std::istreambuf_iterator<char>(in)), {});
+            std::ofstream(g.save) << legacy.substr(0, legacy.rfind(' ')) << "\n";
+            // The post scenario reset interviews. Only its nine residents have valid prints.
+            auto mail = g.post.save();
+            g.read();
+            assert(g.post.save() == mail && g.room.photo == -1 && g.album.total() == 9);
+            g.album.featured = 13 - DistrictStart;
+            auto funds = g.dispatch.balance;
+            int shared = g.album.featured;
+            g.travel(3);
+            press(SDLK_m);
+            press(SDLK_h);
+            assert(!r.inside() && g.sim.driving);
+            for (int id = DistrictStart; id < SiteCount; ++id)
+            {
+                g.onFoot();
+                g.fastTravel(id);
+                auto original = g.sim.walker;
+                double angle = g.look;
+                press(SDLK_m);
+                button(SDL_CONTROLLER_BUTTON_LEFTSTICK);
+                assert(r.page == Room::Floor && !g.map && !g.paused);
+                press(SDLK_f);
+                press(SDLK_F2);
+                for (int step = 0; step < 100; step++)
+                    g.tick({1, 0, 0}, 0, .025);
+                assert(r.feet.y > 2.5 && Room::clear(r.feet));
+                assert(!g.race.active && !g.sim.driving);
+                button(SDL_CONTROLLER_BUTTON_B);
+                assert(!r.inside() && (g.sim.walker - original).length() == 0 && g.look == angle);
+            }
+            g.onFoot();
+            press(SDLK_m);
+            press(SDLK_h);
+            snap("room");
+            auto walk = [&](double forward, double side, int steps)
+            {
+                for (int i = 0; i < steps; i++)
+                {
+                    g.tick({forward, side, 0}, 0, .02);
+                    assert(Room::clear(r.feet));
+                }
+            };
+            walk(1, 0, 46);
+            walk(0, 1, 49);
+            assert(r.nearby() == Room::Frame && r.feet.x < 2.14);
+            press(SDLK_e);
+            assert(g.paused && r.cursor == 13 - DistrictStart + 1);
+            snap("roomPhoto");
+            press(SDLK_LEFT);
+            snap("roomDefault");
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!g.paused && r.photo == -1);
+            button(SDL_CONTROLLER_BUTTON_A);
+            button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+            button(SDL_CONTROLLER_BUTTON_A);
+            restored.read();
+            assert(restored.room.photo == 18 - DistrictStart && restored.album.featured == shared);
+            Room missing;
+            missing.restore(2, Album{});
+            assert(missing.photo == -1);
+            walk(1, 0, 50);
+            assert(r.nearby() == Room::Desk && r.feet.y < 1.65);
+            press(SDLK_e);
+            snap("roomDesk");
+            press(SDLK_LEFT);
+            assert(r.cursor == 2);
+            button(SDL_CONTROLLER_BUTTON_X);
+            assert(r.playing);
+            auto letter = g.post.progress[2];
+            std::array<std::vector<float>, 3> clips;
+            for (int j = 0; j < 3; j++)
+            {
+                g.post.progress[2] = Post::settled + j;
+                clips[j].resize(4096);
+                app.sound.receiverTime = 0;
+                app.sound.receiver(g, clips[j].data(), 2048);
+                assert(*std::max_element(clips[j].begin(), clips[j].end()) > .01f);
+                for (int i = 0; i < j; i++)
+                    assert(clips[i] != clips[j]);
+            }
+            g.post.progress[2] = letter;
+            press(SDLK_SPACE);
+            assert(!r.playing);
+            press(SDLK_ESCAPE);
+            walk(0, -1, 80);
+            assert(r.nearby() == Room::Bed && r.feet.x > -.85);
+            int before = g.weather;
+            press(SDLK_e);
+            press(SDLK_RIGHT);
+            press(SDLK_ESCAPE);
+            assert(g.weather == before);
+            press(SDLK_e);
+            button(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+            press(SDLK_RETURN);
+            restored.read();
+            assert(restored.weather == (before + 3) % 4 && restored.dispatch.balance == funds);
+            assert(restored.room.photo == 18 - DistrictStart && !restored.room.inside() &&
+                   restored.post.save() == g.post.save());
+            press(SDLK_ESCAPE);
+            assert(!r.inside() && !g.paused);
+            std::cout
+                << "Verified 25 room entries, collision, bed, private print, receiver and Alpha 22 restore"
                 << std::endl;
         }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);

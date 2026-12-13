@@ -182,6 +182,33 @@ struct Audio
             }
         }
     }
+    // Three arrangements for the receiver. Its clock also runs while reading a note.
+    double receiverTime = 0;
+    void receiver(const Game& g, float* samples, int frames)
+    {
+        int song = Room::variant(g.post, 2);
+        if (!g.room.inside() || !g.room.playing || g.mute || song < 0)
+        {
+            receiverTime = 0;
+            return;
+        }
+        constexpr int tunes[][8] = {
+            {5, 9, 12, 9, 5, 9, 12, 9}, {7, 5, 2, 0, 4, 7, 5, 2}, {0, 7, 12, 9, 7, 4, 2, 7}};
+        double period = song == 0 ? .38 : song == 1 ? .53 : .31;
+        for (int i = 0; i < frames; i++, receiverTime += 1. / 48000)
+        {
+            int beat = int(receiverTime / period);
+            double age = receiverTime - period * beat;
+            auto tone = [&](int j, double t)
+            {
+                double f = 220 * std::exp2(tunes[song][j % 8] / 12.);
+                return .123 * pluck(f, t) + .062 * pluck(f * .5, t) + .044 * pluck(f * 1.5, t - .075);
+            };
+            float wave = float(tone(beat, age) + tone(beat + 7, age + period));
+            for (int channel : {0, 1})
+                samples[2 * i + channel] += wave * (channel ? 1.f : .84f);
+        }
+    }
     void open()
     {
         if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
@@ -217,6 +244,10 @@ struct Audio
                      g.paused || g.map || g.mute || g.flying || g.replay.busy(), buf.data(), count);
         ambience(g, buf.data(), count);
         music(g, buf.data(), count, buffered / 48000.);
+        if (g.room.inside())
+            for (auto& sample : buf)
+                sample *= .12f;
+        receiver(g, buf.data(), count);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)

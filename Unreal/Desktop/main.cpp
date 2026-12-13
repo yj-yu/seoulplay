@@ -243,6 +243,44 @@ struct Session
         }
         cursor();
     }
+    void roomKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& r = g.room;
+        if (code == SDLK_ESCAPE)
+        {
+            if (r.page == Room::Floor)
+            {
+                r.page = Room::Outside;
+                g.look = r.streetLook;
+                g.pitch = r.streetPitch;
+                g.hold = 1.45;
+            }
+            else
+                r.page = Room::Floor;
+        }
+        else if (code == SDLK_SPACE && r.page == Room::Desk && r.cursor == 2 && Room::variant(g.post, 2) >= 0)
+            r.playing = !r.playing;
+        else if (r.page == Room::Floor)
+        {
+            if (code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER)
+                r.inspect(g.weather, g.album, g.post);
+        }
+        else if (code == SDLK_LEFT || code == SDLK_UP || code == SDLK_RIGHT || code == SDLK_DOWN)
+            r.select(code == SDLK_LEFT || code == SDLK_UP ? -1 : 1, g.album);
+        else if (code == SDLK_RETURN || code == SDLK_KP_ENTER || code == SDLK_e)
+        {
+            if (r.page == Room::Bed)
+                g.weather = r.cursor;
+            if (r.page == Room::Frame)
+                r.photo = r.cursor - 1;
+            if (!capturing && r.page != Room::Desk)
+                g.write();
+            r.page = Room::Floor;
+        }
+        g.paused = r.inside() && r.page != Room::Floor;
+        cursor();
+    }
     void key(SDL_Keycode code)
     {
         auto& g = game;
@@ -252,6 +290,8 @@ struct Session
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             return;
         }
+        if (g.room.inside())
+            return roomKey(code);
         if (g.post.page != Post::Closed)
             return postKey(code);
         if (code == SDLK_u && g.walkingFree() && !g.map && !g.home.active() && !g.gig.open())
@@ -556,6 +596,12 @@ struct Session
         }
         if (g.map)
         {
+            if (code == SDLK_h)
+            {
+                g.enterRoom();
+                cursor();
+                return;
+            }
             if (code == SDLK_d && g.walkingFree())
             {
                 g.visitDiner();
@@ -715,6 +761,11 @@ struct Session
                     key(e.key.keysym.sym);
                 break;
             case SDL_WINDOWEVENT:
+                if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED && game.room.page == Room::Floor)
+                {
+                    game.paused = false;
+                    cursor();
+                }
                 if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && !game.map)
                 {
                     if (game.gig.page == Busking::Live)
@@ -847,6 +898,20 @@ struct Session
             g.view = 2;
             g.pitch = cross ? .12 : .02;
             g.hide = true;
+        }
+        if (mode == "room" || mode == "desk" || mode == "rest")
+        {
+            g.onFoot();
+            if (site >= DistrictStart)
+                g.fastTravel(site);
+            g.post.progress = {6, 7, 8};
+            key(SDLK_m);
+            key(SDLK_h);
+            if (mode != "room")
+            {
+                g.room.feet = mode == "desk" ? Pos{1.63, 1.4} : Pos{-.55, 0};
+                key(SDLK_e);
+            }
         }
         if (mode == "post" || mode == "letter" || mode == "satchel" || mode == "postPaid")
         {
@@ -1004,7 +1069,7 @@ struct Session
                 g.gig.advance(mode == "rights" ? 1. : .09);
             }
         }
-        if (mode == "album" || mode == "portrait" || mode == "window")
+        if (mode == "album" || mode == "portrait" || mode == "window" || mode == "roomPrint")
         {
             // The capture profile has no save path. Shoot each print with the same display pass as play.
             g.onFoot();
@@ -1012,7 +1077,7 @@ struct Session
             g.journal.collected = g.visits.met;
             for (int id : {10, 14, 18, 25, 29, 17})
             {
-                if (mode == "portrait" && id != 17)
+                if ((mode == "portrait" || mode == "roomPrint") && id != 17)
                     continue;
                 g.fastTravel(id);
                 for (int step = 0; step < 300 && !g.canSpeak(id); ++step)
@@ -1033,7 +1098,15 @@ struct Session
                 if (id != 17)
                     key(SDLK_ESCAPE);
             }
-            if (mode != "portrait")
+            if (mode == "roomPrint")
+            {
+                key(SDLK_ESCAPE);
+                key(SDLK_m);
+                key(SDLK_h);
+                g.room.feet = {1.85, 0};
+                key(SDLK_e);
+            }
+            else if (mode != "portrait")
             {
                 key(SDLK_SPACE);
                 key(SDLK_2);

@@ -1,5 +1,5 @@
 in vec3 P,C,relativePos;in vec2 U;
-uniform int layer,captureEnv,streetPhoto,walkLights;
+uniform int indoors,layer,captureEnv,streetPhoto,walkLights;
 uniform vec3 walkStart,walkEnd,walkPair;
 uniform sampler2D prints,portraits;
 uniform int featured, shelterEnding, servings;
@@ -30,6 +30,8 @@ void main(){
  vec3 n=normalize(cross(dFdx(relativePos),dFdy(relativePos))),v=normalize(-relativePos);
  if(dot(n,v)<0.) n=-n;
  float dist=length(relativePos);
+ // Exclude neighbouring tower faces that would cut through a room at the same height.
+ if(indoors==1 && dist<9.)discard;
  float lit=direct(n);
  vec3 glow=vec3(0.); vec3 base=pow(C,vec3(2.2));float metal=0.;
  if(layer==1||layer==2){

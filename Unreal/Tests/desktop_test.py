@@ -57,11 +57,12 @@ with TemporaryDirectory() as work:
     # Same camera and player, both policies. Compare pavement below the HUD.
     assert display_patch("movingLight", 410, 600) != display_patch("constantLight", 410, 600)
     assert display_patch("satchel", 290, 490) != display_patch("noBag", 290, 490)
+    assert display_patch("roomPhoto", 250, 400) != display_patch("roomDefault", 250, 400)
     prints = list((Path(work) / "SeoulPlay/SeoulPlay/Portraits").glob("*.bmp"))
     assert len(prints) == 25
     assert len({p.read_bytes() for p in prints}) == 25
     assert all(p.stat().st_size == 54+600*400*3 for p in prints)
-    for name in ["post", "postVote", "postReceipt", "satchel", "noBag", "together", "trial", "vote", "lights", "revisitWalk", "invite", "supper", "cook", "bill", "afterSupper", "lens", "proof", "album", "caption", "window", "firstSong", "secondSong", "rights", "broadcast", "streetOnly", "locked", "guide", "quilt", "turn", "studio", "restoration", "film", "offer", "fee", "publicPrint", "privatePrint", "walkMap", "districtWalk", "resident", "reflection", "interviewNotes", "plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
+    for name in ["room", "roomDesk", "roomPhoto", "roomDefault", "post", "postVote", "postReceipt", "satchel", "noBag", "together", "trial", "vote", "lights", "revisitWalk", "invite", "supper", "cook", "bill", "afterSupper", "lens", "proof", "album", "caption", "window", "firstSong", "secondSong", "rights", "broadcast", "streetOnly", "locked", "guide", "quilt", "turn", "studio", "restoration", "film", "offer", "fee", "publicPrint", "privatePrint", "walkMap", "districtWalk", "resident", "reflection", "interviewNotes", "plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
         snap = Path(work) / f"{name}.ppm"
         assert snap.stat().st_size > 1280 * 720 * 3
         assert len(set(snap.read_bytes()[40::499])) > 100, name

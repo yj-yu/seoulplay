@@ -2,7 +2,7 @@
 #include "city.h"
 struct Renderer
 {
-    Program city{"city"}, scene{"actor"}, sky{"sky"}, depth{"shadow", false};
+    Program interior{"room"}, city{"city"}, scene{"actor"}, sky{"sky"}, depth{"shadow", false};
     struct Model
     {
         Geometry geo;
@@ -345,10 +345,36 @@ struct Renderer
             }
         }
         actors(g, false);
-        trails(g);
+        if (g.room.inside())
+        {
+            // Share the city lens and draw in local metres to retain sub-centimetre detail.
+            prepare(interior, g);
+            V eye = cam.eye - at(g.sim.walker, g.sim.walkerZ + Room::height);
+            interior.set("eye", V{eye.x, -eye.y, eye.z});
+            interior.set("portraits", 11);
+            interior.set("photo", g.room.page == Room::Frame ? g.room.cursor - 1 : g.room.photo);
+            auto piece = [&](const char* name)
+            {
+                auto& geo = models.at(name).geo;
+                BindVertexArray(geo.vao);
+                glDrawArrays(GL_TRIANGLES, 0, geo.count);
+            };
+            interior.set("selected", g.room.page == Room::Desk ? g.room.cursor : -1);
+            piece("Room");
+            constexpr const char* keepsakes[] = {"NightBus", "Paperweight", "Receiver"};
+            for (int i = 0; i < Post::count; ++i)
+                if (int variant = Room::variant(g.post, i); variant >= 0)
+                {
+                    interior.set("policy", variant);
+                    piece(keepsakes[i]);
+                }
+        }
+        else
+            trails(g);
         glDisable(GL_DEPTH_TEST);
         BindFramebuffer(GL_FRAMEBUFFER, 0);
         prepare(sky, g);
+        sky.set("indoors", int(g.room.inside()));
         sky.set("frame", 3);
         sky.set("depth", 4);
         sky.set("velocity", g.flying ? 0. : std::abs(g.sim.velocity));

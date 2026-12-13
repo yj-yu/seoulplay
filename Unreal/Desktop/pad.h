@@ -37,6 +37,29 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
+        if (game.map && game.walkingFree() && event.button == SDL_CONTROLLER_BUTTON_LEFTSTICK)
+            return SDLK_h;
+        if (game.room.inside())
+        {
+            switch (event.button)
+            {
+            case SDL_CONTROLLER_BUTTON_X:
+                return SDLK_SPACE;
+            case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+            case SDL_CONTROLLER_BUTTON_A:
+                return SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_B:
+                return SDLK_ESCAPE;
+            case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+            case SDL_CONTROLLER_BUTTON_DPAD_UP:
+                return SDLK_LEFT;
+            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+            case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+                return SDLK_RIGHT;
+            default:
+                return SDLK_UNKNOWN;
+            }
+        }
         if (game.map && game.walkingFree() && event.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
             return SDLK_d;
         if (game.post.page != Post::Closed)
