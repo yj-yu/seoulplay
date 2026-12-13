@@ -1,0 +1,19 @@
+{
+  "name": "afterrain-seoul",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node --test",
+    "build": "node tools/build.mjs",
+    "start": "npm run build && python3 -m http.server 3000 --directory dist"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "esbuild": "^0.25.10",
+    "three": "^0.180.0"
+  },
+  "private": true
+}
