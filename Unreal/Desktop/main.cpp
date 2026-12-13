@@ -639,6 +639,9 @@ struct Session
         }
         switch (code)
         {
+        case SDLK_q:
+            g.wave();
+            break;
         case SDLK_z:
             g.replay.press(g.race);
             break;
@@ -715,6 +718,10 @@ struct Session
             case SDL_CONTROLLERDEVICEADDED:
             case SDL_CONTROLLERDEVICEREMOVED:
                 pad.connect();
+                break;
+            case SDL_CONTROLLERAXISMOTION:
+                if (pad.wavePressed(e.caxis))
+                    game.wave();
                 break;
             case SDL_CONTROLLERBUTTONDOWN: {
                 auto code = pad.key(e.cbutton, game);
@@ -1019,6 +1026,22 @@ struct Session
                 }
             }
         }
+        if ((mode == "wave" || mode == "welcome" || mode == "hello") && site >= DistrictStart)
+        {
+            g.onFoot();
+            g.fastTravel(site);
+            auto bit = DistrictJournal::bit(site);
+            g.visits.restore(bit, 0, bit);
+            g.supper.restore(bit, 0, g.visits);
+            g.home.restore(bit, bit, g.supper);
+            g.journal.collected = bit;
+            key(SDLK_q);
+            int steps = mode == "wave" ? 38 : mode == "welcome" ? 483 : 680;
+            while (steps-- > 0)
+                g.tick({0, 0, g.look}, 0, 1. / 60);
+            if (mode == "hello")
+                key(SDLK_e);
+        }
         if ((mode == "resident" || mode == "districtWalk" || mode == "walkMap") && site >= DistrictStart)
         {
             auto spot = Encounters::spot(site);
@@ -1238,8 +1261,9 @@ struct Session
                     double target = g.race.limit();
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
-                bool stationary = every == 1 || mode == "orbit" || mode == "street" || mode == "crossing" ||
-                                  mode == "avenue" || mode == "garden" || mode == "gallery" || mode == "notice";
+                bool stationary = every == 1 || mode == "wave" || mode == "welcome" || mode == "orbit" ||
+                                  mode == "street" || mode == "crossing" || mode == "avenue" ||
+                                  mode == "garden" || mode == "gallery" || mode == "notice";
                 g.tick({stationary ? 0. : gas, turn, g.look, mode == "boost",
                         mode == "slide" && frame >= 52 && frame < 71},
                        0, 1. / 60.);

@@ -9,10 +9,24 @@ struct Pad
         if (pad)
             SDL_GameControllerClose(pad);
     }
+    bool waving = false;
+    bool wavePressed(const SDL_ControllerAxisEvent& e)
+    {
+        if (!pad || e.axis != SDL_CONTROLLER_AXIS_TRIGGERLEFT ||
+            SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != e.which)
+            return false;
+        if (e.value < 9000)
+            waving = false;
+        if (e.value < 18000 || waving)
+            return false;
+        waving = true;
+        return true;
+    }
     void connect()
     {
         if (pad && SDL_GameControllerGetAttached(pad))
             return;
+        waving = false;
         if (pad)
         {
             SDL_GameControllerClose(pad);

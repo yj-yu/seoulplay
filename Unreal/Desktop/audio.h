@@ -143,7 +143,7 @@ struct Audio
         double gain = 1., pan = 0.;
         if (!live)
         {
-            Pos d = Encounters::spot(source).resident - g.sim.player();
+            Pos d = g.welcome.point(source) - g.sim.player();
             gain = .62 * (1. - d.length() / 26.);
             pan = .48 * Flow::dot(d, right(g.look)) / std::max(1., d.length());
         }

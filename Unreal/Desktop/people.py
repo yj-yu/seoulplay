@@ -1,5 +1,6 @@
 """Build the native pedestrian rig from cross-sections in metres, facing local +X."""
 from math import cos, sin, tau, hypot
+from faces import portraits
 import struct
 
 
@@ -20,14 +21,16 @@ def residents(file):
         file.write(data)
         data.clear()
 
-    def loft(color, rings, dx=0, dy=0, sides=10):
+    def loft(color, rings, dx=0, dy=0, sides=10, sweep=None):
         # Each pair of rings shares the edge normals around its circumference.
-        def normal(a, b, c, s):
+        def normal(a, b, c, s, i):
             za, ra, sa, xa = a
             zb, rb, sb, xb = b
             x, y = c * (sa + sb), s * (ra + rb)
             nx, ny = x * (zb - za), y * (zb - za)
             nz = -x * (xb - xa + c * (rb - ra)) - y * s * (sb - sa)
+            if sweep and 0 <= i < len(sweep)-1:
+                nz -= y * (sweep[i+1]-sweep[i])
             length = max(1e-9, hypot(nx, ny, nz))
             return nx / length, ny / length, nz / length
 
@@ -38,12 +41,13 @@ def residents(file):
                     theta = tau * j / sides
                     c, s = cos(theta), sin(theta)
                     for k, (z, r, w, shift) in enumerate((a, b), row):
-                        nl = normal(rings[max(0, k-1)], rings[k], c, s)
-                        nr = normal(rings[k], rings[min(k+1, len(rings)-1)], c, s)
+                        nl = normal(rings[max(0, k-1)], rings[k], c, s, k-1)
+                        nr = normal(rings[k], rings[min(k+1, len(rings)-1)], c, s, k)
                         n = [u + v for u, v in zip(nl, nr)]
                         if hypot(*n) < .01:
-                            n = normal(a, b, c, s)
-                        points.append(struct.pack("<8f4B", dx + shift + r * c, dy + w * s, z,
+                            n = normal(a, b, c, s, row)
+                        y = dy + w * s + (sweep[k] if sweep else 0.)
+                        points.append(struct.pack("<8f4B", dx + shift + r * c, y, z,
                                                   *n, j / sides, z, *color))
                 for k in (0, 2, 3, 3, 1, 0):
                     data.extend(points[k])
@@ -82,6 +86,8 @@ def residents(file):
             capsule(ink, -.162, 0, .162, .095, .154, .249)
             capsule((66, 73, 81, 0), -.226, 0, .094, .043, .13, .13)
         part("Body" + str(slim), (0, 0, .994))
+
+    portraits(loft, capsule, part)
 
     for style in (0, 1, 2):
         loft(skin, [(-.095, 0, 0, .05), (-.08, .053, .052, .047), (-.02, .089, .078, .024),

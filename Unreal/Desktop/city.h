@@ -9,6 +9,7 @@
 #include "noodles.h"
 #include "homewalk.h"
 #include "room.h"
+#include "welcome.h"
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "boulevard.h"
@@ -176,6 +177,31 @@ struct Game
     HomeWalk home;
     Post post;
     Room room;
+    Welcome welcome;
+    double expressionTime = 0;
+    int greetingRange(int siteId) const
+    {
+        if (siteId < DistrictStart || siteId >= SiteCount || !visits.answer(siteId))
+            return 0;
+        return home.policy(siteId) ? 24 : supper.shared(siteId) ? 18 : 12;
+    }
+    bool canWave(int id) const
+    {
+        int range = greetingRange(id);
+        return range && std::abs(city.world.elevation(sim.walker) - sim.walkerZ) < 1.35 && !home.active() &&
+               !map && !paused && walkingFree() && welcome.state == Welcome::Idle &&
+               Welcome::onPath(id, sim.walker, range);
+    }
+    void wave()
+    {
+        int id = nearbyResident();
+        if (!canWave(id))
+            return;
+        welcome.begin(id);
+        auto d = welcome.point(id) - sim.walker;
+        if (d.length() > .1)
+            sim.heading = look = std::atan2(d.x, d.y);
+    }
     void enterRoom()
     {
         if (!walkingFree() || home.active() || !map)
@@ -322,7 +348,7 @@ struct Game
     {
         if (id < DistrictStart || id >= SiteCount)
             return false;
-        return inReach(Encounters::spot(id).resident, 3.35);
+        return inReach(welcome.point(id), 3.35);
     }
     bool inReach(Pos p, double range) const
     {
@@ -491,7 +517,7 @@ struct Game
                 studio.page = studio.done() ? Studio::Result : Studio::Offer;
             else
                 visits.speaker = id;
-            auto d = Encounters::spot(id).resident - sim.walker;
+            auto d = welcome.point(id) - sim.walker;
             look = std::atan2(d.x, d.y);
             pitch = .16;
             paused = true;
@@ -693,6 +719,7 @@ struct Game
     }
     void read()
     {
+        welcome = {};
         char* dir = SDL_GetPrefPath("SeoulPlay", "SeoulPlay");
         if (!dir)
             return;
@@ -822,6 +849,7 @@ struct Game
         home.stop();
         post.page = Post::Closed;
         room.page = Room::Outside;
+        welcome = {};
         communityNotice = 0;
         echo.open = false;
         board = flying = paused = map = false;
@@ -903,6 +931,8 @@ struct Game
         city.pump(positionNow());
         touch.notice = std::max(0., touch.notice - dt);
         supper.tick(dt);
+        if (!paused || visits.open() || studioConversation())
+            expressionTime += dt;
         if (gig.advance(dt))
             write();
         if (paused || map)
@@ -919,6 +949,7 @@ struct Game
         flash = std::max(0., flash - dt * 2);
         if (flying)
         {
+            welcome = {};
             auto next = drone + (forward(look) * c.gas + right(look) * c.turn) * ((c.boost ? 240 : 48) * dt);
             if (city.world.find(tileOf(next)))
                 drone = next;
@@ -946,6 +977,13 @@ struct Game
         if (!sim.driving && workshop.quick())
             c.sprintScale = 1.2;
         race.advance(sim, c, dt);
+        if (welcome.state != Welcome::Idle)
+        {
+            if (!walkingFree() || home.active())
+                welcome = {};
+            else
+                welcome.advance(sim.walker, dt);
+        }
         if (home.active())
         {
             if (!walkingFree() || (sim.walker - home.point()).length() > 38.)
@@ -1079,11 +1117,31 @@ struct Game
             Pos offset = spot.arrival - spot.resident;
             Pos away = offset * (1. / offset.length());
             Pos side = {-away.y, away.x};
+            spot.resident = welcome.point(album.district());
             double z = city.world.elevation(spot.resident);
             double size = Encounters::scale(Encounters::seed(album.district()));
-            camera.view(at(spot.resident + away * 3.16, z + 1.59 * size),
-                        at(away * -3.16 + side * (album.pan * .17), -.48 + .10 * album.zoom), aspect,
-                        2.72 + album.zoom * .72);
+            // The resident may now be near the street end. Keep the camera on
+            // tested pavement and adjust focal length to preserve framing.
+            double radius = std::clamp((spot.arrival - spot.resident).length(), 1.25, 3.16);
+            camera.view(at(spot.resident + away * radius, z + 1.59 * size),
+                        at(away * -radius + side * (album.pan * .17), -.48 + .10 * album.zoom), aspect,
+                        (2.72 + album.zoom * .72) * radius / 3.16);
+            return;
+        }
+        if (!gig.open() && (visits.open() || studioConversation()))
+        {
+            // Stable sightline along the same pavement used for the walk-up and portraits.
+            int id = portraitSite();
+            Pos target = welcome.point(id);
+            Pos away = Welcome::axis(id);
+            double size = Encounters::scale(Encounters::seed(id));
+            double z = city.world.elevation(target);
+            bool letter = post.page == Post::Scene || post.page == Post::Receipt;
+            camera.view(at(target + away * 1.85, z + 1.60 * size),
+                        at(away * (-1.), letter              ? -.114
+                                         : supper.shared(id) ? -.060
+                                                             : -.081),
+                        aspect, supper.shared(id) ? 3.08 : 3.26);
             return;
         }
         if (request.phase == Request::Offer || shelter.open() || visits.open() || studioConversation())
@@ -1095,7 +1153,7 @@ struct Game
             if (shelter.open())
                 back = std::clamp(3.25 - (shelter.point(shelter.speaker) - p).length(), 0., 2.55);
             if (visits.open() || studioConversation())
-                back = std::clamp(3.25 - (Encounters::spot(portraitSite()).resident - p).length(), 0., 2.8);
+                back = std::clamp(3.25 - (welcome.point(portraitSite()) - p).length(), 0., 2.8);
             for (double i = .25; i < back; i += .25)
                 if (!city.world.clear(p - forward(look) * i, .22, true))
                 {

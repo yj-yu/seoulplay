@@ -1,0 +1,221 @@
+"""Close-up heads for the 25 interviewees, in district order and in metres."""
+
+from math import cos, sin, tau
+
+
+def portraits(loft, capsule, part):
+    # Cut, hair colour, jaw width, skin tone, brow slant.
+    profiles = [
+        ("fringe", 0, 1, 1, 0.002),
+        ("bun", 4, 1, 2, -0.001),
+        ("side", 1, 0.95, 0, 0.003),
+        ("bob", 2, 0.92, 1, 0.004),
+        ("short", 4, 1.07, 2, -0.002),
+        ("crop", 0, 1.02, 1, 0.002),
+        ("bun", 3, 0.97, 1, 0.001),
+        ("bob", 1, 0.95, 0, -0.002),
+        ("wave", 2, 0.98, 1, 0.003),
+        ("side", 3, 1.06, 2, 0.001),
+        ("long", 0, 0.91, 1, 0.003),
+        ("short", 3, 1.07, 2, 0.004),
+        ("wave", 4, 1, 1, -0.001),
+        ("bob", 3, 0.97, 2, 0.002),
+        ("fringe", 2, 0.94, 0, 0.001),
+        ("bun", 0, 0.94, 1, -0.001),
+        ("long", 2, 0.95, 1, 0.003),
+        ("crop", 1, 1.07, 2, 0.001),
+        ("side", 2, 0.96, 1, 0.004),
+        ("bob", 0, 0.98, 0, 0.003),
+        ("short", 4, 1, 2, 0.002),
+        ("bun", 1, 0.94, 0, 0.004),
+        ("side", 4, 1.06, 2, -0.002),
+        ("wave", 3, 0.96, 1, 0.001),
+        ("crop", 0, 0.97, 2, 0.002),
+    ]
+    pivot = (0.039, 0, 1.552)
+
+    def color(rgb, code=14):
+        return (rgb >> 16, (rgb >> 8) & 255, rgb & 255, code)
+
+    for index, (cut, tone, jaw, tint, slope) in enumerate(profiles, 9):
+        skin = color([0xFFC3A3, 0xEDAB85, 0xCA8B68][tint])
+        hair = color([0x231D25, 0x3F2927, 0x773E2B, 0x534A46, 0xA59989][tone], 15)
+        brow = color(0x49332D if tone < 3 else 0x554841, 15)
+        shadow = color([0xD68573, 0xBD715B, 0x97503D][tint])
+        loft(
+            skin,
+            [
+                (-0.087, 0, 0, 0.060),
+                (-0.081, 0.034, 0.032 * jaw, 0.063),
+                (-0.062, 0.068, 0.059 * jaw, 0.039),
+                (-0.035, 0.091, 0.078 * jaw, 0.018),
+                (0.001, 0.102, 0.089 * jaw, 0.009),
+                (0.024, 0.108, 0.095, 0.006),
+                (0.050, 0.107, 0.095, 0.005),
+                (0.076, 0.109, 0.093, 0.004),
+                (0.12, 0.099, 0.085, 0.001),
+                (0.16, 0.061, 0.057, 0),
+                (0.176, 0, 0, 0),
+            ],
+            sides=32,
+        )
+        # Bridge, rounded tip and the small shadow below each nostril.
+        loft(
+            skin,
+            [
+                (-0.009, 0, 0, 0.112),
+                (-0.005, 0.012, 0.015, 0.116),
+                (0.004, 0.015, 0.013, 0.118),
+                (0.021, 0.010, 0.011, 0.114),
+                (0.055, 0.005, 0.008, 0.109),
+            ],
+            sides=14,
+        )
+        for k in (-1, 1):
+            capsule(skin, 0.115, 0.011 * k, -0.003, 0.01, 0.007, 0.006)
+            capsule(shadow, 0.124, 0.009 * k, -0.006, 0.003, 0.003, 0.002)
+            capsule(skin, 0.008, 0.093 * k, 0.014, 0.017, 0.014, 0.031)
+            capsule(shadow, 0.022, 0.097 * k, 0.013, 0.004, 0.009, 0.019)
+            if cut in ("bob", "bun", "long"):
+                capsule(color(0xFFC361), 0.027, 0.100 * k, -0.014, 0.006, 0.005, 0.008)
+            for j in range(12):
+                t = j / 11
+                y = 0.016 + 0.045 * t
+                capsule(
+                    brow,
+                    0.114 - 0.024 * t * t,
+                    y * k,
+                    0.061 + slope * t * 2 + 0.006 * sin(3.7 * t),
+                    0.003,
+                    0.004,
+                    0.0016 + (0.0015 if j < 9 else 0.0009) * jaw,
+                    6,
+                )
+        # The fringe curves from a parting towards the temple. Helmets sit above the crop.
+        crown = 0.186 if index not in (26, 33) else 0.159
+        loft(
+            hair,
+            [
+                (-0.061, 0, 0, -0.067),
+                (-0.025, 0.052, 0.085, -0.057),
+                (0.072, 0.077, 0.103, -0.038),
+                (0.095, 0.112, 0.107, 0.001),
+                (crown - 0.059, 0.120, 0.105, -0.005),
+                (crown - 0.015, 0.093, 0.076, -0.004),
+                (crown, 0, 0, 0),
+            ],
+            sides=24,
+        )
+        for k in (-1, 1):
+            capsule(hair, 0.028, 0.087 * k, 0.081, 0.042, 0.014, 0.061, 12)
+            if cut in ("bob", "long"):
+                h = 0.113 if cut == "bob" else 0.181
+                capsule(hair, -0.036, 0.078 * k, 0.11 - h, 0.075, 0.037, h, 14)
+                capsule(
+                    hair, 0.037, 0.094 * k, 0.089 - h * 0.84, 0.029, 0.017, h * 0.85, 10
+                )
+        if cut == "bun":
+            capsule(hair, -0.076, 0.02, 0.165, 0.068, 0.066, 0.072, 16)
+            capsule(color(0x167074), -0.070, 0.02, 0.157, 0.069, 0.065, 0.012, 14)
+        if index in (13, 18, 20, 31):
+            for k in (-1, 1):
+                for j in range(10):
+                    t = j / 9
+                    capsule(
+                        brow,
+                        0.115 - 0.007 * t * t,
+                        (0.002 + 0.033 * t) * k,
+                        -0.013 - 0.009 * t * t,
+                        0.004,
+                        0.005,
+                        0.004 + 0.004 * sin(3 * t),
+                        7,
+                    )
+        if cut not in ("short", "crop", "bun"):
+            direction = 1 if index % 2 else -1
+            parting = {"bob": -0.2, "wave": 0.37, "fringe": -0.65, "long": 0.08}.get(
+                cut, -0.48
+            )
+            for j in range(15):
+                a = (j - 7) / 7
+                slope = 1 if a > parting else -1
+                low = 0.069 + 0.046 * max(0.0, 1 - abs(a - parting) * 2.4)
+                if cut == "fringe":
+                    low = 0.076 + 0.006 * sin(a * 4)
+                if cut == "wave":
+                    low -= 0.012 * cos(a * 8 + index)
+                if cut == "long":
+                    low += 0.018
+                rings = []
+                sweep = []
+                for t in (0, 0.09, 0.22, 0.40, 0.59, 0.78, 0.93, 1):
+                    spread = 0.09 * a * (1 - 0.42 * t) + 0.042 * t * parting
+                    curl = 0.014 * sin(t * 5) * slope if cut == "wave" else 0
+                    y = spread + curl
+                    x = (
+                        0.117
+                        - 0.056 * (y / 0.09) ** 2
+                        + 0.009 * sin(3 * t)
+                        - 0.081 * t**3
+                    )
+                    w = sin(t * 3.14) ** 0.55
+                    rings.append(
+                        (
+                            low + (0.181 - low) * t,
+                            0.002 + 0.018 * w,
+                            0.002 + 0.015 * w,
+                            x,
+                        )
+                    )
+                    sweep.append(y * direction)
+                loft(hair, rings, sides=9, sweep=sweep)
+        else:
+            for j in range(7):
+                capsule(
+                    hair,
+                    0.066,
+                    (j - 3) * 0.019,
+                    0.130 - 0.004 * abs(j - 3),
+                    0.042,
+                    0.03,
+                    0.038,
+                )
+        part("Face" + str(index), pivot)
+
+    # Separate eye and lip meshes allow eyelids and a small smile to move
+    # without scaling the head, the spectacles or the nose.
+    ink = color(0x241922, 15)
+    for k in (-1, 1):
+        capsule(color(0xFFEFE3), 0.106, 0.038 * k, 0, 0.009, 0.022, 0.010, 14)
+        capsule(color(0x532E20, 15), 0.114, 0.037 * k, 0, 0.004, 0.009, 0.010, 12)
+        capsule(ink, 0.118, 0.037 * k, 0, 0.002, 0.006, 0.007, 12)
+        capsule(
+            color(0xFFF6E6, 13), 0.120, 0.037 * k - 0.003, 0.004, 0.0015, 0.0024, 0.0024
+        )
+        for j in range(11):
+            t = j / 10
+            capsule(
+                ink,
+                0.113 + 0.005 * sin(3.14 * t) - 0.008 * t * t,
+                (0.017 + 0.045 * t) * k,
+                0.001 + 0.009 * sin(2.93 * t),
+                0.002,
+                0.0037,
+                0.0019,
+                6,
+            )
+    part("Eyes", pivot)
+    for smile in (0, 1):
+        for j in range(15):
+            a = (j - 7) / 7
+            capsule(
+                color(0x9D4740),
+                0.112 - 0.005 * a * a,
+                0.023 * a,
+                -0.031 + a * a * (0.008 if smile else 0.001),
+                0.0028,
+                0.0036,
+                0.0035 - 0.002 * abs(a),
+                6,
+            )
+        part("Smile" + str(smile), pivot)

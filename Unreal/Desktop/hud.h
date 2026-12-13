@@ -300,7 +300,8 @@ struct HUD
                      : g.supper.shared(site) ? "귀갓길 동행 가능"
                                              : "두 그릇 초대 가능",
                      r, base + 412, 15, lime);
-            text(choice ? "내가 건넨 말" : "주민과의 만남", r, base + 472, 17, cyan);
+            text(choice ? print("내가 건넨 말    ·    마중 %d m", g.greetingRange(site)) : "주민과의 만남", r,
+                 base + 472, 16, cyan);
             text(choice ? Encounters::story(site).answer[choice - 1] : "하늘색 표식에서 E / LB", r, base + 512,
                  15);
             text(site == Busking::club ? (g.gig.pending() ? "공연 결정 대기" : "거리 합주   /   시온")
@@ -425,10 +426,11 @@ struct HUD
         }
         if (int id = g.nearbyResident(); id >= 0)
         {
-            auto delta = project(id == Studio::district && g.visits.answer(id) && !g.studio.stage
-                                     ? Studio::table
-                                     : Encounters::spot(id).resident) -
-                         center;
+            auto delta =
+                project(id == Studio::district && g.visits.answer(id) && !g.studio.stage && g.welcome.id != id
+                            ? Studio::table
+                            : g.welcome.point(id)) -
+                center;
             Pos pin = center + delta * std::min(1., 91. / std::max(1., delta.length()));
             disk(pin, 9, dark);
             disk(pin, 6, cyan);
@@ -1451,13 +1453,13 @@ struct HUD
     void meetingGuide(const Game& g, int id)
     {
         auto& entry = DistrictJournal::entry(id);
-        Pos p = Encounters::spot(id).resident;
+        Pos p = g.welcome.point(id);
         const bool met = g.visits.answer(id);
         bool studio = id == Studio::district && met;
         bool work = studio && !g.studio.stage;
         bool inside = g.sim.walker.x < Studio::door.x && std::abs(g.sim.walker.y - Studio::door.y) < 4.9 &&
                       g.sim.walker.x > Studio::door.x - 6;
-        if (work)
+        if (work && g.welcome.id != id)
             p = inside ? Studio::table : Studio::door;
         else if (studio && inside && g.studio.stage == 1)
             p = Studio::door;
@@ -1484,10 +1486,11 @@ struct HUD
         double px =
             depth < .5 ? (dx > 0 ? width - 106. : 106.) : std::clamp(width * .5 + dx * k, 106., width - 106.);
         double py = depth < .5 ? height * .55 : std::clamp(height * .5 - c.up.dot(d) * k, 202., height - 204.);
-        U color = (work ? g.atTable() : g.canSpeak(id)) ? lime : cyan;
+        bool atShop = work && g.welcome.id != id;
+        U color = (atShop ? g.atTable() : g.canSpeak(id)) ? lime : cyan;
         box(px - 82, py - 35, 164, 33, dark, 6);
         text(print("%s    %.0f m",
-                   work                                      ? (inside ? "작업대" : "사진관")
+                   atShop                                    ? (inside ? "작업대" : "사진관")
                    : studio && inside && g.studio.stage == 1 ? "출구"
                                                              : Encounters::story(id).name,
                    (p - g.sim.walker).length()),
@@ -1587,7 +1590,31 @@ struct HUD
         int nearId = g.neighbour();
         int id = g.nearbyResident();
         if (id >= 0)
+        {
             meetingGuide(g, id);
+            int range = g.greetingRange(id);
+            auto& w = g.welcome;
+            if (range && w.state == Welcome::Idle)
+            {
+                bool ready = g.canWave(id);
+                box(width - 360, 165, 324, 45, dark, 6);
+                text(ready ? "Q / LT    손 흔들어 부르기" : print("마중    /    보행로 %d m 안에서", range),
+                     width - 337, 176, 17, ready ? lime : muted);
+            }
+            if (w.id == id && w.state != Welcome::Returning && w.wait < 6.)
+            {
+                box(mid - 409, height - 184, 818, 85, 0x0b1924f5, 6);
+                text(print("%s     /     %s", Encounters::story(id).name,
+                           range == 24   ? "귀갓길을 함께 걸은 사이"
+                           : range == 18 ? "한 끼를 나눈 사이"
+                                         : "안부를 나눈 사이"),
+                     mid - 384, height - 172, 16, amber);
+                text(g.canSpeak(id) ? "E / LB    대화" : "마중 나오는 중", mid + 384, height - 172, 16, lime,
+                     1);
+                text(Welcome::lines[id - DistrictStart][g.visits.answer(id) - 1], mid - 384, height - 139,
+                     19);
+            }
+        }
         if (g.localWalk())
         {
             double x = width - 360;
@@ -1672,10 +1699,13 @@ struct HUD
         if (!g.dispatch.active && !g.dispatch.directions.live() && g.request.phase == Request::Idle)
         {
             box(mid - 220, height - 79, 440, 43, dark, 6);
-            text(g.atDiner() ? "E / LB    두 그릇   ·   주민 초대하기"
-                 : (Supper::door - g.sim.walker).length() < 7 && g.walkingFree() ? "두 그릇    /    열린 입구로 걸어가세요"
+            text(g.welcome.id >= 0 && !g.canSpeak(id) && g.welcome.state != Welcome::Returning
+                     ? "잠시 기다리거나 마주 걸어가세요"
+                 : g.atDiner() ? "E / LB    두 그릇   ·   주민 초대하기"
+                 : (Supper::door - g.sim.walker).length() < 7 && g.walkingFree()
+                     ? "두 그릇    /    열린 입구로 걸어가세요"
                  : id == Busking::club && g.song() && g.canSpeak(id) ? "E / LB    시온과 대화 및 합주"
-                 : g.atTable()                                     ? "E / LB    작업대에서 사진 인화"
+                 : g.atTable()                                       ? "E / LB    작업대에서 사진 인화"
                  : g.canSpeak(id) ? print("E / LB    %s   대화", Encounters::story(id).name)
                  : nearId >= 0    ? print("E / LB    %s   %s", Shelter::names[nearId],
                                           nearId == Shelter::Book ? "조사" : "대화")

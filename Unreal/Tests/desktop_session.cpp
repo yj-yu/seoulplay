@@ -1648,6 +1648,114 @@ int main(int argc, char** argv)
                 << "Verified 25 room entries, collision, bed, private print, receiver and Alpha 22 restore"
                 << std::endl;
         }
+        {
+            // Use an existing profile. The approach is ephemeral; previous decisions
+            // set the radius and never generate a second collection payment.
+            auto& w = g.welcome;
+            auto funds = g.dispatch.balance;
+            auto trigger = [&](int value)
+            {
+                SDL_Event event{};
+                event.type = SDL_CONTROLLERAXISMOTION;
+                event.caxis.which = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(app.pad.pad));
+                event.caxis.axis = SDL_CONTROLLER_AXIS_TRIGGERLEFT;
+                event.caxis.value = value;
+                assert(SDL_PushEvent(&event) == 1);
+                app.events();
+            };
+            g.travel(3);
+            trigger(30000);
+            assert(w.id < 0 && g.sim.driving);
+            trigger(0);
+            g.onFoot();
+            g.studio = {};
+            g.home = {};
+            g.supper = {};
+            g.visits = {};
+            g.fastTravel(24);
+            auto start = Encounters::spot(24);
+            auto dir = Welcome::axis(24);
+            g.startWalk(start.resident + dir * 10., g.look);
+            press(SDLK_q);
+            assert(w.id < 0);
+            g.visits.restore(DistrictJournal::mask, 0x555555, DistrictJournal::mask);
+            assert(g.canWave(24) && g.greetingRange(24) == 12);
+            g.startWalk(start.resident + dir * 16., g.look);
+            assert(!g.canWave(24));
+            g.supper.restore(DistrictJournal::mask, 0, g.visits);
+            assert(g.canWave(24) && g.greetingRange(24) == 18);
+            g.fastTravel(24);
+            assert(!g.canWave(24));
+            g.home.restore(DistrictJournal::mask, 0, g.supper);
+            assert(g.canWave(24) && g.greetingRange(24) == 24);
+            press(SDLK_m);
+            press(SDLK_q);
+            assert(w.id < 0);
+            press(SDLK_ESCAPE);
+            for (int id = DistrictStart; id < SiteCount; ++id)
+            {
+                g.fastTravel(id);
+                assert(w.id < 0 && g.canWave(id));
+                if (id % 2)
+                    press(SDLK_q);
+                else
+                    trigger(29000);
+                assert(w.state == Welcome::Waving && w.id == id);
+                trigger(0);
+                auto before = w.point(id);
+                for (int step = 0; step < 280 && w.state != Welcome::Waiting; ++step)
+                {
+                    g.tick({0, 0, g.look}, 0, .05);
+                    auto next = w.point(id);
+                    auto floor = g.city.world.floorAt(next);
+                    assert(!floor.road && !floor.water && g.city.world.clear(next, .26, true));
+                    assert((next - before).length() < .114);
+                    before = next;
+                    if (id == 24 && step == 12)
+                        snap("wave");
+                    if (id == 28 && step == 165)
+                        snap("approaching");
+                }
+                assert(w.state == Welcome::Waiting && g.canSpeak(id));
+                assert((Encounters::spot(id).resident - g.sim.walker).length() > 22.);
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                assert(g.visits.speaker == id && !g.visits.choosing());
+                g.tick({}, 0, .1);
+                assert((before - w.point(id)).length() < .001);
+                if (id == 18)
+                    snap("welcomed");
+                if (id == 24)
+                {
+                    press(SDLK_l);
+                    assert(g.album.page == Album::Lens && g.canPose());
+                    snap("greetingLens");
+                    press(SDLK_ESCAPE);
+                    press(SDLK_ESCAPE);
+                }
+                else
+                    press(SDLK_ESCAPE);
+                assert(!g.paused && g.dispatch.balance == funds);
+                if (id == 17)
+                {
+                    for (int i = 0; i < 330; i++)
+                        g.tick({}, 0, .1);
+                    assert(w.id < 0 && !g.canSpeak(id));
+                }
+            }
+            g.fastTravel(26);
+            press(SDLK_q);
+            for (int i = 0; i < 40; i++)
+                g.tick({}, 0, .1);
+            assert(w.distance > 4.);
+            auto a = Welcome::axis(26);
+            w.advance(g.sim.walker + Pos{a.y, -a.x} * 2., .05);
+            assert(w.state == Welcome::Returning);
+            g.onFoot();
+            assert(w.id < 0 && g.dispatch.balance == funds);
+            std::cout << "Verified greetings on 25 paths, three distances, controller trigger, portraits, "
+                         "return and no repeat fees"
+                      << std::endl;
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

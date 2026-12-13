@@ -60,6 +60,16 @@ void main(){
         color+=vec3(.115,.13,.16)*rim*(.5+.5*n.z);
         if(code==10)color+=base*vec3(.19,.114,.082)*(.6+.4*dot(v,n));
     }
+    // Indirect fill under the brow and a warm edge on the portrait meshes.
+    if(code==14 || code==15){
+        vec3 softbox=normalize(v+.74*cross(v,vec3(0,0,1))+vec3(0,0,.57));
+        float fill=.23+.56*max(0.,dot(n,softbox));
+        vec3 diffuseLight=key*lit*diffuse*.48+vec3(1.,.91,.84)*fill;
+        float edge=pow(1.-max(0.,dot(n,v)),3.);
+        color=base*diffuseLight+vec3(.18,.14,.12)*edge*(code==14?1.:.38);
+        float sheen=pow(max(0.,dot(n,normalize(softbox+v))),20.);
+        color+=sheen*(code==15?.023:.045);
+    }
     float spec=pow(max(.0,dot(r,sun)),370.);
     float gloss=code==5?.81:code==1?.48:code==6?.56:.025;
     if(code==1){
