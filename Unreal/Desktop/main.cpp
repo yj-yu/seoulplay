@@ -51,6 +51,16 @@ struct Session
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             return;
         }
+        if (g.visits.open())
+        {
+            if (code == SDLK_ESCAPE ||
+                (!g.visits.choosing() && (code == SDLK_RETURN || code == SDLK_KP_ENTER || code == SDLK_e)))
+                g.respondToResident(0);
+            else if (code == SDLK_1 || code == SDLK_2)
+                g.respondToResident(code - SDLK_1 + 1);
+            cursor();
+            return;
+        }
         if (g.shelter.open())
         {
             if (code == SDLK_ESCAPE)
@@ -185,7 +195,7 @@ struct Session
             if (code == SDLK_RETURN || code == SDLK_KP_ENTER)
                 g.visit();
             if (code == SDLK_SPACE)
-                g.travel(g.hover);
+                g.fastTravel(g.hover);
             if (code == SDLK_LEFT || code == SDLK_UP || code == SDLK_RIGHT || code == SDLK_DOWN)
             {
                 int step = code == SDLK_LEFT || code == SDLK_UP ? -1 : 1;
@@ -365,7 +375,10 @@ struct Session
                     }
                     else if (hud.visitHit(mx, my) && e.button.button == SDL_BUTTON_LEFT)
                     {
-                        game.visit();
+                        if (!game.sim.driving && !game.flying)
+                            game.fastTravel(game.hover);
+                        else
+                            game.visit();
                         cursor();
                     }
                     else if (hud.onMap(mx, my))
@@ -374,7 +387,7 @@ struct Session
                         if (e.button.button == SDL_BUTTON_RIGHT)
                             game.pin(hud.mapPoint(mx, my));
                         else
-                            game.travel(hud.nearest(mx, my));
+                            game.fastTravel(hud.nearest(mx, my));
                         cursor();
                     }
                 }
@@ -445,6 +458,23 @@ struct Session
             g.onFoot();
             if (mode == "shelter")
                 key(SDLK_e);
+        }
+        if ((mode == "resident" || mode == "districtWalk" || mode == "walkMap") && site >= DistrictStart)
+        {
+            auto spot = Encounters::spot(site);
+            auto d = spot.resident - spot.arrival;
+            g.startWalk(spot.arrival, std::atan2(d.x, d.y));
+            g.hover = site;
+            if (mode == "walkMap")
+                key(SDLK_m);
+            if (mode == "resident")
+            {
+                for (int step = 0; step < 300 && !g.canSpeak(site); ++step)
+                    g.tick({1., 0., g.look, true}, 0, 1. / 60);
+                key(SDLK_e);
+                if (!g.visits.open())
+                    throw std::runtime_error("Resident not reachable");
+            }
         }
         if (mode == "courier")
             g.courier();
@@ -590,8 +620,8 @@ int main(int argc, char** argv)
         SDL_Rect bounds;
         if (!capture && !SDL_GetDisplayUsableBounds(0, &bounds))
             width = std::min(width, std::min(bounds.w - 48, (bounds.h - 96) * 16 / 9));
-        auto* window = SDL_CreateWindow("SeoulPlay 2035", SDL_WINDOWPOS_CENTERED,
-                                        SDL_WINDOWPOS_CENTERED, width, width * 9 / 16,
+        auto* window = SDL_CreateWindow("SeoulPlay 2035", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width,
+                                        width * 9 / 16,
                                         SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI |
                                             (capture ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE));
         if (!window)

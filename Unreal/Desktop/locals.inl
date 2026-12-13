@@ -3,15 +3,17 @@ constexpr V wardrobe[] = {{.17, .245, .34},  {.57, .135, .055}, {.018, .024, .04
                           {.145, .355, .25}, {.042, .18, .36},  {.77, .53, .14},    {.62, .70, .75},
                           {.23, .17, .16},   {.21, .14, .32},   {.64, .17, .24},    {.058, .068, .09}};
 // Permanent neighbours use the same articulated rig as the ambient crowd.
-for (int index = -4; index < int(g.street.people.size()); ++index)
+int district = Encounters::nearby(s.player());
+for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); ++index)
 {
+    bool witness = index == -5;
     bool self = index == -4;
     int role = index + 3;
     Sidewalk::Resident fixed;
     if (self)
     {
-        if (s.driving ||
-            (!shadow && (g.shelter.open() || g.request.phase == Request::Offer || (!g.flying && g.view == 2))))
+        if (s.driving || (!shadow && (g.shelter.open() || g.visits.open() ||
+                                      g.request.phase == Request::Offer || (!g.flying && g.view == 2))))
             continue;
         fixed.point = s.walker;
         fixed.h = s.walkerZ;
@@ -20,6 +22,16 @@ for (int index = -4; index < int(g.street.people.size()); ++index)
         fixed.clock = g.time;
         fixed.gait = std::min(1., s.walkSpeed * .22);
         fixed.stride = s.stride;
+    }
+    else if (witness)
+    {
+        auto spot = Encounters::spot(district);
+        fixed.point = spot.resident;
+        fixed.h = g.city.world.elevation(fixed.point);
+        auto d = spot.arrival - fixed.point;
+        fixed.yaw = std::atan2(d.x, d.y);
+        fixed.seed = (unsigned(district) * 0x27530u) | (district == 18 ? 14u : unsigned(district % 12));
+        fixed.clock = g.time + district;
     }
     else if (index < 0)
     {
@@ -48,15 +60,16 @@ for (int index = -4; index < int(g.street.people.size()); ++index)
     if (!shadow)
     {
         scene.set("coatTint", self        ? wardrobe[2]
+                              : witness   ? wardrobe[district % 12]
                               : index < 0 ? (role == Shelter::Host ? wardrobe[4] : wardrobe[1])
                                           : wardrobe[(r.seed >> 7) % 12]);
         scene.set("trimTint", wardrobe[(r.seed >> 12) % 12]);
     }
     bool slim = (r.seed & 1), rain = g.weather == 2;
     double size = .93 + (r.seed % 13) * .01;
-    bool talking =
-        index < 0 ? !self && (g.shelter.speaker == role || ((s.walker - r.point).length() < 4 && !s.driving))
-                  : g.request.phase == Request::Offer && r.seed == g.request.speaker;
+    bool talking = index < 0 ? !self && ((witness ? g.visits.open() : g.shelter.speaker == role) ||
+                                         ((s.walker - r.point).length() < 4 && !s.driving))
+                             : g.request.phase == Request::Offer && r.seed == g.request.speaker;
     auto delta = s.walker - r.point;
     double yaw = talking ? std::atan2(delta.x, delta.y) : r.yaw;
     auto root = Mat::model(r.point, r.h + .021 + .024 * r.gait * std::cos(r.stride * 2), yaw) *

@@ -1,7 +1,7 @@
 #pragma once
 #include "ghost.h"
 #include "tread.h"
-#include "districts.h"
+#include "encounters.h"
 #include "pavilion.h"
 #include "RaceRewind.h"
 #include "Signs.h"
@@ -155,11 +155,54 @@ struct Game
     Request request;
     Echo echo;
     Shelter shelter;
+    Encounters visits;
+    bool walkingFree() const
+    {
+        return !sim.driving && !flying && !race.active && !dispatch.active && !dispatch.directions.live() &&
+               request.phase == Request::Idle;
+    }
+    int nearbyResident() const
+    {
+        return walkingFree() ? Encounters::nearby(sim.walker) : -1;
+    }
+    bool canSpeak(int id) const
+    {
+        if (id < DistrictStart || id >= SiteCount)
+            return false;
+        Pos p = Encounters::spot(id).resident;
+        auto d = p - sim.walker;
+        if (d.length() > 3.35 || std::abs(city.world.elevation(p) - sim.walkerZ) > 1.35)
+            return false;
+        for (int i = 1; i < 10; ++i)
+            if (!city.world.clear(sim.walker + d * (i * .1), .06, true))
+                return false;
+        return true;
+    }
+    void respondToResident(int option)
+    {
+        if (!visits.open())
+            return;
+        if (option == 0)
+        {
+            visits.speaker = -1;
+            paused = false;
+            return;
+        }
+        if (!visits.choosing() || (option != 1 && option != 2))
+            return;
+        int id = visits.speaker;
+        unsigned bit = DistrictJournal::bit(id);
+        visits.met |= bit;
+        if (option == 2)
+            visits.second |= bit;
+        dispatch.balance += journal.collect(id);
+        echo.arrive();
+        write();
+    }
     double communityNotice = 0;
     bool localWalk() const
     {
-        return !sim.driving && !flying && !race.active && !dispatch.active && !dispatch.directions.live() &&
-               request.phase == Request::Idle && (sim.walker - Shelter::door).length() < 125;
+        return walkingFree() && (sim.walker - Shelter::door).length() < 125;
     }
     int neighbour() const
     {
@@ -234,6 +277,16 @@ struct Game
     }
     void talk()
     {
+        int id = nearbyResident();
+        if (canSpeak(id))
+        {
+            visits.speaker = id;
+            auto d = Encounters::spot(id).resident - sim.walker;
+            look = std::atan2(d.x, d.y);
+            pitch = .16;
+            paused = true;
+            return;
+        }
         int who = neighbour();
         if (who >= 0)
         {
@@ -410,6 +463,7 @@ struct Game
         out << b.done << " " << b.choices << " " << b.press << "\n";
         out << helped << " " << race.best[Neon::id] << " " << receipts << " " << echo.state << " "
             << journal.collected << " " << shelter.save() << "\n";
+        out << visits.met << " " << visits.second << "\n";
     }
     void read()
     {
@@ -451,19 +505,56 @@ struct Game
             journal.collected = (in >> unlocked) ? (unlocked & DistrictJournal::mask) : 0;
             int local = 0;
             shelter.restore((in >> local) ? local : 0);
+            unsigned met = 0, second = 0;
+            if (!(in >> met >> second))
+                met = second = 0;
+            visits.restore(met, second, journal.collected);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
+        }
+    }
+    void updateStreet(double dt)
+    {
+        // Reserve the interview spot and its approaches when sidewalk paths are generated.
+        bool sampling = !street.sampled || (sim.player() - street.last).length() > 26;
+        street.tick(city.world, sim, dt);
+        if (!sampling)
+            return;
+        for (const auto& spot : Encounters::spots)
+        {
+            if ((spot.resident - sim.player()).length() > 145)
+                continue;
+            std::erase_if(street.people, [&](const auto& actor) {
+                auto delta = spot.resident - actor.start;
+                double along = std::clamp(Flow::dot(delta, actor.axis), 0., double(actor.steps));
+                return (delta - actor.axis * along).length() < 2.6;
+            });
         }
     }
     void onFoot()
     {
         travel(3);
+        startWalk(Shelter::spawn, 0);
+    }
+    void fastTravel(int id)
+    {
+        bool walking = !sim.driving && !flying;
+        travel(id);
+        if (!walking)
+            return;
+        hover = id;
+        const auto& spot = Encounters::spot(id);
+        auto d = spot.resident - spot.arrival;
+        startWalk(spot.arrival, std::atan2(d.x, d.y));
+    }
+    void startWalk(Pos pos, double heading)
+    {
         sim.driving = false;
-        sim.walker = Shelter::spawn;
+        sim.walker = pos;
         sim.walkerZ = city.world.elevation(sim.walker);
-        sim.heading = look = 0;
+        sim.heading = look = heading;
         sim.walkSpeed = 0;
         pitch = .14;
-        street.tick(city.world, sim, 0);
+        updateStreet(0);
     }
     void travel(int i, int event = -1)
     {
@@ -475,6 +566,7 @@ struct Game
         flow.reset(world);
         request = {};
         shelter.speaker = -1;
+        visits.speaker = -1;
         communityNotice = 0;
         echo.open = false;
         board = flying = paused = map = false;
@@ -499,7 +591,7 @@ struct Game
             throw std::runtime_error("Rival unavailable");
         ghost.start(save.parent_path(), race);
         street = {};
-        street.tick(world, sim, 0);
+        updateStreet(0);
         look = sim.yaw;
         if (!race.active)
             flow.tick(world, sim, 0);
@@ -588,7 +680,7 @@ struct Game
         auto start = sim.car;
         double yaw = sim.yaw, z = sim.carZ;
         race.advance(sim, c, dt);
-        street.tick(city.world, sim, dt);
+        updateStreet(dt);
         tread.step(sim, start, yaw, z, time, dt, brake, weather == 2);
         if (active)
         {
@@ -658,7 +750,7 @@ struct Game
         double h = sim.ground(p);
         double dist = sim.driving ? (view == 1 ? 11. : 7.16 + .52 * fovKick) : (view == 1 ? 5.7 : 3.6);
         double focus = sim.driving ? 1.03 : 1.22;
-        if (request.phase == Request::Offer || shelter.open())
+        if (request.phase == Request::Offer || shelter.open() || visits.open())
         {
             double back = 1.;
             for (const auto& r : street.people)
@@ -666,6 +758,8 @@ struct Game
                     back = std::clamp(3.25 - (r.point - p).length(), 0., 2.55);
             if (shelter.open())
                 back = std::clamp(3.25 - (shelter.point(shelter.speaker) - p).length(), 0., 2.55);
+            if (visits.open())
+                back = std::clamp(3.25 - (Encounters::spot(visits.speaker).resident - p).length(), 0., 2.8);
             for (double i = .25; i < back; i += .25)
                 if (!city.world.clear(p - forward(look) * i, .22, true))
                 {
@@ -690,6 +784,20 @@ struct Game
                 dist = std::max(.36, i - .4);
                 break;
             }
+        // Offset the pedestrian camera so the player does not cover the person ahead.
+        if (!sim.driving)
+        {
+            Pos offset = right(look) * (.68 * std::min(1., dist / 3.6));
+            bool clear = true;
+            for (double i = 0; i < dist + .25; i += .25)
+                if (!city.world.clear(p + offset - forward(look) * i, .26, true))
+                {
+                    clear = false;
+                    break;
+                }
+            if (clear)
+                p = p + offset;
+        }
         V target = at(p, h + focus);
         V eye = target - dir * dist;
         if (sim.driving)

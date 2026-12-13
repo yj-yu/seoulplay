@@ -217,6 +217,7 @@ struct HUD
         const auto& journal = g.journal;
         const int site = g.hover;
         const auto& entry = DistrictJournal::entry(site);
+        bool walking = !g.sim.driving && !g.flying;
         bool unlocked = journal.owns(site);
         bool preview = g.districtRoute.live();
         const auto& route = preview ? g.districtRoute : g.dispatch.directions;
@@ -230,20 +231,26 @@ struct HUD
             int id = DistrictStart + i;
             double bx = l + i % 5 * 44, by = base + 197 + i / 5 * 38;
             box(bx, by, 38, 32, id == site ? lime : journal.owns(id) ? 0x157e87ff : 0x192e3eff, 3);
+            if (walking && g.visits.answer(id))
+                disk({bx + 35, by + 4}, 4, amber);
             text(print("%02d", i + 1), bx + 20, by + 7, 15,
                  id == site         ? dark
                  : journal.owns(id) ? white
                                     : muted,
                  .5);
         }
-        text("각 구의 기록 지점까지", l, base + 420, 18);
-        text("직접 운전해 정차하세요.", l, base + 451, 18);
+        text(walking ? "동네에서 주민을 만나" : "각 구의 기록 지점까지", l, base + 420, 18);
+        text(walking ? "대답을 골라 보세요." : "직접 운전해 정차하세요.", l, base + 451, 18);
+        if (walking)
+            text(print("만난 주민    %02d / 25", g.visits.count()), l, base + 580, 17, cyan);
         text("첫 기록    +3,000 KRW", l, base + 505, 17, amber);
         text("전 구 완성    +25,000 KRW", l, base + 536, 16, amber);
         text("방향키    지역 선택", l, base + 631, 17);
-        text("SPACE / A    빠른 이동", l, base + 668, 17, muted);
+        text(walking ? "SPACE / A    도보 탐방" : "SPACE / A    빠른 이동", l, base + 668, 17,
+             walking ? lime : muted);
         text("M / B    닫기", l, base + 705, 17, muted);
-        routeMap(route, g.sim.car, x, y, size);
+        if (!walking)
+            routeMap(route, g.sim.car, x, y, size);
         auto project = [&](Pos p) {
             return Pos{width * .5 + p.x * size / 40000., height * .5 - p.y * size / 40000.};
         };
@@ -266,10 +273,33 @@ struct HUD
         box(r, base + 176, 214, 2, 0x344b5aff);
         text("도시 AI    /    한", r, base + 205, 16, cyan);
         text(entry.benefit, r, base + 242, 16);
-        text(unlocked ? entry.speaker : "주민 기록    /    미수집", r, base + 310, 16, amber);
-        text(unlocked ? entry.line1 : "도착하면 주민의 이야기를", r, base + 347, 16);
-        text(unlocked ? entry.line2 : "읽을 수 있습니다.", r, base + 376, 16);
+        text(walking    ? print("%s    /    %s", Encounters::story(site).name, entry.speaker)
+             : unlocked ? entry.speaker
+                        : "주민 기록    /    미수집",
+             r, base + 310, 16, amber);
+        text(unlocked  ? entry.line1
+             : walking ? "주민을 만나 대답하면"
+                       : "도착하면 주민의 이야기를",
+             r, base + 347, 16);
+        text(unlocked ? entry.line2 : walking ? "기록이 남습니다." : "읽을 수 있습니다.", r, base + 376, 16);
         box(r, base + 450, 214, 2, 0x344b5aff);
+        if (walking)
+        {
+            int choice = g.visits.answer(site);
+            text(choice ? "내가 건넨 말" : "주민과의 만남", r, base + 472, 17, cyan);
+            text(choice ? Encounters::story(site).answer[choice - 1] : "하늘색 표식에서 E / LB", r, base + 512,
+                 15);
+            text(choice ? "다시 대화할 수 있어요" : "결정은 바로 저장됩니다", r, base + 548, 15, muted);
+            box(r, base + 608, 210, 48, lime, 6);
+            text("SPACE / A    도보 탐방", r + 108, base + 621, 16, dark, .5);
+            text(!g.canRoute()               ? "이동 시 임무 종료"
+                 : !unlocked && g.nearStop() ? "차량 안내는 300 m 밖에서"
+                                             : "ENTER / X    차량 안내",
+                 r, base + 670, 15, muted);
+            text(g.dispatch.directions.live() ? "BACKSPACE / Y   안내 취소" : "지도 클릭    도보 탐방", r,
+                 base + 706, 15, muted);
+            return;
+        }
         if (route.live())
         {
             text(preview ? "경로 미리보기" : "안내 중인 경로", r, base + 474, 17, muted);
@@ -370,6 +400,13 @@ struct HUD
                 }
             }
         }
+        if (int id = g.nearbyResident(); id >= 0)
+        {
+            auto delta = project(Encounters::spot(id).resident) - center;
+            Pos pin = center + delta * std::min(1., 91. / std::max(1., delta.length()));
+            disk(pin, 9, dark);
+            disk(pin, 6, cyan);
+        }
         if (g.localWalk())
             for (int i = 0; i < Shelter::Count; ++i)
             {
@@ -463,23 +500,44 @@ struct HUD
     }
     void fieldNotes(const Game& g, double x, double y)
     {
-        auto& q = g.shelter;
-        text("한 자리의 밤", x + 36, y + 114, 28);
-        text("강남역   /   야간 쉼터", x + 506, y + 124, 17, amber, 1);
-        box(x + 36, y + 166, 487, 76, 0x192734ff);
-        text(q.goal(), x + 52, y + 175, 20, lime);
-        text(q.ending ? print("선택    %s", Shelter::results[q.ending])
-                      : "광장으로 돌아가기    /    메뉴를 닫고 4",
-             x + 52, y + 210, 16, muted);
-        const char* notes[] = {"막차에 탄 손님의 자리가 남아 있다.", "주소가 없어서 대기 명단에 오르지 못했다.",
-                               "대기실을 열면 위치가 일 년간 저장된다."};
-        for (int id = Shelter::Robot; id <= Shelter::Book; ++id)
+        int id = g.nearbyResident();
+        if (id >= 0)
         {
-            double top = y + 253 + (id - 1) * 78;
-            box(x + 36, top, 487, 71, 0x112131ff);
-            text(Shelter::names[id], x + 52, top + 9, 18, q.heard(id) ? cyan : muted);
-            text(q.heard(id) ? notes[id - 1] : "아직 기록 없음", x + 52, top + 37, 17,
-                 q.heard(id) ? white : muted);
+            auto& entry = DistrictJournal::entry(id);
+            auto& story = Encounters::story(id);
+            int answer = g.visits.answer(id);
+            text(entry.title, x + 36, y + 114, 27);
+            text(print("%s   /   %s", names[id], story.name), x + 506, y + 124, 17, cyan, 1);
+            box(x + 36, y + 166, 487, 148, 0x192734ff);
+            text(entry.speaker, x + 52, y + 181, 18, amber);
+            text(answer ? entry.line1 : "하늘색 표식을 따라가세요.", x + 52, y + 226, 19);
+            text(answer ? entry.line2 : "가까이 다가가 E 또는 LB로 대화를 시작하세요.", x + 52, y + 261, 18);
+            box(x + 36, y + 326, 487, 75, 0x112131ff);
+            text(answer ? "내가 건넨 말" : "서울의 목소리", x + 52, y + 335, 17, cyan);
+            text(answer ? story.answer[answer - 1] : entry.benefit, x + 52, y + 365, 19);
+            text(print("만난 주민    %02d / 25", g.visits.count()), x + 52, y + 435, 19, lime);
+        }
+        else
+        {
+            auto& q = g.shelter;
+            text("한 자리의 밤", x + 36, y + 114, 28);
+            text("강남역   /   야간 쉼터", x + 506, y + 124, 17, amber, 1);
+            box(x + 36, y + 166, 487, 76, 0x192734ff);
+            text(q.goal(), x + 52, y + 175, 20, lime);
+            text(q.ending ? print("선택    %s", Shelter::results[q.ending])
+                          : "광장으로 돌아가기    /    메뉴를 닫고 4",
+                 x + 52, y + 210, 16, muted);
+            const char* notes[] = {"막차에 탄 손님의 자리가 남아 있다.",
+                                   "주소가 없어서 대기 명단에 오르지 못했다.",
+                                   "대기실을 열면 위치가 일 년간 저장된다."};
+            for (int id = Shelter::Robot; id <= Shelter::Book; ++id)
+            {
+                double top = y + 253 + (id - 1) * 78;
+                box(x + 36, top, 487, 71, 0x112131ff);
+                text(Shelter::names[id], x + 52, top + 9, 18, q.heard(id) ? cyan : muted);
+                text(q.heard(id) ? notes[id - 1] : "아직 기록 없음", x + 52, top + 37, 17,
+                     q.heard(id) ? white : muted);
+            }
         }
         const char* keys[] = {"WASD    이동     SHIFT    달리기",
                               "E / LB    대화 및 조사",
@@ -720,7 +778,7 @@ struct HUD
                 text(print("2    %s", p.right), x + 570, y + 491, 20, lime);
             }
             else
-                text(g.echo.pending() ? "레이스를 완주하거나 주민 의뢰를 마치면 답장이 도착합니다."
+                text(g.echo.pending() ? "새 주민과 대화하거나 의뢰 또는 경기를 마치면 답장이 도착합니다."
                                       : "대화가 끝났습니다.",
                      x + 64, y + 491, 19, muted);
             text("TAB    사건 기록으로", x + 64, y + 574, 17, muted);
@@ -1050,11 +1108,72 @@ struct HUD
         }
         text("ESC / B    돌아가기", x + 910, height - 81, 16, muted, 1);
     }
+    void interview(const Game& g)
+    {
+        int id = g.visits.speaker, answer = g.visits.answer(id);
+        auto& story = Encounters::story(id);
+        auto& entry = DistrictJournal::entry(id);
+        double x = width * .5 - 468, y = height - (answer ? 246 : 310);
+        box(x, y, 936, height - y - 35, 0x07151ff8, 8);
+        box(x + 8, y, 936, 3, cyan);
+        text(story.name, x + 33, y + 19, 26);
+        text(entry.speaker, x + 146, y + 26, 17, cyan);
+        text(print("%s    /    %s", names[id], entry.title), x + 905, y + 24, 18, amber, 1);
+        if (!answer)
+        {
+            text(print("%s  %s", entry.line1, entry.line2), x + 33, y + 72, 22);
+            text(story.question, x + 33, y + 110, 22);
+            for (int i = 0; i < 2; ++i)
+            {
+                double left = x + 34 + 445 * i;
+                box(left, y + 163, 420, 51, 0x17323dff, 5);
+                text(i ? "2 / X" : "1 / A", left + 18, y + 177, 19, lime);
+                text(story.answer[i], left + 98, y + 177, 19);
+            }
+            text("대답하면 선택이 저장됩니다", x + 34, y + 234, 16, muted);
+            text("ESC / B    돌아가기", x + 906, y + 234, 16, muted, 1);
+        }
+        else
+        {
+            text(print("내가 건넨 말    /    %s", story.answer[answer - 1]), x + 34, y + 65, 17, muted);
+            text(story.response[answer - 1], x + 34, y + 101, 21);
+            text("ENTER / A    대화 마치기", x + 34, y + 160, 18, lime);
+            text(print("만난 주민    %02d / 25", g.visits.count()), x + 905, y + 160, 17, cyan, 1);
+        }
+    }
+    void meetingGuide(const Game& g, int id)
+    {
+        auto& entry = DistrictJournal::entry(id);
+        Pos p = Encounters::spot(id).resident;
+        const bool met = g.visits.answer(id);
+        double x = width - 360;
+        box(x, 32, 324, 126, 0x07141dec, 9);
+        box(x, 32, 4, 126, cyan);
+        text(entry.title, x + 23, 46, 22);
+        text(names[id], x + 302, 50, 16, cyan, 1);
+        text(met ? "대화 기록 저장됨" : print("%s 만나기", entry.speaker), x + 23, 85, 19, lime);
+        text(print("만난 주민  %02d / 25      M  서울 지도", g.visits.count()), x + 23, 119, 16, muted);
+        auto& c = g.camera;
+        V d = at(p, g.city.world.elevation(p) + 2.12) - c.eye;
+        double depth = c.front.dot(d), k = height * .5 * c.scale / std::max(.5, depth), dx = c.across.dot(d);
+        double px =
+            depth < .5 ? (dx > 0 ? width - 106. : 106.) : std::clamp(width * .5 + dx * k, 106., width - 106.);
+        double py = depth < .5 ? height * .55 : std::clamp(height * .5 - c.up.dot(d) * k, 202., height - 204.);
+        U color = g.canSpeak(id) ? lime : cyan;
+        box(px - 82, py - 35, 164, 33, dark, 6);
+        text(print("%s    %.0f m", Encounters::story(id).name, (p - g.sim.walker).length()), px, py - 29, 17,
+             color, .5);
+        for (double side : {-1., 1.})
+            line({px, py + 10}, {px + side * 8, py + 3}, 3, color);
+    }
     void foot(const Game& g)
     {
         auto& q = g.shelter;
         double mid = width * .5;
         int nearId = g.neighbour();
+        int id = g.nearbyResident();
+        if (id >= 0)
+            meetingGuide(g, id);
         if (g.localWalk())
         {
             double x = width - 360;
@@ -1063,8 +1182,8 @@ struct HUD
             text("한 자리의 밤", x + 23, 46, 22, white);
             text(q.reported ? Shelter::results[q.ending] : "강남역", x + 302, 50, 16, amber, 1);
             text(q.goal(), x + 23, 85, 19, lime);
-            text(q.reported    ? "주민들과 다시 대화할 수 있어요"
-                 : !q.accepted ? "WASD 이동    SHIFT 달리기"
+            text(q.reported    ? "M / VIEW    다른 동네 주민 만나기"
+                 : !q.accepted ? "WASD 이동    M / VIEW 동네 탐방"
                  : q.ending    ? "결과를 확인하면 의뢰 완료"
                  : q.extra()   ? "수기 장부 확보"
                                : "선택 조사   /   쉼터 안 장부",
@@ -1111,17 +1230,25 @@ struct HUD
         if (!g.dispatch.active && !g.dispatch.directions.live() && g.request.phase == Request::Idle)
         {
             box(mid - 220, height - 79, 440, 43, dark, 6);
-            text(nearId >= 0   ? print("E / LB    %s   %s", Shelter::names[nearId],
-                                       nearId == Shelter::Book ? "조사" : "대화")
-                 : g.contact() ? "E / LB    주민과 대화"
+            text(g.canSpeak(id)                    ? print("E / LB    %s   대화", Encounters::story(id).name)
+                 : nearId >= 0                     ? print("E / LB    %s   %s", Shelter::names[nearId],
+                                                           nearId == Shelter::Book ? "조사" : "대화")
+                 : id >= 0 && !g.visits.answer(id) ? "하늘색 표식으로 걸어가세요"
+                 : g.contact()                     ? "E / LB    주민과 대화"
                  : g.localWalk()
                      ? (q.reported ? "B    사건 기록     M    서울 지도" : "주황색 표식으로 걸어가세요")
-                     : "4    강남역 야간 쉼터로 이동",
-                 mid, height - 69, 19, nearId >= 0 ? lime : cyan, .5);
+                     : "M / VIEW    동네 탐방    4    강남역",
+                 mid, height - 69, 19, nearId >= 0 || g.canSpeak(id) ? lime : cyan, .5);
         }
     }
     void draw(const Game& g)
     {
+        if (g.visits.open())
+        {
+            interview(g);
+            flush();
+            return;
+        }
         if (g.shelter.open())
         {
             conversation(g);
@@ -1181,6 +1308,8 @@ struct HUD
         for (int i = 0; i < SiteCount; i++)
             if ((p - place(i)).length() < (p - place(closest)).length())
                 closest = i;
+        if (int id = g.nearbyResident(); id >= 0)
+            closest = id;
         const char* skies[] = {"맑음", "노을", "비", "심야"};
         box(31, 32, 249, 78, 0x09131de5, 10);
         badge(55, 45);

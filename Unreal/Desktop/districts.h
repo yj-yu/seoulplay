@@ -87,7 +87,11 @@ struct DistrictJournal
     {
         int site = target;
         target = -1;
-        if (site < 0 || owns(site))
+        return collect(site);
+    }
+    int collect(int site)
+    {
+        if (site < DistrictStart || site >= SiteCount || owns(site))
             return 0;
         collected |= bit(site);
         latest = site;

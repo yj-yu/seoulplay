@@ -449,7 +449,8 @@ int main(int argc, char** argv)
         std::ifstream modern(g.save);
         std::string data((std::istreambuf_iterator<char>(modern)), {});
         modern.close();
-        auto alpha11 = data.substr(0, data.rfind(' '));
+        auto alpha12 = data.substr(0, data.rfind('\n', data.size() - 2));
+        auto alpha11 = alpha12.substr(0, alpha12.rfind(' '));
         std::ofstream(g.save) << alpha11 << "\n";
         restored.shelter.accepted = true;
         restored.read();
@@ -547,6 +548,95 @@ int main(int argc, char** argv)
         assert(restored.shelter.reported && restored.dispatch.balance == startingBalance + 12000);
         assert(g.localWalk() && (g.sim.car - parked).length() < .01);
         std::cout << "Verified walking quest, three outcomes, save and one-time payment\n";
+        // An Alpha 12 profile has shelter choices but no interviews. The district
+        // recordings earned above must not count as answers or pay a second time.
+        std::ifstream saved12(g.save);
+        std::string full((std::istreambuf_iterator<char>(saved12)), {});
+        saved12.close();
+        std::ofstream(g.save) << full.substr(0, full.rfind('\n', full.size() - 2) + 1);
+        g.visits.met = DistrictJournal::mask;
+        g.read();
+        assert(!g.visits.count() && g.shelter.ending == 3 && g.shelter.reported);
+        auto oldBalance = g.dispatch.balance;
+        press(SDLK_m);
+        snap("walkMap");
+        click.button.x = 1150;
+        click.button.y = 590;
+        assert(SDL_PushEvent(&click) == 1);
+        app.events();
+        assert(!g.map && !g.sim.driving && g.nearbyResident() == g.hover);
+        auto approach = [&](int id) {
+            assert(!g.map && g.walkingFree() && g.nearbyResident() == id && !g.canSpeak(id));
+            auto parkedCar = g.sim.car;
+            for (int step = 0; step < 300 && !g.canSpeak(id); ++step)
+            {
+                auto surface = g.city.world.floorAt(g.sim.walker);
+                assert(!surface.road && !surface.water);
+                g.tick({1., 0., g.look, true}, 0, 1. / 60);
+            }
+            if (!g.canSpeak(id))
+                std::cerr << "Unreachable resident " << id << std::endl;
+            assert(g.canSpeak(id) && !g.sim.driving && (g.sim.car - parkedCar).length() < .01);
+            button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+            assert(g.visits.speaker == id && g.paused);
+        };
+        approach(g.hover);
+        button(SDL_CONTROLLER_BUTTON_X);
+        assert(g.visits.answer(g.hover) == 2 && g.dispatch.balance == oldBalance);
+        button(SDL_CONTROLLER_BUTTON_A);
+        assert(!g.visits.open() && !g.paused);
+        // A fresh collection on foot, alternating keyboard and virtual controller.
+        g.journal = {};
+        g.visits = {};
+        g.echo.restore(1);
+        for (int id = DistrictStart; id < SiteCount; ++id)
+        {
+            button(SDL_CONTROLLER_BUTTON_BACK);
+            while (g.hover != id)
+                button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+            if (id % 2)
+                press(SDLK_SPACE);
+            else
+                button(SDL_CONTROLLER_BUTTON_A);
+            assert(!g.journal.owns(id) && !g.visits.answer(id));
+            if (id == 16)
+                snap("districtWalk");
+            approach(id);
+            assert(g.visits.choosing());
+            press(SDLK_ESCAPE);
+            assert(!g.visits.open() && !g.journal.owns(id));
+            press(SDLK_e);
+            assert(g.visits.choosing());
+            if (id == 16)
+                snap("resident");
+            if (id % 2)
+                press(SDLK_1);
+            else
+                button(SDL_CONTROLLER_BUTTON_X);
+            assert(!g.visits.choosing() && g.visits.open() && g.journal.owns(id));
+            if (id == 16)
+                snap("reflection");
+            assert(g.visits.answer(id) == (id % 2 ? 1 : 2));
+            press(SDLK_RETURN);
+            assert(!g.paused && g.visits.count() == id - DistrictStart + 1);
+            press(SDLK_e);
+            assert(g.visits.open() && !g.visits.choosing());
+            press(SDLK_2);
+            assert(g.visits.answer(id) == (id % 2 ? 1 : 2));
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!g.visits.open());
+            if (id == 16)
+            {
+                press(SDLK_ESCAPE);
+                snap("interviewNotes");
+                press(SDLK_ESCAPE);
+            }
+        }
+        restored.read();
+        assert(restored.visits.count() == 25 && restored.visits.second == g.visits.second);
+        assert(restored.shelter.reported && restored.echo.state == 3 && restored.journal.total() == 25);
+        assert(restored.dispatch.balance == oldBalance + 100000);
+        std::cout << "Verified 25 pedestrian approaches, resident choices, revisits and shared rewards\n";
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

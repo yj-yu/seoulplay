@@ -293,9 +293,10 @@ struct Renderer
             for (const auto& person : g.street.people)
                 if (person.seed == g.request.speaker)
                     focus = (at(person.point, person.h + 1.55) - cam.eye).dot(cam.front);
-        if (g.shelter.open())
+        if (g.shelter.open() || g.visits.open())
         {
-            Pos q = g.shelter.point(g.shelter.speaker);
+            Pos q = g.visits.open() ? Encounters::spot(g.visits.speaker).resident
+                                    : g.shelter.point(g.shelter.speaker);
             focus = (at(q, g.city.world.elevation(q) + 1.5) - cam.eye).dot(cam.front);
         }
         sky.set("focus", focus);
