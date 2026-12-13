@@ -249,6 +249,48 @@ struct Renderer
         glDisable(GL_DEPTH_TEST);
         glViewport(0, 0, width, height);
     }
+    // Unit 11 was only used to allocate the probe's depth attachment. That
+    // attachment stays on its FBO when the texture unit is rebound.
+    GLuint portraits = 0;
+    void uploadAlbum(Album& a)
+    {
+        if (!a.dirty)
+            return;
+        if (!portraits)
+        {
+            portraits = texture(11, Album::w * 5, Album::h * 6, GL_RGB8);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        }
+        bind(11, portraits);
+        for (int i = 0; i <= Album::count; ++i)
+            if ((a.dirty & (1u << i)) && !a.shots[i].empty())
+                glTexSubImage2D(GL_TEXTURE_2D, 0, i % 5 * Album::w, i / 5 * Album::h, Album::w, Album::h,
+                                GL_BGR, GL_UNSIGNED_BYTE, a.shots[i].data());
+        a.dirty = 0;
+    }
+    void expose(Album& a, int width, int height)
+    {
+        int k = Album::crop(width, height);
+        if (k < 1)
+            return;
+        int sw = k * 3, sh = k * 2;
+        Album::Print pixels(size_t(sw) * sh * 3);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels((width - sw) / 2, (height - sh) / 2, sw, sh, GL_BGR, GL_UNSIGNED_BYTE, pixels.data());
+        auto& shot = a.shots[Album::count];
+        shot.resize(Album::bytes);
+        for (int y = 0; y < Album::h; ++y)
+            for (int x = 0; x < Album::w; ++x)
+            {
+                int sx = (2 * x + 1) * sw / (2 * Album::w), sy = (2 * y + 1) * sh / (2 * Album::h);
+                std::memcpy(&shot[3 * (y * Album::w + x)], &pixels[3 * (sy * sw + sx)], 3);
+            }
+        a.dirty |= 1u << Album::count;
+        a.exposing = false;
+        a.page = Album::Review;
+        uploadAlbum(a);
+    }
     void render(Game& g, int width, int height)
     {
         resize(width, height);
@@ -322,6 +364,9 @@ struct Renderer
                                       : g.shelter.point(g.shelter.speaker);
             focus = (at(q, g.city.world.elevation(q) + 1.5) - cam.eye).dot(cam.front);
         }
+        if (g.album.page == Album::Lens)
+            focus = 3.16;
+        sky.set("film", g.album.page == Album::Lens ? g.album.film : 0);
         sky.set("focus", focus);
         sky.set("front", cam.front);
         sky.set("across", cam.across * (cam.aspect / cam.scale));

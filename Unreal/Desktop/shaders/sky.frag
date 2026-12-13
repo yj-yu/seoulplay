@@ -1,6 +1,7 @@
 in vec2 U;out vec4 frag;
 uniform sampler2D frame,depth;
 uniform float velocity,burst,focus;
+uniform int film;
 uniform vec3 front,across,up;
 float linear(float h){return .18*4400./(4400.-h*4399.82);}
 // Filter along a high-contrast edge without softening the instrument layer.
@@ -137,5 +138,7 @@ void main(){
  }
  a*=1.04-.58*dot(U-.5,U-.5);
  a=(a*(2.51*a+.03))/(a*(2.43*a+.59)+.14);
+ if(film==1)a=vec3(luma(a))*vec3(1.03,1.,.97);
+ if(film==2)a=a*vec3(1.14,1.,.79)+vec3(.021,.012,.014);
  frag=vec4(pow(clamp(a,0.,1.),vec3(.4545)),1.);
 }

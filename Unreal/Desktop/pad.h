@@ -37,6 +37,37 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
+        const auto page = game.album.page;
+        if (page != Album::Closed)
+        {
+            switch (event.button)
+            {
+            case SDL_CONTROLLER_BUTTON_B:
+                return SDLK_ESCAPE;
+            case SDL_CONTROLLER_BUTTON_A:
+                return page == Album::Exhibit ? SDLK_1 : SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_X:
+                return page == Album::Exhibit ? SDLK_2 : page == Album::Lens ? SDLK_t : SDLK_SPACE;
+            case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+                return SDLK_g;
+            case SDL_CONTROLLER_BUTTON_Y:
+                return page == Album::Exhibit ? SDLK_BACKSPACE : SDLK_m;
+            case SDL_CONTROLLER_BUTTON_DPAD_UP:
+                return SDLK_UP;
+            case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+                return SDLK_DOWN;
+            case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+                return SDLK_LEFT;
+            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+                return SDLK_RIGHT;
+            default:
+                return SDLK_UNKNOWN;
+            }
+        }
+        if (event.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER && game.walkingFree() &&
+            (game.map || game.studioConversation() ||
+             (game.visits.open() && !game.visits.choosing() && !game.gig.open())))
+            return SDLK_l;
         if (game.workshop.open)
         {
             switch (event.button)

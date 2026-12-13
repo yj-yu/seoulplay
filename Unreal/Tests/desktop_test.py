@@ -43,7 +43,11 @@ with TemporaryDirectory() as work:
     assert (Path(work) / "quilt.ppm").read_bytes() != (Path(work) / "turn.ppm").read_bytes()
     for left, right in [("firstSong", "secondSong"), ("broadcast", "streetOnly")]:
         assert (Path(work) / f"{left}.ppm").read_bytes() != (Path(work) / f"{right}.ppm").read_bytes()
-    for name in ["firstSong", "secondSong", "rights", "broadcast", "streetOnly", "locked", "guide", "quilt", "turn", "studio", "restoration", "film", "offer", "fee", "publicPrint", "privatePrint", "walkMap", "districtWalk", "resident", "reflection", "interviewNotes", "plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
+    prints = list((Path(work) / "SeoulPlay/SeoulPlay/Portraits").glob("*.bmp"))
+    assert len(prints) == 25
+    assert len({p.read_bytes() for p in prints}) == 25
+    assert all(p.stat().st_size == 54+600*400*3 for p in prints)
+    for name in ["lens", "proof", "album", "caption", "window", "firstSong", "secondSong", "rights", "broadcast", "streetOnly", "locked", "guide", "quilt", "turn", "studio", "restoration", "film", "offer", "fee", "publicPrint", "privatePrint", "walkMap", "districtWalk", "resident", "reflection", "interviewNotes", "plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
         snap = Path(work) / f"{name}.ppm"
         assert snap.stat().st_size > 1280 * 720 * 3
         assert len(set(snap.read_bytes()[40::499])) > 100, name

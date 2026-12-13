@@ -63,6 +63,8 @@ void surfacePass(const Game& g)
     city.set("asphalt", 6);
     city.set("signs", 7);
     city.set("prints", 15);
+    city.set("portraits", 11);
+    city.set("featured", g.album.featured);
     city.set("streetPhoto", g.studio.stage == 2 ? g.visits.answer(Studio::district) : 0);
     city.set("trees", 10);
     city.set("normalMap", 13);

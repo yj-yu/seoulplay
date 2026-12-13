@@ -1,6 +1,7 @@
 in vec3 P,C;in vec2 U;
 uniform int layer,captureEnv,streetPhoto;
-uniform sampler2D prints;
+uniform sampler2D prints,portraits;
+uniform int featured;
 uniform float braking;
 uniform sampler2D normalMap;
 uniform float cycle;
@@ -80,7 +81,11 @@ void main(){
     metal*=.91+.13*tracks;
     if(weather==2)metal*=.25+.75*noise(st*4.);
  }else if(layer==6){
-    if(U.x>1.5){
+    if(U.x>5.5 && featured>=0){
+        vec2 cell=vec2(featured%5,featured/5);
+        vec2 uv=(cell+vec2(fract(U.x),1.-U.y))/vec2(5.,6.);
+        base=pow(texture(portraits,uv).rgb,vec3(2.2));
+    }else if(U.x>1.5){
         int panel=U.x>5.5?3:streetPhoto;
         vec2 uv=vec2((float(panel)+fract(U.x))/4.,U.y);
         base=pow(texture(prints,uv).rgb,vec3(2.2));

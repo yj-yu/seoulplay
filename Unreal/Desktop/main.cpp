@@ -13,7 +13,7 @@ struct Session
     Audio sound;
     Pad pad;
     int width = 1440, height = 810;
-    bool running = true;
+    bool running = true, capturing = false;
     Session(SDL_Window* win, int resolution) : window(win), renderer(resolution)
     {
     }
@@ -32,7 +32,27 @@ struct Session
             renderer.preview(game, width, height);
             return;
         }
+        auto& a = game.album;
+        renderer.uploadAlbum(a);
+        if (a.page != Album::Closed && a.page != Album::Lens)
+        {
+            BindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, width, height);
+            glDisable(GL_DEPTH_TEST);
+            hud.book(game);
+            return;
+        }
         renderer.render(game, width, height);
+        if (a.page == Album::Lens)
+        {
+            if (a.exposing)
+                renderer.expose(a, width, height);
+            if (a.page == Album::Review)
+                hud.book(game);
+            else
+                hud.lens(game, Album::crop(width, height) * hud.width / width);
+            return;
+        }
         if (game.touch.page == Phone::Page::Garage)
             hud.garage(game, width, height);
         else
@@ -51,6 +71,75 @@ struct Session
             game.weather = 3;
         cursor();
     }
+    void albumKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& a = g.album;
+        bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER;
+        if (code == SDLK_ESCAPE || code == SDLK_l)
+        {
+            if (a.page == Album::Book)
+            {
+                a.page = Album::Closed;
+                g.paused = false;
+            }
+            else
+                a.page = a.page == Album::Review ? Album::Lens : Album::Book;
+            a.exposing = a.error = false;
+        }
+        else if (a.page == Album::Lens)
+        {
+            if (enter)
+                a.exposing = true;
+            else if (code == SDLK_t)
+                a.film = (a.film + 1) % 3;
+            else if (code == SDLK_LEFT || code == SDLK_RIGHT)
+                a.pan = std::clamp(a.pan + (code == SDLK_LEFT ? -1 : 1), -3, 3);
+            else if (code == SDLK_UP || code == SDLK_DOWN)
+                a.zoom = std::clamp(a.zoom + (code == SDLK_UP ? 1 : -1), 0, 4);
+        }
+        else if (a.page == Album::Review)
+        {
+            if (enter && a.keep(g.save, capturing))
+            {
+                g.dispatch.balance += a.award;
+                g.write();
+            }
+        }
+        else if (a.page == Album::Exhibit)
+        {
+            if (code == SDLK_1 || code == SDLK_2 || (code == SDLK_BACKSPACE && a.featured == a.selected))
+            {
+                a.featured = code == SDLK_BACKSPACE ? -1 : a.selected;
+                a.automatic = code == SDLK_1;
+                a.page = Album::Book;
+                g.write();
+            }
+        }
+        else
+        {
+            if (code == SDLK_LEFT || code == SDLK_RIGHT)
+                a.select(code == SDLK_LEFT ? -1 : 1);
+            if (code == SDLK_UP || code == SDLK_DOWN)
+                a.select(code == SDLK_UP ? -5 : 5);
+            if (enter && g.canPose())
+                a.pose();
+            if (code == SDLK_SPACE && !a.shots[a.selected].empty())
+            {
+                a.page = Album::Exhibit;
+                a.award = 0;
+            }
+            if (code == SDLK_m || (code == SDLK_g && a.featured >= 0))
+            {
+                g.hover = code == SDLK_g ? Studio::district : a.district();
+                a.page = Album::Closed;
+                g.paused = false;
+                gridSelected = true;
+                g.openMap();
+            }
+        }
+        cursor();
+    }
     void key(SDL_Keycode code)
     {
         auto& g = game;
@@ -59,6 +148,28 @@ struct Session
             bool fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             return;
+        }
+        if (g.album.page != Album::Closed)
+            return albumKey(code);
+        if (code == SDLK_l && g.walkingFree() && !g.gig.open())
+        {
+            bool interview = g.visits.open() && !g.visits.choosing();
+            if (!g.paused || interview || g.studioConversation())
+            {
+                int id = g.nearbyResident();
+                bool shortcut = interview || g.studioConversation();
+                if (interview)
+                    g.respondToResident(0);
+                if (g.studioConversation())
+                    g.studioReply(0);
+                g.album.show(g.map || id < 0 ? g.hover : id);
+                if (shortcut && g.canPose())
+                    g.album.pose();
+                g.map = false;
+                g.paused = true;
+                cursor();
+                return;
+            }
         }
         auto& outfit = g.workshop;
         if (outfit.open)
@@ -556,6 +667,7 @@ struct Session
     // Fixed-step local replay. Each frame uses the same renderer and simulation as play().
     void capture(fs::path folder, int site, int weather, int count, std::string mode, int skip = 0)
     {
+        capturing = true;
         fs::create_directories(folder);
         auto& g = game;
         g.weather = weather;
@@ -621,6 +733,49 @@ struct Session
                     key(Busking::pattern[g.song() - 1][i] == 'R' ? SDLK_RIGHT : SDLK_LEFT);
                 }
                 g.gig.advance(mode == "rights" ? 1. : .09);
+            }
+        }
+        if (mode == "album" || mode == "portrait" || mode == "window")
+        {
+            // The capture profile has no save path. Shoot each print with the same display pass as play.
+            g.onFoot();
+            g.visits.restore(DistrictJournal::mask, 0, DistrictJournal::mask);
+            g.journal.collected = g.visits.met;
+            for (int id : {10, 14, 18, 25, 29, 17})
+            {
+                if (mode == "portrait" && id != 17)
+                    continue;
+                g.fastTravel(id);
+                for (int step = 0; step < 300 && !g.canSpeak(id); ++step)
+                    g.tick({1., 0., g.look, true}, 0, 1. / 60);
+                key(SDLK_e);
+                key(SDLK_l);
+                if (g.album.page != Album::Lens)
+                    throw std::runtime_error("Portrait unavailable");
+                if (id == 17 && mode == "portrait")
+                    break;
+                if (id == 14 || id == 25)
+                    key(SDLK_t);
+                if (id == 10 || id == 29)
+                    key(SDLK_UP);
+                key(SDLK_RETURN);
+                display();
+                key(SDLK_RETURN);
+                if (id != 17)
+                    key(SDLK_ESCAPE);
+            }
+            if (mode != "portrait")
+            {
+                key(SDLK_SPACE);
+                key(SDLK_2);
+                if (mode == "window")
+                {
+                    key(SDLK_ESCAPE);
+                    g.fastTravel(Studio::district);
+                    g.startWalk(Studio::door + Pos{6.4, -2.4}, -1.57079632679);
+                    g.view = 2;
+                    g.pitch = .12;
+                }
             }
         }
         if (mode == "workshop" || mode == "trail" || mode == "guide")

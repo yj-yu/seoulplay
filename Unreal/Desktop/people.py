@@ -222,6 +222,58 @@ def residents(file):
         capsule(brass, .155, -.026, .03+i*.086, .013, .015, .015)
     part("Buttons", (0, 0, .994))
 
+    # Portrait details share the head/torso joints in conversation and on the street.
+    for side in (-1, 1):
+        for i in range(24):
+            a = tau*i/24
+            capsule(ink, .132, .039*side+.035*cos(a), .04+.026*sin(a), .003, .0055, .0045, 5)
+        capsule(ink, .069, .078*side, .047, .067, .004, .004)
+    capsule(brass, .131, 0, .047, .004, .014, .004)
+    part("Specs", (.039, 0, 1.552))
+
+    for i in range(25):
+        a = tau*i/48
+        capsule(ink, .004, .134*cos(a), .048+.193*sin(a), .022, .014, .017)
+    for side in (-1, 1):
+        capsule(storm, .008, .131*side, .03, .06, .035, .071)
+        capsule(orange, .008, .162*side, .03, .042, .009, .05)
+    part("Phones", (.039, 0, 1.552))
+
+    amber = (238, 163, 42, 0)
+    loft(amber, [(.105,.15,.132,.004),(.116,.155,.139,.004),(.133,.132,.121,.004),
+                 (.198,.126,.118,.004),(.243,.065,.063,.004),(.245,0,0,.004)], sides=20)
+    drum(ivory, .144, .163, .134, .125)
+    part("Helmet", (.039, 0, 1.552))
+
+    for side in (-1, 1):
+        for i in range(18):
+            t = i/17
+            capsule(spruce, .145+.022*sin(t*3), (.12-.097*t)*side, .46-.252*t, .012, .012, .017, 6)
+    drum(ivory, .083, .216, .015, .093, .18)
+    drum(spruce, .177, .212, .016, .091, .184)
+    for i in range(3):
+        drum(storm, .105+.02*i, .112+.02*i, .006, .043, .198)
+    part("Pass", (0, 0, .994))
+
+    drum(ink, .02, .196, .061, .126, .197)
+    drum(metal, .165, .192, .065, .122, .198)
+    drum(ink, .182, .223, .031, .043, .205)
+    for x,r,c in [(.258,.071,metal),(.289,.067,ink),(.31,.049,storm),(.316,.033,(49,97,124,6))]:
+        capsule(c, x, 0, .096, .026, r, r, 16)
+    for side in (-1, 1):
+        capsule(ink,.158,.114*side,.308,.019,.009,.186)
+    part("Camera", (0, 0, .994))
+
+    leather = (135, 69, 38, 0)
+    loft(leather, [(-.29,.174,.214,.011),(-.06,.166,.207,.012),
+                   (.15,.162,.165,.021),(.33,.106,.121,.09),(.34,0,0,.09)], sides=18)
+    for side in (-1, 1):
+        capsule(leather, .17,.089*side,.379,.016,.018,.108)
+        capsule(brass,.178,.088*side,.306,.014,.014,.014)
+    drum(rosewood, -.174,.032,.019,.131,.177)
+    drum(ivory,.022,.032,.021,.131,.177)
+    part("Apron", (0, 0, .994))
+
     drum(graphite, -.14, .50, .102, .136)
     drum(ceramic, .12, .422, .158, .202)
     drum(orange,.19,.22,.16,.204)

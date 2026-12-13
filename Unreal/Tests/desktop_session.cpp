@@ -641,7 +641,8 @@ int main(int argc, char** argv)
         std::ifstream saved13(g.save);
         std::string alpha13((std::istreambuf_iterator<char>(saved13)), {});
         saved13.close();
-        auto alpha15 = alpha13.substr(0, alpha13.rfind(' '));
+        auto alpha16 = alpha13.substr(0, alpha13.rfind(' '));
+        auto alpha15 = alpha16.substr(0, alpha16.rfind(' '));
         auto alpha14 = alpha15.substr(0, alpha15.rfind(' '));
         alpha13 = alpha14.substr(0, alpha14.rfind(' '));
         auto walkStudio = [&](Pos point) {
@@ -965,6 +966,131 @@ int main(int argc, char** argv)
             }
         std::cout
             << "Verified two live songs, timing, retries, licence choices, radio, sound and Alpha 15 restore\n";
+        std::ofstream(g.save) << alpha16 << "\n";
+        g.read();
+        auto& album = g.album;
+        assert(album.save() == 0 && !album.total() && g.visits.count() == 25);
+        g.onFoot();
+        auto beforeAlbum = g.dispatch.balance;
+        press(SDLK_m);
+        button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        assert(album.page == Album::Book && !g.map && g.paused);
+        press(SDLK_RETURN);
+        assert(album.page == Album::Book);
+        button(SDL_CONTROLLER_BUTTON_B);
+        assert(!g.paused);
+        for (int id = DistrictStart; id < SiteCount; ++id)
+        {
+            auto other = g.visits;
+            other.second ^= DistrictJournal::bit(id);
+            assert(std::string(Album::inscription(id, g.visits)) != Album::inscription(id, other));
+            g.fastTravel(id);
+            approach(id);
+            if (id % 2)
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+            else
+                press(SDLK_l);
+            assert(album.page == Album::Lens && !g.visits.open() && album.district() == id && g.canPose());
+            if (id == Busking::club)
+            {
+                snap("lens");
+                press(SDLK_RETURN);
+                snap("proof");
+                assert(album.page == Album::Review && album.shots[album.selected].empty());
+                auto natural = album.shots[Album::count];
+                button(SDL_CONTROLLER_BUTTON_B);
+                button(SDL_CONTROLLER_BUTTON_DPAD_UP);
+                button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+                button(SDL_CONTROLLER_BUTTON_X);
+                assert(album.zoom == 2 && album.pan == 1 && album.film == 1);
+                button(SDL_CONTROLLER_BUTTON_A);
+                app.display();
+                assert(natural != album.shots[Album::count]);
+            }
+            else
+            {
+                press(SDLK_RETURN);
+                app.display();
+            }
+            assert(album.page == Album::Review && glGetError() == GL_NO_ERROR);
+            if (id == DistrictStart)
+            {
+                assert(!album.keep({}, false) && album.error && !album.total());
+                assert(!album.keep(g.save / "bad", false) && album.error && !album.total());
+            }
+            button(SDL_CONTROLLER_BUTTON_A);
+            int n = id - DistrictStart + 1;
+            assert(album.page == Album::Book && album.total() == n && !album.error);
+            assert(g.dispatch.balance == beforeAlbum + (n >= 5 ? 15000 : 0) + (n == 25 ? 50000 : 0));
+            press(SDLK_ESCAPE);
+        }
+        press(SDLK_l);
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+        assert(album.selected == 0);
+        press(SDLK_DOWN);
+        for (int i = 0; i < 3; ++i)
+            press(SDLK_RIGHT);
+        assert(album.district() == Busking::club);
+        snap("album");
+        press(SDLK_SPACE);
+        snap("caption");
+        button(SDL_CONTROLLER_BUTTON_A);
+        restored.read();
+        assert(restored.album.automatic && restored.album.featured == 8 && restored.album.total() == 25);
+        assert(restored.album.shots[8] == album.shots[8]);
+        button(SDL_CONTROLLER_BUTTON_X);
+        button(SDL_CONTROLLER_BUTTON_Y);
+        assert(album.featured == -1);
+        press(SDLK_SPACE);
+        press(SDLK_2);
+        assert(album.featured == 8 && !album.automatic);
+        button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+        assert(g.map && g.hover == Studio::district);
+        press(SDLK_ESCAPE);
+        press(SDLK_l);
+        album.selected = 8;
+        press(SDLK_LEFT);
+        button(SDL_CONTROLLER_BUTTON_Y);
+        assert(g.map && g.hover == Studio::district);
+        press(SDLK_SPACE);
+        g.startWalk(Studio::door + Pos{6.4, -2.4}, -1.57079632679);
+        g.view = 2;
+        g.pitch = .12;
+        snap("window");
+        g.fastTravel(Busking::club);
+        approach(Busking::club);
+        press(SDLK_RETURN);
+        press(SDLK_l);
+        press(SDLK_RETURN);
+        press(SDLK_t);
+        press(SDLK_t);
+        press(SDLK_RETURN);
+        app.display();
+        assert(album.page == Album::Review && album.film == 2);
+        press(SDLK_RETURN);
+        assert(album.featured == -1 && album.total() == 25 && album.award == 0);
+        press(SDLK_SPACE);
+        press(SDLK_2);
+        press(SDLK_ESCAPE);
+        restored.read();
+        assert(restored.album.featured == 8 && !restored.album.automatic);
+        assert(restored.dispatch.balance == beforeAlbum + 65000);
+        // A missing or damaged portrait must not erase career history or reissue grants.
+        std::ofstream(Album::file(g.save, 8), std::ios::binary) << "BM";
+        g.read();
+        assert(album.total() == 24 && album.featured < 0 && album.rewards == 3);
+        press(SDLK_l);
+        press(SDLK_RETURN);
+        press(SDLK_RETURN);
+        app.display();
+        press(SDLK_RETURN);
+        assert(album.total() == 25 && g.dispatch.balance == beforeAlbum + 65000);
+        press(SDLK_ESCAPE);
+        g.travel(3);
+        press(SDLK_l);
+        assert(!g.paused && album.page == Album::Closed);
+        std::cout
+            << "Verified 25 portrait sessions, local BMPs, exhibition, damaged file and Alpha 16 restore\n";
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

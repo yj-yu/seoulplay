@@ -55,6 +55,7 @@ struct HUD
         program.set("textAtlas", atlas);
         program.set("city", 9);
         program.set("prints", 15);
+        program.set("portraits", 11);
         Uniform2f(program.loc("canvas"), width, height);
         BindVertexArray(buffer.vao);
         BindBuffer(GL_ARRAY_BUFFER, buffer.buffers[0]);
@@ -249,7 +250,8 @@ struct HUD
         text("방향키    지역 선택", l, base + 631, 17);
         text(walking ? "SPACE / A    도보 탐방" : "SPACE / A    빠른 이동", l, base + 668, 17,
              walking ? lime : muted);
-        text("M / B    닫기", l, base + 705, 17, muted);
+        text(g.walkingFree() ? "L / LB    사진첩     M / B    닫기" : "M / B    닫기", l, base + 705, 15,
+             muted);
         if (!walking)
             routeMap(route, g.sim.car, x, y, size);
         auto project = [&](Pos p) {
@@ -1340,7 +1342,7 @@ struct HUD
                  : id == Studio::district ? "ENTER / A    옆 사진관에서 한 장 더 인화하기"
                                           : "ENTER / A    대화 마치기",
                  x + 34, y + 160, 18, lime);
-            text(print("만난 주민    %02d / 25", g.visits.count()), x + 905, y + 160, 17, cyan, 1);
+            text("L / LB    인물 촬영", x + 905, y + 160, 17, cyan, 1);
         }
     }
     void meetingGuide(const Game& g, int id)
@@ -1446,6 +1448,16 @@ struct HUD
                     line({px, py + 10}, {px + side * 8, py + 3}, 3, tone);
             }
         }
+        if (id == Studio::district && g.album.featured >= 0 && (g.sim.walker - Studio::door).length() < 15)
+        {
+            int site = DistrictStart + g.album.featured;
+            const auto& e = DistrictJournal::entry(site);
+            box(mid - 262, 32, 524, 88, dark, 6);
+            text(print("오후사진관    /    %s    %s    ·    %s", names[site], Encounters::story(site).name,
+                       g.album.automatic ? "도시 AI 설명" : "주민의 말"),
+                 mid, 46, 16, amber, .5);
+            text(g.album.automatic ? e.benefit : Album::inscription(site, g.visits), mid, 76, 20, white, .5);
+        }
         if (g.communityNotice > 0)
         {
             box(mid - 196, 69, 392, 53, dark, 6);
@@ -1468,6 +1480,149 @@ struct HUD
                      : "M / VIEW    동네 탐방    4    강남역",
                  mid, height - 69, 19, nearId >= 0 || g.canSpeak(id) || g.atTable() ? lime : cyan, .5);
         }
+    }
+    void lens(const Game& g, double k)
+    {
+        auto& a = g.album;
+        double l = width * .5 - 1.5 * k, r = width - l, t = height * .5 - k, b = height - t;
+        box(0, 0, width, t, dark);
+        box(0, b, width, t, dark);
+        box(0, t, l, 2 * k, 0x06111bba);
+        box(r, t, l, 2 * k, 0x06111bba);
+        for (int i : {1, 2})
+        {
+            box(l + i * k, t, 1, 2 * k, 0xffffff45);
+            box(l, t + i * k * 2 / 3, k * 3, 1, 0xffffff45);
+        }
+        for (double x : {l, r})
+            for (double y : {t, b})
+            {
+                box(x, y, x == l ? 31 : -31, 3, white);
+                box(x, y, 3, y == t ? 31 : -31, white);
+            }
+        const char* films[] = {"자연색", "흑백", "온기"};
+        text(print("%s    /    %s", names[a.district()], Encounters::story(a.district()).name), l, t - 54, 22,
+             white);
+        text(print("T / X    %s     ·     줌 %d", films[a.film], a.zoom + 1), r, t - 51, 19, amber, 1);
+        text("방향키    좌우 구도    위아래 줌", l, b + 25, 18);
+        text("ENTER / A    촬영", width * .5, b + 23, 21, lime, .5);
+        text("ESC / B    사진첩", r, b + 25, 18, muted, 1);
+        flush();
+    }
+    void portrait(int slot, double x, double y, double w)
+    {
+        double u = (slot % 5 + .002) / 5., v = (slot / 5 + .998) / 6.;
+        box(x, y, w, w * 2 / 3, white, 0, 6 + u, v, .996 / 5., -.996 / 6.);
+    }
+    void book(const Game& g)
+    {
+        auto& a = g.album;
+        int id = a.district();
+        auto& person = Encounters::story(id);
+        auto& entry = DistrictJournal::entry(id);
+        double mid = width * .5, top = height * .5 - 360, x = mid - 557;
+        box(0, 0, width, height, 0x09131cff);
+        if (a.page == Album::Review)
+        {
+            text(print("%s    /    %s", names[id], person.name), mid - 420, top, 25);
+            text("인화 전 확인", mid + 420, top + 4, 20, amber, 1);
+            box(mid - 430, top + 51, 860, 580, 0xfff2dcff);
+            portrait(Album::count, mid - 420, top + 61, 840);
+            text(a.error                        ? "저장 실패    저장 폴더와 여유 공간을 확인하세요."
+                 : a.featured == a.selected     ? "교체하면 이전 사진은 전시에서 내려갑니다"
+                 : !a.shots[a.selected].empty() ? "기존 사진 한 장을 교체합니다"
+                                                : "내 PC에만 저장합니다",
+                 mid, top + 646, 18, amber, .5);
+            text("ESC / B    다시 찍기", mid - 420, top + 690, 20, muted);
+            text("ENTER / A    사진 저장", mid + 420, top + 690, 20, lime, 1);
+            flush();
+            return;
+        }
+        text("스물다섯 얼굴", x, top, 36);
+        text(print("%02d / 25", a.total()), x + 474, top + 9, 25, amber, 1);
+        text("오후사진관    /    서울 주민 사진첩", x, top + 62, 18, muted);
+        for (int i = 0; i < Album::count; ++i)
+        {
+            double l = x + i % 5 * 97, y = top + 123 + i / 5 * 81;
+            bool chosen = i == a.selected;
+            if (chosen)
+                box(l - 4, y - 4, 95, 66, lime);
+            if (a.shots[i].empty())
+            {
+                bool met = g.visits.answer(i + DistrictStart);
+                box(l, y, 87, 58, met ? 0x183942ff : 0x142331ff);
+                text(print("%02d", i + 1), l + 43, y + 17, 18, met ? cyan : muted, .5);
+            }
+            else
+                portrait(i, l, y, 87);
+            if (i == a.featured)
+                disk({l + 78, y + 8}, 6, amber);
+        }
+        text("방향키    사진 선택      하늘색    대화 완료", x, top + 536, 17, muted);
+        text("중구 오후사진관    /    왼쪽 쇼윈도", x, top + 604, 19, amber);
+        if (a.page == Album::Book && a.featured >= 0)
+            text("G / RB    지도", x + 474, top + 606, 16, cyan, 1);
+        if (a.featured >= 0)
+        {
+            int site = a.featured + DistrictStart;
+            text(print("%s    ·    %s", Encounters::story(site).name,
+                       a.automatic ? "도시 AI 설명" : "주민이 남긴 말"),
+                 x, top + 644, 19);
+            text(a.automatic ? DistrictJournal::entry(site).benefit : Album::inscription(site, g.visits), x,
+                 top + 684, 17, muted);
+        }
+        else
+            text("사진을 고르고 SPACE / X로 전시하세요.", x, top + 650, 17, muted);
+        x = mid - 43;
+        text(print("%02d    %s    /    %s", a.selected + 1, names[id], person.name), x, top + 5, 25);
+        text(entry.speaker, x + 600, top + 13, 17, cyan, 1);
+        bool taken = !a.shots[a.selected].empty();
+        box(x - 8, top + 64, 616, 416, taken ? 0xfff2dcff : 0x1b303cff);
+        if (taken)
+            portrait(a.selected, x, top + 72, 600);
+        else
+        {
+            box(x, top + 72, 600, 400, 0x101f2cff);
+            text(entry.title, x + 300, top + 220, 29, white, .5);
+            text(g.canPose()           ? "ENTER / A    인물 촬영"
+                 : g.visits.answer(id) ? "주민 가까이에서 촬영할 수 있어요"
+                                       : "먼저 주민을 만나 대답해 주세요",
+                 x + 300, top + 296, 18, cyan, .5);
+        }
+        if (a.page == Album::Exhibit)
+        {
+            text("전시할 사진에 어떤 말을 붙일까요?", x, top + 502, 23);
+            text(print("1 / A    도시 AI 설명    ·    %s", entry.benefit), x, top + 551, 18, cyan);
+            text(print("2 / X    주민의 말    ·    %s", Album::inscription(id, g.visits)), x, top + 593, 18,
+                 amber);
+            text("AI 설명은 기술의 효과를, 주민의 말은 각자의 경험을 전합니다.", x, top + 640, 16, muted);
+            text(a.featured == a.selected ? "BACKSPACE / Y    전시 내리기"
+                                          : "선택하면 쇼윈도 한 장을 교체합니다",
+                 x, top + 687, 17);
+        }
+        else
+        {
+            text(taken                 ? "사진 뒷면에 남긴 말"
+                 : g.visits.answer(id) ? entry.line1
+                                       : "M / Y    주민의 동네를 지도에서 찾기",
+                 x, top + 504, 21);
+            text(taken                 ? Album::inscription(id, g.visits)
+                 : g.visits.answer(id) ? entry.line2
+                                       : "도착 후 하늘색 표식을 따라 걸어가세요.",
+                 x, top + 539, 21);
+            text(a.award            ? print("사진첩 완성 보상    +%d원", a.award)
+                 : !(a.rewards & 1) ? "다섯 동네 기록    +15,000원"
+                 : !(a.rewards & 2) ? "스물다섯 동네 기록    +50,000원"
+                                    : "서울 25개 구 기록 완료",
+                 x, top + 593, 17, amber);
+            if (g.canPose())
+                text(taken ? "ENTER / A    다시 찍기" : "ENTER / A    촬영", x, top + 641, 18, lime);
+            if (taken)
+                text("SPACE / X    전시 설정", x + 600, top + 641, 18, lime, 1);
+            text("M / Y    이 동네 지도", x, top + 687, 17, cyan);
+        }
+        text("ESC / B    돌아가기", x + 600, top + 687, 17, muted, 1);
+        flush();
     }
     void fitting(const Game& g)
     {
@@ -1732,7 +1887,7 @@ struct HUD
             if (g.walkingFree())
             {
                 box(36, 119, 237, 39, dark, 7);
-                text("I / RB    동네 공방", 51, 129, 16, cyan);
+                text("I / RB    공방      L    사진첩", 51, 129, 16, cyan);
                 guide(g);
             }
         }

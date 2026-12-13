@@ -18,6 +18,9 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
     bool guitarist = witness && district == Busking::club;
     int role = index + 3;
     Sidewalk::Resident fixed;
+    if (g.album.page == Album::Lens && !witness &&
+        (self || (index >= 0 && (g.street.people[index].point - Encounters::spot(g.album.district()).resident).length() < 5.)))
+        continue;
     if (self)
     {
         if (s.driving ||
@@ -45,7 +48,7 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
         fixed.h = g.city.world.elevation(fixed.point);
         auto d = spot.arrival - fixed.point;
         fixed.yaw = std::atan2(d.x, d.y);
-        fixed.seed = (unsigned(district) * 0x27530u) | (district == 18 ? 14u : unsigned(district % 12));
+        fixed.seed = Encounters::seed(district);
         fixed.clock = g.time + district + (g.gig.open() ? g.gig.time : 0.);
     }
     else if (index < 0)
@@ -90,14 +93,14 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
         scene.set("trimTint", wardrobe[(r.seed >> 12) % 12]);
     }
     bool slim = (r.seed & 1), rain = g.weather == 2;
-    double size = .93 + (r.seed % 13) * .01;
+    double size = Encounters::scale(r.seed);
     bool talking =
         index < 0
             ? !self && ((witness ? (g.visits.open() || g.studioConversation()) : g.shelter.speaker == role) ||
                         ((s.walker - r.point).length() < 4 && !s.driving))
             : g.request.phase == Request::Offer && r.seed == g.request.speaker;
     auto delta = s.walker - r.point;
-    double yaw = talking ? std::atan2(delta.x, delta.y) : r.yaw;
+    double yaw = talking && !(witness && g.album.page == Album::Lens) ? std::atan2(delta.x, delta.y) : r.yaw;
     auto root = Mat::model(r.point, r.h + .021 + .024 * r.gait * std::cos(r.stride * 2), yaw) *
                 Mat::axes({size, 0, 0}, {0, size, 0}, {0, 0, size});
     const int identity = Request::identity(r.seed);
@@ -131,12 +134,30 @@ for (int index = district >= 0 ? -5 : -4; index < int(g.street.people.size()); +
         if (outfit == Workshop::Quilt && buttons)
             draw("LocalButtons", torso);
     }
-    joint(self && outfit == Workshop::Quilt ? "Head0"
+    Mat head = joint(self && outfit == Workshop::Quilt ? "Head0"
           : slim                            ? "Head1"
           : (r.seed & 4)                    ? "Head2"
                                             : "Head0",
           torso, waist, guitarist ? -.07 + .062 * std::cos(rhythm) : .02 * std::sin(r.clock * 3.),
           talking ? 0. : r.glance);
+    if (witness)
+    {
+        if (district == 9 || district == 11 || district == 13 || district == 16 || district == 23 || district == 30 || district == 32)
+            draw("LocalSpecs",head);
+        if (district == 28 || district == 19)
+            draw("LocalPhones",head);
+        if (district == 26 || district == 33)
+            draw("LocalHelmet",head);
+        if (district == 12 || district == 16)
+            draw("LocalCamera",torso);
+        if (district == 15 || district == 18 || district == 21 || district == 27 || district == 32)
+            draw("LocalApron",torso);
+        if (district == 10 || district == 11 || district == 14 || district == 22 || district == 23 ||
+            district == 24 || district == 26 || district == 30 || district == 31)
+            draw("LocalPass",torso);
+        if (district == Workshop::hiker)
+            draw("LocalGear1",torso);
+    }
     for (std::string side : {"L", "R"})
     {
         const double phase = r.stride + (side == "L" ? 0. : 3.14159265359);

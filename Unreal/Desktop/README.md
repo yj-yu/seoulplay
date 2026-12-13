@@ -1,8 +1,8 @@
-# SeoulPlay 2035 · PC 알파 16
+# SeoulPlay 2035 · PC 알파 17
 
-![마포구에서 시온과 거리 합주](../../docs/pc-encore.jpg)
+![서울 주민 사진첩](../../docs/pc-album.jpg)
 
-Windows x64와 Linux x86-64용 싱글 플레이 알파입니다. 위 화면은 Windows 실행 파일의 마포구 합주 장면을 Wine과 소프트웨어 OpenGL에서 캡처했습니다. 이 버전은 SDL2와 OpenGL 3.3을 사용합니다. [Unreal Engine 프로젝트](../README.md)와 지형, 건물, 도로, 교통, 주행, 배달, 스프린트 판정 코드를 공유합니다.
+Windows x64와 Linux x86-64용 싱글 플레이 알파입니다. 위 화면은 Windows 실행 파일의 사진첩 화면을 Wine과 소프트웨어 OpenGL에서 캡처했습니다. 이 버전은 SDL2와 OpenGL 3.3을 사용합니다. [Unreal Engine 프로젝트](../README.md)와 지형, 건물, 도로, 교통, 주행, 배달, 스프린트 판정 코드를 공유합니다.
 
 ## 플레이
 
@@ -12,6 +12,9 @@ ZIP 전체를 풀고 Windows에서는 `SeoulPlay.exe`, Linux에서는 `./SeoulPl
 
 `4`는 광장으로 돌아가기, `F`는 주차된 차 옆에서 승하차, `R`은 현재 지역의 차량 출발점으로 이동입니다. `ESC` 메뉴에서 기록과 조작법을 볼 수 있습니다. [전체 조작법](PLAY.txt)에는 게임패드 배치도 있습니다.
 
+- **스물다섯 얼굴**은 주민에게 대답한 뒤 `L` 또는 게임패드 `LB`로 시작합니다. 좌우로 구도를 바꾸고 위아래로 확대하거나 축소하세요. `T` 또는 `X`로 색감을 고르고 `Enter` 또는 `A`로 촬영과 저장을 각각 확인합니다. 한 구에 한 장씩 보관할 수 있습니다. 5개 구에서 15,000원, 25개 구에서 50,000원을 한 번씩 받습니다.
+- 자유 도보 중 `L` 또는 도보 지도에서 `LB`로 사진첩을 엽니다. 사진을 고르고 `Space` 또는 `X`를 눌러 도시 AI의 설명이나 주민이 남긴 말과 함께 전시하세요. 사진첩에서 `G` 또는 `RB`로 중구 지도를 열고 `Space` 또는 `A`로 이동해 오후사진관 왼쪽 쇼윈도를 확인하세요. 전시 설정에서 `Backspace` 또는 `Y`로 내릴 수 있습니다.
+- 사진은 인터넷에 전송되지 않습니다. 각 사진은 저장 파일 옆 `Portraits` 폴더의 600×400 BMP입니다. 저장을 옮길 때 함께 복사하세요. 같은 구에서 새 사진을 저장하면 이전 사진은 교체되고 이전 전시는 내려갑니다.
 - **거리 합주**는 도보 지도에서 09 마포구로 이동해 시온에게 말 걸면 시작할 수 있습니다. 시온의 첫 질문에 대한 답이 곡과 연주 패턴을 정합니다. 대답 후 `Space` 또는 `Y`로 합주를 열고 `Enter` 또는 `A`로 시작합니다. 네 박자를 센 뒤 연두색 선에서 좌우 방향키 또는 십자키를 누릅니다. 16개 중 10개 이상 맞히면 새결FM의 제안이 열립니다. 공연 중 `Esc` 또는 `B`로 멈추고 `Enter` 또는 `A`로 재개합니다.
 - 편곡을 허용하면 16,000원을 받고 양천구 유경 근처에서 방송 버전이 들립니다. 현장 공연만 고르면 10,000원을 받고 마포구 시온 근처에서 원곡이 들립니다. 결정 후 `M` 또는 `X`로 유경의 동네를 고르고 `Space` 또는 `A`로 이동해 소식을 들으세요. 최고 기록과 결정은 저장되며 다시 연주해도 사례비는 한 번만 받습니다.
 - **동네 공방**은 자유롭게 걸을 때 `I` 또는 게임패드 `RB`로 엽니다. 위아래로 옷을 고르고 좌우로 돌려 보세요. 아직 만나야 할 주민이 있으면 `M` 또는 `Y`로 해당 구를 열고 `Space` 또는 `A`로 이동합니다. 주민에게 답한 뒤 공방에서 `Enter` 또는 `A`를 두 번 눌러 제작하세요. 장비와 착용 상태가 저장됩니다. 다시 갈아입는 데는 돈이 들지 않습니다.
@@ -63,6 +66,9 @@ g++ -std=c++20 -O3 -ISource/SeoulPlay Tools/network.cpp -o /tmp/network
 # 마지막 인자는 녹화 전에 진행할 프레임 수입니다. 초당 20프레임입니다.
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/skyline 4 3 180 1280 race 75
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/drive 0 1 150 1280 race
+# 별도 저장 없이 사진첩과 쇼윈도를 확인합니다.
+SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/album 17 1 1 1440 album
+SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/window 17 1 1 1440 window
 # 마포구 합주 전체를 고정 입력으로 재생합니다.
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/show 17 1 273 960 concert
 ```

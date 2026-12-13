@@ -170,6 +170,14 @@ struct Encounters
         {{12838.353, -4076.904}, {12858.126, -4088.653}},   // Gangdong-gu
     };
     static_assert(std::size(spots) == DistrictJournal::count);
+    static unsigned seed(int site)
+    {
+        return (unsigned(site) * 0x27530u) | (site == 18 ? 14u : unsigned(site % 12));
+    }
+    static double scale(unsigned id)
+    {
+        return .93 + (id % 13) * .01;
+    }
     static const Spot& spot(int site)
     {
         return spots[site - DistrictStart];

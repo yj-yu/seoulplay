@@ -4,6 +4,7 @@
 #include "shop.h"
 #include "workshop.h"
 #include "busking.h"
+#include "album.h"
 #include "pavilion.h"
 #include "RaceRewind.h"
 #include "Signs.h"
@@ -162,6 +163,12 @@ struct Game
     Studio studio;
     Workshop workshop;
     Busking gig;
+    Album album;
+    bool canPose() const
+    {
+        int id = album.district();
+        return walkingFree() && visits.answer(id) && canSpeak(id);
+    }
     int song() const
     {
         return visits.answer(Busking::club);
@@ -576,7 +583,7 @@ struct Game
         out << helped << " " << race.best[Neon::id] << " " << receipts << " " << echo.state << " "
             << journal.collected << " " << shelter.save() << "\n";
         out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << " "
-            << gig.save() << "\n";
+            << gig.save() << " " << album.save() << "\n";
     }
     void read()
     {
@@ -628,6 +635,8 @@ struct Game
             workshop.restore((in >> clothing) ? clothing : 0, visits);
             int performance = 0;
             gig.restore((in >> performance) ? performance : 0, song());
+            int display = 0;
+            album.restore(save, (in >> display) ? display : 0, visits);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -689,6 +698,7 @@ struct Game
         studio.page = Studio::Closed;
         workshop.open = false;
         gig.page = Busking::Closed;
+        album.page = Album::Closed;
         communityNotice = 0;
         echo.open = false;
         board = flying = paused = map = false;
@@ -884,6 +894,20 @@ struct Game
         double h = sim.ground(p);
         double dist = sim.driving ? (view == 1 ? 11. : 7.16 + .52 * fovKick) : (view == 1 ? 5.7 : 3.6);
         double focus = sim.driving ? 1.03 : 1.22;
+        if (album.page == Album::Lens)
+        {
+            // The tested pedestrian approach doubles as a clear portrait sightline.
+            auto spot = Encounters::spot(album.district());
+            Pos offset = spot.arrival - spot.resident;
+            Pos away = offset * (1. / offset.length());
+            Pos side = {-away.y, away.x};
+            double z = city.world.elevation(spot.resident);
+            double size = Encounters::scale(Encounters::seed(album.district()));
+            camera.view(at(spot.resident + away * 3.16, z + 1.59 * size),
+                        at(away * -3.16 + side * (album.pan * .17), -.48 + .10 * album.zoom), aspect,
+                        2.72 + album.zoom * .72);
+            return;
+        }
         if (request.phase == Request::Offer || shelter.open() || visits.open() || studioConversation())
         {
             double back = 1.;
