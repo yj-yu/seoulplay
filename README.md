@@ -1,12 +1,18 @@
-# AFTER RAIN | 비 온 뒤의 서울
+# SeoulPlay
+
+서울 25개 구의 도로와 지형 위를 걷고, 차를 몰고, 상공에서 둘러보는 PC용 Unreal Engine 5.6 프로젝트입니다. 기본 날씨는 맑은 낮입니다. 기존 을지로 배달 미션과 웹판도 보존했습니다.
+
+[PC 프로젝트와 검증 범위](Unreal/README.md) · [서울 지도](Unreal/Art/SeoulMap.png) · [을지로 에피소드](Unreal/Episode.md) · [지도 출처](Unreal/Content/Seoul/Attribution.txt)
+
+![서울 도심에서 바라본 남산. C++ 도시 메시의 별도 OpenGL 미리보기](docs/metro-namsan-0.jpg)
+
+위 이미지는 도시 데이터를 확인하기 위한 오프라인 렌더입니다. UE 에디터 빌드와 PC 성능은 검증 전입니다.
+
+## 웹판 · AFTER RAIN
 
 을지로에서 문을 닫는 사진관의 마지막 필름을 찾아 나서는 싱글 플레이 3D 게임입니다. 주인공은 비 내리는 도심을 걷고, 쿠페를 몰고, 사진 뒤에 남은 주소를 따라갑니다. 이야기를 따라가거나 처음부터 자유롭게 달릴 수 있습니다.
 
 ![충무로의 비 젖은 거리와 플레이어 차량](docs/drive.jpg)
-
-## Unreal Engine 5.6 프로젝트
-
-[별도 PC 프로토타입과 Blender 제작 장면](Unreal/README.md)에는 을지로 거리 모델, 쿠페, 배달원, 필름 배달 임무와 C++ 주행 테스트가 있습니다. Unreal에서의 빌드와 실행은 검증 전입니다. 아래 실행법과 화면은 웹판 기준입니다.
 
 ## 웹판 시작하기
 

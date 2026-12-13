@@ -2,6 +2,7 @@
 param(
     [string]$EngineRoot = "$env:ProgramFiles\Epic Games\UE_5.6",
     [switch]$Package,
+    [switch]$Episode,
     [switch]$Play
 )
 $ErrorActionPreference = "Stop"
@@ -13,6 +14,18 @@ $make = Join-Path $engine "Build\BatchFiles\Build.bat"
 $uat = Join-Path $engine "Build\BatchFiles\RunUAT.bat"
 foreach ($file in @($editor, $cmd, $make, $uat, (Join-Path $PSScriptRoot "..\assets\asphalt_02_Diffuse.jpg"))) {
     if (!(Test-Path -LiteralPath $file)) { throw "Missing $file. Check the full repository path and -EngineRoot." }
+}
+$metro = Join-Path $PSScriptRoot "Content\Seoul\Metro"
+$manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $metro "index.json") | ConvertFrom-Json
+foreach ($pack in $manifest.packs.PSObject.Properties) {
+    $path = Join-Path $metro $pack.Name
+    if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $pack.Value) {
+        throw "Invalid map pack $path. Restore it from the matching SeoulPlay revision."
+    }
+}
+$landmarks = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $metro "landmarks.json") | ConvertFrom-Json
+foreach ($file in @($landmarks.file) + @("trees.grid")) {
+    if (!(Test-Path -LiteralPath (Join-Path $metro $file))) { throw "Missing Seoul data $file" }
 }
 & $make SeoulPlayEditor Win64 Development "-Project=$uproject" -WaitMutex
 if ($LASTEXITCODE) { throw "UnrealBuildTool failed with code $LASTEXITCODE" }
@@ -29,5 +42,7 @@ if ($Package) {
     if ($LASTEXITCODE) { throw "Packaging failed with code $LASTEXITCODE" }
 }
 if ($Play) {
-    & $editor "$uproject" -game -windowed -ResX=1600 -ResY=900 -log
+    $options = @()
+    if ($Episode) { $options += "-Episode" }
+    & $editor "$uproject" @options -game -windowed -ResX=1600 -ResY=900 -log
 }

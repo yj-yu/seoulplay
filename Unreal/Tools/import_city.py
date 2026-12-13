@@ -125,6 +125,7 @@ def shader(name, data):
     return material
 
 
+exec((ROOT / "Tools/metro_materials.py").read_text(encoding="utf8"))
 materials = {name: shader(name, spec) for name, spec in palette["materials"].items()}
 for name, slots in palette["meshes"].items():
     options = ue.FbxImportUI()
@@ -162,5 +163,10 @@ for name, slots in palette["meshes"].items():
         mesh.set_material(idx, materials[slotname if slotname in slots else slots[0]])
     assets.save_loaded_asset(mesh, False)
 assets.save_directory(PACKAGE, only_if_is_dirty=False, recursive=True)
+for label in ["Ground", "Wall", "Office", "Solid", "Asphalt", "Water"]:
+    if not assets.does_asset_exist(PACKAGE + "/M_Metro_" + label):
+        raise RuntimeError("Missing metro material " + label)
+if not assets.does_asset_exist(PACKAGE + "/T_SeoulMap"):
+    raise RuntimeError("Missing map texture")
 (ROOT / "Saved" / "CityImported.txt").write_text(str(len(palette["meshes"])), encoding="ascii")
 ue.log("SeoulPlay import complete")

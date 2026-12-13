@@ -1,4 +1,8 @@
 #include "AfterRain.h"
+#include "HAL/FileManager.h"
+#include "MetroStream.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Camera/CameraTypes.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -10,6 +14,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
+#include "Engine/Texture2D.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -93,21 +98,24 @@ bool ARainPawn::LoadDistrict()
         return false;
     const auto& Start = City->GetArrayField(TEXT("start"));
     Sim.car = {Num(Start, 0), Num(Start, 1)};
-    for (const auto& V : City->GetArrayField(TEXT("blocks")))
-    {
-        const FValues& A = V->AsArray();
-        Sim.map.blocks.push_back({Num(A, 0), Num(A, 1), Num(A, 2), Num(A, 3)});
-    }
+    const bool MetroPlay = !FParse::Param(FCommandLine::Get(), TEXT("Episode"));
+    if (!MetroPlay)
+        for (const auto& V : City->GetArrayField(TEXT("blocks")))
+        {
+            const FValues& A = V->AsArray();
+            Sim.map.blocks.push_back({Num(A, 0), Num(A, 1), Num(A, 2), Num(A, 3)});
+        }
     TMap<FString, TArray<FTransform>> Batches;
-    for (const auto& V : City->GetArrayField(TEXT("nodes")))
-    {
-        const FValues& A = V->AsArray();
-        const FString Key = A[0]->AsString();
-        Batches.FindOrAdd(Key).Emplace(FRotator(0, -Num(A, 4), 0), XYZ(A, 1),
-                                       FVector(Num(A, 6), Num(A, 5), Num(A, 7)));
-        if (Key == TEXT("Lamp") || Key == TEXT("Post") || Key == TEXT("Signal"))
-            Sim.map.poles.push_back({Num(A, 1), Num(A, 2)});
-    }
+    if (!MetroPlay)
+        for (const auto& V : City->GetArrayField(TEXT("nodes")))
+        {
+            const FValues& A = V->AsArray();
+            const FString Key = A[0]->AsString();
+            Batches.FindOrAdd(Key).Emplace(FRotator(0, -Num(A, 4), 0), XYZ(A, 1),
+                                           FVector(Num(A, 6), Num(A, 5), Num(A, 7)));
+            if (Key == TEXT("Lamp") || Key == TEXT("Post") || Key == TEXT("Signal"))
+                Sim.map.poles.push_back({Num(A, 1), Num(A, 2)});
+        }
     TArray<FString> Required;
     Batches.GetKeys(Required);
     Required.Append({TEXT("Coupe"), TEXT("Wheel"), TEXT("Bus")});
@@ -138,18 +146,19 @@ bool ARainPawn::LoadDistrict()
         Group->AddInstances(Pair.Value, false, false, false);
         Group->RegisterComponent();
     }
-    for (const auto& V : City->GetArrayField(TEXT("lights")))
-    {
-        const FValues& A = V->AsArray();
-        auto* L = Outdoor<UPointLightComponent>(GetWorld(), XYZ(A));
-        L->SetCastShadows(false);
-        L->SetLightColor(FLinearColor::FromSRGBColor(FColor::FromHex(A[3]->AsString())));
-        L->SetIntensityUnits(ELightUnits::Lumens);
-        L->SetIntensity(Num(A, 4) * 26);
-        L->SetSourceRadius(Num(A, 5) * 19);
-        L->SetAttenuationRadius(Num(A, 4) > 100 ? 1450 : 540);
-        L->RegisterComponent();
-    }
+    if (!MetroPlay)
+        for (const auto& V : City->GetArrayField(TEXT("lights")))
+        {
+            const FValues& A = V->AsArray();
+            auto* L = Outdoor<UPointLightComponent>(GetWorld(), XYZ(A));
+            L->SetCastShadows(false);
+            L->SetLightColor(FLinearColor::FromSRGBColor(FColor::FromHex(A[3]->AsString())));
+            L->SetIntensityUnits(ELightUnits::Lumens);
+            L->SetIntensity(Num(A, 4) * 26);
+            L->SetSourceRadius(Num(A, 5) * 19);
+            L->SetAttenuationRadius(Num(A, 4) > 100 ? 1450 : 540);
+            L->RegisterComponent();
+        }
     Chassis = Part(TEXT("Coupe"), RootComponent, FVector::ZeroVector);
     for (int32 i = 0; i < 4; i++)
     {
@@ -199,6 +208,25 @@ bool ARainPawn::LoadDistrict()
             Limbs.FindChecked(Name)->AttachToComponent(Limbs.FindChecked(Parent).Get(),
                                                        FAttachmentTransformRules::KeepWorldTransform);
     }
+    if (MetroPlay)
+    {
+        Stream = MakeShared<FSeoulStream>();
+        for (const TCHAR* Label :
+             {TEXT("Ground"), TEXT("Wall"), TEXT("Office"), TEXT("Solid"), TEXT("Asphalt"), TEXT("Water")})
+        {
+            FString AssetPath = FString::Printf(TEXT("/Game/Baked/M_Metro_%s.M_Metro_%s"), Label, Label);
+            auto* Base = LoadObject<UMaterialInterface>(nullptr, *AssetPath);
+            if (!Base)
+                return false;
+            Surfaces.Add(UMaterialInstanceDynamic::Create(Base, this));
+        }
+        Atlas = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Baked/T_SeoulMap.T_SeoulMap"));
+        if (!Atlas)
+            return false;
+        Travel(0);
+        if (!Failure.IsEmpty())
+            return false;
+    }
     for (size_t i = 0; i < Sim.buses.size(); i++)
         Buses.Add(Part(TEXT("Bus"), RootComponent, FVector::ZeroVector));
     return true;
@@ -208,29 +236,138 @@ void ARainPawn::SetLights()
 {
     auto* Sky = Outdoor<USkyAtmosphereComponent>(GetWorld(), FVector::ZeroVector);
     Sky->RegisterComponent();
-    auto* Sun = Outdoor<UDirectionalLightComponent>(GetWorld(), FVector::ZeroVector);
-    Sun->SetWorldRotation(FRotator(-8, 124, 0));
-    Sun->SetLightColor(FLinearColor(1, .62, .43));
-    Sun->SetIntensity(7.8f);
+    Sun = Outdoor<UDirectionalLightComponent>(GetWorld(), FVector::ZeroVector);
     Sun->SetAtmosphereSunLight(true);
     Sun->RegisterComponent();
-    auto* Fill = Outdoor<USkyLightComponent>(GetWorld(), FVector(0, 0, 12800));
-    Fill->SetIntensity(1.14f);
+    Fill = Outdoor<USkyLightComponent>(GetWorld(), FVector(0, 0, 12800));
     Fill->RegisterComponent();
-    Fill->RecaptureSky();
-    auto* Mist = Outdoor<UExponentialHeightFogComponent>(GetWorld(), FVector::ZeroVector);
-    Mist->SetFogDensity(.038f);
-    Mist->SetFogHeightFalloff(.16f);
-    Mist->SetFogInscatteringColor(FLinearColor(.081, .14, .245));
+    Mist = Outdoor<UExponentialHeightFogComponent>(GetWorld(), FVector::ZeroVector);
     Mist->SetStartDistance(920);
     Mist->RegisterComponent();
+    if (!Stream)
+    {
+        Weather = 1;
+        Golden = 1;
+    }
+    Climate(5);
+    Fill->RecaptureSky();
+}
+namespace
+{
+FVector2D MapPin(AfterRain::Pos P, float W, float H)
+{
+    const float Scale = .96f * FMath::Min(W, H);
+    return FVector2D(W * .5 + Scale * P.x / 40000., H * .5 - Scale * P.y / 40000.);
+}
+AfterRain::Pos Place(int32 Id)
+{
+    const auto& S = Metro::sites[Id];
+    return Metro::position(S.lat, S.lon);
+}
+} // namespace
+void ARainPawn::MapControls(APlayerController* PC)
+{
+    auto Press = [&](const FKey& K) { return PC->WasInputKeyJustPressed(K); };
+    bool Select = false, Exit = Press(EKeys::M);
+    if (!MapOpen)
+    {
+        if (!Exit)
+            return;
+        double Near = 1.e20;
+        for (int32 I = Metro::DistrictStart; I < Metro::SiteCount; I++)
+        {
+            const double D = (Place(I) - (Flying ? Drone : Sim.player())).length();
+            if (D < Near)
+            {
+                Near = D;
+                Destination = I;
+            }
+        }
+        MapOpen = true;
+        PC->bShowMouseCursor = true;
+        FInputModeGameAndUI Mode;
+        Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+        Mode.SetHideCursorDuringCapture(false);
+        PC->SetInputMode(Mode);
+        return;
+    }
+    if (Press(EKeys::Right) || Press(EKeys::Down))
+        Destination = Destination + 1 == Metro::SiteCount ? Metro::DistrictStart : Destination + 1;
+    if (Press(EKeys::Left) || Press(EKeys::Up))
+        Destination = Destination == Metro::DistrictStart ? Metro::SiteCount - 1 : Destination - 1;
+    Select = Press(EKeys::Enter);
+    if (Press(EKeys::LeftMouseButton))
+    {
+        float X, Y;
+        int32 W, H;
+        PC->GetViewportSize(W, H);
+        if (PC->GetMousePosition(X, Y))
+        {
+            double Near = .065 * FMath::Min(W, H);
+            for (int32 I = Metro::DistrictStart; I < Metro::SiteCount; I++)
+            {
+                auto D = (MapPin(Place(I), W, H) - FVector2D(X, Y)).Size();
+                if (D < Near)
+                {
+                    Near = D;
+                    Destination = I;
+                    Select = true;
+                }
+            }
+        }
+    }
+    if (Select || Exit || Press(EKeys::Escape))
+    {
+        PC->bShowMouseCursor = false;
+        PC->SetInputMode(FInputModeGameOnly());
+        MapOpen = false;
+        if (Select)
+            Travel(Destination);
+    }
+}
+void ARainPawn::Travel(int32 Target)
+{
+    Site = Target;
+    Flying = false;
+    if (!Stream->Jump(Site, this, Surfaces, Sim))
+    {
+        Failure = TEXT("Map data unavailable. Check Content/Seoul/Metro.");
+        return;
+    }
+    Look = Sim.yaw;
+    Pitch = .146;
+    Hold = 0;
+    View = 0;
+}
+void ARainPawn::Climate(float Delta)
+{
+    const double Blend = 1. - std::exp(-Delta * 2.);
+    const double Previous = Rain, PriorSun = Golden;
+    Rain += ((Weather == 2 ? 1. : 0.) - Rain) * Blend;
+    Golden += ((Weather == 1 ? 1. : 0.) - Golden) * Blend;
+    if (Delta < 1 && std::abs(Rain - Previous) + std::abs(Golden - PriorSun) < .00001)
+        return;
+    Sun->SetWorldRotation(FRotator(-47 + 39 * Golden + 12 * Rain, 143 - 23 * Golden, 0));
+    Sun->SetLightColor(
+        FLinearColor(1 - .32 * Rain, .966 - .51 * Golden - .17 * Rain, .90 - .69 * Golden + .10 * Rain));
+    Sun->SetIntensity(float(59. - 50. * Golden - 54. * Rain));
+    Fill->SetIntensity(float(1.18 + .3 * Rain));
+    Mist->SetFogDensity(float(.005 + .021 * Golden + .052 * Rain));
+    Mist->SetFogHeightFalloff(.19f);
+    Mist->SetFogInscatteringColor(FLinearColor(.16 + .25 * Golden, .26 + .025 * Golden, .39 - .2 * Golden));
+    if (Stream)
+        Surfaces[Metro::Asphalt]->SetScalarParameterValue(TEXT("Wetness"), float(Rain));
+    if (Delta < 1 && std::max(std::abs(Previous - Rain), std::abs(PriorSun - Golden)) < .001 &&
+        std::max(std::abs(Previous - Rain), std::abs(PriorSun - Golden)) >= .001 * (1 - Blend))
+        Fill->RecaptureSky();
 }
 void ARainPawn::BeginPlay()
 {
     Super::BeginPlay();
     if (!LoadDistrict())
     {
-        Failure = TEXT("Missing city content. Run Build.ps1 to import the Blender meshes.");
+        if (Failure.IsEmpty())
+            Failure = TEXT("Missing city content. Run Build.ps1 to import the Blender meshes.");
         return;
     }
     SetLights();
@@ -243,9 +380,46 @@ void ARainPawn::Tick(float Delta)
     APlayerController* PC = Cast<APlayerController>(GetController());
     if (!PC || !Failure.IsEmpty())
         return;
-    if (PC->WasInputKeyJustPressed(EKeys::F))
+    if (Stream)
+    {
+        MapControls(PC);
+        if (MapOpen || !Failure.IsEmpty())
+            return;
+    }
+    if (PC->WasInputKeyJustPressed(EKeys::T))
+        Weather = (Weather + 1) % 3;
+    Climate(Delta);
+    if (Stream)
+    {
+        const FKey Stops[] = {EKeys::One, EKeys::Two,   EKeys::Three, EKeys::Four, EKeys::Five,
+                              EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
+        for (int32 I = 0; I < 9; I++)
+            if (PC->WasInputKeyJustPressed(Stops[I]))
+                Travel(I);
+        if (PC->WasInputKeyJustPressed(EKeys::V))
+        {
+            Flying = !Flying;
+            if (Flying)
+            {
+                Drone = Sim.player();
+                Altitude = Sim.map.height(Drone) + 160;
+                Pitch = .52;
+            }
+            else
+            {
+                Pitch = .15;
+                Look = Sim.driving ? Sim.yaw : Sim.heading;
+            }
+        }
+        if (PC->WasInputKeyJustPressed(EKeys::R))
+            Travel(Site);
+        Stream->Pump(Flying ? Drone : Sim.player(), this, Surfaces);
+        if (!Failure.IsEmpty())
+            return;
+    }
+    if (!Flying && PC->WasInputKeyJustPressed(EKeys::F))
         Sim.interact();
-    if (PC->WasInputKeyJustPressed(EKeys::R))
+    if (!Stream && PC->WasInputKeyJustPressed(EKeys::R))
     {
         Sim.reset();
         Look = 0;
@@ -265,7 +439,7 @@ void ARainPawn::Tick(float Delta)
         Hold = 1.34;
     }
     Hold -= Delta;
-    if (Sim.driving && Hold <= 0)
+    if (!Flying && Sim.driving && Hold <= 0)
     {
         Look += FMath::FindDeltaAngleRadians(Look, Sim.yaw) * (1 - std::exp(-Delta * 6.3));
         Pitch += (.153 - Pitch) * (1 - std::exp(-Delta * 4.7));
@@ -276,15 +450,32 @@ void ARainPawn::Tick(float Delta)
     Keys.boost = PC->IsInputKeyDown(EKeys::LeftShift);
     Keys.brake = PC->IsInputKeyDown(EKeys::SpaceBar);
     Keys.view = Look;
+    if (Flying)
+    {
+        const double TravelM = (Keys.boost ? 240. : 54.) * std::min(.1f, Delta);
+        const auto Next =
+            Drone + (AfterRain::forward(Look) * Keys.gas + AfterRain::right(Look) * Keys.turn) * TravelM;
+        if (Stream->World.find(Metro::tileOf(Next)))
+            Drone = Next;
+        const int32 Up = PC->IsInputKeyDown(EKeys::E) - PC->IsInputKeyDown(EKeys::Q);
+        Altitude = FMath::Clamp(Altitude + Up * TravelM, Stream->World.elevation(Drone) + 2., 1450.);
+        return;
+    }
+    if (Stream && !Stream->World.find(Metro::tileOf(Sim.player())))
+        return;
     Sim.advance(Keys, Delta);
     Animate();
 }
 
 void ARainPawn::Animate()
 {
+    const auto Nose = AfterRain::forward(Sim.yaw) * 1.425;
+    const double Front = Sim.map.height(Sim.car + Nose), Rear = Sim.map.height(Sim.car - Nose);
+    const double Slope =
+        Stream ? FMath::Clamp(FMath::RadiansToDegrees(std::atan2(Front - Rear, 2.85)), -18., 18.) : 0.;
     Chassis->SetWorldLocationAndRotation(
         ToWorld(Sim.car, Sim.map.height(Sim.car) + .005),
-        FRotator(0, FMath::RadiansToDegrees(Sim.yaw), Sim.steer * Sim.velocity * .077));
+        FRotator(Slope, FMath::RadiansToDegrees(Sim.yaw), Sim.steer * Sim.velocity * .077));
     for (int32 i = 0; i < Wheels.Num(); i++)
         Wheels[i]->SetRelativeRotation(
             FRotator(-FMath::RadiansToDegrees(Sim.roll), i < 2 ? Sim.steer * 25 : 0, 0));
@@ -317,6 +508,13 @@ void ARainPawn::CalcCamera(float Delta, FMinimalViewInfo& Out)
     if (!Failure.IsEmpty())
     {
         Super::CalcCamera(Delta, Out);
+        return;
+    }
+    if (Flying)
+    {
+        Out.Location = ToWorld(Drone, Altitude);
+        Out.Rotation = FRotator(-FMath::RadiansToDegrees(Pitch), FMath::RadiansToDegrees(Look), 0);
+        Out.FOV = 66;
         return;
     }
     Pos P = Sim.player();
@@ -354,7 +552,7 @@ void ARainHUD::DrawHUD()
 {
     Super::DrawHUD();
     const auto* P = Cast<ARainPawn>(GetOwningPawn());
-    if (!P || !Canvas || P->HideUI)
+    if (!P || !Canvas)
         return;
     if (!P->Failure.IsEmpty())
     {
@@ -365,9 +563,64 @@ void ARainHUD::DrawHUD()
     const float W = Canvas->SizeX, H = Canvas->SizeY;
     const float K = FMath::Clamp(W / 1440.f, .76f, 1.65f);
     const FLinearColor Lime(.65f, 1, .081f), Ink(.006f, .016f, .029f, .83f);
+    if (P->MapOpen)
+    {
+        const float Size = .96f * FMath::Min(W, H);
+        DrawRect(FLinearColor(.003f, .008f, .014f), 0, 0, W, H);
+        DrawTexture(P->Atlas, (W - Size) * .5f, (H - Size) * .5f, Size, Size, 0, 0, 1, 1);
+        const auto Spot = MapPin(Place(P->Destination), W, H);
+        const auto Here = MapPin(P->Flying ? P->Drone : S.player(), W, H);
+        DrawRect(Lime, Spot.X - 8 * K, Spot.Y - 8 * K, 16 * K, 16 * K);
+        DrawRect(Ink, Spot.X - 4 * K, Spot.Y - 4 * K, 8 * K, 8 * K);
+        DrawRect(FLinearColor::White, Here.X - 3 * K, Here.Y - 3 * K, 6 * K, 6 * K);
+        DrawText(TEXT("SEOULPLAY   /   25 DISTRICTS"), Lime, 30, 26, GEngine->GetMediumFont(), K);
+        DrawText(FString(UTF8_TO_TCHAR(Metro::sites[P->Destination].name)), FLinearColor::White, 30,
+                 26 + 28 * K, GEngine->GetMediumFont(), 1.65f * K);
+        DrawText(TEXT("Map data (c) OpenStreetMap contributors, Overture, MOLIT V-World / ODbL"),
+                 FLinearColor(.56, .66, .78), 30, H - 21 * K, GEngine->GetMediumFont(), .73f * K);
+        DrawText(TEXT("Click to travel     Arrows select     Enter confirm     M return"), FLinearColor::White,
+                 30, H - 43 * K, GEngine->GetMediumFont(), 1.07f * K);
+        return;
+    }
+    if (P->Rain > .01)
+    {
+        const double Time = GetWorld()->GetTimeSeconds();
+        for (int32 I = 1; I <= 410; ++I)
+        {
+            const float X = float(std::fmod(.618034 * I + Time * .043, 1.) * W);
+            const float Y = float(std::fmod(.38819 * I + Time * (.91 + .066 * (I % 13)), 1.) * H);
+            DrawLine(X, Y, X + 2 * K, Y + (7 + I % 15) * K,
+                     FLinearColor(.73, .86, 1.f, float(P->Rain * (.055 + .023 * (I % 6)))), K);
+        }
+    }
+    if (P->HideUI)
+        return;
     auto Text = [&](const FString& T, float X, float Y, float Size, FLinearColor C) {
         DrawText(T, C, X, Y, GEngine->GetMediumFont(), Size * K);
     };
+    if (P->Stream)
+    {
+        const auto Here = P->Flying ? P->Drone : S.player();
+        const TCHAR* Skies[] = {TEXT("CLEAR"), TEXT("SUNSET"), TEXT("RAIN")};
+        DrawRect(Ink, 26, 26, 390 * K, 76 * K);
+        DrawRect(Lime, 26, 26, 3 * K, 76 * K);
+        Text(FString::Printf(TEXT("SEOULPLAY    /    %s    /    %s"), Skies[P->Weather],
+                             P->Flying   ? TEXT("FLIGHT")
+                             : S.driving ? TEXT("DRIVE")
+                                         : TEXT("WALK")),
+             26 + 15 * K, 26 + 11 * K, 1.08f, Lime);
+        Text(FString::Printf(TEXT("%.5f N     %.5f E     %.1f m"), Metro::latitude(Here),
+                             Metro::longitude(Here), P->Flying ? P->Altitude : S.map.height(Here)),
+             26 + 15 * K, 26 + 40 * K, 1.04f, FLinearColor::White);
+        Text(TEXT("M map    1-9 travel    F interact    V flight    Q / E altitude    T weather    H HUD    R "
+                  "reset"),
+             26, H - 38 * K, 1.f, FLinearColor::White);
+        if (S.driving && !P->Flying)
+            Text(FString::Printf(TEXT("%03d KM/H"),
+                                 static_cast<int32>(FMath::RoundToInt(std::abs(S.velocity) * 3.6))),
+                 W - 205 * K, H - 94 * K, 2.f, Lime);
+        return;
+    }
     static const TCHAR* Goals[] = {TEXT(""),
                                    TEXT("F  /  Film at Chungmuro Photo"),
                                    TEXT("F  /  Return to the car"),

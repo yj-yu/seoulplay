@@ -1,0 +1,371 @@
+[
+  {
+    "id": "city-hall",
+    "name": "서울시청, 서울도서관",
+    "file": "h_-1_0.bin",
+    "east": -8.823738063143544,
+    "south": 0,
+    "baseY": 39.6,
+    "triangles": 2388
+  },
+  {
+    "id": "gwanghwamun",
+    "name": "광화문, 경복궁",
+    "file": "h_-1_-3.bin",
+    "east": -104.33187886913224,
+    "south": -1046.0698850003635,
+    "baseY": 36.6,
+    "triangles": 1548
+  },
+  {
+    "id": "seokjojeon",
+    "name": "덕수궁 석조전, 분수 정원",
+    "file": "h_-1_0.bin",
+    "east": -331.77255121031044,
+    "south": 12.315449999652017,
+    "baseY": 43.56,
+    "triangles": 10308
+  },
+  {
+    "id": "daehanmun",
+    "name": "덕수궁 대한문",
+    "file": "h_-1_0.bin",
+    "east": -128.0324393091659,
+    "south": 162.87459999951005,
+    "baseY": 37.45,
+    "triangles": 1378
+  },
+  {
+    "id": "cheongwadae",
+    "name": "청와대 본관",
+    "file": "h_-1_-5.bin",
+    "east": -282.35961805068774,
+    "south": -2230.094999999927,
+    "baseY": 78.5,
+    "triangles": 1716
+  },
+  {
+    "id": "changdeokgung-donhwamun",
+    "name": "창덕궁 돈화문",
+    "file": "h_2_-3.bin",
+    "east": 1053.2896127124427,
+    "south": -1260.1701000001456,
+    "baseY": 36.83,
+    "triangles": 2306
+  },
+  {
+    "id": "changdeokgung",
+    "name": "창덕궁 인정전",
+    "file": "h_2_-3.bin",
+    "east": 1154.056701404652,
+    "south": -1437.468200000292,
+    "baseY": 45.9,
+    "triangles": 2772
+  },
+  {
+    "id": "bosingak",
+    "name": "보신각",
+    "file": "h_1_-1.bin",
+    "east": 501.1000846605556,
+    "south": -364.69265000002906,
+    "baseY": 41.34,
+    "triangles": 3332
+  },
+  {
+    "id": "ddp",
+    "name": "동대문디자인플라자(DDP)",
+    "file": "h_5_0.bin",
+    "east": 2753.006276001729,
+    "south": 0,
+    "baseY": 24.9,
+    "triangles": 6174
+  },
+  {
+    "id": "cgp-gate",
+    "name": "서울어린이대공원 정문",
+    "file": "h_17_3.bin",
+    "east": 8675.852214150622,
+    "south": 1897.9106999998103,
+    "baseY": 23.64,
+    "triangles": 2304
+  },
+  {
+    "id": "myeongdong-cathedral",
+    "name": "명동대성당",
+    "file": "h_1_0.bin",
+    "east": 821.4900137680692,
+    "south": 358.3684999994407,
+    "baseY": 48.3,
+    "triangles": 2609
+  },
+  {
+    "id": "namsan-tower",
+    "name": "남산서울타워",
+    "file": "h_1_3.bin",
+    "east": 900.0212825397019,
+    "south": 1697.5349999995913,
+    "baseY": 260.3,
+    "triangles": 6144
+  },
+  {
+    "id": "seoul-station",
+    "name": "서울역(문화역284+KTX)",
+    "file": "h_-2_2.bin",
+    "east": -584.0432224631332,
+    "south": 1177.956149999592,
+    "baseY": 30,
+    "triangles": 8576
+  },
+  {
+    "id": "sungnyemun",
+    "name": "숭례문(남대문)",
+    "file": "h_-1_1.bin",
+    "east": -238.24092772995428,
+    "south": 723.3939999994177,
+    "baseY": 46,
+    "triangles": 1472
+  },
+  {
+    "id": "heunginjimun",
+    "name": "흥인지문(동대문)",
+    "file": "h_5_-2.bin",
+    "east": 2791.742486103155,
+    "south": -516.2503500005193,
+    "baseY": 28.3,
+    "triangles": 1464
+  },
+  {
+    "id": "national-museum",
+    "name": "국립중앙박물관",
+    "file": "h_0_9.bin",
+    "east": 217.9463301835956,
+    "south": 4717.593999999569,
+    "baseY": 16.8,
+    "triangles": 3132
+  },
+  {
+    "id": "war-memorial",
+    "name": "전쟁기념관",
+    "file": "h_-1_6.bin",
+    "east": -75.88414735030727,
+    "south": 3322.952499999942,
+    "baseY": 23,
+    "triangles": 4802
+  },
+  {
+    "id": "nodeul-island",
+    "name": "노들섬 복합문화공간",
+    "file": "h_-4_10.bin",
+    "east": -1761.5710671167249,
+    "south": 5365.431049999758,
+    "baseY": 8.78,
+    "triangles": 3148
+  },
+  {
+    "id": "63-building",
+    "name": "63빌딩",
+    "file": "h_-7_10.bin",
+    "east": -3326.5492501675017,
+    "south": 5225.745000000041,
+    "baseY": 26.2,
+    "triangles": 170
+  },
+  {
+    "id": "assembly",
+    "name": "국회의사당",
+    "file": "h_-12_7.bin",
+    "east": -5629.544884898753,
+    "south": 3849.9650000000934,
+    "baseY": 50.2,
+    "triangles": 2476
+  },
+  {
+    "id": "parc1",
+    "name": "파크원(Parc1),더현대서울",
+    "file": "h_-9_9.bin",
+    "east": -4358.926603666896,
+    "south": 4526.759999999698,
+    "baseY": 20.6,
+    "triangles": 398
+  },
+  {
+    "id": "ifc-parc1",
+    "name": "여의도 IFC",
+    "file": "h_-10_9.bin",
+    "east": -4632.462483654441,
+    "south": 4560.0450000000155,
+    "baseY": 13.5,
+    "triangles": 94
+  },
+  {
+    "id": "peace-gate",
+    "name": "올림픽공원 세계평화의문",
+    "file": "h_24_10.bin",
+    "east": 12119.49246842909,
+    "south": 5347.568099999922,
+    "baseY": 19.05,
+    "triangles": 3110
+  },
+  {
+    "id": "kspo-dome",
+    "name": "올림픽체조경기장 KSPO DOME",
+    "file": "h_26_10.bin",
+    "east": 13183.98822848224,
+    "south": 5244.384599999493,
+    "baseY": 17.4,
+    "triangles": 9632
+  },
+  {
+    "id": "lotte-tower",
+    "name": "롯데월드타워",
+    "file": "h_21_11.bin",
+    "east": 10985.553889811215,
+    "south": 5991.299999999439,
+    "baseY": 24,
+    "triangles": 1718
+  },
+  {
+    "id": "jamsil-stadium",
+    "name": "잠실올림픽주경기장",
+    "file": "h_16_11.bin",
+    "east": 8364.903684771687,
+    "south": 5614.0699999995295,
+    "baseY": 42.5,
+    "triangles": 988
+  },
+  {
+    "id": "coex",
+    "name": "코엑스, 트레이드타워",
+    "file": "h_14_12.bin",
+    "east": 7244.288950630826,
+    "south": 6157.724999999445,
+    "baseY": 30.8,
+    "triangles": 1036
+  },
+  {
+    "id": "sac",
+    "name": "예술의전당",
+    "file": "h_5_19.bin",
+    "east": 2982.4234656672857,
+    "south": 9697.029999999473,
+    "baseY": 76.6,
+    "triangles": 632
+  },
+  {
+    "id": "tower-palace",
+    "name": "도곡 타워팰리스 3차 G동",
+    "file": "h_13_17.bin",
+    "east": 6605.979739072525,
+    "south": 8805.65770000003,
+    "baseY": 9.64,
+    "triangles": 1480
+  },
+  {
+    "id": "sebit",
+    "name": "세빛섬",
+    "file": "h_3_12.bin",
+    "east": 1526.5066850906057,
+    "south": 6035.680000000124,
+    "baseY": 5.5,
+    "triangles": 520
+  },
+  {
+    "id": "dmc-mbc",
+    "name": "상암 DMC 누리꿈스퀘어, MBC 신사옥",
+    "file": "h_-16_-4.bin",
+    "east": -7726.065048929623,
+    "south": -1614.6553499999304,
+    "baseY": 11.48,
+    "triangles": 970
+  },
+  {
+    "id": "worldcup",
+    "name": "서울월드컵경기장",
+    "file": "h_-15_-1.bin",
+    "east": -7120.7566177317685,
+    "south": -199.7100000003229,
+    "baseY": 15.2,
+    "triangles": 716
+  },
+  {
+    "id": "dokripmun",
+    "name": "독립문",
+    "file": "h_-4_-2.bin",
+    "east": -1629.4797082982873,
+    "south": -654.826899999885,
+    "baseY": 53.7,
+    "triangles": 2508
+  },
+  {
+    "id": "eunpyeong-hanok",
+    "name": "은평한옥마을 삼각산금암미술관, 진관사 일주문",
+    "file": "h_-7_-17.bin",
+    "east": -3497.7297686102925,
+    "south": -8267.993999999966,
+    "baseY": 66.88,
+    "triangles": 2732
+  },
+  {
+    "id": "hyperion",
+    "name": "목동 현대하이페리온",
+    "file": "h_-19_8.bin",
+    "east": -9101.244626220452,
+    "south": 4384.078299999661,
+    "baseY": 4.73,
+    "triangles": 620
+  },
+  {
+    "id": "gocheok-dome",
+    "name": "고척스카이돔",
+    "file": "h_-20_15.bin",
+    "east": -9790.113856885066,
+    "south": 7578.328799999745,
+    "baseY": 12,
+    "triangles": 4144
+  },
+  {
+    "id": "botanic-greenhouse",
+    "name": "서울식물원 온실",
+    "file": "h_-26_-1.bin",
+    "east": -12615.65125977243,
+    "south": -320.0907499999044,
+    "baseY": 7.91,
+    "triangles": 12280
+  },
+  {
+    "id": "dream-forest-tower",
+    "name": "북서울꿈의숲 전망대",
+    "file": "h_10_-12.bin",
+    "east": 5351.941261664397,
+    "south": -5948.340160000372,
+    "baseY": 72.2,
+    "triangles": 1432
+  },
+  {
+    "id": "wangsimni-station",
+    "name": "왕십리역",
+    "file": "h_10_1.bin",
+    "east": 5349.832388266883,
+    "south": 575.83049999988,
+    "baseY": 21.6,
+    "triangles": 4430
+  },
+  {
+    "id": "seoul-forest",
+    "name": "서울숲 거울연못,보행교",
+    "file": "h_10_4.bin",
+    "east": 5244.829905304566,
+    "south": 2454.214000000114,
+    "baseY": 17.96,
+    "triangles": 6242
+  },
+  {
+    "id": "seongsu-towers",
+    "name": "성수 아크로서울포레스트, 갤러리아포레",
+    "file": "h_11_4.bin",
+    "east": 5798.960655729416,
+    "south": 2426.4764999999816,
+    "baseY": 19.42,
+    "triangles": 1940
+  }
+]

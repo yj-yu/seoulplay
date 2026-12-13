@@ -45,13 +45,23 @@ struct Controls
     double gas = 0, turn = 0, view = 0;
     bool boost = false, brake = false;
 };
+struct Surface
+{
+    virtual ~Surface() = default;
+    virtual bool clear(Pos p, double radius, bool buildingsOnly) const = 0;
+    virtual double elevation(Pos p) const = 0;
+    virtual bool offRoad(Pos p) const = 0;
+};
 struct City
 {
+    const Surface* surface = nullptr;
     std::vector<Box> blocks;
     std::vector<Pos> poles;
     Box boundary{-263, -194, 209, 137};
     bool clear(Pos p, double r, bool buildingsOnly = false) const
     {
+        if (surface)
+            return surface->clear(p, r, buildingsOnly);
         if (p.x < boundary.x0 + r || p.y < boundary.y0 + r || p.x > boundary.x1 - r || p.y > boundary.y1 - r)
             return false;
         for (const Box& b : blocks)
@@ -69,6 +79,8 @@ struct City
     }
     double height(Pos p) const
     {
+        if (surface)
+            return surface->elevation(p);
         for (const Box& b : blocks)
             if (p.x > b.x0 - 4 && p.x < b.x1 + 4 && p.y > b.y0 - 4 && p.y < b.y1 + 4)
                 return .15;
@@ -246,7 +258,7 @@ struct Run
         const double throttle = (c.gas * velocity < 0 ? 24. : 11.) * c.gas + (boosting ? 18. : 0.);
         velocity += dt * (c.brake ? 0. : throttle);
         double drag = (.03 + .0048 * speed) * speed + (c.brake ? 16. : (c.gas == 0 ? 2. : 0.));
-        if (map.height(car) > 0)
+        if (map.surface ? map.surface->offRoad(car) : map.height(car) > 0)
             drag += speed * 1.4;
         velocity = std::copysign(std::max(0., std::abs(velocity) - dt * drag), velocity);
         velocity = std::clamp(velocity, -9., boosting ? 56. : 47.);

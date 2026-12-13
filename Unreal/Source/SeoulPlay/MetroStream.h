@@ -1,0 +1,196 @@
+#pragma once
+#include "Metro.h"
+#include "Async/Async.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include <set>
+
+// File reads, triangulation buffer expansion and footprint decoding never touch
+// UObjects on the worker. Commit one completed tile per frame on the game thread.
+struct FSeoulStream
+{
+    using Key = Metro::Key;
+    using Result = std::shared_ptr<Metro::Tile>;
+    Metro::Surface World;
+    std::map<Key, UProceduralMeshComponent*> Components;
+    std::map<Key, TFuture<Result>> Jobs;
+    std::set<Key> Missing;
+    Key Center{0, 0};
+    static constexpr int Radius = 4;
+    static Result Read(Key K)
+    {
+        const std::string Name = Metro::filename(K);
+        const FString Path = FPaths::ProjectContentDir() / TEXT("Seoul/Metro") / UTF8_TO_TCHAR(Name.c_str());
+        TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path));
+        if (!Reader || Reader->TotalSize() < 264)
+            return {};
+        TArray<uint8> Bytes;
+        Bytes.SetNumUninitialized(264);
+        Reader->Serialize(Bytes.GetData(), 264);
+        Metro::Reader Index{Bytes.GetData(), 264, size_t(4 + 4 * Metro::index(K))};
+        const auto Start = Index.dword(), End = Index.dword();
+        if (Reader->IsError() || Start < 264 || End <= Start || End > Reader->TotalSize() ||
+            End - Start > 2097152)
+            return {};
+        // Rebase just this table entry into the in-memory slice.
+        const uint32 First = 264, Last = 264 + End - Start;
+        Bytes.SetNumUninitialized(Last);
+        uint8* Entry = Bytes.GetData() + 4 + Metro::index(K) * 4;
+        FMemory::Memcpy(Entry, &First, 4);
+        FMemory::Memcpy(Entry + 4, &Last, 4);
+        Reader->Seek(Start);
+        Reader->Serialize(Bytes.GetData() + 264, End - Start);
+        auto T = std::make_shared<Metro::Tile>();
+        if (Reader->IsError() || !T->read(K, Bytes.GetData(), Bytes.Num()))
+            return {};
+        static const TArray<uint8> Trees = []() {
+            TArray<uint8> Grid;
+            FFileHelper::LoadFileToArray(Grid, *(FPaths::ProjectContentDir() / TEXT("Seoul/Metro/trees.grid")));
+            return Grid;
+        }();
+        T->greenery(Trees.GetData(), Trees.Num());
+        TArray<uint8> Hero;
+        const FString File =
+            FPaths::ProjectContentDir() / FString::Printf(TEXT("Seoul/Metro/h_%d_%d.bin"), K.first, K.second);
+        if (IFileManager::Get().FileExists(*File))
+        {
+            if (!FFileHelper::LoadFileToArray(Hero, *File) || !T->landmark(Hero.GetData(), Hero.Num()))
+                return {};
+        }
+        return T;
+    }
+    void Add(AActor* Host, const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Mats, Result Data)
+    {
+        const Key K = Data->key;
+        if (Components.count(K))
+            return;
+        auto* Part = NewObject<UProceduralMeshComponent>(Host);
+        Part->SetupAttachment(Host->GetRootComponent());
+        Part->SetRelativeLocation(FVector(-Data->south * 100, Data->east * 100, 0));
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetCanEverAffectNavigation(false);
+        Part->bUseAsyncCooking = true;
+        for (int32 Layer = 0; Layer < Metro::Count; ++Layer)
+        {
+            auto& Geo = Data->meshes[Layer];
+            if (Geo.indices.empty())
+                continue;
+            const int32 N = static_cast<int32>(Geo.vertices.size());
+            TArray<FVector> Points, Normals;
+            TArray<int32> Faces;
+            TArray<FColor> Colors;
+            TArray<FVector2D> UV;
+            TArray<FProcMeshTangent> Tangents;
+            Points.Reserve(N);
+            Normals.Init(FVector::ZeroVector, N);
+            Colors.Reserve(N);
+            UV.Reserve(N);
+            Faces.Reserve(static_cast<int32>(Geo.indices.size()));
+            for (const auto& V : Geo.vertices)
+            {
+                Points.Emplace(-V.p.z * 100, V.p.x * 100, V.p.h * 100);
+                Colors.Add(
+                    FLinearColor::FromSRGBColor(FColor(uint8(V.rgb >> 16), uint8(V.rgb >> 8), uint8(V.rgb)))
+                        .ToFColor(false));
+                UV.Emplace(V.u, V.v);
+            }
+            for (size_t J = 0; J < Geo.indices.size(); J += 3)
+            {
+                const int32 A = Geo.indices[J], B = Geo.indices[J + 1], C = Geo.indices[J + 2];
+                FVector Normal = FVector::CrossProduct(Points[B] - Points[A], Points[C] - Points[A]);
+                if (!Normal.Normalize())
+                    continue;
+                Normals[A] += Normal;
+                Normals[B] += Normal;
+                Normals[C] += Normal;
+                Faces.Add(A);
+                Faces.Add(C);
+                Faces.Add(B);
+            }
+            for (FVector& Normal : Normals)
+            {
+                if (!Normal.Normalize())
+                    Normal = FVector::UpVector;
+                const FVector Axis = FMath::Abs(Normal.Z) > .9 ? FVector::RightVector : FVector::UpVector;
+                Tangents.Emplace(FVector::CrossProduct(Axis, Normal).GetSafeNormal(), false);
+            }
+            Part->CreateMeshSection(Layer, Points, Faces, Normals, UV, Colors, Tangents, false);
+            Part->SetMaterial(Layer, Mats[Layer]);
+            Geo = Metro::Mesh{};
+        }
+        Host->AddInstanceComponent(Part);
+        Part->RegisterComponent();
+        Components.emplace(K, Part);
+        World.tiles.emplace(K, Data);
+    }
+    int Range(Key K) const
+    {
+        return std::max(std::abs(K.first - Center.first), std::abs(K.second - Center.second));
+    }
+    void Retire()
+    {
+        for (auto It = Components.begin(); It != Components.end();)
+        {
+            if (Range(It->first) > Radius)
+            {
+                It->second->DestroyComponent();
+                World.tiles.erase(It->first);
+                It = Components.erase(It);
+            }
+            else
+                ++It;
+        }
+    }
+    bool Jump(int Site, AActor* Host, const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Mats,
+              AfterRain::Run& Sim)
+    {
+        const auto& S = Metro::sites[Site];
+        auto P = Metro::position(S.lat, S.lon);
+        Center = Metro::tileOf(P);
+        Retire();
+        // A fixed 3x3 landing zone gives collision data before controls are enabled.
+        for (int I = -1; I <= 1; I++)
+            for (int J = -1; J <= 1; J++)
+            {
+                Key K{Center.first + I, Center.second + J};
+                if (!World.find(K))
+                {
+                    auto T = Read(K);
+                    if (!T)
+                        return false;
+                    Add(Host, Mats, T);
+                }
+            }
+        return World.spawn(P, Sim);
+    }
+    void Pump(AfterRain::Pos P, AActor* Host, const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Mats)
+    {
+        Center = Metro::tileOf(P);
+        Retire();
+        for (auto It = Jobs.begin(); It != Jobs.end(); ++It)
+        {
+            if (!It->second.IsReady())
+                continue;
+            auto Data = It->second.Get();
+            if (!Data)
+                Missing.insert(It->first);
+            else if (Range(It->first) <= Radius)
+                Add(Host, Mats, Data);
+            Jobs.erase(It);
+            break;
+        }
+        for (int D = 0; D <= Radius && Jobs.size() < 3; D++)
+        {
+            for (int I = -D; I <= D && Jobs.size() < 3; I++)
+                for (int J = -D; J <= D && Jobs.size() < 3; J++)
+                {
+                    Key K{Center.first + I, Center.second + J};
+                    if (Range(K) != D || Components.count(K) || Jobs.count(K) || Missing.count(K))
+                        continue;
+                    Jobs.emplace(K, Async(EAsyncExecution::ThreadPool, [K]() { return Read(K); }));
+                }
+        }
+    }
+};

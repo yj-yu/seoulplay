@@ -1,80 +1,88 @@
-# 비 온 뒤의 서울 · 을지로
+# SeoulPlay · 서울 자유 이동
 
-[웹 게임](../README.md)과 별도로 만든 **Unreal Engine 5.6용 C++ 프로토타입**입니다. 비가 그친 뒤 충무로 사진관에서 필름을 받아 수표로의 을지로극장으로 가져가는 짧은 임무가 있습니다. 을지로 일대 교차로 간격을 참고한 가상의 12개 블록입니다.
+**Windows PC용 Unreal Engine 5.6 소스 프로젝트입니다.** 광화문에서 시작해 25개 구를 둘러봅니다. T로 맑은 낮, 노을, 비를 전환합니다. M을 누르면 현재 위치와 이동할 구를 표시합니다.
 
-![충무로 사진관 근처의 쿠페와 배달원. Blender Cycles 렌더](../docs/ue-cycles.jpg)
+![남산서울타워와 도심](../docs/metro-namsan-0.jpg)
 
-위 그림은 **Blender Cycles에서 렌더링한 제작 장면**입니다. 게임에 넘기는 거리, 간판, 쿠페, 배달원 모델을 사용했습니다. Blender에서는 HDR 하늘, 별도 조명, 안개 합성과 AgX를 사용합니다. 엔진에는 Lumen, 가상 섀도 맵, TSR, 대기와 안개, 별도의 재질 구성을 지정했습니다. 두 렌더러의 조명과 반사는 다릅니다.
+이 문서의 이미지는 게임과 같은 C++ 지형 생성기와 메시 데이터를 별도 OpenGL 도구로 렌더링했습니다. 라이팅과 후처리는 도구별로 다릅니다. 제작 환경에 UE 에디터가 없어 Unreal 모듈 컴파일, 재질 임포트, 화면, 조작, 성능 및 패키징은 아직 검증하지 못했습니다. 실행 파일은 포함하지 않습니다.
 
-## 확인한 범위
+## Windows에서 실행
 
-- Blender에서 FBX 48개를 다시 읽어 재질 슬롯과 UV를 검사했습니다. 쿠페 크기, 번호판 방향, 상점 폭과 원점도 검사했습니다.
-- 거리 배치 3,158건과 출입 지점을 검사하고, 실제 게임에서 쓸 C++ 주행 코드를 Linux에서 독립 실행했습니다. 키 입력에 해당하는 값으로 필름 수거부터 주행, 하차와 배달, 보상까지 테스트합니다.
-- 제작 환경에 Unreal Editor가 없어 **UE 모듈 빌드, 에디터 임포트, 실제 플레이와 패키징은 검증 전**입니다. 이 저장소에는 Windows 실행 파일이 없습니다. 화면 품질과 프레임 속도는 아직 알 수 없습니다.
-- 현재는 단일 지역과 반복 가능한 임무 하나입니다. 보행 애니메이션은 분할 메시를 관절별로 움직이며, 충돌과 주행은 간소화한 수치 모델입니다. 행인은 배경 모델이고 버스 3대가 정해진 차선을 이동합니다. 웹판의 전체 이야기, 음향과 진행도 저장은 포함하지 않습니다.
-
-## Windows에서 빌드
-
-Unreal Engine 5.6, Visual Studio 2022의 C++ 게임 개발 도구와 Windows SDK가 필요합니다. 목표 환경은 DX12와 Shader Model 6을 지원하는 Windows PC입니다. 상위의 `assets` 폴더에서 공용 재질을 가져오므로 저장소 전체를 사용합니다. 배포된 FBX와 이미지로 시작할 때는 Blender, Node.js, fal 키가 필요 없습니다.
-
-저장소 루트의 PowerShell에서 다음 명령을 사용합니다.
+저장소 전체, UE 5.6, Visual Studio 2022의 C++ 게임 개발 도구, Windows SDK, DX12와 Shader Model 6을 지원하는 GPU가 필요합니다. 지도와 FBX가 들어 있어서 원본 서울월드 저장소, API 키나 Blender 없이 빌드할 수 있습니다. 저장소 루트에서 PowerShell로 실행합니다.
 
 ```powershell
 .\Unreal\Build.ps1 -Play
 ```
 
-기본 엔진 경로는 `C:\Program Files\Epic Games\UE_5.6`입니다. 설치 위치가 다르면 `-EngineRoot "D:\Epic\UE_5.6"`을 덧붙입니다. 스크립트가 에디터 모듈을 빌드하고 Python 커맨들릿으로 재질과 메시를 `Content/Baked`에 생성합니다. 재실행하면 생성 폴더의 같은 이름 에셋을 덮어씁니다. 로그는 `Unreal/Saved/Logs/SeoulPlay.log`에 남습니다.
+- 기본 엔진 경로는 `C:\Program Files\Epic Games\UE_5.6`입니다. 다른 설치 경로는 `-EngineRoot "D:\Epic\UE_5.6"`으로 지정합니다.
+- 스크립트는 빌드 전에 지도 팩 SHA-256을 검사합니다. 에디터 모듈을 빌드하고 Python 커맨들릿으로 재질과 메시를 `Content/Baked`에 생성합니다. 이 폴더 안의 같은 이름 에셋은 재생성됩니다. 로그는 `Saved/Logs/SeoulPlay.log`에 있습니다.
+- 에디터의 Entry 맵은 비어 있습니다. 지형은 Play 시점에 생성합니다. `-Package`는 Windows Development 패키징을 시도합니다. 출력 위치는 `Saved/WindowsBuild`입니다.
+- `-Play -Episode`로 [기존 을지로 필름 배달](Episode.md)을 엽니다. 패키지에서는 실행 파일에 `-Episode`를 전달합니다. 에피소드의 직선화된 거리와 서울 모드의 실제 도로 좌표는 별도입니다.
 
-- `-Play`는 임포트 후 게임 창을 엽니다. 에디터에서 직접 열 경우 기본 Entry 맵은 비어 있습니다. Play 시점에 `Content/Seoul/City.json`을 읽어 거리를 생성합니다.
-- `-Package`는 임포트 후 Windows Development 패키징을 시도합니다. 출력 위치는 `Unreal/Saved/WindowsBuild`입니다.
-- 먼저 사진관 앞에서 상호작용할 수 있는지, 간판이 좌우로 뒤집히지 않았는지, 전조등과 노면 반사가 보이는지 확인합니다. 패키지에서도 동일한 거리와 조명이 나타나는지, 코너에서 카메라가 끊기지 않는지 확인해야 합니다.
+## 조작
 
-## 조작과 첫 임무
-
-| 입력 | 기능 |
+| 키 | 동작 |
 | --- | --- |
-| WASD, 마우스 | 걷기와 시선 이동, 운전 중 가감속과 조향 |
-| F | 필름 수령, 승하차, 필름 전달 |
-| 왼쪽 Shift | 달리기, 가속 중 부스트 |
-| Space | 제동 |
-| C, H | 시점 전환, HUD 표시 전환 |
-| R | 캐릭터와 차를 출발점으로 복귀시키고 현재 배달 초기화 |
+| WASD, 마우스 | 운전, 보행, 시선 조절 |
+| F | 차 가까이에서 탑승, 감속 후 하차 |
+| 왼쪽 Shift, Space | 부스트 또는 달리기, 차량 제동 |
+| M | 서울 지도. 구를 클릭하거나 방향키로 고른 다음 Enter로 이동. M으로 취소 |
+| 1~9 | 광화문, 을지로3가, 한남대교, 강남, 여의도, 홍대, 잠실, 성수, 동대문 |
+| V, Q, E | 항공 카메라 전환, 하강, 상승. 다시 V를 누르면 캐릭터로 복귀 |
+| T | 맑은 낮, 노을, 비 순으로 전환 |
+| C, H, R | 시점 전환, HUD 표시 전환, 마지막 선택 지역 재시작 |
 
-연두색 목표를 따라 사진관 앞에서 F를 누르고 파란 쿠페로 돌아옵니다. 차에 타면 시간이 흐릅니다. 을지로3가 교차로에서 좌회전해 서쪽으로 달린 뒤 수표로에서 남쪽으로 꺾습니다. 극장 앞에 정차하고 F로 내려 극장 앞에서 다시 F를 누르면 35,000원을 받습니다. HUD 안내 문구는 영어입니다.
+![한강과 한남대교](../docs/metro-water-0.jpg)
 
-![충무로 사진관 앞의 쿠페. Blender Cycles 렌더](../docs/ue-front.jpg)
+## 축척과 데이터
 
-## 주행 장면
+서울월드의 시청 부근 원점(37.5665° N, 126.978° E)과 미터 좌표를 유지했습니다. 원본의 동쪽 x와 남쪽 z를 UE의 북쪽 X와 동쪽 Y로 변환합니다. 높이는 Z입니다. 1m를 UE 100cm로 배치합니다. 원본의 고정 위경도 환산 계수를 사용하므로 지역에 따라 실제 측지 거리와 약간 다릅니다.
 
-C++에서 기록한 경로를 따라가는 Blender 카메라의 202, 351, 905번째 프레임입니다. 좌회전, 을지로 직선 구간과 수표로 진입을 보여줍니다.
+- 서울 25개 구에서 원본 지물 타일 2,622개와 1km 지형 타일 869개를 사용합니다. 지형은 10m 표본 간격입니다. 주변부를 포함하는 500m 셀 3,476개를 68개 파일에 담습니다. 이 셀의 합계 면적은 행정구역 면적과 다릅니다.
+- 일반 건물 659,557개 중 90,379개에 원본 높이 추정 표시가 있습니다. 표시가 없는 건물도 층수 환산 등 오차가 가능합니다. 타일과 원본 건물 번호를 남겨 개별 교체가 가능합니다.
+- 지형이 없는 원본 타일 2개와 삼각형을 구성할 수 없는 외곽선 966개를 제외했습니다. 색인과 건수가 다른 2개 타일은 실제 레코드를 따릅니다. [변환 내역](Content/Seoul/Metro/index.json)에 사유와 ID가 있습니다.
+- 차도와 보행로 등을 합한 원본 선형 레코드는 193,113개입니다. 중복 구간을 포함할 수 있습니다. 한강 교량 27개 프로필 중 서울 지형 범위에서 도로 상판으로 생성한 것은 22곳입니다. 전용 철교 4곳은 분리하고 지형 밖 팔당대교는 주행 대상에서 제외했습니다. 상판 높이, 램프와 교각은 추정입니다.
+- [랜드마크 41개](Content/Seoul/Metro/landmarks.json)는 원본 생성기로 만들어 별도 파일에 배치했습니다. 왕십리역은 지형 표본에서 높이를 가져옵니다. 일반 외벽, 지붕 시설, 차선과 수목 위치는 절차적으로 표현했습니다. 수종은 서울시 가로수 격자, 산림은 토지 피복을 참고했습니다.
+- [출처 및 라이선스](Content/Seoul/Attribution.txt)에 KoreaWorld RPG, © OpenStreetMap contributors, Overture Maps, 국토교통부, 행정안전부, 서울시, ESA 등 원자료를 정리했습니다. 변환된 지리 데이터베이스는 ODbL 1.0으로 제공합니다.
 
-![Blender 주행 구도 세 장](../docs/ue-chase.jpg)
+## 엔진 구성과 한계
 
-## 제작 파일과 테스트
+`Metro.h`에서 지형과 거리 메시, 건물 외곽 충돌 및 주행 표면을 만듭니다. `MetroStream.h`는 시작 지점의 3×3 셀을 먼저 생성합니다. 주변 최대 9×9 셀까지 백그라운드 작업 3개로 읽고, 게임 스레드에서 프레임마다 최대 한 셀을 추가합니다. 범위를 벗어난 지형은 내립니다. 이동 중 로딩 속도와 프레임 지연은 실제 PC에서 측정해야 합니다.
 
-아래 명령은 `Unreal` 디렉터리 기준입니다. Linux의 Python 3, g++과 Blender 4.3에서 검사했습니다.
+UE에서는 Procedural Mesh Component, 동적 하늘, 방향광, 안개와 노면 거칠기 변화를 사용합니다. 비는 화면에 그리는 빗줄기 효과입니다. 서울 모드는 자유 이동 기반입니다. 교통 AI, 실내, 모든 건물의 정밀 외벽, 랜드마크별 충돌, 교통 규칙과 입체 교차로의 층별 경로 선택은 완성 전입니다. 고가 아래로 진입하면 높이가 바뀌거나 일부 경사로에서 도로가 지면과 겹칠 수 있습니다. 실제 길 안내에는 사용할 수 없습니다.
+
+![해 질 무렵의 잠실](../docs/metro-jamsil-1.jpg)
+
+## 엔진 밖 테스트
+
+`Unreal` 디렉터리에서 Python 3 및 g++로 실행합니다.
 
 ```sh
-python3 Tests/check.py --replay
-blender -b -t 2 --python-exit-code 1 -P Tests/roundtrip.py
+python3 Tests/metro_check.py --sanitize
+python3 Tests/check.py
 ```
 
-`--replay`는 운전 구간을 60Hz로 기록한 `Tools/_work/chase.csv`를 추가합니다. 출발과 정차 사이의 차량 위치, 조향, 바퀴 회전과 버스 좌표가 들어갑니다.
+지도 팩과 랜드마크를 전부 읽고 메시 인덱스와 유한 좌표, 타일 경계 6,798개의 높이 및 토지 피복을 확인합니다. 25개 구의 기준점과 9개 빠른 이동 지점에서 도로 선택, 출발, 제동, 하차, 재탑승을 검사합니다. 같은 주행 코드로 한남대교 상판 중앙 610m를 주행합니다. 서울 전역 모든 도로가 이어진다는 보증은 아닙니다.
 
-원본 장면을 재생성하려면 먼저 저장소 루트에서 `npm ci`를 실행한 뒤 `Unreal`에서 다음 명령을 사용합니다. `export`는 저장소의 FBX, 재질 목록과 도시 데이터를 다시 만듭니다.
+OpenGL 검사용 이미지에는 ModernGL, NumPy, Pillow, EGL이 필요합니다. 다음은 남산 구도를 만드는 예입니다.
 
 ```sh
-node Tools/geometry.mjs
-blender -b -t 4 --python-exit-code 1 -P Tools/seoul.py -- export
-blender -b -t 4 --python-exit-code 1 -P Tools/seoul.py -- render final save
-blender -b -t 4 --python-exit-code 1 -P Tools/seoul.py -- render reverse final
-blender -b -t 4 --python-exit-code 1 -P Tools/chase.py
-blender -b -t 4 --python-exit-code 1 -P Tests/replay.py
+g++ -std=c++20 -O2 -I Source/SeoulPlay Tests/dump.cpp -o /tmp/metro-dump
+/tmp/metro-dump 0 1 5 /tmp/civic.bin
+python3 Tests/preview.py /tmp/civic.bin namsan 0 /tmp/namsan.jpg 1920
 ```
 
-- FBX는 Blender 4.3에서 만들었습니다. 최종 렌더와 애니메이션은 CPU 노이즈 제거를 지원하는 `bpy` 5.3.1에서 실행했습니다. 해당 환경에서는 `python3 Tools/seoul.py render final save`처럼 호출할 수도 있습니다. 노이즈 제거 기능이 없는 빌드에서는 렌더 명령에 `no-denoise`를 추가합니다.
-- `Tools/_work`에 정방향과 반대편 PNG, 텍스처를 포함한 `AfterRain.blend`가 생깁니다. `Tools/chase.py`는 이 장면과 앞서 기록한 CSV로 30fps의 편집 가능한 주행 장면 `SeoulPlay-Chase.blend`를 만듭니다. 카메라는 추적 구도용으로 별도 연출했습니다. 이 파일의 30fps는 타임라인 설정입니다.
-- 간판과 포스터는 직접 조판한 PNG입니다. 수정할 때만 Pillow와 Noto Sans CJK Bold를 준비해 `python3 Tools/atlas.py`를 실행합니다. 환경 변수 `SEOUL_FONT`와 `SEOUL_FONT_INDEX`로 글꼴과 인덱스를 지정할 수 있습니다.
-- `Tools/poster.py`는 선택 사항입니다. 기본 실행은 프롬프트만 출력합니다. `--apply`는 지정한 로컬 이미지를 포스터에 씁니다. `--generate-paid`와 환경 변수 `FAL_KEY`를 함께 제공하는 경우에만 fal에 유료 요청을 보냅니다. 기본 장면 제작에는 사용하지 않았습니다.
+## 원본 데이터로 재생성
 
-도로 간격은 Overture Maps와 © OpenStreetMap contributors 자료를 바탕으로 했습니다. [출처, ODbL 및 공용 텍스처 라이선스](../NOTICE.txt)를 참조하세요.
+제작자용 절차입니다. 원본 저장소는 [9ddefa08](https://github.com/yj-yu/koreaworld-rpg/tree/9ddefa089653f4688212ea89f2d37bea2f646f27)로 고정합니다. Node.js 22 이상, Python 3, NumPy, Pillow, Noto Sans CJK Bold가 필요합니다. 글꼴은 `SEOUL_FONT`와 `SEOUL_FONT_INDEX`로 바꿀 수 있습니다. 저장소 루트에서 `npm ci`를 실행한 뒤 `Unreal`로 이동합니다. 다음 명령은 지도 팩과 텍스처를 다시 씁니다.
+
+```sh
+git clone --filter=blob:none --no-checkout https://github.com/yj-yu/koreaworld-rpg.git /tmp/seoul-source
+git -C /tmp/seoul-source sparse-checkout set --no-cone '/public/chunks/c_*.bin' '/public/chunks/height_*.bin' '/public/chunks/manifest.json' '/public/data/han-river.json' '/public/data/seoul-street-trees.bin' '/public/data/landmarks-meta.json' '/public/data/world-static.json' '/src/chunk-decode.js' '/src/han-geo.js' '/src/landmarks/' '/src/districts.js' '/package.json'
+git -C /tmp/seoul-source checkout --detach 9ddefa089653f4688212ea89f2d37bea2f646f27
+node Tools/bake_metro.mjs /tmp/seoul-source
+node Tools/landmarks.mjs /tmp/seoul-source
+python3 Tools/atlas_metro.py /tmp/seoul-source
+python3 Tools/facades.py
+python3 Tests/metro_check.py
+```

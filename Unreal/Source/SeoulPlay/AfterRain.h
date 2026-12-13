@@ -7,6 +7,12 @@
 #include "StreetSim.h"
 #include "AfterRain.generated.h"
 
+struct FSeoulStream;
+class UMaterialInstanceDynamic;
+class UTexture2D;
+class UDirectionalLightComponent;
+class USkyLightComponent;
+class UExponentialHeightFogComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -32,6 +38,22 @@ class ARainPawn : public APawn
     FString Failure;
     double Look = 0;
     bool HideUI = false;
+    TSharedPtr<FSeoulStream> Stream;
+    int32 Site = 0, Weather = 0;
+    double Rain = 0, Golden = 0;
+    bool Flying = false;
+    bool MapOpen = false;
+    int32 Destination = 9;
+    UPROPERTY() TObjectPtr<UTexture2D> Atlas;
+    void MapControls(APlayerController* PC);
+    AfterRain::Pos Drone;
+    double Altitude = 0;
+    UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Surfaces;
+    UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
+    UPROPERTY() TObjectPtr<USkyLightComponent> Fill;
+    UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> Mist;
+    void Climate(float Delta);
+    void Travel(int32 Target);
 
   private:
     double Pitch = .137, Hold = 0;
