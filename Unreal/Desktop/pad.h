@@ -47,6 +47,8 @@ struct Pad
         }
         if (game.board)
         {
+            if (event.button == SDL_CONTROLLER_BUTTON_Y)
+                return SDLK_TAB;
             switch (event.button)
             {
             case SDL_CONTROLLER_BUTTON_A:

@@ -525,6 +525,33 @@ struct HUD
         box(x, y, 1124, 638, 0x0a1420ff);
         box(x, y, 1124, 4, lime);
         badge(x + 34, y + 30);
+        if (g.echo.open)
+        {
+            auto p = g.echo.page();
+            text("서진    /    기억 복원 서비스", x + 1086, y + 27, 20, muted, 1);
+            text("개인 수신함     /     06:00", x + 60, y + 91, 17, cyan);
+            text("아버지는 아직 살아 있다", x + 60, y + 129, 34, white);
+            text(p.sender, x + 60, y + 207, 18, amber);
+            text(p.first, x + 60, y + 247, 21);
+            text(p.second, x + 60, y + 283, 21);
+            box(x + 60, y + 343, 998, 105, 0x142638ff, 9);
+            text(p.reply ? "기억 복원 서비스    /    통화 기록" : "기억 복원 서비스    /    계약 종료", x + 83,
+                 y + 360, 16, cyan);
+            text(p.reply ? p.reply : "남아 있는 통화 기록이 없습니다.", x + 83, y + 397, 20);
+            if (p.left)
+            {
+                text(print("1    %s", p.left), x + 64, y + 491, 20, lime);
+                text(print("2    %s", p.right), x + 570, y + 491, 20, lime);
+            }
+            else
+                text(g.echo.pending() ? "레이스를 완주하거나 주민 의뢰를 마치면 답장이 도착합니다."
+                                      : "대화가 끝났습니다.",
+                     x + 64, y + 491, 19, muted);
+            text("TAB    사건 기록으로", x + 64, y + 574, 17, muted);
+            if (p.left)
+                text("선택 즉시 저장됩니다", x + 1056, y + 574, 17, amber, 1);
+            return;
+        }
         if (g.linked())
         {
             text("03:17   /   청람회 서버", x + 285, y + 15, 17, amber);
@@ -605,6 +632,13 @@ struct HUD
         if (job.delivered && job.story)
             text(print("증거 확보   +%d KRW", job.fee), l + 116, y + 580, 15, lime);
         text("B    닫기", l, y + 580, 17, muted);
+        box(x + 32, y + 558, 510, 49, dark, 6);
+        text("TAB   /   아버지는 아직 살아 있다", x + 46, y + 572, 18, white);
+        text(g.echo.pending()    ? "답장 대기"
+             : g.echo.state >= 5 ? "보관함"
+                                 : "새 메시지",
+             x + 521, y + 572, 17, cyan, 1);
+
         text(print("%lld KRW", (long long)job.balance), x + 1080, y + 580, 18, amber, 1);
     }
     void navigate(const Game& g)
@@ -894,6 +928,11 @@ struct HUD
         {
             box(width * .5 - 217, height - 70, 434, 37, 0x08131ee2, 7);
             text("WASD   운전     SHIFT   부스트     ESC   메뉴", width * .5, height - 61, 18, white, .5);
+        }
+        if (g.echo.notice > 0)
+        {
+            box(width * .5 - 179, height - 153, 358, 44, dark, 6);
+            text("B   /   TAB     서진의 답장이 도착했습니다", width * .5, height - 141, 17, cyan, .5);
         }
         radar(g);
         if (s.driving && !g.flying)

@@ -1,9 +1,14 @@
-SEOULPLAY 2035    /    CITY SPRINT       PC  ·  Alpha 07
+SEOULPLAY 2035    /    CITY SPRINT       PC  ·  Alpha 08
 
 Windows 10 / 11 x64와 OpenGL 3.3 이상을 지원하는 그래픽 드라이버가 필요합니다.
 ZIP 파일을 먼저 모두 풀고 SeoulPlay.exe를 실행하세요. SDL2.dll과 Desktop, Content 폴더를
 실행 파일과 함께 두세요. 별도 런처나 계정, 인터넷, Unreal Editor는 필요하지 않습니다.
 Linux 빌드는 같은 폴더의 SeoulPlay를 실행하며 SDL2 및 OpenGL 시스템 라이브러리가 필요합니다.
+
+아버지는 아직 살아 있다
+B 다음 Tab으로 개인 수신함을 엽니다. 1 또는 2로 답하면 바로 저장됩니다.
+레이스 완주 또는 주민 의뢰 완료 후 다시 수신함에서 답장을 확인하세요.
+게임패드는 일시 정지 후 Y로 사건 기록, 다시 Y로 수신함, 방향키 좌우로 선택합니다.
 
 새벽 3시 17분
 주거 AI ‘한’이 빈집으로 판정한 집에 누군가 매일 약을 배달합니다.

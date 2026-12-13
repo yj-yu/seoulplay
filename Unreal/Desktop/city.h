@@ -5,6 +5,7 @@
 #include "Rival.h"
 #include "Signs.h"
 #include "requests.h"
+#include "echo.h"
 #include "PhoneHud.h"
 #include <future>
 #include <set>
@@ -149,6 +150,7 @@ struct Game
     Flow flow;
     Sidewalk street;
     Request request;
+    Echo echo;
     int helped = 0;
     int receipts = 0;
     static int evidence(int kind)
@@ -217,6 +219,7 @@ struct Game
     {
         if (tileOf(sim.car) == Neon::key)
             travel(3);
+        echo.open = false;
         paused = board = true;
         preview.clear();
         const auto& b = dispatch.book;
@@ -271,7 +274,7 @@ struct Game
         out << garage.owned << " " << garage.medals << "\n";
         auto& b = dispatch.book;
         out << b.done << " " << b.choices << " " << b.press << "\n";
-        out << helped << " " << race.best[Neon::id] << " " << receipts << "\n";
+        out << helped << " " << race.best[Neon::id] << " " << receipts << " " << echo.state << "\n";
     }
     void read()
     {
@@ -307,6 +310,8 @@ struct Game
                 race.best[Neon::id] = timeTrial;
             int recovered = 0;
             receipts = (in >> recovered) ? (recovered & 3) : 0;
+            int stage = 0;
+            echo.restore((in >> stage) ? stage : 0);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -317,6 +322,7 @@ struct Game
         dispatch.cancel();
         flow.reset(world);
         request = {};
+        echo.open = false;
         board = flying = paused = map = false;
         touch.open(Phone::Page::Road);
         site = i;
@@ -428,9 +434,11 @@ struct Game
         lean += (std::clamp(sim.slip * .004, -.038, .038) - lean) * (1 - std::exp(-dt * 7.));
         arrived = std::max(0., arrived - dt);
         bool enRoute = dispatch.directions.live();
+        echo.notice = std::max(0., echo.notice - dt);
         bool onRequest = request.active();
         if (request.advance(roads, sim, dispatch, dt, std::abs(old - sim.velocity) > 6))
         {
+            echo.arrive();
             ++helped;
             receipts |= evidence(request.kind);
             site = request.site;
@@ -446,6 +454,7 @@ struct Game
         }
         if (active && race.finished)
         {
+            echo.arrive();
             prize = garage.award(race, dispatch);
             write();
         }

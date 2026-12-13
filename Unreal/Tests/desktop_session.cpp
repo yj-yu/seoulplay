@@ -43,6 +43,26 @@ int main(int argc, char** argv)
         g.read();
         g.travel(3);
         assert(g.save == root / "SeoulPlay" / "SeoulPlay" / "records.txt");
+        for (int a : {1, 2})
+            for (int b : {1, 2})
+            {
+                Echo story;
+                assert(story.choose(a) && story.pending() && !story.choose(b));
+                story.arrive();
+                assert(story.choose(b) && !story.choose(a));
+                Echo saved;
+                saved.restore(story.state);
+                assert(saved.state == 5 + 2 * (a - 1) + b - 1 && !saved.page().left);
+            }
+        press(SDLK_b);
+        press(SDLK_TAB);
+        assert(g.board && g.echo.open);
+        snap("echo");
+        press(SDLK_1);
+        assert(g.echo.pending());
+        press(SDLK_ESCAPE);
+        assert(g.board && !g.echo.open);
+        press(SDLK_b);
         g.city.radius = 2;
         press(SDLK_g);
         snap("pit");
@@ -73,6 +93,12 @@ int main(int argc, char** argv)
                   << " perfect\n";
         assert(g.race.finished && g.prize == 40000 && g.race.perfect > 0 && !g.rival.ahead(g.race, g.sim));
         snap("victory");
+        assert(g.echo.state == 3);
+        press(SDLK_b);
+        press(SDLK_TAB);
+        press(SDLK_2);
+        assert(g.echo.state == 6);
+        press(SDLK_b);
         press(SDLK_g);
         snap("funds");
         auto mouse = [&](Phone::Act a, int id) {
@@ -147,6 +173,7 @@ int main(int argc, char** argv)
         assert(g.board && g.dispatch.book.done == 1);
         Game restored;
         restored.read();
+        assert(restored.echo.state == 6);
         assert(restored.paint == 2 && restored.weather == 3 && restored.garage.medals == 17 &&
                restored.dispatch.balance == 40000 && restored.dispatch.book.done == 1);
         press(SDLK_ESCAPE);

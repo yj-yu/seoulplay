@@ -87,7 +87,17 @@ struct Session
         if (g.board)
         {
             auto& job = g.dispatch;
-            if (code == SDLK_ESCAPE || code == SDLK_b)
+            if (code == SDLK_TAB || (g.echo.open && code == SDLK_ESCAPE))
+            {
+                g.echo.open = !g.echo.open;
+                g.echo.notice = 0;
+            }
+            else if (g.echo.open && code != SDLK_b)
+            {
+                if ((code == SDLK_1 || code == SDLK_2) && g.echo.choose(code == SDLK_1 ? 1 : 2))
+                    g.write();
+            }
+            else if (code == SDLK_ESCAPE || code == SDLK_b)
                 g.board = g.paused = false;
             else if (job.book.decide())
             {
@@ -412,6 +422,11 @@ struct Session
         }
         if (mode == "race" && count == 1 && skip == 0)
             g.race.elapsed = g.rival.clock.elapsed = 0;
+        if (mode == "echo")
+        {
+            key(SDLK_b);
+            key(SDLK_TAB);
+        }
         if (mode == "board")
             key(SDLK_b);
         if (mode == "route" || mode == "routeMap")
