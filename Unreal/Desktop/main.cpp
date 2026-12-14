@@ -43,6 +43,33 @@ struct Session
             hud.book(game);
             return;
         }
+        auto& pair = game.together.photos;
+        if (game.together.open())
+        {
+            if (game.posing())
+            {
+                if (pair.exposing)
+                {
+                    renderer.takePair(game);
+                    if (pair.page == Album::Review)
+                        sound.shutter = 0;
+                }
+                if (game.posing())
+                    renderer.render(game, width, height);
+            }
+            if (pair.page == Album::Lens)
+                hud.pairLens(game, Album::crop(width, height) * hud.width / width);
+            else
+            {
+                BindFramebuffer(GL_FRAMEBUFFER, 0);
+                glViewport(0, 0, width, height);
+                glDisable(GL_DEPTH_TEST);
+                renderer.bindTogether(pair);
+                hud.pairPrint(game);
+                bind(11, renderer.portraits);
+            }
+            return;
+        }
         renderer.render(game, width, height);
         auto& lens = game.lens;
         if (lens.open())
@@ -373,6 +400,47 @@ struct Session
                 std::clamp(l.zoom + (code == SDLK_UP ? 1 : -1), 0, int(std::size(StreetLens::focal)) - 1);
         if (code == SDLK_LEFT || code == SDLK_RIGHT)
             l.ev = std::clamp(l.ev + (code == SDLK_RIGHT ? 1 : -1), -4, 4);
+    }
+    void togetherKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& t = g.together;
+        auto& a = t.photos;
+        bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER;
+        bool back = code == SDLK_ESCAPE || code == SDLK_l;
+        if (a.page == Album::Review)
+        {
+            if (back)
+            {
+                a.page = Album::Lens;
+                a.error = false;
+            }
+            else if (enter)
+                a.keep(g.save, capturing);
+        }
+        else if (back || (enter && a.page == Album::Book))
+        {
+            a.page = Album::Closed;
+            a.exposing = false;
+            g.paused = g.bonds.page == Bonds::Book;
+            cursor();
+        }
+        else if (a.page == Album::Lens && !a.exposing)
+        {
+            if (enter)
+                a.exposing = true;
+            if (code == SDLK_LEFT || code == SDLK_RIGHT)
+                t.pose = (t.pose + (code == SDLK_LEFT ? -1 : 1) + Together::Count) % Together::Count;
+            if (code == SDLK_UP || code == SDLK_DOWN)
+                a.zoom = std::clamp(a.zoom + (code == SDLK_UP ? 1 : -1), 0, 4);
+            if (code == SDLK_t)
+                a.film = (a.film + 1) % 4;
+            if (code == SDLK_a || code == SDLK_d)
+            {
+                t.yaw += (code == SDLK_a ? -1. : 1.) * .261799388;
+                t.blocked = false;
+            }
+        }
     }
     void albumKey(SDL_Keycode code)
     {
@@ -931,6 +999,20 @@ struct Session
         {
             renderer.highQuality = !renderer.highQuality;
             qualityNotice = capturing ? 0 : 1.8;
+            return;
+        }
+        if (g.together.open())
+            return togetherKey(code);
+        if (code == SDLK_l && g.canPoseTogether())
+        {
+            g.together.begin(g.friendWalk.guest, g.look);
+            g.paused = true;
+            cursor();
+            return;
+        }
+        if (code == SDLK_l && g.bonds.page == Bonds::Book && g.together.has(g.bonds.id))
+        {
+            g.together.photos.show(g.bonds.id);
             return;
         }
         if (g.stall.open())
@@ -1655,6 +1737,33 @@ struct Session
             g.travel(site);
         g.city.radius = mode == "flight" ? 4 : 2;
         g.city.prime(g.sim.car, g.city.radius);
+        if (site >= DistrictStart &&
+            (mode == "twoshot" || mode == "five" || mode == "snap" || mode == "keepsake" || mode == "smiles"))
+        {
+            g.onFoot();
+            g.fastTravel(site);
+            auto bit = DistrictJournal::bit(site);
+            g.journal.collected = bit;
+            g.visits.restore(bit, 0, bit);
+            g.bringFriend(site);
+            key(SDLK_l);
+            if (!g.posing())
+                throw std::runtime_error("No companion photo");
+            if (mode == "five")
+                key(SDLK_RIGHT);
+            if (mode == "smiles")
+                key(SDLK_LEFT);
+            key(SDLK_UP);
+            if (mode == "snap" || mode == "keepsake")
+            {
+                key(SDLK_RETURN);
+                display();
+                if (g.together.photos.page != Album::Review)
+                    throw std::runtime_error("Obstructed pair");
+                if (mode == "keepsake")
+                    key(SDLK_RETURN);
+            }
+        }
         if (mode == "cart" || mode == "cartWalk" || mode == "grill" || mode == "batch" || mode == "queue" ||
             mode == "booking" || mode == "regular")
         {

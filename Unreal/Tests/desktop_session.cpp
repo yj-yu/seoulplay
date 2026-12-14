@@ -3396,6 +3396,163 @@ int main(int argc, char** argv)
                 << "Verified 25 hotteok approaches, 50 choices, grill timing, stereo, reheating, controls, fees and Alpha 35 saves"
                 << std::endl;
         }
+        {
+            // A friend's keepsake survives without touching the exhibition, solo
+            // portrait or the legacy Alpha 36 save format.
+            g.onFoot();
+            g.journal.collected = DistrictJournal::mask;
+            g.visits.restore(g.journal.collected, 4, g.journal.collected);
+            g.garden = {};
+            g.bonds = {};
+            g.friendWalk = {};
+            g.home = {};
+            g.supper = {};
+            g.rail = {};
+            g.freq = {};
+            g.stall.restore(DistrictJournal::mask, 4, 1);
+            g.write();
+            auto oldRecords = bytes(g.save.string());
+            auto solo = Album::file(g.save, 0);
+            auto soloBefore = fs::exists(solo) ? bytes(solo.string()) : std::vector<uint8_t>{};
+            auto cash = g.dispatch.balance;
+            auto& t = g.together;
+            auto& a = t.photos;
+            assert(!a.total());
+            for (int id = DistrictStart; id < SiteCount; ++id)
+            {
+                g.fastTravel(id);
+                g.bringFriend(id);
+                if (id == DistrictStart)
+                {
+                    auto p = g.friendWalk.point;
+                    g.friendWalk.point = g.sim.walker + Pos{4., 0};
+                    press(SDLK_l);
+                    assert(!t.open());
+                    g.friendWalk.point = p;
+                }
+                g.weather = id % 4;
+                g.view = id % 3;
+                auto feet = g.sim.walker, friendFeet = g.friendWalk.point;
+                button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+                assert(g.paused && t.live() && a.district() == id);
+                if (id % 3 == 0)
+                    button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+                if (id % 3 == 1)
+                    press(SDLK_LEFT);
+                assert(t.pose == (id + 2) % 3);
+                button(SDL_CONTROLLER_BUTTON_DPAD_UP);
+                button(SDL_CONTROLLER_BUTTON_X);
+                assert(a.film == 1 && a.zoom == 2);
+                double yaw = t.yaw;
+                button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+                assert(t.yaw > yaw);
+                press(SDLK_a);
+                g.tick({1., 1., 0}, 0, .25);
+                assert(std::abs(t.yaw - yaw) < 1e-6 && t.age > .2);
+                if (id == DistrictStart)
+                {
+                    snap("fivePose");
+                    press(SDLK_LEFT);
+                    snap("peacePose");
+                    press(SDLK_RIGHT);
+                    // Put an actual vehicle between both faces and the lens.
+                    Flow::Car car{};
+                    car.path.len = 1.;
+                    car.p = g.sim.walker + forward(t.yaw) * 1.01;
+                    car.h = g.sim.walkerZ + .87;
+                    car.yaw = t.yaw + 1.57079633;
+                    g.flow.cars.push_back(car);
+                    press(SDLK_RETURN);
+                    app.display();
+                    assert(t.blocked && t.live() && !a.exposing && !a.total());
+                    g.flow.cars.pop_back();
+                }
+                button(SDL_CONTROLLER_BUTTON_A);
+                app.display();
+                assert(glGetError() == GL_NO_ERROR);
+                if (a.page != Album::Review)
+                    std::cerr << "Photo blocked at " << id << "\n";
+                assert(a.page == Album::Review && a.shots[Album::count].size() == Together::Prints::bytes);
+                Encounters opposite;
+                opposite.restore(g.visits.met, g.visits.second ^ DistrictJournal::bit(id), g.visits.met);
+                assert(std::string(t.note(g.visits)) != t.note(opposite));
+                if (id == DistrictStart)
+                {
+                    assert(app.sound.shutter == 0.);
+                    std::vector<float> output(4800);
+                    g.mute = false;
+                    app.sound.release(g, output.data(), 2400);
+                    assert(*std::max_element(output.begin(), output.end()) > .05f);
+                    std::fill(output.begin(), output.end(), 0.f);
+                    g.mute = true;
+                    app.sound.release(g, output.data(), 2400);
+                    assert(*std::max_element(output.begin(), output.end()) == 0.f);
+                    g.mute = false;
+                    button(SDL_CONTROLLER_BUTTON_B);
+                    assert(t.live() && !a.total());
+                    press(SDLK_RETURN);
+                    app.display();
+                    auto saved = g.save;
+                    g.save.clear();
+                    press(SDLK_RETURN);
+                    assert(a.error && a.page == Album::Review && !a.total());
+                    g.save = saved;
+                }
+                press(SDLK_RETURN);
+                assert(a.page == Album::Book && t.has(id) && g.memories(id)[9] && g.canInvite(id));
+                assert(a.total() == id - DistrictStart + 1 && g.dispatch.balance == cash);
+                button(SDL_CONTROLLER_BUTTON_B);
+                assert(!g.paused && !t.open() && g.friendWalk.page == Companion::Walk);
+                assert((feet - g.sim.walker).length() == 0 &&
+                       (friendFeet - g.friendWalk.point).length() == 0);
+                press(SDLK_BACKSPACE);
+            }
+            assert(bytes(g.save.string()) == oldRecords);
+            if (!soloBefore.empty())
+                assert(bytes(solo.string()) == soloBefore);
+            restored.read();
+            assert(restored.together.photos.total() == 25 && restored.stall.reserved == 4);
+            for (int j = 0; j < 25; j++)
+                assert(a.shots[j] == restored.together.photos.shots[j]);
+            g.hover = DistrictStart;
+            press(SDLK_m);
+            press(SDLK_k);
+            assert(g.bonds.page == Bonds::Book);
+            g.bonds.id = DistrictStart;
+            button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+            assert(a.page == Album::Book && a.selected == 0);
+            snap("pairMemory");
+            press(SDLK_ESCAPE);
+            assert(!t.open() && g.paused && g.bonds.page == Bonds::Book);
+            snap("pairBook");
+            press(SDLK_RETURN);
+            assert(g.bonds.page == Bonds::Walk);
+            g.bonds.walked = 3.;
+            press(SDLK_l);
+            assert(t.live());
+            g.tick({1., 0, 0}, 0, .5);
+            press(SDLK_ESCAPE);
+            assert(!g.paused && !t.open() && g.bonds.walked == 3.);
+            press(SDLK_l);
+            press(SDLK_RETURN);
+            app.display();
+            assert(a.page == Album::Review);
+            press(SDLK_RETURN);
+            assert(a.total() == 25 && g.dispatch.balance == cash &&
+                   a.shots[0] != restored.together.photos.shots[0]);
+            press(SDLK_RETURN);
+            press(SDLK_BACKSPACE);
+            // Damaged prints do not free or corrupt unrelated slots.
+            auto first = Together::Prints::file(g.save, 0);
+            std::ofstream(first, std::ios::binary) << "short";
+            restored.read();
+            assert(!restored.together.has(DistrictStart) && restored.together.photos.total() == 24);
+            assert(restored.stall.reserved == 4 && restored.visits.met == g.visits.met);
+            std::cout
+                << "Verified 25 pair prints, three poses, depth rejection, retakes, invitation, replay and Alpha 36 saves"
+                << std::endl;
+        }
+
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

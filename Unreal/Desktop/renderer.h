@@ -411,27 +411,49 @@ struct Renderer
                                 GL_BGR, GL_UNSIGNED_BYTE, a.shots[i].data());
         a.dirty = 0;
     }
-    void expose(Album& a, int width, int height)
+    template <class A> void expose(A& a, int width, int height)
     {
-        int k = Album::crop(width, height);
+        int k = A::crop(width, height);
         if (k < 1)
             return;
         int sw = k * 3, sh = k * 2;
-        Album::Print pixels(size_t(sw) * sh * 3);
+        typename A::Print pixels(size_t(sw) * sh * 3);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
         glReadPixels((width - sw) / 2, (height - sh) / 2, sw, sh, GL_BGR, GL_UNSIGNED_BYTE, pixels.data());
-        auto& shot = a.shots[Album::count];
-        shot.resize(Album::bytes);
-        for (int y = 0; y < Album::h; ++y)
-            for (int x = 0; x < Album::w; ++x)
+        auto& shot = a.shots[A::count];
+        shot.resize(A::bytes);
+        for (int y = 0; y < A::h; ++y)
+            for (int x = 0; x < A::w; ++x)
             {
-                int sx = (2 * x + 1) * sw / (2 * Album::w), sy = (2 * y + 1) * sh / (2 * Album::h);
-                std::memcpy(&shot[3 * (y * Album::w + x)], &pixels[3 * (sy * sw + sx)], 3);
+                int sx = (2 * x + 1) * sw / (2 * A::w), sy = (2 * y + 1) * sh / (2 * A::h);
+                std::memcpy(&shot[3 * (y * A::w + x)], &pixels[3 * (sy * sw + sx)], 3);
             }
-        a.dirty |= 1u << Album::count;
+        a.dirty |= 1u << A::count;
         a.exposing = false;
-        a.page = Album::Review;
-        uploadAlbum(a);
+        a.page = A::Review;
+        if constexpr (!A::together)
+            uploadAlbum(a);
+    }
+    // Keep one full-size print on the GPU. The atlas for the original
+    // portraits is shared with the city shaders and must stay untouched.
+    GLuint pairPrint = 0;
+    int pairSlot = -1;
+    void bindTogether(Together::Prints& a)
+    {
+        int slot = a.page == Album::Review ? Album::count : a.selected;
+        if (!pairPrint)
+        {
+            pairPrint = texture(11, a.w, a.h, GL_RGB8);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        }
+        bind(11, pairPrint);
+        if (slot != pairSlot || (a.dirty & (1u << slot)))
+        {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, a.w, a.h, GL_BGR, GL_UNSIGNED_BYTE, a.shots[slot].data());
+            a.dirty &= ~(1u << slot);
+            pairSlot = slot;
+        }
     }
     GLuint galleryAtlas = 0, airSign = 0;
     void exhibition(Exhibition& s)
@@ -473,7 +495,28 @@ struct Renderer
         glDrawArrays(GL_TRIANGLES, 0, geo.count);
         bind(12, GLuint(previous));
     }
-    void render(Game& g, int width, int height)
+    // Develop at a fixed resolution even in a small window. The 3:2
+    // crop gets one sample per output pixel, four with supersampling.
+    GLuint negative = 0, paper = 0;
+    void takePair(Game& g)
+    {
+        constexpr int width = Together::Prints::w * 5 / 4, height = Together::Prints::h * 5 / 4;
+        if (!negative)
+        {
+            GenFramebuffers(1, &negative);
+            BindFramebuffer(GL_FRAMEBUFFER, negative);
+            paper = texture(11, width, height, GL_RGBA8);
+            FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, paper, 0);
+            validate();
+            bind(11, portraits);
+        }
+        render(g, width, height, negative);
+        auto& a = g.together.photos;
+        if (a.exposing)
+            expose(a, width, height);
+        BindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+    void render(Game& g, int width, int height, GLuint output = 0)
     {
         supersampled = highQuality && supportsHigh(width, height);
         int samples = supersampled ? 2 : 1;
@@ -626,6 +669,28 @@ struct Renderer
         else
             trails(g);
         auto& lens = g.lens;
+        if (g.posing() && g.together.photos.exposing)
+        {
+            // Only query depth on shutter press. A pillar, vehicle or wall
+            // between either face and the camera must not consume a print.
+            auto& t = g.together;
+            t.blocked = false;
+            for (bool player : {false, true})
+            {
+                auto p = t.mark(g.sim.walker, player);
+                unsigned seed = player ? 0x1050eu : Encounters::seed(g.friendWalk.guest);
+                V delta = at(p, g.sim.walkerZ + 1.61 * Encounters::scale(seed)) - cam.eye;
+                double z = cam.front.dot(delta), k = cam.scale * .5 / z;
+                int x = int(w * (.5 + k * cam.across.dot(delta) / cam.aspect));
+                int y = int(h * (.5 + k * cam.up.dot(delta)));
+                float value = 1;
+                glReadPixels(x, y, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &value);
+                double depth = .18 * 4400. / (4400. - value * 4399.82);
+                t.blocked |= std::abs(z - depth) > .39;
+            }
+            if (t.blocked)
+                t.photos.exposing = false;
+        }
         if (lens.open() && lens.pending)
         {
             Pos uv;
@@ -641,7 +706,7 @@ struct Renderer
             }
         }
         glDisable(GL_DEPTH_TEST);
-        BindFramebuffer(GL_FRAMEBUFFER, 0);
+        BindFramebuffer(GL_FRAMEBUFFER, output);
         glViewport(0, 0, width, height);
         prepare(sky, g);
         sky.set("supersampled", int(supersampled));
@@ -688,8 +753,13 @@ struct Renderer
                 1.25, 3.16);
         if (lens.open())
             focus = StreetLens::planes[lens.focus];
+        if (g.posing())
+            focus = Together::radius - .16;
         sky.set("exposure", lens.open() ? std::exp2(lens.ev * .5) : 1.);
-        sky.set("film", lens.open() ? lens.film : g.album.page == Album::Lens ? g.album.film : 0);
+        sky.set("film", g.posing()                    ? g.together.photos.film
+                        : lens.open()                 ? lens.film
+                        : g.album.page == Album::Lens ? g.album.film
+                                                      : 0);
         sky.set("focus", focus);
         sky.set("front", cam.front);
         sky.set("across", cam.across * (cam.aspect / cam.scale));

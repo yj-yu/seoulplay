@@ -63,6 +63,36 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
+        if (game.together.open())
+        {
+            switch (event.button)
+            {
+            case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+                return SDLK_LEFT;
+            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+                return SDLK_RIGHT;
+            case SDL_CONTROLLER_BUTTON_DPAD_UP:
+                return SDLK_UP;
+            case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+                return SDLK_DOWN;
+            case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+                return SDLK_a;
+            case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+                return SDLK_d;
+            case SDL_CONTROLLER_BUTTON_X:
+                return SDLK_t;
+            case SDL_CONTROLLER_BUTTON_A:
+                return SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_B:
+            case SDL_CONTROLLER_BUTTON_START:
+                return SDLK_ESCAPE;
+            default:
+                return SDLK_UNKNOWN;
+            }
+        }
+        if (event.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER &&
+            (game.bonds.page == Bonds::Book || game.canPoseTogether()))
+            return SDLK_l;
         if (game.stall.open())
         {
             switch (event.button)

@@ -3,7 +3,7 @@ in vec2 U;
 uniform int catType,griddle;
 flat in int code;
 uniform vec3 paint,coatTint,trimTint,skinTint,hairTint;
-uniform int avatar;
+uniform int avatar,portraitLight;
 uniform float braking;
 uniform int ghost,rival,witness,fitting,weave;
 uniform samplerCube environment;
@@ -147,6 +147,33 @@ void main(){
             color+=bounce*(.021*pow(halfDot,27.)+.056*band*keyDot*(.21+fibre));
             color+=vec3(.115,.101,.092)*edge;
         }
+    }
+    // The shared eye mesh has its own local origin at pupil height.
+    // Warm limbal ring, upper-lid occlusion and a second reflected soft light.
+    if(code==20){
+        vec2 p=vec2(abs(localPoint.y)-.037,localPoint.z);
+        float radius=length(p)*116.;
+        float detail=sin(atan(p.y,p.x)*39.+radius*3.);
+        float iris=smoothstep(.47,.64,radius)*(1.-smoothstep(.79,1.,radius));
+        vec3 brown=vec3(.018,.009,.008)+vec3(.117,.053,.012)*iris*(.84+.16*detail);
+        vec3 white=vec3(.84,.72,.64)*(1.-.47*smoothstep(.009,.022,abs(p.x)));
+        color=mix(brown,white,smoothstep(.98,1.12,radius));
+        color*=1.-.65*smoothstep(-.002,.007,p.y);
+        color*=weather==3?vec3(.66,.73,.9):vec3(.96,.94,.92);
+        color+=.26*exp(-dot(p+vec2(.003,.003),p+vec2(.003,.003))*410000.);
+    }
+    if(portraitLight!=0){
+        vec3 soft=normalize(v+.5*vec3(.5,-.28,.9));
+        float fill=max(0.,dot(n,soft));
+        float rim=pow(1.-abs(dot(v,n)),3.)*max(0.,n.z+.17);
+        if(code==14||code==16||code==10){
+            color=mix(color,base*vec3(1.02,.92,.87)*(.46+.57*fill),.24);
+            color+=vec3(.135,.061,.043)*rim;
+        }
+        if(code==8||code==9||code==0||code==6)
+            color+=vec3(.024,.032,.041)*fill+vec3(.18,.23,.28)*rim;
+        if(code==15||code==17)
+            color+=vec3(.21,.17,.15)*rim;
     }
     if(code==18){
         float rim=pow(1.-abs(dot(v,n)),3.);

@@ -44,6 +44,28 @@ struct Audio
             samples[i * 2 + 1] += ping * (.8 + .2 * pan);
         }
     }
+    double shutter = 1;
+    void release(const Game& g, float* out, int count)
+    {
+        // Separate curtain clicks followed by a short, damped confirmation.
+        for (int i = 0; i < count && shutter < .26; ++i, shutter += 1. / 48000.)
+        {
+            if (g.mute)
+                continue;
+            auto click = [](double t) {
+                return t < 0 ? 0.
+                             : .075 * std::exp(-112 * t) * (std::sin(t * 7561.) + .53 * std::sin(t * 19437.));
+            };
+            double tone = click(shutter) + click(shutter - .048) * .8;
+            if (shutter > .079)
+            {
+                double t = shutter - .079;
+                tone += .04 * std::min(1., 210 * t) * std::exp(-29 * t) * std::sin(t * 4926.);
+            }
+            out[i * 2] += tone;
+            out[i * 2 + 1] += tone;
+        }
+    }
     bool arrived = false;
     double cuePan = 0, announced = -1;
     Request::Phase previous = Request::Idle;
@@ -462,6 +484,7 @@ struct Audio
         beacon(g, buf.data(), count);
         carriage(g, buf.data(), count);
         receiptTone(g, buf.data(), count);
+        release(g, buf.data(), count);
         purr(g, buf.data(), count);
         // The opening turns the three prints into a quiet repeating chord.
         // Drive its phase from the queued sample clock, not the frame rate.

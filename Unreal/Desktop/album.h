@@ -4,10 +4,8 @@
 
 // One local print per district, independent of framebuffer size. Store exact
 // 24-bit BMPs so the player can also open the pictures outside the game.
-struct Album
+struct PhotoPages
 {
-    static constexpr int count = DistrictJournal::count, w = 600, h = 400, bytes = w * h * 3;
-    static_assert(count == 25);
     enum Page
     {
         Closed,
@@ -17,6 +15,12 @@ struct Album
         Exhibit
     };
     Page page = Closed;
+};
+template <int Scale> struct PhotoAlbum : PhotoPages
+{
+    static constexpr int count = DistrictJournal::count, w = 600 * Scale, h = 400 * Scale, bytes = w * h * 3;
+    static_assert(count == 25);
+    static constexpr bool together = Scale == 2;
     using Print = std::vector<uint8_t>;
     std::array<Print, count + 1> shots; // Last slot is the unconfirmed exposure.
     unsigned dirty = 0;
@@ -94,7 +98,8 @@ struct Album
     }
     static fs::path file(const fs::path& profile, int index)
     {
-        return profile.parent_path() / "Portraits" / ("Seoul-" + std::to_string(index + 1) + ".bmp");
+        return profile.parent_path() / (together ? "Together" : "Portraits") /
+               ("Seoul-" + std::to_string(index + 1) + ".bmp");
     }
     static std::array<uint8_t, 54> header(int width = w, int height = h)
     {
@@ -181,6 +186,8 @@ struct Album
             featured = -1;
         page = Book;
         award = 0;
+        if constexpr (together)
+            return true;
         if (total() >= 5 && !(rewards & 1))
         {
             rewards |= 1;
@@ -194,3 +201,4 @@ struct Album
         return true;
     }
 };
+using Album = PhotoAlbum<1>;

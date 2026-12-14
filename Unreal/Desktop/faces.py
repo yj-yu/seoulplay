@@ -244,9 +244,9 @@ def portraits(loft, capsule, part):
     # without scaling the head, the spectacles or the nose.
     ink = color(0x241922, 15)
     for k in (-1, 1):
-        capsule(color(0xFFEFE3), 0.106, 0.038 * k, 0, 0.009, 0.021, 0.008, 20)
-        capsule(color(0x532E20, 15), 0.114, 0.037 * k, 0, 0.004, 0.0084, 0.0083, 16)
-        capsule(ink, 0.118, 0.037 * k, 0, 0.002, 0.005, 0.0056, 16)
+        capsule(color(0xFFEFE3, 20), 0.106, 0.038 * k, 0, 0.009, 0.021, 0.0075, 20)
+        capsule(color(0x532E20, 20), 0.114, 0.037 * k, 0, 0.004, 0.0084, 0.0083, 16)
+        capsule(color(0x241922, 20), 0.118, 0.037 * k, 0, 0.002, 0.005, 0.0056, 16)
         capsule(
             color(0xFFF6E6, 13), 0.120, 0.037 * k - 0.003, 0.004, 0.001, 0.0017, 0.0017
         )

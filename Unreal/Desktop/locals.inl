@@ -3,6 +3,7 @@ constexpr V wardrobe[] = {{.17, .245, .34},  {.57, .135, .055}, {.018, .024, .04
                           {.145, .355, .25}, {.042, .18, .36},  {.77, .53, .14},    {.62, .70, .75},
                           {.23, .17, .16},   {.21, .14, .32},   {.64, .17, .24},    {.058, .068, .09}};
 // Permanent neighbours use the same articulated rig as the ambient crowd.
+bool posing = g.posing();
 bool fitting = g.workshop.open;
 auto& mirror = g.mirror;
 auto& look = mirror.open ? mirror.draft : mirror.worn;
@@ -43,6 +44,8 @@ for (int index = radio        ? -3
     if ((pair && index > -5) || (g.bonds.scene() && index > -6))
         break;
     bool visitor = index == -6;
+    if (posing && !visitor && index < 0 && index != -4)
+        continue;
     bool attendee = gallery && index >= -3;
     int district = attendee ? Exhibition::districts[index + 3] : visitor ? trip.guest : local;
     if (index == -5 && travelling && (local < 0 || local == trip.guest))
@@ -139,10 +142,10 @@ for (int index = radio        ? -3
     }
     else if (self)
     {
-        if (s.driving ||
-            (!shadow && (g.home.open() || g.shelter.open() || g.visits.open() || g.studioConversation() ||
-                         g.request.phase == Request::Offer || g.relay.modal() ||
-                         (g.lens.open() || (!fitting && !g.flying && g.view == 2)))))
+        if (s.driving || (!posing && !shadow &&
+                          (g.home.open() || g.shelter.open() || g.visits.open() || g.studioConversation() ||
+                           g.request.phase == Request::Offer || g.relay.modal() ||
+                           (g.lens.open() || (!fitting && !g.flying && g.view == 2)))))
             continue;
         fixed.point = s.walker;
         fixed.h = s.walkerZ;
@@ -229,6 +232,14 @@ for (int index = radio        ? -3
         fixed.clock = g.time + role;
         fixed.yaw = role == Shelter::Robot ? 2.3 : role == Shelter::Guest ? -2.5 : 3.14;
     }
+    if (posing && (self || visitor))
+    {
+        fixed.point = g.together.mark(s.walker, self);
+        fixed.h = s.walkerZ;
+        fixed.yaw = g.together.yaw;
+        fixed.clock = g.together.age + (self ? 0. : 1.76);
+        fixed.stride = fixed.gait = fixed.glance = 0;
+    }
     const auto& r = index < 0 ? fixed : commuter ? g.crossing[index - residents] : g.street.people[index];
     if (index >= 0 && local >= DistrictStart && !train && !gallery && !radio && g.walkingFree() &&
         Hotteok::contains(local, r.point))
@@ -239,18 +250,20 @@ for (int index = radio        ? -3
         ((g.relay.modal() && !g.relay.returning()) || index < 0 || r.seed != g.relay.giver.seed) &&
         dist < 3.1)
         continue;
+    if (posing && index >= 0 && dist < 3.6)
+        continue;
     if (dist > 108 || dist < .55 || (!shadow && offset.dot(g.camera.front) < -2.))
         continue;
     // A pedestrian between the follow camera and the player can fill the screen.
-    if (!radio && !gallery && !train && !shadow && !self && !s.driving && !g.flying && g.view != 2 &&
-        !g.paused)
+    if (!posing && !radio && !gallery && !train && !shadow && !self && !s.driving && !g.flying &&
+        g.view != 2 && !g.paused)
     {
         auto relative = r.point - s.walker;
         if (Flow::dot(relative, forward(g.look)) < -.15 && dist < 3.45 &&
             std::abs(offset.dot(g.camera.across)) < 1.2)
             continue;
     }
-    if (!radio && !gallery && !train && !self && std::abs(r.h - s.carZ) < 2.5)
+    if (!posing && !radio && !gallery && !train && !self && std::abs(r.h - s.carZ) < 2.5)
     {
         auto delta = r.point - s.car;
         Pos along = forward(s.yaw);
@@ -266,6 +279,7 @@ for (int index = radio        ? -3
             scene.set("skinTint", pigment(Mirror::Skin));
             scene.set("hairTint", pigment(Mirror::Hair));
         }
+        scene.set("portraitLight", int(posing && (self || visitor)));
         scene.set("weave", self && outfit == Workshop::Quilt ? (recycled ? 2 : 1) : 0);
         scene.set("coatTint", self      ? (look[Mirror::Jacket] ? pigment(Mirror::Jacket) : coat[outfit])
                               : witness ? wardrobe[district % 12]
@@ -274,7 +288,7 @@ for (int index = radio        ? -3
                                                     : wardrobe[(r.seed >> 7) % 12]);
         scene.set("trimTint", wardrobe[(r.seed >> 12) % 12]);
     }
-    bool slim = (r.seed & 1), rain = !radio && !gallery && !train && g.weather == 2;
+    bool slim = (r.seed & 1), rain = !posing && !radio && !gallery && !train && g.weather == 2;
     double size = Encounters::scale(r.seed);
     bool talking =
         (radio || gallery || train) ? false
@@ -381,6 +395,7 @@ for (int index = radio        ? -3
         double t = g.welcome.age - (self ? 0. : .14);
         wave = std::clamp(std::min(t, .94 - t) * 4.2, 0., 1.);
     }
+    bool subject = posing && (self || visitor);
     Mat head = joint(witness        ? "Face" + std::to_string(district)
                      : client       ? "Client" + std::to_string(identity)
                      : self         ? "Player" + std::to_string(look[Mirror::Cut])
@@ -391,7 +406,8 @@ for (int index = radio        ? -3
                      guitarist  ? -.07 + .062 * std::cos(rhythm) - .17 * wave
                      : speaking ? .046 * std::sin(turnTime * 5.)
                                 : .024 * std::sin(r.clock * 3.),
-                     pair ? r.glance
+                     subject ? (self ? -.128 : .128)
+                     : pair  ? r.glance
                      : witness && (g.visits.open() || g.studioConversation())
                          ? (district % 2 ? -.088 : .088) + .032 * std::sin(r.clock * 1.42)
                      : (talking || closeClient) ? 0.
@@ -416,9 +432,10 @@ for (int index = radio        ? -3
                                  : closeClient ? g.relay.age
                                                : r.clock,
                                  3.8 + .1 * (district % 5));
-        double lid = (g.album.page == Album::Lens) ? 1. : std::clamp(std::abs(phase - 2.4) * 12., .085, 1.);
+        double lid =
+            (subject || g.album.page == Album::Lens) ? 1. : std::clamp(std::abs(phase - 2.4) * 12., .085, 1.);
         draw("LocalEyes", head * Mat::axes({1, 0, 0}, {0, 1, 0}, {0, 0, lid}, {0, 0, .039}));
-        bool smile = (radio && g.fm.page == Airwave::Encore) ||
+        bool smile = subject || (radio && g.fm.page == Airwave::Encore) ||
                      (closeClient && g.relay.page == Relay::Result) || greeted || seated || visitor || pair ||
                      g.album.page == Album::Lens;
         draw(smile ? "LocalSmile1" : "LocalSmile0", head);
@@ -469,6 +486,35 @@ for (int index = radio        ? -3
             double lift = std::max(0., boot.v[11] - r.h - .13);
             contacts.push_back({p + axis * .056, axis, .73 * std::exp(-lift * 10.)});
         }
+        if (subject && g.together.pose != Together::Smile &&
+            (side == "R") == (g.together.pose == Together::Peace ? self : visitor))
+        {
+            // Bend the arm in a plane through the shoulder and wrist. The
+            // two inner palms share a fixed world-space height across rigs.
+            bool peace = g.together.pose == Together::Peace;
+            bool alloy = side == "L" && (self ? look[Mirror::Arm] == 0 : identity == Request::technician);
+            std::string prefix = alloy ? "LocalAlloy" : "LocalPhoto";
+            double sign = side == "R" ? 1. : -1.;
+            V wrist = peace ? V{.182, sign * .18, 1.518} : V{.26, sign * .283, 1.535} * (1. / size);
+            V shoulder = models.at("LocalArm" + side).pivot;
+            V d = wrist - shoulder, axis = d.norm();
+            double len = std::sqrt(d.dot(d)), along = (len * len + .262 * .262 - .248 * .248) / (2. * len);
+            V down{0, sign * (peace ? .43 : -.79), -1};
+            V elbow =
+                shoulder + axis * along +
+                (down - axis * axis.dot(down)).norm() * std::sqrt(std::max(0., .262 * .262 - along * along));
+            auto bone = [&](const std::string& part, V a, V b) {
+                auto z = (a - b).norm(), y = z.cross({1, 0, 0}).norm();
+                draw(part, root * Mat::axes(y.cross(z), y, z, a));
+            };
+            bone("LocalArm" + side, shoulder, elbow);
+            bone(prefix + "Sleeve", elbow, wrist);
+            V normal = peace ? V{1, 0, 0} : V{0, sign, -.062};
+            V thumb = peace ? V{0, sign, 0} : V{1, 0, 0};
+            draw(prefix + (peace ? "Peace" : "Palm"),
+                 root * Mat::axes(normal, thumb, peace ? Up : V{0, sign * .062, 1}, wrist));
+            continue;
+        }
         if (guitarist)
         {
             // Solve the elbow against the moving strum and fret positions.
@@ -512,4 +558,6 @@ for (int index = radio        ? -3
     }
     if (self && !shadow)
         scene.set("avatar", 0);
+    if (subject && !shadow)
+        scene.set("portraitLight", 0);
 }

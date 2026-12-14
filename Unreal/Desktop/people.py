@@ -162,6 +162,43 @@ def residents(file):
             capsule(skin, .031-.018*i, 0, -.351, .01, .015, .034-.009*abs(i-1), 5)
         part("Hand" + side, (.006, .216 * sign, 1.128))
 
+    # Portrait rig. Independent wrists let both palms share one contact plane.
+    for mechanical in (False, True):
+        prefix = "Alloy" if mechanical else "Photo"
+        shell = (55, 67, 77, 6) if mechanical else textile
+        ivory = (205, 212, 200, 6) if mechanical else skin
+        loft(shell, [(-.257, .045, .042, 0), (-.224, .057, .048, 0),
+                     (-.157, .064, .055, .003), (-.05, .069, .065, 0),
+                     (.016, .064, .058, 0), (.061, 0, 0, 0)], sides=18)
+        loft(ink, [(-.259, .043, .046, 0), (-.247, .049, .048, 0), (-.219, .054, .053, 0)])
+        if mechanical:
+            for z in (-.224, -.102, -.061):
+                loft(metal, [(z, .067, .063, 0), (z + .009, .068, .064, 0)])
+            loft((89, 218, 203, 13), [(-.245, .051, .05, 0), (-.24, .051, .05, 0)])
+        part(prefix + "Sleeve", (0, 0, 0))
+        # Local +Z runs up the fingers and +X is the palm normal.
+        for peace in (False, True):
+            loft(ivory, [(-.047, .022, .03, 0), (0, .022, .033, 0), (.032, .024, .044, 0),
+                         (.073, .017, .041, 0), (.088, 0, 0, 0)], sides=16)
+            for i in range(4):
+                y = (i - 1.5) * .021
+                length = (.079, .091, .083, .065)[i]
+                tilt = (-.026, .027, 0, 0)[i] if peace else y * .49
+                if peace and i >= 2:
+                    capsule(ivory, .018, y, .068, .019, .011, .028, 12)
+                    continue
+                loft(ivory, [(.064, .011, .011, 0), (.087, .011, .010, 0),
+                             (.071 + length * .56, .009, .009, .002),
+                             (.071 + length, .008, .008, .007), (.079 + length, 0, 0, .008)],
+                     dy=y, sides=12, sweep=[0, .002, tilt * .55, tilt, tilt])
+                if mechanical:
+                    capsule(ink, .002, y + tilt * .55, .071 + length * .56, .011, .011, .004, 10)
+            loft(ivory, [(.003, .012, .009, .003), (.024, .016, .014, .014),
+                         (.051, .012, .012, .026), (.07, .009, .009, .035), (.074, 0, 0, .035)],
+                 sides=12, sweep=[-.019, -.034, -.027 if peace else -.056,
+                                  -.009 if peace else -.069, -.008 if peace else -.07])
+            part(prefix + ("Peace" if peace else "Palm"), (0, 0, 0))
+
     # Acoustic guitar in its own frame. The neck follows +X, soundboard faces +Z.
     maple = (209, 137, 65, 0)
     rosewood = (93, 43, 28, 0)

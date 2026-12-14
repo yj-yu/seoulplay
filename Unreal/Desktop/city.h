@@ -5,7 +5,7 @@
 #include "workshop.h"
 #include "mirror.h"
 #include "busking.h"
-#include "album.h"
+#include "together.h"
 #include "streetlens.h"
 #include "exhibition.h"
 #include "pavilion.h"
@@ -191,6 +191,16 @@ struct Game
     Workshop workshop;
     Busking gig;
     Album album;
+    Together together;
+    bool posing() const
+    {
+        return together.live();
+    }
+    bool canPoseTogether() const
+    {
+        return !map && !paused && friendWalk.page == Companion::Walk && sideBySide() &&
+               (bonds.page == Bonds::Closed || bonds.page == Bonds::Walk);
+    }
     Exhibition show;
     StreetLens lens;
     bool canPhotograph() const
@@ -294,7 +304,7 @@ struct Game
         }
     }
     Bonds bonds;
-    std::array<bool, 9> memories(int siteId) const
+    std::array<bool, 10> memories(int siteId) const
     {
         return {visits.answer(siteId) != 0,
                 garden.policy(siteId) != 0,
@@ -304,7 +314,8 @@ struct Game
                 freq.policy(siteId) != 0,
                 friendWalk.policy(siteId) != 0,
                 rail.policy(siteId) != 0,
-                stall.policy(siteId) != 0};
+                stall.policy(siteId) != 0,
+                together.has(siteId)};
     }
     bool canInvite(int who) const
     {
@@ -1090,6 +1101,7 @@ struct Game
         relay = {};
         fm = {};
         stall = {};
+        together = {};
         show = {};
         lens = {};
         rail = {};
@@ -1147,6 +1159,7 @@ struct Game
             gig.restore((in >> performance) ? performance : 0, song());
             int display = 0;
             album.restore(save, (in >> display) ? display : 0, visits);
+            together.photos.restore(save, 0, visits);
             unsigned meals = 0, passes = 0;
             if (!(in >> meals >> passes))
                 meals = passes = 0;
@@ -1294,6 +1307,7 @@ struct Game
         auto& world = city.world;
         relay.stop();
         stall.page = Hotteok::Closed;
+        together.photos.page = Album::Closed;
         fm.page = Airwave::Outside;
         show.page = Exhibition::Outside;
         lens.page = StreetLens::Closed;
@@ -1401,6 +1415,12 @@ struct Game
     void tick(AfterRain::Controls c, double up, double dt)
     {
         city.pump(positionNow());
+        if (together.open())
+        {
+            if (posing())
+                together.age += dt;
+            return;
+        }
         if (stall.open())
         {
             stall.tick(dt);
@@ -1624,6 +1644,11 @@ struct Game
     }
     void aim(double aspect)
     {
+        if (posing())
+        {
+            together.aim(camera, sim.walker, sim.walkerZ, aspect);
+            return;
+        }
         if (stall.open())
         {
             auto p = Hotteok::point(stall.id), f = Hotteok::front(stall.id);

@@ -123,10 +123,13 @@ struct HUD
             w += g.width * k + spacing;
         }
         x -= align * w;
+        // A blank cell at the edge of the font texture can pick up
+        // a neighbour through mip filtering. Advance without drawing it.
         for (auto g : list)
         {
-            box(x + (g.width - 64) * .5 * k, y - 5 * k, 64 * k, 64 * k, color, slant * size,
-                (g.index % 32) / 32., (g.index / 32) / rows, 1 / 32., 1 / rows);
+            if (g.index != 0)
+                box(x + (g.width - 64) * .5 * k, y - 5 * k, 64 * k, 64 * k, color, slant * size,
+                    (g.index % 32) / 32., (g.index / 32) / rows, 1 / 32., 1 / rows);
             x += g.width * k + spacing;
         }
     }
@@ -2528,6 +2531,62 @@ struct HUD
         }
         flush();
     }
+    void pairLens(const Game& g, double k)
+    {
+        auto& t = g.together;
+        auto& a = t.photos;
+        double mid = width * .5, l = mid - 1.5 * k, r = width - l, top = height * .5 - k, b = height - top;
+        constexpr U ink = 0x0b1a1ef6, cream = 0xfff4dcff, mint = 0x8ef7ccff;
+        box(0, 0, width, top, ink);
+        box(0, b, width, top, ink);
+        box(0, top, l, 2 * k, 0x071013b0);
+        box(r, top, l, 2 * k, 0x071013b0);
+        for (double x : {l, r})
+            for (double y : {top, b})
+            {
+                box(x, y, x == l ? 36 : -36, 3, cream);
+                box(x, y, 3, y == top ? 36 : -36, cream);
+            }
+        const char* films[] = {"자연색", "흑백", "온기", "은염"};
+        text(print("둘의 한 장    /    %s", Encounters::story(a.district()).name), l, top - 53, 22, cream);
+        text(print("<    %s    >", Together::poses[t.pose]), mid, top - 53, 22, mint, .5);
+        text(print("T / X    %s      줌 %d", films[a.film], a.zoom + 1), r, top - 50, 18, cream, 1);
+        if (t.blocked)
+        {
+            box(mid - 279, b - 77, 558, 54, ink);
+            text("얼굴이 가렸어요. 카메라를 돌려 보세요.", mid, b - 64, 20, amber, .5);
+        }
+        text("좌우   포즈    ·    위아래   줌", l, b + 13, 18, cream);
+        text("A D / LB RB    배경 돌리기", l, b + 43, 16, muted);
+        text("ENTER / A    촬영", mid, b + 24, 21, mint, .5);
+        text("ESC / B    다시 걷기", r, b + 25, 18, cream, 1);
+        flush();
+    }
+    void pairPrint(const Game& g)
+    {
+        auto& a = g.together.photos;
+        bool review = a.page == Album::Review;
+        double mid = width * .5, top = height * .5 - 376;
+        constexpr U paper = 0xfff4dbff, ink = 0x142b2aff;
+        box(0, 0, width, height, 0x08181aff);
+        box(mid - 454, top, 908, 689, paper);
+        box(mid - 438, top + 16, 876, 584, white, 0, 6, 1, 1, -1);
+        auto id = a.district();
+        text(Encounters::story(id).name, mid - 429, top + 616, 23, ink);
+        text(review ? a.error              ? "저장하지 못했어요. 저장 폴더와 여유 공간을 확인하세요."
+                      : g.together.has(id) ? "저장하면 이 친구와 찍은 이전 사진을 교체합니다."
+                                           : "이 사진은 내 PC에만 저장됩니다."
+                    : g.together.note(g.visits),
+             mid - 326, top + 619, 18, a.error ? 0xb62e22ff : ink);
+        text(print("SEOUL    /    2035      +      %02d", a.selected + 1), mid + 431, top + 658, 13, ink, 1);
+        text(review ? "ESC / B    다시 찍기" : print("둘의 한 장    /    %02d 장", a.total()), mid - 452,
+             top + 715, 19, muted);
+        text(review                        ? "ENTER / A    사진 저장"
+             : g.bonds.page == Bonds::Book ? "ENTER / A    수첩으로"
+                                           : "ENTER / A    다시 걷기",
+             mid + 452, top + 715, 19, lime, 1);
+        flush();
+    }
     void lens(const Game& g, double k)
     {
         auto& a = g.album;
@@ -3346,7 +3405,7 @@ struct HUD
                 text(names[who], a + 10, h + 10, 15, fg);
                 text(Encounters::story(who).name, a + 10, h + 35, 21, fg);
                 for (int j = 0; j < int(events.size()); j++)
-                    box(a + 8 + 9 * j, h + 75, 6, 5, events[j] ? selected ? ink : mint : 0x60808070);
+                    box(a + 7 + 8 * j, h + 75, 6, 5, events[j] ? selected ? ink : mint : 0x60808070);
                 if (b.policy(who))
                     disk({a + 79, h + 48}, 6, selected ? teal : amber);
                 else if (g.canInvite(who))
@@ -3381,11 +3440,11 @@ struct HUD
             }
             box(a, y + 184, 480, 2, teal);
             const char* labels[] = {"첫 대답", "온실", "식사",   "귀갓길", "사진",
-                                    "모아",    "소개", "사잇선", "호떡"};
+                                    "모아",    "소개", "사잇선", "호떡",   "둘이"};
             static_assert(std::size(labels) == std::tuple_size_v<decltype(events)>);
             for (int j = 0; j < int(events.size()); j++)
             {
-                double cx = a + 25 + 53 * j;
+                double cx = a + 24 + 48 * j;
                 disk({cx, y + 225}, 12, teal);
                 if (!events[j])
                     disk({cx, y + 225}, 10, paper);
@@ -3394,9 +3453,11 @@ struct HUD
                     line({cx - 6, y + 225}, {cx - 1, y + 230}, 2, paper);
                     line({cx - 1, y + 230}, {cx + 7, y + 220}, 2, paper);
                 }
-                text(labels[j], cx, y + 249, 16, ink, .5);
+                text(labels[j], cx, y + 249, 15, ink, .5);
             }
             text("처음 건넨 말", a, y + 306, 16, teal);
+            if (g.together.has(id))
+                text("L / RB    둘의 한 장 보기", a + 480, y + 302, 18, teal, 1);
             text(events[0]   ? Encounters::story(id).answer[g.visits.answer(id) - 1]
                  : events[7] ? "동네에서 다시 만나 인사해 보세요."
                              : "아직 만나지 않았어요.",
@@ -3434,6 +3495,8 @@ struct HUD
             box(width - 287, 34, 251, 45, ink, 4);
             text(g.paused ? "BACKSPACE    헤어지기" : "BACKSPACE / B    헤어지기", width - 162, 44, 16, paper,
                  .5);
+            if (!g.paused && g.sideBySide())
+                text("L / RB    함께 찍기", mid, 42, 19, mint, .5);
             box(mid - 319, height - 117, 638, 85, ink, 6);
             text(g.paused                     ? "ESC / START    산책 계속하기"
                  : !g.sideBySide()            ? print("%s 님이 따라오도록 기다려 주세요", name)
@@ -3515,6 +3578,9 @@ struct HUD
                  53, 91, 17);
             box(width - 278, 32, 238, 48, dark, 4);
             text("BACKSPACE / B    헤어지기", width - 159, 44, 16, muted, .5);
+            box(width - 278, 84, 238, 48, dark, 4);
+            text(g.sideBySide() ? "L / RB    함께 찍기" : "친구 곁에서 함께 찍기", width - 159, 96, 17,
+                 g.sideBySide() ? cyan : muted, .5);
             if (!choice && g.nearbyResident() == host)
             {
                 auto d = Encounters::spot(host).resident - g.sim.walker;
