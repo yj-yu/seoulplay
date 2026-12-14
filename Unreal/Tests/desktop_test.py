@@ -58,6 +58,7 @@ with TemporaryDirectory() as work:
     assert display_patch("movingLight", 410, 600) != display_patch("constantLight", 410, 600)
     assert display_patch("satchel", 290, 490) != display_patch("noBag", 290, 490)
     assert display_patch("roomPhoto", 250, 400) != display_patch("roomDefault", 250, 400)
+    assert display_patch("railCar", 130, 540) != display_patch("railMoving", 130, 540)
     # Same animal, camera and scene, with and without the new collar.
     assert display_patch("catCare", 370, 490) != display_patch("catTagged", 370, 490)
     # Only inspect the rendered model, excluding the option labels.
@@ -73,7 +74,7 @@ with TemporaryDirectory() as work:
     assert len(prints) == 25
     assert len({p.read_bytes() for p in prints}) == 25
     assert all(p.stat().st_size == 54+600*400*3 for p in prints)
-    for name in ["catObserve", "catCare", "catTagged", "catLocal", "mirrorPreview", "customWalk", "bondBook", "bondWalk", "bondStory", "bondChoice", "bondReply", "gardenLift", "garden", "valves", "crates", "gardenReceipt", "friendInvite", "friendMap", "friendWalk", "friendMeet", "friendReport", "moaHover", "moaPark", "frequencyBrief", "frequencyField", "frequencyChoice", "frequencyResult", "wave", "approaching", "welcomed", "greetingLens", "room", "roomDesk", "roomPhoto", "roomDefault", "post", "postVote", "postReceipt", "satchel", "noBag", "together", "trial", "vote", "lights", "revisitWalk", "invite", "supper", "cook", "bill", "afterSupper", "lens", "proof", "album", "caption", "window", "firstSong", "secondSong", "rights", "broadcast", "streetOnly", "locked", "guide", "quilt", "turn", "studio", "restoration", "film", "offer", "fee", "publicPrint", "privatePrint", "walkMap", "districtWalk", "resident", "reflection", "interviewNotes", "plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
+    for name in ["railCar", "railMoving", "railPassenger", "railChoice", "railReceipt", "catObserve", "catCare", "catTagged", "catLocal", "mirrorPreview", "customWalk", "bondBook", "bondWalk", "bondStory", "bondChoice", "bondReply", "gardenLift", "garden", "valves", "crates", "gardenReceipt", "friendInvite", "friendMap", "friendWalk", "friendMeet", "friendReport", "moaHover", "moaPark", "frequencyBrief", "frequencyField", "frequencyChoice", "frequencyResult", "wave", "approaching", "welcomed", "greetingLens", "room", "roomDesk", "roomPhoto", "roomDefault", "post", "postVote", "postReceipt", "satchel", "noBag", "together", "trial", "vote", "lights", "revisitWalk", "invite", "supper", "cook", "bill", "afterSupper", "lens", "proof", "album", "caption", "window", "firstSong", "secondSong", "rights", "broadcast", "streetOnly", "locked", "guide", "quilt", "turn", "studio", "restoration", "film", "offer", "fee", "publicPrint", "privatePrint", "walkMap", "districtWalk", "resident", "reflection", "interviewNotes", "plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
         snap = Path(work) / f"{name}.ppm"
         assert snap.stat().st_size > 1280 * 720 * 3
         assert len(set(snap.read_bytes()[40::499])) > 100, name

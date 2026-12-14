@@ -9,7 +9,19 @@ struct Pad
         if (pad)
             SDL_GameControllerClose(pad);
     }
-    bool waving = false;
+    bool waving = false, boarding = false;
+    bool railPressed(const SDL_ControllerAxisEvent& e)
+    {
+        if (!pad || e.axis != SDL_CONTROLLER_AXIS_TRIGGERRIGHT ||
+            SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != e.which)
+            return false;
+        if (e.value < 9000)
+            boarding = false;
+        if (e.value < 18000 || boarding)
+            return false;
+        boarding = true;
+        return true;
+    }
     bool wavePressed(const SDL_ControllerAxisEvent& e)
     {
         if (!pad || e.axis != SDL_CONTROLLER_AXIS_TRIGGERLEFT ||
@@ -26,7 +38,7 @@ struct Pad
     {
         if (pad && SDL_GameControllerGetAttached(pad))
             return;
-        waving = false;
+        waving = boarding = false;
         if (pad)
         {
             SDL_GameControllerClose(pad);
@@ -51,6 +63,21 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
+        if (game.rail.inside())
+        {
+            switch (event.button)
+            {
+            case SDL_CONTROLLER_BUTTON_A:
+                return game.rail.page == Rail::Ballot ? SDLK_1 : SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_X:
+                return SDLK_2;
+            case SDL_CONTROLLER_BUTTON_B:
+            case SDL_CONTROLLER_BUTTON_START:
+                return SDLK_ESCAPE;
+            default:
+                return SDLK_UNKNOWN;
+            }
+        }
         if (game.cat.open())
         {
             switch (event.button)

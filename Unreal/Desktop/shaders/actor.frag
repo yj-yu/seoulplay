@@ -60,6 +60,13 @@ void main(){
         float strands=sin(U.x*101.+U.y*18.)*.06+sin(U.x*51.-U.y*14.)*.055;
         base*=hairTint*(.96+strands);
     }
+    if(witness==2){
+        vec3 lamp=normalize(vec3(.48,.23,.85));
+        float rim=pow(max(0.,1.-abs(dot(n,v))),3.);
+        vec3 soft=vec3(.49,.56,.62)+vec3(.88,.75,.59)*max(0.,dot(n,lamp));
+        frag=vec4(base*soft+.15*rim,1.);
+        return;
+    }
     if(fitting==1){
         float lamp=clamp(dot(n,normalize(vec3(-.85,.47,.82))),0.,1.);
         float edge=pow(max(0.,1.-abs(dot(n,v))),3.);

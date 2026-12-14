@@ -31,6 +31,7 @@ struct Renderer
         asset(10, "trees");
         asset(13, "roadNormal");
         asset(14, "phone", true);
+        asset(12, "rail"); // 2D on the same unit as the cube probe, in a separate program.
         createProbe();
         GenFramebuffers(1, &frame);
         GenFramebuffers(1, &sunmap);
@@ -127,6 +128,16 @@ struct Renderer
         auto locals = [&]() {
 #include "locals.inl"
         };
+        if (g.rail.inside())
+        {
+            if (!shadow)
+            {
+                scene.set("witness", 2);
+                locals();
+                scene.set("witness", 0);
+            }
+            return;
+        }
         if (g.workshop.open)
         {
             locals();
@@ -349,53 +360,67 @@ struct Renderer
         light = Mat::rows(r * (1 / span), r.cross(sun) * (1 / span), sun * (-1. / 1300), center);
         glEnable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
-        BindFramebuffer(GL_FRAMEBUFFER, sunmap);
-        glViewport(0, 0, res, res);
-        glClear(GL_DEPTH_BUFFER_BIT);
-        depth.use();
-        depth.set("light", light);
-        depth.set("model", Mat::axes());
-        for (auto& [k, m] : blocks)
+        if (!g.rail.inside())
         {
-            auto d = m->center - center;
-            if (d.dot(d) > std::pow(span + 570, 2))
-                continue;
-            for (int i : {Wall, Office, Solid, Asphalt})
-                m->batches[i].draw();
+            BindFramebuffer(GL_FRAMEBUFFER, sunmap);
+            glViewport(0, 0, res, res);
+            glClear(GL_DEPTH_BUFFER_BIT);
+            depth.use();
+            depth.set("light", light);
+            depth.set("model", Mat::axes());
+            for (auto& [k, m] : blocks)
+            {
+                auto d = m->center - center;
+                if (d.dot(d) > std::pow(span + 570, 2))
+                    continue;
+                for (int i : {Wall, Office, Solid, Asphalt})
+                    m->batches[i].draw();
+            }
+            depth.set("trees", 10);
+            depth.set("cutout", 1);
+            for (auto& [k, m] : blocks)
+                if ((m->center - center).dot(m->center - center) < std::pow(span + 490, 2))
+                    m->batches[Count + 1].draw();
+            depth.set("cutout", 0);
+            actors(g, true);
+            findLamps(g);
+            reflectCity(g);
         }
-        depth.set("trees", 10);
-        depth.set("cutout", 1);
-        for (auto& [k, m] : blocks)
-            if ((m->center - center).dot(m->center - center) < std::pow(span + 490, 2))
-                m->batches[Count + 1].draw();
-        depth.set("cutout", 0);
-        actors(g, true);
-        findLamps(g);
-        reflectCity(g);
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         glViewport(0, 0, w, h);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        surfacePass(g);
-        for (auto& [k, m] : blocks)
+        if (!g.rail.inside())
         {
-            if (!cam.visible(m->center, 490))
-                continue;
-            auto d = m->center - cam.eye;
-            for (int i = 0; i <= Count + 1; i++)
+            surfacePass(g);
+            for (auto& [k, m] : blocks)
             {
-                if (i == Count && d.dot(d) > 970 * 970)
+                if (!cam.visible(m->center, 490))
                     continue;
-                city.set("layer", i);
-                m->batches[i].draw();
+                auto d = m->center - cam.eye;
+                for (int i = 0; i <= Count + 1; i++)
+                {
+                    if (i == Count && d.dot(d) > 970 * 970)
+                        continue;
+                    city.set("layer", i);
+                    m->batches[i].draw();
+                }
             }
         }
         actors(g, false);
-        if (g.room.inside() || g.garden.inside())
+        if (g.room.inside() || g.garden.inside() || g.rail.inside())
         {
             // Share the city lens and draw in local metres to retain sub-centimetre detail.
             prepare(interior, g);
             bool garden = g.garden.inside();
-            V eye = cam.eye - at(g.sim.walker, g.sim.walkerZ + (garden ? Greenhouse::roof : Room::height));
+            V eye =
+                g.rail.inside()
+                    ? cam.eye
+                    : cam.eye - at(g.sim.walker, g.sim.walkerZ + (garden ? Greenhouse::roof : Room::height));
+            interior.set("train", int(g.rail.inside()));
+            interior.set("railMap", 12);
+            interior.set("station", g.rail.id - DistrictStart);
+            if (g.rail.inside())
+                interior.set("time", g.rail.age);
             interior.set("garden", int(garden));
             interior.set("vigor", 1.);
             interior.set("eye", V{eye.x, -eye.y, eye.z});
@@ -408,7 +433,9 @@ struct Renderer
                 glDrawArrays(GL_TRIANGLES, 0, geo.count);
             };
             interior.set("selected", g.room.page == Room::Desk ? g.room.cursor : -1);
-            if (garden)
+            if (g.rail.inside())
+                piece("SaitLine");
+            else if (garden)
             {
                 auto& plot = g.garden;
                 piece("Atrium");
@@ -442,7 +469,7 @@ struct Renderer
         glDisable(GL_DEPTH_TEST);
         BindFramebuffer(GL_FRAMEBUFFER, 0);
         prepare(sky, g);
-        sky.set("indoors", int(g.room.inside() || g.garden.inside()));
+        sky.set("indoors", int(g.room.inside() || g.garden.inside() || g.rail.inside()));
         sky.set("frame", 3);
         sky.set("depth", 4);
         sky.set("velocity", g.flying ? 0. : std::abs(g.sim.velocity));
@@ -458,6 +485,8 @@ struct Renderer
                 !g.shelter.open() ? g.welcome.point(g.portraitSite()) : g.shelter.point(g.shelter.speaker);
             focus = (at(q, g.city.world.elevation(q) + 1.5) - cam.eye).dot(cam.front);
         }
+        if (g.rail.page == Rail::Listen)
+            focus = 1.26;
         if (g.bonds.scene())
             focus = (at(g.friendWalk.point, g.friendWalk.height + 1.55) - cam.eye).dot(cam.front);
         if (g.cat.open())

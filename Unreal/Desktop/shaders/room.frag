@@ -4,6 +4,82 @@ flat in int code;
 uniform int photo,policy,selected,garden;
 uniform sampler2D portraits;
 out vec4 frag;
+uniform int train,station;
+uniform sampler2D railMap;
+
+// Intersect the view ray with several parallel bands beyond the glass.
+// Nearer piers pass faster than the apartment blocks and the distant ridge.
+vec3 river(vec3 ray){
+    float inv=1./max(.025,abs(ray.x));
+    float run=mod(time,1200.)*13.+float(station)*113.;
+    float y=eye.y+run+ray.y*inv*830.;
+    float h=ray.z*inv;
+    float ridge=.032+.088*noise(vec2(y*.0037,3.))+.021*noise(vec2(y*.023,1.));
+    vec3 horizon=haze();
+    vec3 c=mix(horizon,sky(ray),smoothstep(.0,.37,h));
+    if(h<ridge)c=horizon*vec3(.38,.52,.61);
+    for(int i=0;i<3;++i){
+        float far=430.-float(i)*144.;
+        vec2 p=vec2(eye.y+run,eye.z+16.)+ray.yz*inv*far;
+        float block=floor(p.x/29.);
+        float r=hash(vec2(block,float(i)));
+        float cap=8.+r*r*(98.-float(i)*32.);
+        if(p.y>0.&&p.y<cap&&fract(p.x/29.)<.85){
+            vec2 grid=p/vec2(3.34,3.01);
+            float glint=hash(floor(grid));
+            vec3 paint=weather==3?vec3(.023,.035,.06):vec3(.12,.18,.22)+.31*r;
+            if(fract(p.x/29.)<.17)paint*=.53;
+            if(fract(grid.x)>.3&&fract(grid.y)>.37){
+                paint*=.41;
+                if(glint>.67&&(weather==3||weather==1))paint=vec3(1.,.59,.27)*glint;
+            }
+            c=mix(paint,horizon,.00124*far);
+        }
+    }
+    if(h<-.073){
+        float wave=noise(vec2(y*.04,h*161.));
+        c=mix(horizon,vec3(.06,.21,.29),.49)*vec3(.22,.39,.59)*(.69+wave*.45);
+        c+=vec3(.58,.37,.23)*smoothstep(.77,.98,wave)*.35;
+    }
+    vec2 rail=eye.yz+ray.yz*inv*3.8;
+    if(abs(rail.y-.89)<.06||abs(rail.y-.63)<.024||fract((rail.x+run)/15.)<.027)c=vec3(.12,.16,.18);
+    float reflection=pow(1.-abs(ray.x),3.);
+    c=mix(c,vec3(.16,.29,.3),.1+.53*reflection);
+    if(abs(.48-h)<.036)c+=vec3(.29,.29,.22);
+    if(weather==2)c+=.21*smoothstep(.77,.92,noise(P.yz*vec2(139.,48.)+time*vec2(0.,.93)));
+    return c;
+}
+vec3 cabin(vec3 n,vec3 v){
+    if(code==23)return river(-v);
+    if(code==24)return 1.66*pow(texture(railMap,vec2(U.x,(float(station)+1.-U.y)/25.)).rgb,vec3(2.2));
+    if(code==2)return pow(C,vec3(2.2))*2.9;
+    vec3 base=pow(C,vec3(2.2));
+    float ao=.62+.38*smoothstep(.0,.54,P.z);
+    // Cooler shadows on the lower panels, a warm pool below each strip light.
+    float height=clamp(P.z*.41,0.,1.);
+    vec3 lightTone=mix(vec3(.55,.67,.8),vec3(1.,.95,.88),height);
+    if(weather==1)lightTone+=vec3(.33,.097,.02)*smoothstep(.65,1.52,P.z);
+    if(weather==3)lightTone*=vec3(.57,.66,.73);
+    vec3 result=base*(vec3(.56,.66,.71)+max(0.,n.z)*.34+.19*abs(n.x));
+    if(code==20){
+        ao*=.47+.53*smoothstep(.0,.49,.95-abs(P.x));
+        ao*=1.-.56*exp(-dot(P.xy-vec2(.77,0.),P.xy-vec2(.77,0.))*7.);
+        result*=.91+.14*noise(P.xy*124.);
+        float lamps=abs(abs(P.x-v.x/max(.15,v.z)*2.36)-.83);
+        result+=.109*(1.-smoothstep(.082,.32,lamps));
+        if(fract(P.y*.5)<.002)result*=.52;
+    }
+    if(code==21)result+=.57*pow(max(0.,reflect(-v,n).z),7.)+.095*sin(P.x*59.+P.y*9.);
+    if(code==22){
+        float stitch=abs(fract((abs(P.y)-.945)/.59)-.5);
+        result*=.91+.25*noise(P.xy*118.+P.z*81.);
+        result*=.96-.44*smoothstep(.37,.49,stitch);
+        result*=.67+.33*smoothstep(.0,.07,abs(P.z-.515)+abs(abs(P.x)-1.34));
+    }
+    if(code==25)return base*(.78+.62*sin(P.y*1.2-time*4.));
+    if(abs(n.x)>.5)result+=.07*vec3(.72,.88,1.);
+    return max(vec3(0.),result*ao*lightTone);
+}
 
 float bulb(vec3 n,vec3 position){
     vec3 l=position-P;
@@ -72,6 +148,7 @@ vec3 greenhouse(vec3 n,vec3 v){
 void main(){
     vec3 v=normalize(eye-P),n=normalize(N);
     if(dot(v,n)<0.)n=-n;
+    if(train!=0){frag=vec4(cabin(n,v),1.);return;}
     if(garden!=0){frag=vec4(greenhouse(n,v),1.);return;}
     vec3 c=C;
     if(code==6)c=policy==0?vec3(.1,.52,.60):policy==1?vec3(.92,.38,.16):vec3(.94,.72,.33);

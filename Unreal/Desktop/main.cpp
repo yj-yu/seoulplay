@@ -320,6 +320,49 @@ struct Session
         }
         cursor();
     }
+    void railKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& ride = g.rail;
+        bool accept = code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER;
+        if (code == SDLK_n)
+        {
+            g.mute = !g.mute;
+            if (!capturing)
+                g.write();
+            return;
+        }
+        if (ride.page == Rail::Receipt)
+        {
+            if (accept || code == SDLK_ESCAPE)
+                g.leaveRail(true);
+        }
+        else if (code == SDLK_ESCAPE)
+        {
+            if (ride.page == Rail::Aisle)
+                g.leaveRail(false);
+            else
+                ride.page = Rail::Aisle;
+        }
+        else if (ride.page == Rail::Ballot)
+        {
+            if (ride.choose(code == SDLK_1 ? 1 : code == SDLK_2 ? 2 : 0))
+            {
+                g.dispatch.balance += Rail::stipend;
+                if (!capturing)
+                    g.write();
+            }
+        }
+        else if (accept)
+        {
+            if (ride.page == Rail::Listen)
+                ride.page = Rail::Aisle;
+            else
+                ride.inspect();
+        }
+        g.paused = ride.inside() && ride.page != Rail::Aisle;
+        cursor();
+    }
     void catKey(SDL_Keycode code)
     {
         auto& g = game;
@@ -579,6 +622,14 @@ struct Session
         {
             bool fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+            return;
+        }
+        if (g.rail.inside())
+            return railKey(code);
+        if (code == SDLK_j && g.notebookAvailable())
+        {
+            g.boardRail();
+            cursor();
             return;
         }
         if (g.cat.open())
@@ -1048,6 +1099,8 @@ struct Session
                 pad.connect();
                 break;
             case SDL_CONTROLLERAXISMOTION:
+                if (pad.railPressed(e.caxis) && game.notebookAvailable())
+                    key(SDLK_j);
                 if (pad.wavePressed(e.caxis))
                 {
                     if (game.notebookAvailable())
@@ -1102,7 +1155,8 @@ struct Session
                 break;
             case SDL_WINDOWEVENT:
                 if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED &&
-                    (game.room.page == Room::Floor || game.garden.page == Greenhouse::Aisle))
+                    (game.room.page == Room::Floor || game.garden.page == Greenhouse::Aisle ||
+                     game.rail.page == Rail::Aisle))
                 {
                     game.paused = false;
                     cursor();
@@ -1147,6 +1201,9 @@ struct Session
                         gridSelected = true;
                         game.selectDistrict(item);
                     }
+                    else if (game.notebookAvailable() && hud.railHit(mx, my) &&
+                             e.button.button == SDL_BUTTON_LEFT)
+                        key(SDLK_j);
                     else if (hud.visitHit(mx, my) && e.button.button == SDL_BUTTON_LEFT)
                     {
                         if (!game.sim.driving && !game.flying)
@@ -1320,6 +1377,35 @@ struct Session
                         key(SDLK_RETURN);
                     else if (mode == "kept")
                         key(SDLK_2);
+                }
+            }
+        }
+        if (site >= DistrictStart && (mode == "rail" || mode == "rider" || mode == "ticket" ||
+                                      mode == "express" || mode == "square" || mode == "windowseat"))
+        {
+            g.onFoot();
+            g.openMap();
+            g.selectDistrict(site);
+            key(SDLK_j);
+            if (mode == "windowseat")
+            {
+                g.rail.feet = {-.25, 2.};
+                g.look = 1.36;
+                g.pitch = .06;
+            }
+            else if (mode != "rail")
+            {
+                for (int i = 0; i < 111; ++i)
+                    g.tick({1, 0, 0}, 0, 1. / 60);
+                key(SDLK_e);
+                if (mode != "rider")
+                {
+                    key(SDLK_RETURN);
+                    for (int i = 0; i < 144; ++i)
+                        g.tick({1, 0, 0}, 0, 1. / 60);
+                    key(SDLK_e);
+                    if (mode == "express" || mode == "square")
+                        key(mode == "express" ? SDLK_1 : SDLK_2);
                 }
             }
         }

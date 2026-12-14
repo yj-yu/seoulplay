@@ -12,6 +12,7 @@
 #include "room.h"
 #include "greenhouse.h"
 #include "welcome.h"
+#include "rail.h"
 #include "alleycat.h"
 #include "frequency.h"
 #include "companion.h"
@@ -182,6 +183,7 @@ struct Game
     Supper supper;
     HomeWalk home;
     Post post;
+    Rail rail;
     Room room;
     Greenhouse garden;
     bool atLift(int id) const
@@ -259,7 +261,7 @@ struct Game
         }
     }
     Bonds bonds;
-    std::array<bool, 7> memories(int siteId) const
+    std::array<bool, 8> memories(int siteId) const
     {
         return {visits.answer(siteId) != 0,
                 garden.policy(siteId) != 0,
@@ -267,7 +269,8 @@ struct Game
                 home.policy(siteId) != 0,
                 !album.shots[siteId - DistrictStart].empty(),
                 freq.policy(siteId) != 0,
-                friendWalk.policy(siteId) != 0};
+                friendWalk.policy(siteId) != 0,
+                rail.policy(siteId) != 0};
     }
     bool canInvite(int who) const
     {
@@ -401,6 +404,35 @@ struct Game
         auto d = welcome.point(id) - sim.walker;
         if (d.length() > .1)
             sim.heading = look = std::atan2(d.x, d.y);
+    }
+    void boardRail()
+    {
+        if (!notebookAvailable() || hover < DistrictStart || hover >= SiteCount)
+            return;
+        rail.board(hover, look, pitch);
+        map = paused = false;
+        look = 0;
+        pitch = .095;
+    }
+    void leaveRail(bool arrive)
+    {
+        if (!rail.inside())
+            return;
+        int destination = rail.id;
+        int exit = rail.policy(destination);
+        if (arrive && (!exit || rail.page != Rail::Receipt))
+            return;
+        rail.page = Rail::Outside;
+        paused = false;
+        look = rail.streetLook;
+        pitch = rail.streetPitch;
+        if (!arrive)
+            return;
+        fastTravel(destination);
+        auto& spot = Encounters::spot(destination);
+        auto target =
+            exit == 1 ? spot.resident + Welcome::axis(destination) * 2.45 : Greenhouse::entrance(destination);
+        startWalk(target, look);
     }
     void enterRoom()
     {
@@ -537,8 +569,9 @@ struct Game
     }
     bool walkingFree() const
     {
-        return !garden.inside() && !room.inside() && !sim.driving && !flying && !race.active &&
-               !dispatch.active && !dispatch.directions.live() && request.phase == Request::Idle;
+        return !rail.inside() && !garden.inside() && !room.inside() && !sim.driving && !flying &&
+               !race.active && !dispatch.active && !dispatch.directions.live() &&
+               request.phase == Request::Idle;
     }
     int nearbyResident() const
     {
@@ -930,7 +963,7 @@ struct Game
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
-        bool extra = style || cat.friends;
+        bool extra = style || cat.friends || rail.done;
         if (freq.done || friendWalk.done || garden.finished || bonds.finished || extra)
             out << " " << freq.done << " " << freq.shared;
         if (friendWalk.done || garden.finished || bonds.finished || extra)
@@ -941,8 +974,10 @@ struct Game
             out << " " << bonds.finished << " " << bonds.scheduled;
         if (extra)
             out << " " << style;
-        if (cat.friends)
+        if (cat.friends || rail.done)
             out << " " << cat.friends << " " << cat.tracked;
+        if (rail.done)
+            out << " " << rail.done << " " << rail.direct;
         out << "\n";
     }
     void read()
@@ -950,6 +985,7 @@ struct Game
         welcome = {};
         freq = {};
         friendWalk = {};
+        rail = {};
         cat = {};
         mirror = {};
         bonds = {};
@@ -1038,6 +1074,9 @@ struct Game
             unsigned knownCats, trackedCats;
             if (in >> knownCats >> trackedCats)
                 cat.restore(knownCats, trackedCats);
+            unsigned stops, express;
+            if (in >> stops >> express)
+                rail.restore(stops, express);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -1130,6 +1169,7 @@ struct Game
         supper.page = Supper::Closed;
         home.stop();
         post.page = Post::Closed;
+        rail.page = Rail::Outside;
         room.page = Room::Outside;
         bonds.close();
         garden.page = Greenhouse::Outside;
@@ -1224,6 +1264,21 @@ struct Game
             bonds.speaking += dt;
         if (friendWalk.page == Companion::Meet)
             friendWalk.conversation += dt;
+        if (rail.inside())
+        {
+            if (!paused || rail.page != Rail::Aisle)
+            {
+                rail.age += dt;
+                time += dt;
+                if (rail.page == Rail::Listen)
+                    rail.speech += dt;
+                if (paused)
+                    expressionTime += dt;
+                if (rail.page == Rail::Aisle)
+                    rail.step(c, dt);
+            }
+            return;
+        }
         if (cat.open())
         {
             cat.age += dt;
@@ -1402,6 +1457,26 @@ struct Game
             Pos target = freq.robot(), away = freq.approach();
             double z = city.world.elevation(target);
             camera.view(at(target + away * 1.96, z + 1.41), at(away * (-1.), -.215), aspect, 3.05);
+            return;
+        }
+        if (rail.inside())
+        {
+            Pos eye = rail.feet;
+            double z = 1.57 + .006 * std::sin(rail.age * 4.1), lens = 1.49;
+            eye.x += .014 * std::sin(rail.age * 1.74);
+            if (rail.page == Rail::Listen)
+            {
+                eye = {-.44, -.57};
+                dir = at(Rail::rider - eye, .015);
+                z = 1.51;
+                lens = 2.18;
+            }
+            else if (rail.page == Rail::Ballot || rail.page == Rail::Receipt)
+            {
+                eye = {0, 3.58};
+                dir = {0, -1., -.077};
+            }
+            camera.view(at(eye, z), dir, aspect, lens);
             return;
         }
         if (garden.inside())

@@ -3,6 +3,7 @@
 from math import sin, cos, tau, hypot
 import struct
 from greenhouse import build_greenhouse
+from rail import carriage
 
 
 def build_room(file):
@@ -278,3 +279,4 @@ def build_room(file):
     pot(2.49, 2.30, 1.10, 0.006, 0.006, 0.22, dark)
     finish("Receiver")
     build_greenhouse(face, box, pot, finish)
+    carriage(face, box, pot, finish)

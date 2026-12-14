@@ -15,15 +15,21 @@ auto pigment = [&](int field) {
 bool recycled = g.visits.answer(Workshop::cutter) == 2;
 bool buttons = g.visits.answer(Workshop::mender) == 2;
 constexpr V coat[] = {{.018, .024, .047}, {.81, .152, .041}, {.16, .492, .50}, {.95, .64, .32}};
-bool seated = g.supper.seated();
+bool train = g.rail.inside();
+bool dining = g.supper.seated();
 bool strolling = g.home.active() && !fitting;
 auto& trip = g.friendWalk;
 bool pair = trip.pair();
 bool travelling = pair || trip.page == Companion::Walk;
-int local = fitting ? -1 : seated ? g.supper.guest : Encounters::nearby(s.player());
+int local = train ? g.rail.id : fitting ? -1 : dining ? g.supper.guest : Encounters::nearby(s.player());
 const int residents = int(g.street.people.size());
 for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int(g.crossing.size()); ++index)
 {
+    if (train && index >= 0)
+        break;
+    if (train && index == -4)
+        continue;
+    bool seated = dining || (train && index >= -3);
     if ((pair && index > -5) || (g.bonds.scene() && index > -6))
         break;
     bool visitor = index == -6;
@@ -43,11 +49,16 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
         turnTime = g.bonds.speaking;
         speaking = turnTime < 3.15;
     }
-    bool greeted = witness && !seated && !strolling && g.welcome.id == district;
+    if (train && witness)
+    {
+        turnTime = g.rail.speech;
+        speaking = g.rail.page == Rail::Listen && turnTime < 3.15;
+    }
+    bool greeted = !train && witness && !seated && !strolling && g.welcome.id == district;
     bool closeUp =
         witness && (pair || g.album.page == Album::Lens || g.visits.open() || g.studioConversation());
     bool self = index == -4;
-    bool guitarist = witness && !travelling && !seated && !strolling && district == Busking::club;
+    bool guitarist = !train && witness && !travelling && !seated && !strolling && district == Busking::club;
     int role = index + 3;
     Sidewalk::Resident fixed;
     if ((g.album.page == Album::Lens || g.visits.open() || g.studioConversation()) && !witness &&
@@ -59,7 +70,22 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
         continue;
     if (g.supper.open() && !witness)
         continue;
-    if (self)
+    if (train)
+    {
+        fixed.point = witness ? Rail::rider : Rail::seated[role];
+        fixed.seed = Encounters::seed(
+            witness ? district : DistrictStart + (district + role * 5) % DistrictJournal::count);
+        fixed.clock = g.expressionTime + index;
+        fixed.h = seated ? .525 - .946 * Encounters::scale(fixed.seed) : 0.;
+        fixed.yaw = fixed.point.x > 0 ? -1.57079633 : 1.57079633;
+        if (witness)
+        {
+            Pos to = (g.rail.page == Rail::Listen ? Pos{-.44, -.57} : g.rail.feet) - fixed.point;
+            fixed.yaw += std::clamp(std::atan2(to.y, -to.x), -.75, .75);
+        }
+        fixed.glance = .09 * std::sin(fixed.clock * 1.34);
+    }
+    else if (self)
     {
         if (s.driving ||
             (!shadow && (g.home.open() || g.shelter.open() || g.visits.open() || g.studioConversation() ||
@@ -156,14 +182,14 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
     if (dist > 108 || dist < .55 || (!shadow && offset.dot(g.camera.front) < -2.))
         continue;
     // A pedestrian between the follow camera and the player can fill the screen.
-    if (!shadow && !self && !s.driving && !g.flying && g.view != 2 && !g.paused)
+    if (!train && !shadow && !self && !s.driving && !g.flying && g.view != 2 && !g.paused)
     {
         auto relative = r.point - s.walker;
         if (Flow::dot(relative, forward(g.look)) < -.15 && dist < 3.45 &&
             std::abs(offset.dot(g.camera.across)) < 1.2)
             continue;
     }
-    if (!self && std::abs(r.h - s.carZ) < 2.5)
+    if (!train && !self && std::abs(r.h - s.carZ) < 2.5)
     {
         auto delta = r.point - s.car;
         Pos along = forward(s.yaw);
@@ -182,14 +208,16 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
         scene.set("weave", self && outfit == Workshop::Quilt ? (recycled ? 2 : 1) : 0);
         scene.set("coatTint", self        ? (look[Mirror::Jacket] ? pigment(Mirror::Jacket) : coat[outfit])
                               : witness   ? wardrobe[district % 12]
+                              : train     ? wardrobe[(district + role * 4 + 1) % 12]
                               : index < 0 ? (role == Shelter::Host ? wardrobe[4] : wardrobe[1])
                                           : wardrobe[(r.seed >> 7) % 12]);
         scene.set("trimTint", wardrobe[(r.seed >> 12) % 12]);
     }
-    bool slim = (r.seed & 1), rain = g.weather == 2;
+    bool slim = (r.seed & 1), rain = !train && g.weather == 2;
     double size = Encounters::scale(r.seed);
     bool talking =
-        index < 0
+        train ? false
+        : index < 0
             ? !self && ((witness ? (g.visits.open() || g.studioConversation()) : g.shelter.speaker == role) ||
                         ((s.walker - r.point).length() < 4 && !s.driving))
             : !commuter && g.request.phase == Request::Offer && r.seed == g.request.speaker;
@@ -343,12 +371,13 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
         bool leftWave = rain && witness;
         double lift = (side == "L") == leftWave ? wave : 0.;
         double swivel = (leftWave ? -1. : 1.) * lift * (.76 + .16 * std::sin(g.welcome.age * 17.));
-        double rest = seated ? .26 : holding ? .14 : -.27 * step - .11;
+        double rest = train && seated ? .095 : seated ? .26 : holding ? .14 : -.27 * step - .11;
         Mat arm = joint("Arm" + side, torso, waist, rest + (1.28 - rest) * lift, swivel);
         Mat hand = joint("Hand" + side, arm, models.at("LocalArm" + side).pivot,
-                         seated    ? 1.23
-                         : holding ? 1.77
-                                   : .22 + .15 * r.gait + lift * 1.64);
+                         train && seated ? 1.09
+                         : seated        ? 1.23
+                         : holding       ? 1.77
+                                         : .22 + .15 * r.gait + lift * 1.64);
         if (holding)
         {
             Mat grip = hand * Mat::rotate(-1.91, {.004, 0, -.312});

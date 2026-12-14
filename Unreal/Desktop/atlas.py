@@ -97,6 +97,21 @@ for i,(name,tag,tone) in enumerate([
     draw.text((277,y+46),name,font=kr(47),anchor="mm",fill="white")
     draw.text((277,y+94),tag,font=kr(24),anchor="mm",fill=tone)
 save(civic_atlas(avenue(img, shops, kr), kr), "signs")
+# Bilingual line IDs and large Hangul destinations on the carriage end walls.
+stations = (
+    "관악구 강남구 서초구 송파구 영등포구 용산구 종로구 중구 마포구 성동구 동작구 광진구 "
+    "동대문구 노원구 서대문구 성북구 강서구 구로구 금천구 양천구 은평구 강북구 도봉구 중랑구 강동구"
+).split()
+rail = Image.new("RGBA", (512, 128 * len(stations)), "#07181c")
+draw = ImageDraw.Draw(rail)
+for i, station in enumerate(stations):
+    y = 128 * i
+    draw.rounded_rectangle((16, y + 17, 110, y + 111), 45, "#84ebc9")
+    draw.text((63, y + 61), f"{i+1:02d}", font=kr(42), anchor="mm", fill="#132433")
+    draw.text((133, y + 36), "사잇선    /    SAIT   LINE", font=kr(24), anchor="lm", fill="#84ebc9")
+    draw.text((131, y + 83), station, font=kr(54), anchor="lm", fill="white")
+    draw.text((466, y + 67), "→", font=kr(61), anchor="mm", fill="#ffbe65")
+save(rail, "rail")
 save(print_roll(), "prints")
 en = ImageFont.truetype(
     os.environ.get("LATIN_FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"), 54

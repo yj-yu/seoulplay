@@ -25,6 +25,7 @@ required = [
         s + ".raw"
         for s in [
             "Plate",
+            "rail",
             "SeoulWall",
             "SeoulMap",
             "SeoulOffice",

@@ -238,6 +238,28 @@ struct Audio
             }
         }
     }
+    double railPhase = 0, railNoise = 0;
+    void carriage(const Game& g, float* out, int count)
+    {
+        if (g.mute || !g.rail.inside() || (g.paused && g.rail.page == Rail::Aisle))
+            return;
+        for (int i = 0; i < count; ++i)
+        {
+            railPhase = std::fmod(railPhase + 1. / 48000., 16.);
+            double cycle = std::fmod(railPhase, .8);
+            railNoise += .081 * (motor.noise() - railNoise);
+            double bump = std::exp(-cycle * 52.) + .74 * std::exp(-std::abs(cycle - .138) * 64.);
+            double tone =
+                .023 * std::sin(6.2831853 * railPhase * 61.) + .009 * std::sin(6.2831853 * railPhase * 182.);
+            double wheel = tone + (.085 + .46 * bump) * railNoise;
+            double t = g.rail.age + i / 48000.;
+            if (t < 1.4)
+                wheel += .078 * std::sin(6.2831853 * t * (t < .33 ? 554. : 831.)) *
+                         std::exp(-4. * (t < .33 ? t : t - .33));
+            for (int k = 0; k < 2; k++)
+                out[2 * i + k] = float(std::clamp(out[2 * i + k] + wheel, -.95, .95));
+        }
+    }
     double purrPhase = 0, breath = 0, purrLevel = 0;
     void purr(const Game& g, float* out, int count)
     {
@@ -296,11 +318,12 @@ struct Audio
                      g.paused || g.map || g.mute || g.flying || g.replay.busy(), buf.data(), count);
         ambience(g, buf.data(), count);
         music(g, buf.data(), count, buffered / 48000.);
-        if (g.room.inside() || g.garden.inside())
+        if (g.room.inside() || g.garden.inside() || g.rail.inside())
             for (auto& sample : buf)
                 sample *= .12f;
         receiver(g, buf.data(), count);
         beacon(g, buf.data(), count);
+        carriage(g, buf.data(), count);
         purr(g, buf.data(), count);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));

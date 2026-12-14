@@ -2533,6 +2533,160 @@ int main(int argc, char** argv)
                 << "Verified 25 cat approaches, gesture sequences, care choices, purring, return visits and saves"
                 << std::endl;
         }
+        {
+            g.onFoot();
+            auto& train = g.rail;
+            auto board = [&](int id, bool controller) {
+                press(SDLK_m);
+                assert(g.notebookAvailable());
+                g.selectDistrict(id);
+                if (controller)
+                {
+                    SDL_Event edge{};
+                    edge.type = SDL_CONTROLLERAXISMOTION;
+                    edge.caxis.which = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(app.pad.pad));
+                    edge.caxis.axis = SDL_CONTROLLER_AXIS_TRIGGERRIGHT;
+                    for (int value : {0, 30000, 0})
+                    {
+                        edge.caxis.value = value;
+                        assert(SDL_PushEvent(&edge) == 1);
+                        app.events();
+                    }
+                }
+                else
+                    press(SDLK_j);
+                assert(train.id == id && train.page == Rail::Aisle && !g.paused && !g.walkingFree() &&
+                       !g.map);
+            };
+            auto steps = [&](int frames, double gas = 1., double steer = 0.) {
+                for (int i = 0; i < frames; ++i)
+                    g.tick({gas, steer, 0}, 0, 1. / 60);
+            };
+            g.cat.restore(7, 3);
+            g.mirror.worn = {1, 2, 1, 1, 0, 0, 0};
+            g.write();
+            restored.read();
+            assert(restored.cat.friends == 7 && !restored.rail.done && restored.mirror.worn == g.mirror.worn);
+            auto start = g.sim.walker;
+            double heading = g.look, tilt = g.pitch;
+            press(SDLK_m);
+            app.hud.screen(1280, 720);
+            SDL_Event click{};
+            click.type = SDL_MOUSEBUTTONDOWN;
+            click.button.button = SDL_BUTTON_LEFT;
+            click.button.x = int(((app.hud.width + app.hud.mapSize()) * .5 + 129) * 1280 / app.hud.width);
+            click.button.y = int((app.hud.height * .5 - 370 + 683) * 720 / app.hud.height);
+            assert(SDL_PushEvent(&click) == 1);
+            app.events();
+            assert(train.page == Rail::Aisle && !g.map);
+            press(SDLK_ESCAPE);
+            board(DistrictStart, true);
+            snap("railCar");
+            steps(57, 0);
+            snap("railMoving");
+            steps(180, 0, 1);
+            assert(train.feet.x < .5 && train.feet.x > .4);
+            steps(300);
+            assert(Rail::clear(train.feet) && train.feet.y < 0);
+            press(SDLK_f);
+            press(SDLK_F1);
+            press(SDLK_m);
+            assert(train.inside() && !g.sim.driving && !g.race.active && !g.map);
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!g.paused && !train.inside() && (start - g.sim.walker).length() < .001 &&
+                   heading == g.look && tilt == g.pitch);
+            auto balance = g.dispatch.balance;
+            for (int id = DistrictStart; id < SiteCount; ++id)
+            {
+                bool ai = id % 2;
+                board(id, ai);
+                if (id == DistrictStart)
+                {
+                    steps(350);
+                    assert(train.atPanel() && train.feet.y < 5.11);
+                    press(SDLK_e);
+                    assert(train.page == Rail::Aisle && !train.heard);
+                    steps(164, -1.);
+                    float samples[2048] = {};
+                    g.mute = true;
+                    app.sound.carriage(g, samples, 1024);
+                    auto quiet = [&]() {
+                        return std::all_of(std::begin(samples), std::end(samples),
+                                           [](float v) { return v == 0; });
+                    };
+                    assert(quiet());
+                    g.mute = false;
+                    app.sound.carriage(g, samples, 1024);
+                    assert(!quiet());
+                }
+                else
+                    steps(111);
+                assert(train.atRider());
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(train.page == Rail::Listen && train.heard && g.paused);
+                auto here = train.feet;
+                steps(60);
+                assert((here - train.feet).length() < .001 && train.speech > .9);
+                if (id == DistrictStart)
+                    snap("railPassenger");
+                press(SDLK_RETURN);
+                steps(157);
+                press(SDLK_e);
+                assert(g.paused && train.page == Rail::Ballot);
+                button(SDL_CONTROLLER_BUTTON_B);
+                assert(train.page == Rail::Aisle && !train.policy(id));
+                button(SDL_CONTROLLER_BUTTON_A);
+                if (id == DistrictStart)
+                    snap("railChoice");
+                if (ai)
+                    press(SDLK_1);
+                else
+                    button(SDL_CONTROLLER_BUTTON_X);
+                balance += Rail::stipend;
+                assert(train.first && train.page == Rail::Receipt && train.policy(id) == (ai ? 1 : 2));
+                if (id == DistrictStart)
+                    snap("railReceipt");
+                press(ai ? SDLK_2 : SDLK_1);
+                assert(g.dispatch.balance == balance && train.policy(id) == (ai ? 1 : 2));
+                restored.read();
+                assert(restored.dispatch.balance == balance && restored.rail.done == train.done &&
+                       restored.rail.direct == train.direct && restored.cat.tracked == 3 &&
+                       restored.mirror.worn == g.mirror.worn && restored.memories(id)[7]);
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(!g.paused && !train.inside() && g.site == id && g.walkingFree());
+                assert(ai ? g.canSpeak(id) : g.atLift(id));
+                press(SDLK_e);
+                assert(ai ? g.visits.open() : g.garden.inside());
+                press(SDLK_ESCAPE);
+                assert(!g.paused && g.walkingFree());
+                board(id, !ai);
+                steps(270);
+                press(SDLK_e);
+                assert(train.page == Rail::Receipt && !train.first && !train.heard);
+                press(SDLK_RETURN);
+                assert(g.site == id && !g.paused && !train.inside() && g.dispatch.balance == balance);
+            }
+            assert(train.done == DistrictJournal::mask);
+            g.visits.restore(1, 0, 1);
+            g.friendWalk = {};
+            g.home = {};
+            g.freq = {};
+            g.supper = {};
+            g.bonds = {};
+            g.album.shots[0].clear();
+            g.garden.restore(1, 0);
+            assert(g.canInvite(DistrictStart));
+            g.cat = {};
+            g.mirror = {};
+            g.write();
+            restored.read();
+            assert(!restored.mirror.save() && !restored.cat.friends && restored.rail.direct == train.direct);
+            restored.rail.restore(3, ~0u);
+            assert(restored.rail.direct == 3);
+            std::cout
+                << "Verified 25 Sait Line rides, aisle collision, conversations, both exits, relationships and Alpha 30 saves"
+                << std::endl;
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

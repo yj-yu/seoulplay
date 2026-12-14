@@ -206,6 +206,12 @@ struct HUD
             return -1;
         return DistrictStart + int(u / 44) + int(v / 38) * 5;
     }
+    bool railHit(double x, double y) const
+    {
+        double u = x * width - (width + mapSize()) * .5 - 24;
+        double v = y * height - height * .5 + 370 - 666;
+        return u >= 0 && u < 210 && v >= 0 && v < 34;
+    }
     bool visitHit(double x, double y) const
     {
         double u = x * width - (width + mapSize()) * .5 - 24;
@@ -235,6 +241,8 @@ struct HUD
             box(bx, by, 38, 32, id == site ? lime : journal.owns(id) ? 0x157e87ff : 0x192e3eff, 3);
             if (walking && g.visits.answer(id))
                 disk({bx + 35, by + 4}, 4, amber);
+            if (g.notebookAvailable() && g.rail.policy(id))
+                disk({bx + 4, by + 4}, 3.5, g.rail.policy(id) == 1 ? cyan : amber);
             if (walking && g.friendWalk.policy(id))
                 box(bx + 4, by + 28, 30, 3, g.friendWalk.policy(id) == 1 ? cyan : amber);
             text(print("%02d", i + 1), bx + 20, by + 7, 15,
@@ -370,10 +378,20 @@ struct HUD
                 text("함께 이동합니다", r, base + 670, 16, cyan);
                 return;
             }
-            text(!g.canRoute()               ? "이동 시 임무 종료"
-                 : !unlocked && g.nearStop() ? "차량 안내는 300 m 밖에서"
-                                             : "ENTER / X    차량 안내",
-                 r, base + 670, 15, muted);
+            if (g.notebookAvailable())
+            {
+                int exit = g.rail.policy(site);
+                box(r, base + 666, 210, 34, 0x224741ff, 4);
+                text(exit == 1   ? "J / RT    사잇선 · 맞춤"
+                     : exit == 2 ? "J / RT    사잇선 · 광장"
+                                 : "J / RT    사잇선 탑승",
+                     r + 105, base + 673, 16, 0x82edd0ff, .5);
+            }
+            else
+                text(!g.canRoute()               ? "이동 시 임무 종료"
+                     : !unlocked && g.nearStop() ? "차량 안내는 300 m 밖에서"
+                                                 : "ENTER / X    차량 안내",
+                     r, base + 670, 15, muted);
             text(g.dispatch.directions.live() ? "BACKSPACE / Y   안내 취소"
                  : g.workshop.guide() && g.walkingFree() && g.visits.count() < DistrictJournal::count
                      ? "TAB / RB   새 주민 찾기"
@@ -1813,7 +1831,7 @@ struct HUD
             text(q.reported ? Shelter::results[q.ending] : "강남역", x + 302, 50, 16, amber, 1);
             text(q.goal(), x + 23, 85, 19, lime);
             text(q.reported    ? "M / VIEW    다른 동네 주민 만나기"
-                 : !q.accepted ? "WASD 이동    M / VIEW 동네 탐방"
+                 : !q.accepted ? "WASD 이동    M / VIEW 지도·사잇선"
                  : q.ending    ? "결과를 확인하면 의뢰 완료"
                  : q.extra()   ? "수기 장부 확보"
                                : "선택 조사   /   쉼터 안 장부",
@@ -2709,8 +2727,8 @@ struct HUD
                 box(a, h, 94, 94, selected ? mint : met ? 0x284140ff : 0x1c2d30ff);
                 text(names[who], a + 10, h + 10, 15, fg);
                 text(Encounters::story(who).name, a + 10, h + 35, 21, fg);
-                for (int j = 0; j < 7; j++)
-                    box(a + 10 + 11 * j, h + 75, 8, 5, events[j] ? selected ? ink : mint : 0x60808070);
+                for (int j = 0; j < int(events.size()); j++)
+                    box(a + 9 + 10 * j, h + 75, 7, 5, events[j] ? selected ? ink : mint : 0x60808070);
                 if (b.policy(who))
                     disk({a + 79, h + 48}, 6, selected ? teal : amber);
                 else if (g.canInvite(who))
@@ -2726,6 +2744,7 @@ struct HUD
             text(choice      ? "약속한 사이"
                  : ready     ? "산책 초대장"
                  : events[0] ? "알아 가는 중"
+                 : events[7] ? "열차에서 만난 사이"
                              : "첫 만남 전",
                  a, y + 139, 21, teal);
             if (events[4])
@@ -2743,10 +2762,11 @@ struct HUD
                 text("2035", c.x, c.y + 22, 12, teal, .5);
             }
             box(a, y + 184, 480, 2, teal);
-            const char* labels[] = {"첫 대답", "온실", "식사", "귀갓길", "사진", "모아", "소개"};
-            for (int j = 0; j < 7; j++)
+            const char* labels[] = {"첫 대답", "온실", "식사", "귀갓길", "사진", "모아", "소개", "사잇선"};
+            static_assert(std::size(labels) == std::tuple_size_v<decltype(events)>);
+            for (int j = 0; j < int(events.size()); j++)
             {
-                double cx = a + 31 + 69 * j;
+                double cx = a + 27 + 60 * j;
                 disk({cx, y + 225}, 12, teal);
                 if (!events[j])
                     disk({cx, y + 225}, 10, paper);
@@ -2758,7 +2778,9 @@ struct HUD
                 text(labels[j], cx, y + 249, 16, ink, .5);
             }
             text("처음 건넨 말", a, y + 306, 16, teal);
-            text(events[0] ? Encounters::story(id).answer[g.visits.answer(id) - 1] : "아직 만나지 않았어요.",
+            text(events[0]   ? Encounters::story(id).answer[g.visits.answer(id) - 1]
+                 : events[7] ? "동네에서 다시 만나 인사해 보세요."
+                             : "아직 만나지 않았어요.",
                  a, y + 339, 22, ink);
             box(a, y + 396, 480, 1, 0xc5beabff);
             text(choice  ? choice == 1 ? "이음 AI    /    일정 공유" : "직접 약속    /    비공개"
@@ -2951,8 +2973,82 @@ struct HUD
         text("ENTER / A    같이 걷기", x + 32, y + 191, 18, lime);
         text("ESC / B    돌아가기", x + 894, y + 191, 17, muted, 1);
     }
+    void railView(const Game& g)
+    {
+        auto& r = g.rail;
+        auto& person = Encounters::story(r.id);
+        auto& line = r.story();
+        int policy = r.policy(r.id);
+        double mid = width * .5;
+        constexpr U ink = 0x091e23f6, sea = 0x89eed2ff, ochre = 0xffca80ff;
+        box(34, 32, 338, 91, ink, 6);
+        disk({82, 78}, 29, sea);
+        text(print("%02d", r.id - DistrictStart + 1), 82, 63, 23, ink, .5);
+        text(print("사잇선    /    %s행", names[r.id]), 129, 45, 21);
+        text(print("출구 기록   %02d / 25", std::popcount(r.done)), 128, 85, 16, sea);
+        if (r.page == Rail::Aisle)
+        {
+            box(width - 252, 32, 218, 45, ink, 5);
+            text("ESC / B    승차 취소", width - 144, 43, 17, white, .5);
+            bool panel = r.heard || policy;
+            Pos delta = (panel ? Rail::terminal : Rail::rider) - r.feet;
+            bool ready = panel ? r.atPanel() : r.atRider();
+            double y = height - 124;
+            box(mid - 334, y, 668, 94, ink, 6);
+            directionArrow({mid - 293, y + 47}, delta, g.look, sea);
+            text(panel ? "객실 앞쪽 단말기" : print("오른쪽 출입문 옆    /    %s", person.name), mid - 251,
+                 y + 14, 20, sea);
+            text(print("%.1f m", delta.length()), mid + 302, y + 14, 19, white, 1);
+            text(ready         ? (panel ? (policy ? "E / A    저장한 출구 확인" : "E / A    출구 선택")
+                                        : "E / A    이야기 듣기")
+                 : r.atRider() ? "E / A    다시 듣기    ·    단말기로 계속 걸어도 됩니다"
+                 : panel       ? "바닥 화살표를 따라 맨 앞 단말기까지 걸어가세요."
+                               : "통로를 따라 걸으며 서 있는 승객을 찾아보세요.",
+                 mid - 251, y + 52, 18);
+            return;
+        }
+        double x = mid - 466, y = height - 224;
+        box(x, y, 932, 194, ink, 5);
+        box(x + 5, y, 932, 3, sea);
+        if (r.page == Rail::Listen)
+        {
+            text(print("%s    /    %s", person.name, DistrictJournal::entry(r.id).speaker), x + 31, y + 19,
+                 21, sea);
+            text((g.visits.answer(r.id) || policy) ? "또 만났네요." : "같이 내리실래요?", x + 899, y + 22, 17,
+                 muted, 1);
+            text(policy == 1 ? line.express : policy == 2 ? line.square : line.request, x + 31, y + 72, 21);
+            text("ENTER / A    대화를 마치고 통로로", x + 31, y + 145, 18, ochre);
+        }
+        else if (r.page == Rail::Ballot)
+        {
+            text("사잇선 이용자 조합    /    함께 내릴 출구를 정하세요", x + 31, y + 17, 21, sea);
+            text("ESC / B    통로로", x + 900, y + 20, 16, white, 1);
+            text("1 / A    AI 맞춤 출구", x + 31, y + 67, 19, sea);
+            text("주민 곁으로 바로 갑니다. 목적지와 이동 시각이 남습니다.", x + 275, y + 67, 18);
+            text("2 / X    공동 광장", x + 31, y + 106, 19, ochre);
+            text("옥상 온실 입구에 내립니다. 기록 없이 더 걸어갑니다.", x + 275, y + 106, 18);
+            text("구마다 한 번만 결정합니다. 선택 즉시 저장    ·    참여비 3,000원", x + 31, y + 153, 16,
+                 muted);
+        }
+        else
+        {
+            text(print("%s    /    %s", names[r.id], policy == 1 ? "AI 맞춤 출구" : "공동 광장"), x + 31,
+                 y + 18, 21, sea);
+            text(r.first ? "참여비   +3,000원" : "지난 승차 기록", x + 900, y + 22, 17, ochre, 1);
+            text(print("%s    “%s”", person.name, policy == 1 ? line.express : line.square), x + 31, y + 71,
+                 20);
+            text(policy == 1 ? "ENTER / A    주민 곁에서 하차" : "ENTER / A    온실 입구에서 하차", x + 31,
+                 y + 143, 18, sea);
+        }
+    }
     void draw(const Game& g)
     {
+        if (g.rail.inside())
+        {
+            railView(g);
+            flush();
+            return;
+        }
         if (g.cat.open())
         {
             catView(g);

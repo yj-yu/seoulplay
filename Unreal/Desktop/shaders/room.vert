@@ -12,6 +12,7 @@ flat out int code;
 void main(){
     P=pos; N=normal; C=tint.rgb; U=uv;
     code=int(tint.a*255.+.5);
+    if(code==26)P.x+=.095*(2.1-P.z)*sin(time*1.74+.24*P.y);
     if(code==11 || code==12){
         P.z=.97+(P.z-.97)*vigor;
         float height=max(0.,P.z-1.);
