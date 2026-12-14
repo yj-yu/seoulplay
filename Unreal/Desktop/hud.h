@@ -1946,8 +1946,101 @@ struct HUD
         text("ESC / B    돌아가기", x + 600, top + 687, 17, muted, 1);
         flush();
     }
+    void mirrorView(const Game& g)
+    {
+        auto& m = g.mirror;
+        constexpr U brass = 0xf0bb7aff, paper = 0xf3eadcff, mint = 0x9ce3cbff, ink = 0x101c23ff;
+        double x = width * .51, y = height * .5 - 370, l = x + 38, w = width - l - 50, mid = x * .5;
+        box(0, 0, width, height, ink);
+        // Studio sweep, interpolated across a single quad to avoid banding.
+        for (int i : {0, 1, 2, 0, 2, 3})
+        {
+            bool east = i == 1 || i == 2;
+            vertex(east ? x : 0., i >= 2 ? height : 0., i >= 2 ? 0x1d333eff : east ? 0x426069ff : 0x80968bff);
+        }
+        for (int i = 0; i < 56; i++)
+            disk({mid, height * .43}, (x * .49) * (1. - i / 65.), 0x97e1d503, 96);
+        for (int i = -5; i <= 5; i++)
+        {
+            double yy = height * .5 + i * 52;
+            for (int side : {-1, 1})
+                box(mid + side * (x * .43) - 10, yy, 20, i == 0 ? 2 : 1, 0xeff5dc66);
+        }
+        if (m.frame == Mirror::Full)
+        {
+            for (int j = 0; j < 18; ++j)
+            {
+                double r = 124 - 5 * j;
+                for (int k = 0; k < 40; ++k)
+                {
+                    vertex(mid, height * .814, 0x03101913);
+                    for (int z : {k, k + 1})
+                    {
+                        double a = z * .15707963;
+                        vertex(mid + r * std::cos(a), height * .814 + r * .146 * std::sin(a), 0x03101913);
+                    }
+                }
+            }
+        }
+        box(0, 0, x, 54, 0x152728be);
+        text("SEOUL    /    2035", 34, 16, 16, paper);
+        text(m.frame == Mirror::Face   ? "얼굴"
+             : m.frame == Mirror::Full ? "전신"
+                                       : "가방",
+             x - 32, 15, 17, paper, 1);
+        box(0, height - 54, x, 54, 0x152728be);
+        text("Q · E / LB · RB    회전", 34, height - 39, 16, paper);
+        text("SPACE / Y    확대 전환", x - 32, height - 39, 16, paper, 1);
+        text("공방 거울", l, y + 3, 32, paper);
+        text(print("%s    /    무료", Workshop::names[g.workshop.equipped]), l + w, y + 15, 17, mint, 1);
+        text("위아래    항목 선택", l, y + 69, 16, muted);
+        text("좌우    모양 바꾸기", l + w, y + 69, 16, muted, 1);
+        int charm = m.draft[Mirror::Charm];
+        bool allowed = g.ownsCharm(charm);
+        for (int i = 0; i < Mirror::Count; i++)
+        {
+            int value = m.draft[i], palette = Mirror::palette(i);
+            bool selected = m.field == i;
+            U fg = selected ? mint : paper;
+            double t = y + 107 + i * 59;
+            box(l, t, w, 53, selected ? 0x254749ff : 0x172932ff);
+            if (selected)
+                box(l, t, 4, 53, mint);
+            text(Mirror::labels[i], l + 19, t + 14, 18, selected ? mint : muted);
+            if (palette >= 0)
+            {
+                for (int j = 0; j < Mirror::sizes[i]; ++j)
+                {
+                    Pos center{l + 141 + j * 23., t + 26};
+                    if (j == value)
+                        disk(center, 11, fg);
+                    disk(center, 9, ink);
+                    disk(center, 8, (Mirror::pigments[palette][j] << 8) | 255);
+                    if (i == Mirror::Jacket && !j)
+                        line(center + Pos{-5, 5}, center + Pos{5, -5}, 1, paper);
+                }
+            }
+            else if (i != Mirror::Charm)
+                text(print("%02d / %02d", value + 1, Mirror::sizes[i]), l + 136, t + 16, 15, muted);
+            else
+                text(allowed ? "착용 가능" : "미리 보기", l + 136, t + 16, 15, allowed ? mint : brass);
+            text(Mirror::names[i][value], l + w - 22, t + 14, 18, fg, 1);
+        }
+        text(!allowed ? "아직 받지 못한 기념품"
+             : charm  ? "동네에서 받은 기념품"
+                      : "나의 옷장",
+             l, y + 542, 17, brass);
+        text(allowed ? Mirror::stories[charm] : Mirror::hints[charm], l, y + 578, 17, paper);
+        box(l, y + 634, w, 53, allowed ? mint : 0x334047ff);
+        text(allowed ? "ENTER / A    이 모습으로 저장" : "장식을 바꿔야 저장할 수 있어요", l + w * .5,
+             y + 648, 19, allowed ? ink : paper, .5);
+        text("ESC / B    변경 취소", l + w, y + 709, 16, muted, 1);
+        flush();
+    }
     void fitting(const Game& g)
     {
+        if (g.mirror.open)
+            return mirrorView(g);
         const auto& w = g.workshop;
         auto& people = g.visits;
         int id = w.cursor, next = w.nextContact(people);
@@ -2037,6 +2130,8 @@ struct HUD
              : w.confirm        ? print("ENTER / A    %d원 결제하고 착용", Workshop::cost[id])
                                 : "ENTER / A    제작 비용 확인",
              x + panel * .5, y + 599, 20, disabled ? muted : dark, .5);
+        if (!w.confirm)
+            text("TAB / X    공방 거울   ·   내 모습 바꾸기", x, y + 686, 17, cyan);
         text(w.confirm ? "ESC / B    취소" : "ESC / B    돌아가기", x + panel, y + 686, 17, muted, 1);
         flush();
     }
@@ -2311,6 +2406,7 @@ struct HUD
         {
             text(choice == 1 ? "AI 배송    ·    정산 6,000원" : "동네 나눔대    ·    정산 4,000원", x + 29,
                  y + 111, 18, amber);
+            text("공방 거울    /    옥상 새싹", x + 890, y + 163, 17, mint, 1);
             text("ENTER / A    온실 둘러보기", x + 29, y + 163, 18, white);
         }
         else
@@ -2492,6 +2588,8 @@ struct HUD
                  x + 32, y + 152, 18, cyan);
             if (f.page == Frequency::Result)
                 text("의뢰비    +6,000 원", x + 895, y + 152, 18, amber, 1);
+            text(policy == 1 ? "공방 거울    /    작은 모아" : "공방 거울    /    빈 릴", x + 895, y + 198,
+                 17, amber, 1);
             text(f.page == Frequency::Result ? "ENTER / A    계속 걷기" : "ENTER / A    대화로 돌아가기",
                  x + 32, y + 198, 18, lime);
         }
@@ -2653,6 +2751,8 @@ struct HUD
                 text(choice == 1 ? "우리 사이   /   다음 약속부터 만날 장소로 바로 이동해요."
                                  : "우리 사이   /   다음엔 입구에서 손을 흔들면 마중 나와요.",
                      l + 31, t + 107, 18, mint);
+            if (!question)
+                text("공방 거울    /    매듭 한 쌍", l + 890, t + 166, 17, amber, 1);
             text(question ? "ENTER / A    계속 걷기" : "ENTER / A    인사하고 헤어지기", l + 31, t + 166, 18,
                  mint);
         }

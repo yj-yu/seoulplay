@@ -3,6 +3,7 @@
 #include "tread.h"
 #include "shop.h"
 #include "workshop.h"
+#include "mirror.h"
 #include "busking.h"
 #include "album.h"
 #include "pavilion.h"
@@ -191,6 +192,25 @@ struct Game
     Welcome welcome;
     Frequency freq;
     Companion friendWalk;
+    Mirror mirror;
+    bool ownsCharm(int id) const
+    {
+        switch (id)
+        {
+        case 0:
+            return true;
+        case 1:
+            return garden.finished != 0;
+        case 2:
+            return freq.shared != 0;
+        case 3:
+            return (freq.done & ~freq.shared) != 0;
+        case 4:
+            return bonds.finished != 0;
+        default:
+            return false;
+        }
+    }
     Bonds bonds;
     std::array<bool, 7> memories(int siteId) const
     {
@@ -856,14 +876,17 @@ struct Game
         out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << " "
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
-        if (freq.done || friendWalk.done || garden.finished || bonds.finished)
+        unsigned style = mirror.save();
+        if (freq.done || friendWalk.done || garden.finished || bonds.finished || style)
             out << " " << freq.done << " " << freq.shared;
-        if (friendWalk.done || garden.finished || bonds.finished)
+        if (friendWalk.done || garden.finished || bonds.finished || style)
             out << " " << friendWalk.done << " " << friendWalk.automatic;
-        if (garden.finished || bonds.finished)
+        if (garden.finished || bonds.finished || style)
             out << " " << garden.finished << " " << garden.distributed;
-        if (bonds.finished)
+        if (bonds.finished || style)
             out << " " << bonds.finished << " " << bonds.scheduled;
+        if (style)
+            out << " " << style;
         out << "\n";
     }
     void read()
@@ -871,6 +894,7 @@ struct Game
         welcome = {};
         freq = {};
         friendWalk = {};
+        mirror = {};
         bonds = {};
         garden = {};
         char* dir = SDL_GetPrefPath("SeoulPlay", "SeoulPlay");
@@ -947,6 +971,13 @@ struct Game
             unsigned promises, scheduled;
             if (in >> promises >> scheduled)
                 bonds.restore(promises, scheduled, visits);
+            unsigned style;
+            if (in >> style)
+            {
+                mirror.restore(style);
+                if (!ownsCharm(mirror.worn[Mirror::Charm]))
+                    mirror.worn[Mirror::Charm] = 0;
+            }
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -1029,6 +1060,7 @@ struct Game
         shelter.speaker = -1;
         visits.speaker = -1;
         studio.page = Studio::Closed;
+        mirror.open = false;
         workshop.open = false;
         gig.page = Busking::Closed;
         album.page = Album::Closed;
@@ -1122,8 +1154,8 @@ struct Game
         city.pump(positionNow());
         touch.notice = std::max(0., touch.notice - dt);
         supper.tick(dt);
-        if (!paused || visits.open() || studioConversation() || freq.closeup() || friendWalk.pair() ||
-            bonds.scene())
+        if (mirror.open || !paused || visits.open() || studioConversation() || freq.closeup() ||
+            friendWalk.pair() || bonds.scene())
             expressionTime += dt;
         if (bonds.scene())
             bonds.speaking += dt;

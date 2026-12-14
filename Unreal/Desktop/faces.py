@@ -1,6 +1,6 @@
-"""Close-up heads for the 25 interviewees, in district order and in metres."""
+"""Close-up heads in metres for 25 residents in district order and the player."""
 
-from math import cos, sin, tau
+from math import cos, sin
 
 
 def portraits(loft, capsule, part):
@@ -37,11 +37,24 @@ def portraits(loft, capsule, part):
     def color(rgb, code=14):
         return (rgb >> 16, (rgb >> 8) & 255, rgb & 255, code)
 
+    # Five player sculpts use separate pigment channels from the fixed cast.
+    first_player = 9 + len(profiles)
+    profiles += [
+        ("fringe", 0, 1.02, 1, 0.001),
+        ("bob", 0, 0.94, 1, 0.003),
+        ("wave", 0, 0.99, 1, 0.002),
+        ("bun", 0, 0.97, 1, 0.000),
+        ("crop", 0, 1.07, 1, -0.002),
+    ]
     for index, (cut, tone, jaw, tint, slope) in enumerate(profiles, 9):
         skin = color([0xFFC3A3, 0xEDAB85, 0xCA8B68][tint])
         hair = color([0x231D25, 0x3F2927, 0x773E2B, 0x534A46, 0xA59989][tone], 15)
         brow = color(0x49332D if tone < 3 else 0x554841, 15)
         shadow = color([0xD68573, 0xBD715B, 0x97503D][tint])
+        player = index >= first_player
+        if player:
+            skin, shadow = color(0xFFFFFF, 16), color(0xBB8686, 16)
+            hair, brow = color(0xFFFFFF, 17), color(0x998080, 17)
         loft(
             skin,
             [
@@ -131,7 +144,7 @@ def portraits(loft, capsule, part):
                         0.004 + 0.004 * sin(3 * t),
                         7,
                     )
-        if cut not in ("short", "crop", "bun"):
+        if cut not in ("short", "crop", "bun") or (player and cut == "bun"):
             direction = 1 if index % 2 else -1
             parting = {"bob": -0.2, "wave": 0.37, "fringe": -0.65, "long": 0.08}.get(
                 cut, -0.48
@@ -140,6 +153,8 @@ def portraits(loft, capsule, part):
                 a = (j - 7) / 7
                 slope = 1 if a > parting else -1
                 low = 0.069 + 0.046 * max(0.0, 1 - abs(a - parting) * 2.4)
+                if cut == "bun":
+                    low = 0.084 + 0.036 * (1 - abs(a)) - 0.02 * sin(a * 2.2)
                 if cut == "fringe":
                     low = 0.076 + 0.006 * sin(a * 4)
                 if cut == "wave":
@@ -180,7 +195,27 @@ def portraits(loft, capsule, part):
                     0.03,
                     0.038,
                 )
-        part("Face" + str(index), pivot)
+        if player:
+            # Combed sections from crown to nape. The bead sits above the collar.
+            for section in range(19):
+                a = (section - 9) / 9
+                locks = []
+                sweep = []
+                for j in range(12):
+                    t = j / 11
+                    radius = 0.004 + 0.019 * sin(t * 3.14) ** 0.5
+                    arc = -0.45 + t * 2.06
+                    x = -0.124 * cos(arc) * (1 - 0.56 * a * a)
+                    z = 0.064 + 0.124 * sin(arc) - 0.02 * a * a
+                    sweep.append(0.089 * a * (1 - 0.8 * t * t) + 0.01 * sin(t * 4))
+                    locks.append((z, radius * 0.53, radius, x))
+                loft(hair, locks, sides=8, sweep=sweep)
+            if cut == "bun":
+                capsule(color(0xD4A15B), -0.11, 0.017, 0.161, 0.009, 0.109, 0.006)
+                capsule(color(0x237669), -0.11, 0.118, 0.161, 0.013, 0.013, 0.013)
+            part("Player" + str(index - first_player), pivot)
+        else:
+            part("Face" + str(index), pivot)
 
     # Separate eye and lip meshes allow eyelids and a small smile to move
     # without scaling the head, the spectacles or the nose.

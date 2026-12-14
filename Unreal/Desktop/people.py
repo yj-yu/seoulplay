@@ -1,6 +1,7 @@
 """Build the native pedestrian rig from cross-sections in metres, facing local +X."""
 from math import cos, sin, tau, hypot
 from faces import portraits
+from keepsakes import build as player_accessories
 import struct
 
 
@@ -180,6 +181,7 @@ def residents(file):
     orange = (221, 91, 43, 0)
     ivory = (230, 215, 172, 0)
     storm = (34, 54, 74, 0)
+    player_accessories(loft, capsule, drum, part, data)
     # The post bag replaces the everyday rucksack. Each route adds one enamel pin.
     leather = (143, 61, 32, 0)
     canvas = (211, 116, 52, 0)

@@ -4,7 +4,14 @@ constexpr V wardrobe[] = {{.17, .245, .34},  {.57, .135, .055}, {.018, .024, .04
                           {.23, .17, .16},   {.21, .14, .32},   {.64, .17, .24},    {.058, .068, .09}};
 // Permanent neighbours use the same articulated rig as the ambient crowd.
 bool fitting = g.workshop.open;
-int outfit = fitting ? g.workshop.cursor : g.workshop.equipped;
+auto& mirror = g.mirror;
+auto& look = mirror.open ? mirror.draft : mirror.worn;
+int outfit = fitting && !mirror.open ? g.workshop.cursor : g.workshop.equipped;
+auto pigment = [&](int field) {
+    unsigned color = Mirror::pigments[Mirror::palette(field)][look[field]];
+    auto linear = [&](int shift) { return std::pow(double((color >> shift) & 255) / 255., 2.2); };
+    return V{linear(16), linear(8), linear(0)};
+};
 bool recycled = g.visits.answer(Workshop::cutter) == 2;
 bool buttons = g.visits.answer(Workshop::mender) == 2;
 constexpr V coat[] = {{.018, .024, .047}, {.81, .152, .041}, {.16, .492, .50}, {.95, .64, .32}};
@@ -69,7 +76,9 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
         {
             fixed.point = {};
             fixed.h = fixed.gait = fixed.stride = 0;
-            fixed.yaw = -1.57079632679 + g.workshop.rotation;
+            fixed.yaw = -1.57079632679 + (mirror.open ? mirror.angle : g.workshop.rotation);
+            if (mirror.open)
+                fixed.clock = g.expressionTime;
         }
     }
     else if (witness)
@@ -164,8 +173,14 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
     }
     if (!shadow)
     {
+        if (self)
+        {
+            scene.set("avatar", 1);
+            scene.set("skinTint", pigment(Mirror::Skin));
+            scene.set("hairTint", pigment(Mirror::Hair));
+        }
         scene.set("weave", self && outfit == Workshop::Quilt ? (recycled ? 2 : 1) : 0);
-        scene.set("coatTint", self        ? coat[outfit]
+        scene.set("coatTint", self        ? (look[Mirror::Jacket] ? pigment(Mirror::Jacket) : coat[outfit])
                               : witness   ? wardrobe[district % 12]
                               : index < 0 ? (role == Shelter::Host ? wardrobe[4] : wardrobe[1])
                                           : wardrobe[(r.seed >> 7) % 12]);
@@ -192,7 +207,7 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
             part = "Body";
         if (bot && part.starts_with("Head"))
             part = "Head";
-        if (bot || (identity == Request::technician && part == "HandL"))
+        if (bot || ((self ? look[Mirror::Arm] == 0 : identity == Request::technician) && part == "HandL"))
             part = "Bot" + part;
         auto name = "Local" + part;
         V pivot = models.at(name).pivot;
@@ -204,14 +219,27 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
     V waist = models.at("LocalBody0").pivot;
     bool carrying = self && !outfit && g.post.bag;
     Mat torso =
-        joint(((self && outfit) || carrying || (witness && strolling)) ? "Shell"
-              : slim                                                   ? "Body1"
-                                                                       : "Body0",
+        joint((self || (witness && strolling)) ? "Shell"
+              : slim                           ? "Body1"
+                                               : "Body0",
               root, {}, -.04 * r.gait + .012 * std::sin(r.clock * 2.5), .052 * r.gait * std::sin(r.stride));
     double rhythm = 6.283185307 * (g.gig.open() ? g.gig.time : g.time) / Busking::beat;
     if (guitarist)
         draw("LocalGuitar",
              torso * Mat::axes({0, -.964, .266}, {0, -.266, -.964}, {1, 0, 0}, {.214, .083, .092}));
+    if (self && !outfit && !carrying)
+        draw("LocalCityPack", torso);
+    if (self && look[Mirror::Charm])
+    {
+        // Attach the clip to each bag's outer seam. Swing laterally with the gait.
+        constexpr V clips[] = {
+            {-.37, .064, .198}, {-.40, .066, .28}, {-.235, .084, .188}, {-.275, .103, .202}};
+        V hook = carrying ? V{-.324, .112, .146} : clips[outfit];
+        double swing = .26 * r.gait * std::sin(r.stride - .46) + .024 * std::sin(r.clock * 2.6);
+        double c = std::cos(swing), sway = std::sin(swing);
+        Mat hinge = Mat::axes({1, 0, 0}, {0, c, sway}, {0, -sway, c}, hook);
+        draw("LocalCharm" + std::to_string(look[Mirror::Charm]), torso * hinge);
+    }
     if (carrying)
     {
         draw("LocalPostBag", torso);
@@ -231,17 +259,17 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
         double t = g.welcome.age - (self ? 0. : .14);
         wave = std::clamp(std::min(t, .94 - t) * 4.2, 0., 1.);
     }
-    Mat head = joint(witness                             ? "Face" + std::to_string(district)
-                     : self && outfit == Workshop::Quilt ? "Head0"
-                     : slim                              ? "Head1"
-                     : (r.seed & 4)                      ? "Head2"
-                                                         : "Head0",
+    Mat head = joint(witness        ? "Face" + std::to_string(district)
+                     : self         ? "Player" + std::to_string(look[Mirror::Cut])
+                     : slim         ? "Head1"
+                     : (r.seed & 4) ? "Head2"
+                                    : "Head0",
                      torso, waist,
                      guitarist ? -.07 + .062 * std::cos(rhythm) - .17 * wave : .024 * std::sin(r.clock * 3.),
                      pair      ? r.glance
                      : talking ? 0.
                                : r.glance);
-    if (witness)
+    if (witness || self)
     {
         // Eyelids close briefly, except when posing for a photograph.
         double phase = std::fmod(r.clock, 3.8 + .1 * (district % 5));
@@ -255,6 +283,14 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
             double opening = .1 + .88 * beat * beat * std::min(1., (3.15 - turnTime) * 5.);
             draw("LocalSpeaking", head * Mat::axes({1, 0, 0}, {0, 1, 0}, {0, 0, opening}, {0, 0, -.031}));
         }
+        if (self && look[Mirror::Accessory])
+        {
+            constexpr const char* gear[] = {"", "LocalRound", "LocalLens", "LocalPhones"};
+            draw(gear[look[Mirror::Accessory]], head);
+        }
+    }
+    if (witness)
+    {
         if (strolling && !bot)
             draw("LocalMeter", torso);
         if (district == 9 || district == 11 || district == 13 || district == 16 || district == 23 || district == 30 || district == 32)
@@ -319,4 +355,6 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
             draw("LocalCanopy", grip * Mat::rotate(.14));
         }
     }
+    if (self && !shadow)
+        scene.set("avatar", 0);
 }

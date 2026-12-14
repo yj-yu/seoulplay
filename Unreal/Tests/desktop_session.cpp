@@ -2295,6 +2295,129 @@ int main(int argc, char** argv)
                 << "Verified 25 friendships, both promises, walking distance, replay and Alpha 27 restore"
                 << std::endl;
         }
+        {
+            g.onFoot();
+            auto& mirror = g.mirror;
+            auto& outfit = g.workshop;
+            outfit = {};
+            g.post = {};
+            g.garden = {};
+            g.freq = {};
+            g.bonds = {};
+            g.friendWalk = {};
+            auto funds = g.dispatch.balance;
+            g.write();
+            restored.mirror.worn.fill(1);
+            restored.read();
+            assert(restored.mirror.save() == 0);
+            button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+            assert(outfit.open && g.paused);
+            button(SDL_CONTROLLER_BUTTON_X);
+            assert(mirror.open && !mirror.save());
+            button(SDL_CONTROLLER_BUTTON_DPAD_UP);
+            assert(mirror.field == Mirror::Charm && mirror.frame == Mirror::Bag);
+            for (int n = 1; n <= 4; ++n)
+            {
+                button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+                assert(mirror.draft[Mirror::Charm] == n && !g.ownsCharm(n));
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(mirror.open && !mirror.save());
+                snap("charm" + std::to_string(n));
+            }
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!mirror.open && outfit.open && g.paused);
+            press(SDLK_TAB);
+            assert(mirror.open && mirror.draft == mirror.worn);
+            snap("mirrorBase");
+            for (int n = 0; n < Mirror::Count; n++)
+            {
+                assert(mirror.field == n);
+                for (int j = 1; j <= Mirror::sizes[n]; ++j)
+                {
+                    press(SDLK_RIGHT);
+                    assert(mirror.draft[n] == j % Mirror::sizes[n]);
+                    if (n == Mirror::Cut)
+                        snap("cut" + std::to_string(j));
+                }
+                press(SDLK_LEFT);
+                assert(mirror.draft[n] == Mirror::sizes[n] - 1);
+                press(SDLK_DOWN);
+            }
+            press(SDLK_ESCAPE);
+            assert(!mirror.open && !mirror.save());
+            press(SDLK_TAB);
+            auto oldAngle = mirror.angle;
+            button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+            assert(mirror.angle != oldAngle);
+            button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+            assert(std::abs(mirror.angle - oldAngle) < .00001);
+            button(SDL_CONTROLLER_BUTTON_Y);
+            assert(mirror.frame == Mirror::Full);
+            press(SDLK_SPACE);
+            assert(mirror.frame == Mirror::Face);
+            Mirror::Look look = {3, 2, 2, 2, 1, 1, 0};
+            for (int field = 0; field < Mirror::Count; ++field)
+            {
+                for (int j = 0; j < look[field]; ++j)
+                    button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+                button(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+            }
+            assert(mirror.draft == look && mirror.save() == 0);
+            g.write();
+            restored.read();
+            assert(!restored.mirror.save());
+            snap("mirrorPreview");
+            button(SDL_CONTROLLER_BUTTON_A);
+            assert(mirror.worn == look && !mirror.open && outfit.open && outfit.save() == 1);
+            restored.read();
+            assert(restored.mirror.worn == look && !restored.bonds.finished && !restored.garden.finished);
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!g.paused && !outfit.open);
+            g.fastTravel(18);
+            snap("customWalk");
+            auto all = DistrictJournal::mask;
+            g.journal.collected = all;
+            g.visits.restore(all, 0, all);
+            g.garden.restore(1, 0);
+            assert(g.ownsCharm(1) && !g.ownsCharm(2));
+            g.freq.restore(1, 1, g.visits);
+            assert(g.ownsCharm(2) && !g.ownsCharm(3));
+            g.freq.restore(3, 1, g.visits);
+            assert(g.ownsCharm(3) && !g.ownsCharm(4));
+            g.bonds.restore(1, 0, g.visits);
+            assert(g.ownsCharm(4));
+            for (int i = 0; i < 4; i++)
+            {
+                outfit.owned = 15;
+                outfit.equipped = i;
+                press(SDLK_i);
+                press(SDLK_TAB);
+                press(SDLK_UP);
+                press(SDLK_RIGHT);
+                assert(mirror.draft[Mirror::Charm] == i + 1);
+                snap("equipped" + std::to_string(i));
+                press(SDLK_RETURN);
+                press(SDLK_ESCAPE);
+                restored.read();
+                look[Mirror::Charm] = i + 1;
+                assert(restored.mirror.worn == look && restored.workshop.equipped == i);
+                assert(restored.bonds.finished == 1 && restored.freq.shared == 1 &&
+                       restored.garden.finished == 1);
+                assert(restored.dispatch.balance == funds);
+            }
+            // A damaged or hand-edited profile must never index a missing mesh.
+            mirror.restore(~0u);
+            assert(!mirror.save());
+            mirror.worn = look;
+            g.bonds = {};
+            g.write();
+            restored.read();
+            assert(!restored.mirror.worn[Mirror::Charm] &&
+                   restored.mirror.worn[Mirror::Cut] == look[Mirror::Cut]);
+            std::cout
+                << "Verified seven appearance controls, four keepsakes, preview, cancel, equipment and legacy saves"
+                << std::endl;
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

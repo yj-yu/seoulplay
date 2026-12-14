@@ -1,6 +1,7 @@
 in vec3 P,N,C;in vec2 U;
 flat in int code;
-uniform vec3 paint,coatTint,trimTint;
+uniform vec3 paint,coatTint,trimTint,skinTint,hairTint;
+uniform int avatar;
 uniform float braking;
 uniform int ghost,rival,witness,fitting,weave;
 uniform samplerCube environment;
@@ -36,11 +37,27 @@ void main(){
     if(code==10)base*=.71+.45*trimTint.g;
     if(code==11)base*=.32+3.*trimTint.r;
     if(code==12)base=trimTint;
+    bool skin=code==16 || (avatar==1 && code==10);
+    if(skin)base=skinTint*(code==16?base:vec3(.90));
+    if(code==17){
+        float strands=sin(U.x*101.+U.y*18.)*.06+sin(U.x*51.-U.y*14.)*.055;
+        base*=hairTint*(.96+strands);
+    }
     if(fitting==1){
         float lamp=clamp(dot(n,normalize(vec3(-.85,.47,.82))),0.,1.);
         float edge=pow(max(0.,1.-abs(dot(n,v))),3.);
         vec3 litColor=base*(vec3(.39,.47,.57)+lamp*vec3(.96,.87,.76));
         litColor+=vec3(.21,.36,.48)*edge+.15*pow(max(0.,dot(n,normalize(vec3(.61,-.59,.53)))),4.);
+        if(avatar==1){
+            // Wrap the key around the cheek and put a narrow highlight in the hair.
+            vec3 key=normalize(vec3(-.9,.46,.7));
+            float shine=clamp(dot(normalize(key+v),n),0.,1.);
+            if(skin)litColor+=base*vec3(.19,.112,.083)*(1.-lamp)+.035*pow(shine,24.);
+            if(code==17)litColor+=vec3(.052,.049,.047)*pow(shine,13.);
+            if(code==6)litColor+=vec3(.39,.38,.3)*pow(shine,56.);
+            if(code==17)litColor-=vec3(.079,.13,.17)*edge;
+            if(code==13)litColor=base*1.45;
+        }
         frag=vec4(pow(litColor,vec3(.4545)),1.);
         return;
     }
@@ -61,14 +78,14 @@ void main(){
         if(code==10)color+=base*vec3(.19,.114,.082)*(.6+.4*dot(v,n));
     }
     // Indirect fill under the brow and a warm edge on the portrait meshes.
-    if(code==14 || code==15){
+    if(code==14 || code==15 || code==16 || code==17){
         vec3 softbox=normalize(v+.74*cross(v,vec3(0,0,1))+vec3(0,0,.57));
         float fill=.23+.56*max(0.,dot(n,softbox));
         vec3 diffuseLight=key*lit*diffuse*.48+vec3(1.,.91,.84)*fill;
         float edge=pow(1.-max(0.,dot(n,v)),3.);
-        color=base*diffuseLight+vec3(.18,.14,.12)*edge*(code==14?1.:.38);
+        color=base*diffuseLight+vec3(.18,.14,.12)*edge*(code==14 || code==16?1.:.38);
         float sheen=pow(max(0.,dot(n,normalize(softbox+v))),20.);
-        color+=sheen*(code==15?.023:.045);
+        color+=sheen*(code==15 || code==17?.023:.045);
     }
     float spec=pow(max(.0,dot(r,sun)),370.);
     float gloss=code==5?.81:code==1?.48:code==6?.56:.025;

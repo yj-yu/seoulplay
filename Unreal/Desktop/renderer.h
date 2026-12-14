@@ -273,10 +273,19 @@ struct Renderer
     void preview(Game& g, int width, int height)
     {
         const int panel = int(width * .51);
-        glViewport(0, 0, panel, height);
+        int margin = g.mirror.open ? int(54. * std::min(height / 810., width / 1200.) + .5) : 0;
+        glViewport(0, margin, panel, height - 2 * margin);
         glEnable(GL_DEPTH_TEST);
         glClear(GL_DEPTH_BUFFER_BIT);
-        g.camera.view({-3., 0., .95}, {1., 0., -.016}, double(panel) / height, 2.36);
+        double ratio = double(panel) / (height - 2 * margin);
+        if (g.mirror.open && g.mirror.frame != Mirror::Full)
+        {
+            bool bag = g.mirror.frame == Mirror::Bag;
+            g.camera.view({-1.7, 0, bag ? 1.23 : 1.59}, {1., 0., -.043}, ratio,
+                          std::min(bag ? 3.27 : 4.55, ratio * 5.5));
+        }
+        else
+            g.camera.view({-3., 0., .95}, {1., 0., -.016}, ratio, 2.36);
         scene.use();
         scene.set("fitting", 1);
         actors(g, false);

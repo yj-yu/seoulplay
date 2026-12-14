@@ -278,6 +278,17 @@ struct Pad
             (game.map || game.studioConversation() ||
              (game.visits.open() && !game.visits.choosing() && !game.gig.open())))
             return SDLK_l;
+        if (game.mirror.open)
+        {
+            if (event.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
+                return SDLK_q;
+            if (event.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
+                return SDLK_e;
+            if (event.button == SDL_CONTROLLER_BUTTON_Y)
+                return SDLK_SPACE;
+        }
+        if (game.workshop.open && event.button == SDL_CONTROLLER_BUTTON_X)
+            return SDLK_TAB;
         if (game.workshop.open)
         {
             switch (event.button)

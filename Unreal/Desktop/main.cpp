@@ -320,6 +320,29 @@ struct Session
         }
         cursor();
     }
+    void mirrorKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& m = g.mirror;
+        if (code == SDLK_ESCAPE || code == SDLK_TAB || code == SDLK_i)
+            m.open = false;
+        else if (code == SDLK_UP || code == SDLK_DOWN)
+            m.select(m.field + (code == SDLK_UP ? -1 : 1));
+        else if (code == SDLK_LEFT || code == SDLK_RIGHT)
+            m.step(code == SDLK_LEFT ? -1 : 1);
+        else if (code == SDLK_q || code == SDLK_e)
+            m.angle += (code == SDLK_q ? -1 : 1) * .39269908;
+        else if (code == SDLK_SPACE)
+            m.zoom();
+        else if ((code == SDLK_RETURN || code == SDLK_KP_ENTER) && g.ownsCharm(m.draft[Mirror::Charm]))
+        {
+            m.worn = m.draft;
+            m.open = false;
+            if (!capturing)
+                g.write();
+        }
+        cursor();
+    }
     void greenhouseKey(SDL_Keycode code)
     {
         auto& g = game;
@@ -533,6 +556,8 @@ struct Session
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             return;
         }
+        if (g.mirror.open)
+            return mirrorKey(code);
         if (g.bonds.page != Bonds::Closed)
             return bondKey(code);
         if (code == SDLK_k && g.notebookAvailable())
@@ -636,6 +661,11 @@ struct Session
         auto& outfit = g.workshop;
         if (outfit.open)
         {
+            if (code == SDLK_TAB && !outfit.confirm)
+            {
+                g.mirror.show();
+                return;
+            }
             if (code == SDLK_ESCAPE && outfit.confirm)
                 outfit.confirm = false;
             else if (code == SDLK_ESCAPE || code == SDLK_i)
@@ -1529,6 +1559,41 @@ struct Session
                     g.view = 2;
                     g.pitch = .12;
                 }
+            }
+        }
+        if (mode == "mirror" || mode == "reel" || mode == "pack" || mode == "dye" || mode == "streetlook" ||
+            mode == "locks")
+        {
+            g.onFoot();
+            if (mode != "locks")
+            {
+                g.visits.restore(DistrictJournal::mask, 0, DistrictJournal::mask);
+                g.freq.restore(3, 1, g.visits);
+                g.garden.restore(1, 1);
+                g.bonds.restore(1, 0, g.visits);
+            }
+            key(SDLK_i);
+            key(SDLK_TAB);
+            g.mirror.draft = {3, 1, 1, 2, 1, 0, 2};
+            if (mode == "pack" || mode == "locks")
+                g.mirror.select(Mirror::Charm);
+            if (mode == "reel")
+            {
+                g.mirror.draft = {1, 0, 2, 1, 3, 0, 3};
+                g.mirror.select(Mirror::Charm);
+            }
+            if (mode == "dye")
+            {
+                g.mirror.draft = {2, 5, 2, 0, 2, 1, 4};
+                g.mirror.select(Mirror::Jacket);
+            }
+            if (mode == "streetlook")
+            {
+                key(SDLK_RETURN);
+                key(SDLK_ESCAPE);
+                g.fastTravel(site >= DistrictStart ? site : 18);
+                for (int i = 0; i < 96; i++)
+                    g.tick({1, 0, g.look}, 0, 1. / 60);
             }
         }
         if (mode == "workshop" || mode == "trail" || mode == "guide")
