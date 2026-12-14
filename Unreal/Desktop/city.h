@@ -7,6 +7,7 @@
 #include "busking.h"
 #include "album.h"
 #include "streetlens.h"
+#include "exhibition.h"
 #include "pavilion.h"
 #include "noodles.h"
 #include "homewalk.h"
@@ -181,6 +182,7 @@ struct Game
     Workshop workshop;
     Busking gig;
     Album album;
+    Exhibition show;
     StreetLens lens;
     bool canPhotograph() const
     {
@@ -593,8 +595,8 @@ struct Game
     }
     bool walkingFree() const
     {
-        return !rail.inside() && !garden.inside() && !room.inside() && !sim.driving && !flying &&
-               !race.active && !dispatch.active && !dispatch.directions.live() &&
+        return !show.inside() && !rail.inside() && !garden.inside() && !room.inside() && !sim.driving &&
+               !flying && !race.active && !dispatch.active && !dispatch.directions.live() &&
                request.phase == Request::Idle;
     }
     int nearbyResident() const
@@ -988,7 +990,8 @@ struct Game
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
-        bool extra = style || cat.friends || rail.done || lens.done;
+        bool exhibition = show.policy || show.total();
+        bool extra = style || cat.friends || rail.done || lens.done || exhibition;
         if (freq.done || friendWalk.done || garden.finished || bonds.finished || extra)
             out << " " << freq.done << " " << freq.shared;
         if (friendWalk.done || garden.finished || bonds.finished || extra)
@@ -999,12 +1002,14 @@ struct Game
             out << " " << bonds.finished << " " << bonds.scheduled;
         if (extra)
             out << " " << style;
-        if (cat.friends || rail.done || lens.done)
+        if (cat.friends || rail.done || lens.done || exhibition)
             out << " " << cat.friends << " " << cat.tracked;
-        if (rail.done || lens.done)
+        if (rail.done || lens.done || exhibition)
             out << " " << rail.done << " " << rail.direct;
-        if (lens.done)
+        if (lens.done || exhibition)
             out << " " << lens.done << " " << lens.mapped;
+        if (exhibition)
+            out << " " << show.policy << " " << show.wall[0] << " " << show.wall[1] << " " << show.wall[2];
         out << "\n";
     }
     void read()
@@ -1012,6 +1017,7 @@ struct Game
         welcome = {};
         freq = {};
         friendWalk = {};
+        show = {};
         lens = {};
         rail = {};
         cat = {};
@@ -1108,6 +1114,10 @@ struct Game
             unsigned pictures, locations;
             if (in >> pictures >> locations)
                 lens.restore(pictures, locations, visits);
+            int curation;
+            std::array<Exhibition::Id, 3> prints;
+            if (in >> curation >> prints[0] >> prints[1] >> prints[2])
+                show.restore(curation, prints);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -1182,6 +1192,7 @@ struct Game
     void travel(int i, int event = -1)
     {
         auto& world = city.world;
+        show.page = Exhibition::Outside;
         lens.page = StreetLens::Closed;
         journal.cancel();
         replay.reset();
@@ -1305,6 +1316,19 @@ struct Game
             bonds.speaking += dt;
         if (friendWalk.page == Companion::Meet)
             friendWalk.conversation += dt;
+        if (show.inside())
+        {
+            if (!paused || show.page != Exhibition::Floor)
+            {
+                show.age += dt;
+                show.speech += dt;
+                if (paused)
+                    expressionTime += dt;
+                else
+                    show.step(c, dt);
+            }
+            return;
+        }
         if (rail.inside())
         {
             if (!paused || rail.page != Rail::Aisle)
@@ -1504,6 +1528,22 @@ struct Game
             Pos target = freq.robot(), away = freq.approach();
             double z = city.world.elevation(target);
             camera.view(at(target + away * 1.96, z + 1.41), at(away * (-1.), -.215), aspect, 3.05);
+            return;
+        }
+        if (show.inside())
+        {
+            if (show.page == Exhibition::Pick)
+                camera.view(at({Exhibition::center(show.slot), .15}, 1.61), {0, -1., -.088}, aspect, 2.21);
+            else if (show.page == Exhibition::Conversation)
+            {
+                Pos facing = forward(Exhibition::facing[show.speaker]);
+                camera.view(at(Exhibition::guests[show.speaker] + facing * 1.79, 1.59),
+                            at(facing * (-1.), -.11), aspect, 2.78);
+            }
+            else if (show.page == Exhibition::Opening || show.page == Exhibition::Review)
+                camera.view(at({3.42, -3.61}, 1.58), {0, -1., -.11}, aspect, 2.78);
+            else
+                camera.view(at(show.feet, 1.58), dir, aspect, 1.54);
             return;
         }
         if (rail.inside())

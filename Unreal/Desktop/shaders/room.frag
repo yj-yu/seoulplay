@@ -4,6 +4,7 @@ flat in int code;
 uniform int photo,policy,selected,garden;
 uniform sampler2D portraits;
 out vec4 frag;
+uniform int gallery,hung;
 uniform int train,station;
 uniform sampler2D railMap;
 
@@ -145,9 +146,157 @@ vec3 greenhouse(vec3 n,vec3 v){
     if(code==12)color+=vec3(.25,.18,.12)*pow(max(0.,dot(reflect(-toSun,n),v)),20.);
     return color;
 }
+// Fixed riverbank panorama. The farther bank and the cable bridge have
+// different depths, so their alignment changes as the visitor walks past.
+vec3 embankment(vec3 ray){
+    float inv=1./max(.025,abs(ray.x)), slope=ray.z*inv;
+    float side=sign(ray.x), altitude=eye.z+11.;
+    vec2 atBank=vec2(eye.y+side*347.,altitude)+ray.yz*inv*425.;
+    vec2 atBridge=vec2(eye.y-41.,altitude)+ray.yz*inv*158.;
+    float night=weather==3?1.:0.;
+    float dusk=weather==1?1.:0.;
+    vec3 air=haze();
+    vec3 c=mix(air,sky(ray),smoothstep(.0,.39,slope));
+    if(atBank.y>=0.){
+        float ridge=48.+66.*noise(vec2(atBank.x*.0026,3.))+18.*noise(vec2(atBank.x*.022,1.));
+        if(atBank.y<ridge)c=air*vec3(.37,.47,.56);
+        for(int i=0;i<3;i++){
+            float layer=float(i), depth=780.-layer*168.;
+            vec2 p=vec2(eye.y+side*347.,altitude)+ray.yz*inv*depth;
+            float street=p.x/(52.-layer*7.)+layer*4.17;
+            float block=floor(street), x=fract(street);
+            float r=hash(vec2(block,layer)), style=hash(vec2(5.+layer,block+17.));
+            float roof=17.+r*r*(186.-layer*61.);
+            if(x>.78 || p.y>roof+(abs(x-.37)<.18?3.:0.))continue;
+            vec2 grid=p/vec2(2.72,3.25);
+            vec2 window=fract(grid);
+            vec3 face=mix(vec3(.24,.25,.242),vec3(.046,.097,.119),style);
+            if(window.x>.27 && window.y>.36){
+                face*=.47;
+                float lamp=hash(floor(grid));
+                if(lamp>.62 && (night+dusk)>.5)face=vec3(1.,.46,.16)*lamp*lamp;
+            }
+            if(x<.17)face*=.46;
+            if(x>.72 && x<.735)face+=vec3(.19,.145,.105);
+            c=mix(face*(1.-night*.72),air,.1+.17*(2.-layer));
+        }
+        float leaves=noise(vec2(atBank.x*.09,4.))*.8+noise(atBank*.53)*.2;
+        if(atBank.y<5.+leaves*12.)c=mix(vec3(.015,.036,.022),vec3(.087,.123,.052),leaves)*(1.-.77*night);
+        if(atBank.y<3.)c=vec3(.064,.072,.081)+vec3(1.,.48,.21)*(night+dusk)*step(.94,fract(atBank.x/14.));
+    }else{
+        // Project onto the horizontal water plane. Moving ripples stretch
+        // the opposite bank's reflections into vertical streaks.
+        vec2 p=eye.xy-ray.xy*(altitude/min(-.001,ray.z));
+        float wave=noise(p*vec2(.77,.13)+vec2(.38,-.12)*time);
+        float fine=noise(p*vec2(2.7,.42)-time*.63);
+        float echo=noise(vec2((atBank.x+wave*17.+fine*7.)*.034,side));
+        c=mix(vec3(.019,.075,.112),air*.29,.44*wave+.14*fine);
+        c*=.61+.5*echo;
+        c+=vec3(1.,.48,.19)*(night+.74*dusk)*smoothstep(.68,.98,echo)*wave;
+        c+=vec3(.51,.54,.53)*smoothstep(.84,1.,fine)*wave;
+    }
+    float x=abs(mod(atBridge.x+94.,188.)-94.), z=atBridge.y;
+    float cable=abs(z-11.-.43*(94.-x));
+    bool pier=x<2.6 && z<11. && z>=0.;
+    bool tower=abs(x-.109*abs(z-37.))<1.12 && z>10. && z<55.;
+    if(pier||tower||abs(z-10.)<1.35 || (cable<.25 && x>5.) ||
+        (z>11. && z<51. && x>4. && abs(fract((z-11.)/max(.1,51.-z)*x*.21)-.5)<.022 && cable<16. && z<51.-x*.43))
+        c=mix(vec3(.056,.084,.097),air,.12);
+    if(abs(z-11.23)<.22)c=vec3(.33,.27,.18)+vec3(.94,.48,.15)*(night+dusk);
+    if(abs(z-12.1)<.39 && fract((atBridge.x-time*12.)/27.)<.13)c=vec3(1.3,.69,.34);
+    c=mix(c,vec3(.071,.102,.13),.057+.42*pow(1.-abs(ray.x),3.));
+    if(weather==2)c+=.15*smoothstep(.74,.95,noise(P.yz*vec2(139.,48.)+time*vec2(0.,.93)));
+    return c;
+}
+// The mat board remains visible until a player pins an actual photograph.
+// Both lettering and the three bottom-up prints share a single local atlas.
+vec3 salon(vec3 n,vec3 v){
+    if(code==33)return embankment(-v);
+    vec2 uv=clamp(U,.001,.999);
+    if(code>=34 && code<=36){
+        int i=code-34;
+        if((hung & (1<<i))!=0){
+            vec3 pixel=texture(railMap,vec2(uv.x,(float(i)+uv.y)*576./2048.)).rgb;
+            // Approximate inverse of the display curve for a photographic
+            // print in the HDR scene. Do not tone-map the original twice.
+            vec3 y=pow(pixel,vec3(2.2));
+            vec3 a=2.51-2.43*y,b=.03-.59*y;
+            vec3 paper=(sqrt(b*b+.56*y*a)-b)/max(2.*a,vec3(.01));
+            float sheen=pow(1.-abs(n.y*v.y),4.);
+            return paper*.94+vec3(.005,.006,.008)+sheen*vec3(.051,.065,.071);
+        }
+        // A three-part graphic of the river in the empty frames.
+        vec2 p=vec2((uv.x+float(i))/3.,uv.y);
+        vec3 c=mix(vec3(.79,.49,.31),vec3(.069,.181,.231),p.y);
+        if(length((p-vec2(.531,.676))*vec2(5.33,1.))<.155)c=vec3(1.36,.75,.37);
+        for(int j=0;j<4;j++){
+            float t=float(j),ridge=noise(vec2(9.*p.x,7.4*t));
+            if(p.y<.44+.31*ridge-.089*t)c=mix(vec3(.234,.305,.336),vec3(.018,.066,.082),t/3.);
+        }
+        if(p.y<.23)c=vec3(.057,.134,.16)+vec3(.22,.118,.049)*noise(p*vec2(25.,178.));
+        return c;
+    }
+    if(code>=37){
+        vec2 p=code==37?vec2(uv.x, (1728.+(1.-uv.y)*220.)/2048.):
+                 vec2((float(code-38)+uv.x)/3.,(1948.+(1.-uv.y)*100.)/2048.);
+        return pow(texture(railMap,p).rgb,vec3(2.2))*.91;
+    }
+    if(code==2)return pow(C,vec3(2.2))*2.1;
+    vec3 base=pow(C,vec3(2.2));
+    vec2 grain=abs(n.x)>.7?P.yz:abs(n.z)>.7?P.xy:P.xz;
+    if(code==1)base*=.62+.42*noise(grain*vec2(3.,91.)+2.*noise(grain*6.));
+    if(code==31)base*=.88+.18*noise(grain*113.);
+    vec3 accent=policy==1?vec3(.55,.88,1.):policy==2?vec3(1.,.53,.24):vec3(1.,.79,.55);
+    vec3 light=vec3(.24,.255,.26)+vec3(.11,.16,.21)*abs(n.x);
+    float d=abs(P.x-round(P.x/3.28)*3.28);
+    float spot=exp(-d*d*.91)*smoothstep(.4,2.83,P.y)*(.32+.68*smoothstep(.1,2.5,P.z));
+    light+=accent*spot*1.24;
+    light+=vec3(1.,.56,.29)*bulb(n,vec3(4.11,-2.55,1.41))*.72;
+    float ao=.48+.52*smoothstep(.0,.41,P.z+.42*abs(n.z));
+    if(code==30 && P.z<.05){
+        vec2 seam=abs(fract(P.xy/1.64)-.5);
+        base*=.79+.21*noise(P.xy*123.)+.14*noise(P.xy*26.);
+        base*=.78+.22*smoothstep(.001,.005,min(seam.x,seam.y));
+        ao*=.34+.66*smoothstep(0.,.83,3.-P.y);
+        ao*=.42+.58*smoothstep(.0,.56,length(max(abs(P.xy-vec2(3.44,-2.51))-vec2(1.01,.31),0.)));
+        ao*=.45+.55*smoothstep(.0,.42,length(max(abs(P.xy-vec2(-2.77,-2.98))-vec2(1.05,.32),0.)));
+        if(policy>0){
+            float r=min(min(length(P.xy-vec2(-4.43,.3)),length(P.xy-vec2(4.46,.84))),length(P.xy-vec2(-2.86,-1.72)));
+            ao*=.28+.72*smoothstep(.12,.64,r);
+        }
+        vec3 ray=reflect(-v,n);
+        if(ray.y>.05){
+            vec2 wall=P.xz+ray.xz*((2.898-P.y)/ray.y);
+            wall.x+=.018*(noise(P.xy*42.)-.5);
+            int k=clamp(int(round(wall.x/3.28))+1,0,2);
+            vec2 uv=(wall-vec2(float(k-1)*3.28,1.65))/vec2(2.68,1.5075)+.5;
+            vec2 border=min(uv,1.-uv);
+            float weight=smoothstep(-.09,.04,min(border.x,border.y));
+            vec2 p=vec2(clamp(uv.x,.01,.99),(float(k)+clamp(uv.y,.01,.99))*576./2048.);
+            vec3 ink=(hung & (1<<k))!=0 ? textureLod(railMap,p,0.).rgb : vec3(.42,.58,.59);
+            light+=.26*ink*ink*weight;
+        }
+        if(weather==0||weather==1){
+            // Window mullions cast long shadows in the late afternoon.
+            float distance=5.27-P.x;
+            float height=distance*(weather==0?.91:.39);
+            float sash=abs(fract((P.y-distance*.64+5.15)/1.38+.5)-.5);
+            float sun=smoothstep(.58,.83,height)*(1.-smoothstep(4.12,4.49,height))*smoothstep(.009,.061,sash);
+            light+=sun*(weather==0?vec3(.32,.29,.21):vec3(.48,.22,.066));
+        }
+        vec2 q=P.xy+ray.xy*(3.72/max(.08,ray.z));
+        float line=abs(q.x-round(q.x/1.687)*1.687);
+        light+=accent*(.16+.58*exp(-12.*line))*exp(-.096*abs(q.y));
+        light+=vec3(.21,.34,.43)*smoothstep(2.3,5.1,abs(P.x));
+    }
+    vec3 lit=base*light*ao;
+    if(code==32)lit+=vec3(.42,.31,.18)*(.19+pow(1.-abs(dot(n,v)),3.));
+    return lit;
+}
 void main(){
     vec3 v=normalize(eye-P),n=normalize(N);
     if(dot(v,n)<0.)n=-n;
+    if(gallery!=0){frag=vec4(salon(n,v),1.);return;}
     if(train!=0){frag=vec4(cabin(n,v),1.);return;}
     if(garden!=0){frag=vec4(greenhouse(n,v),1.);return;}
     vec3 c=C;

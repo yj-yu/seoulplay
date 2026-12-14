@@ -9,7 +9,7 @@ struct Audio
     // Stereo street noise follows camera yaw. Smooth all gains across queued buffers.
     double passing[2]{}, road[2]{}, air[2]{}, beat = 0, heel = 0, signal = 0, phase = 0, hz = 0;
     int lastStep = 0;
-    double scrub = 0, sweep = 0;
+    double scrub = 0, sweep = 0, galleryClock = 0;
     bool arrived = false;
     double cuePan = 0, announced = -1;
     Request::Phase previous = Request::Idle;
@@ -318,13 +318,38 @@ struct Audio
                      g.paused || g.map || g.mute || g.flying || g.replay.busy(), buf.data(), count);
         ambience(g, buf.data(), count);
         music(g, buf.data(), count, buffered / 48000.);
-        if (g.room.inside() || g.garden.inside() || g.rail.inside())
+        if (g.room.inside() || g.garden.inside() || g.rail.inside() || g.show.inside())
             for (auto& sample : buf)
                 sample *= .12f;
         receiver(g, buf.data(), count);
         beacon(g, buf.data(), count);
         carriage(g, buf.data(), count);
         purr(g, buf.data(), count);
+        // The opening turns the three prints into a quiet repeating chord.
+        // Drive its phase from the queued sample clock, not the frame rate.
+        if (g.show.inside() && g.show.policy && !g.mute)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                double t = galleryClock;
+                galleryClock += 1. / 48000.;
+                for (int k = 0; k < 3; ++k)
+                {
+                    auto& print = g.show.mounted[k];
+                    if (!print.present())
+                        continue;
+                    double dt = std::fmod(t + 8. - k * (g.show.policy == 1 ? 1.33 : 1.84), 8.);
+                    constexpr double pitches[] = {196., 246.94, 293.66, 369.99};
+                    double phase = 6.2831853 * pitches[print.tone] * dt;
+                    double gain = .044 * std::min(1., dt * 14.) * std::exp(-dt * 1.31);
+                    double tone = gain * (std::sin(phase) + .18 * std::sin(phase * 2.003));
+                    buf[i * 2] += tone * (1. - k * .27);
+                    buf[i * 2 + 1] += tone * (.46 + k * .27);
+                }
+            }
+        }
+        else
+            galleryClock = 0;
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)

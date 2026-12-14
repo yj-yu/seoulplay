@@ -100,6 +100,52 @@ struct Session
             game.weather = 3;
         cursor();
     }
+    void galleryKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& s = g.show;
+        bool enter = code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER;
+        bool changed = false;
+        if (code == SDLK_ESCAPE)
+        {
+            if (s.page == Exhibition::Floor)
+            {
+                g.look = s.look;
+                g.pitch = s.pitch;
+                g.hold = 1.45;
+                s.page = Exhibition::Outside;
+            }
+            else
+                s.cancel();
+        }
+        else if (code == SDLK_n)
+            g.mute = !g.mute;
+        else if (s.page == Exhibition::Floor && enter)
+            s.inspect();
+        else if (s.page == Exhibition::Pick)
+        {
+            if (enter)
+                changed = s.hang();
+            if (code == SDLK_LEFT || code == SDLK_RIGHT)
+                s.select(code == SDLK_LEFT ? -1 : 1);
+            if (code == SDLK_DOWN || code == SDLK_UP)
+                s.select(code == SDLK_DOWN ? 5 : -5);
+        }
+        else if (s.page == Exhibition::Opening && (code == SDLK_1 || code == SDLK_2))
+        {
+            if (s.openShow(code == SDLK_1 ? 1 : 2))
+            {
+                g.dispatch.balance += Exhibition::fee;
+                changed = true;
+            }
+        }
+        else if (enter)
+            s.cancel();
+        if (changed && !capturing)
+            g.write();
+        g.paused = s.inside() && s.page != Exhibition::Floor;
+        cursor();
+    }
     void streetKey(SDL_Keycode code)
     {
         auto& g = game;
@@ -133,12 +179,22 @@ struct Session
         }
         if (l.page != StreetLens::Finder || l.pending)
             return;
+        if (code == SDLK_g)
+        {
+            g.show.enter(g.save, g.look, g.pitch);
+            l.page = StreetLens::Closed;
+            g.paused = false;
+            g.look = 0;
+            g.pitch = .047;
+            cursor();
+            return;
+        }
         if (enter)
             l.pending = true;
         if (code == SDLK_SPACE)
             l.guides = !l.guides;
         if (code == SDLK_t)
-            l.film = (l.film + 1) % ((l.done & ~l.mapped) ? 4 : 3);
+            l.film = g.show.nextFilm(l.film, l);
         if (code == SDLK_f)
             l.focus = (l.focus + 1) % int(std::size(StreetLens::planes));
         if (code == SDLK_UP || code == SDLK_DOWN)
@@ -706,6 +762,8 @@ struct Session
             qualityNotice = capturing ? 0 : 1.8;
             return;
         }
+        if (g.show.inside())
+            return galleryKey(code);
         if (g.lens.open())
             return streetKey(code);
         if (code == SDLK_F6 && g.canPhotograph())
@@ -1251,8 +1309,8 @@ struct Session
                 break;
             case SDL_WINDOWEVENT:
                 if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED &&
-                    (game.room.page == Room::Floor || game.garden.page == Greenhouse::Aisle ||
-                     game.rail.page == Rail::Aisle))
+                    (game.show.page == Exhibition::Floor || game.room.page == Room::Floor ||
+                     game.garden.page == Greenhouse::Aisle || game.rail.page == Rail::Aisle))
                 {
                     game.paused = false;
                     cursor();
@@ -1393,6 +1451,68 @@ struct Session
             g.travel(site);
         g.city.radius = mode == "flight" ? 4 : 2;
         g.city.prime(g.sim.car, g.city.radius);
+        if (mode == "salon" || mode == "curate" || mode == "opening" || mode == "visitors" ||
+            mode == "labels" || mode == "visitorTalk")
+        {
+            // Use the normal camera, BMP codec and exhibition loader in an
+            // isolated capture directory. Never read or edit the player profile.
+            SDL_GL_GetDrawableSize(window, &width, &height);
+            g.onFoot();
+            if (mode != "salon")
+            {
+                for (int id : {12, 18, 17})
+                {
+                    g.fastTravel(id);
+                    auto p = Encounters::spot(id).resident;
+                    g.startWalk(p + Welcome::axis(id) * (id == 18 ? 4.2 : 7.), g.look);
+                    g.weather = id == 12 ? 0 : id == 18 ? 1 : 3;
+                    key(SDLK_F6);
+                    if (id == 18)
+                    {
+                        key(SDLK_UP);
+                        key(SDLK_UP);
+                    }
+                    g.lens.pitch = .06;
+                    renderer.render(g, width, height);
+                    if (!StreetLens::store(folder / "preview", width, height))
+                        throw std::runtime_error("Gallery preview capture failed");
+                    key(SDLK_ESCAPE);
+                }
+            }
+            g.weather = weather;
+            g.show.enter(folder / "preview", g.look, g.pitch);
+            g.look = 0;
+            g.pitch = .047;
+            if (mode != "salon")
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    g.show.feet = {Exhibition::center(i), 1.};
+                    key(SDLK_e);
+                    key(SDLK_RETURN);
+                }
+                if (g.show.total() != 3)
+                    throw std::runtime_error("Missing exhibition print");
+                g.show.feet = {3.42, -3.68};
+                key(SDLK_e);
+                if (mode != "opening")
+                {
+                    key(mode == "labels" ? SDLK_2 : SDLK_1);
+                    key(SDLK_RETURN);
+                    g.show.feet = {0, -4.42};
+                    if (mode == "visitorTalk")
+                    {
+                        g.show.feet = Exhibition::guests[1] + forward(Exhibition::facing[1]);
+                        key(SDLK_e);
+                    }
+                    if (mode == "curate" || mode == "labels")
+                    {
+                        g.show.feet = {0, 1.};
+                        key(SDLK_e);
+                    }
+                }
+            }
+        }
         if (mode == "avenue" || mode == "crossing")
         {
             Pos axis{.93358, .35837}, across{axis.y, -axis.x};

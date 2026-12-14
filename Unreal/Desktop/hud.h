@@ -1912,6 +1912,109 @@ struct HUD
                  mid, height - 69, 19, nearId >= 0 || g.canSpeak(id) || g.atTable() ? lime : cyan, .5);
         }
     }
+    void galleryView(const Game& g)
+    {
+        auto& s = g.show;
+        constexpr const char* chapters[] = {"도착", "머무름", "귀가"};
+        constexpr U gold = 0xffcf8aff, teal = 0x91e0d4ff, night = 0x111c22f2;
+        double mid = width * .5;
+        box(34, 30, 325, 83, night);
+        box(34, 30, 4, 83, gold);
+        text("세 장의 서울", 56, 44, 23, white);
+        text(print("물결 전시관     /     전시 %d   ·   소장 %d", s.total(), int(s.files.size())), 56, 82, 16,
+             gold);
+        if (s.page == Exhibition::Floor)
+        {
+            int k = s.nearby();
+            box(width - 344, 30, 310, 48, night);
+            text("WASD / L스틱    이동     ESC / B    거리", width - 189, 45, 16, white, .5);
+            const char* hint = s.files.empty() ? "거리에서 F6 / RT로 사진을 찍어 오세요."
+                               : s.total() < 3 ? "정면 액자 세 곳에 서로 다른 사진을 걸어 주세요."
+                               : !s.policy     ? "입구 오른쪽 데스크의 은채와 개막 준비를 마치세요."
+                               : s.policy == 1 ? "개막   /   AI 색채 목록     ·     청자 필름 보유"
+                                               : "개막   /   이웃의 목소리     ·     살구 필름 보유";
+            box(mid - 350, height - 101, 700, 66, night);
+            text(k >= 4
+                     ? print("E / A    관람객   ·   %s", Encounters::story(Exhibition::districts[k - 4]).name)
+                 : k == 3 ? "E / A    은채와 이야기"
+                 : k >= 0 ? print("E / A    0%d   %s    ·    사진 고르기", k + 1, chapters[k])
+                          : "세 장의 서울    /    2035",
+                 mid, height - 91, 18, teal, .5);
+            text(hint, mid, height - 63, 16, white, .5);
+            return;
+        }
+        if (s.page == Exhibition::Pick)
+        {
+            double x = mid - 480, y = height - 179;
+            box(x, y, 960, 151, night);
+            box(x, y, 960, 3, gold);
+            text(print("0%d    /    %s", s.slot + 1, chapters[s.slot]), x + 28, y + 18, 22, gold);
+            text(s.selection ? print("%d  /  %d", s.selection, int(s.files.size())) : "빈 액자", x + 930,
+                 y + 20, 18, teal, 1);
+            const char* note = s.error         ? "이 사진을 읽지 못했어요. 다른 사진을 골라 주세요."
+                               : s.duplicate() ? "다른 액자에 걸린 사진입니다. 그 액자에서 먼저 내려 주세요."
+                               : s.files.empty() ? "거리에서 사진을 찍으면 여기에서 고를 수 있어요."
+                               : !s.selection    ? "액자에서만 내립니다. 원본 사진은 PC에 남습니다."
+                               : s.policy        ? Exhibition::caption(s.policy, s.slot, s.preview.tone)
+                                                 : "왼쪽과 오른쪽은 한 장씩, 위아래는 다섯 장씩 이동합니다.";
+            text(note, x + 28, y + 61, 18, s.error || s.duplicate() ? gold : white);
+            text("방향키 / 십자키    사진 변경", x + 28, y + 111, 16, muted);
+            if (!s.error && !s.duplicate())
+                text(s.selection ? "ENTER / A    걸기" : "ENTER / A    비우기", mid, y + 107, 20, teal, .5);
+            text("ESC / B    취소", x + 930, y + 111, 16, white, 1);
+            return;
+        }
+        double x = mid - 492, y = height - 309;
+        box(x, y, 984, 278, night);
+        box(x, y, 984, 4, gold);
+        if (s.page == Exhibition::Conversation)
+        {
+            int id = Exhibition::districts[s.speaker];
+            text(print("%s    /    %s", Encounters::story(id).name, names[id]), x + 32, y + 22, 23, gold);
+            text(s.memory(g.visits.answer(id)), x + 32, y + 77, 19, white);
+            text(s.comment(), x + 32, y + 122, 19, white);
+            text(s.policy == 1 ? "관람객의 말    /    AI 색채 목록" : "관람객의 말    /    이웃의 기억",
+                 x + 32, y + 225, 17, teal);
+            text("ENTER / A    전시장으로", x + 949, y + 225, 18, white, 1);
+            return;
+        }
+        text("은채    /    오후사진관", x + 32, y + 22, 23, gold);
+        if (s.page == Exhibition::Review)
+        {
+            bool ai = s.policy == 1;
+            text(ai ? "동생이 혼자서도 색을 확인하네요. 그런데 계절로는 찾을 수 없대요."
+                    : "동생은 빵집 얘기를 세 번 읽었어요. 정작 사진이 무슨 색인지는 저한테 묻더군요.",
+                 x + 32, y + 77, 19, white);
+            text(ai ? "청자 필름이 열렸어요. 푸른빛이 도는 차분한 필름이에요."
+                    : "살구 필름이 열렸어요. 따뜻한 색에 고운 입자가 남아요.",
+                 x + 32, y + 120, 18, teal);
+            text("개막 기획비 12,000원 지급 완료    ·    사진은 언제든 바꿀 수 있어요.", x + 32, y + 171, 17,
+                 muted);
+            text("ENTER / A    전시장으로", x + 949, y + 225, 18, white, 1);
+            return;
+        }
+        text("시력이 약한 동생이 사진을 색으로 찾아요. 그런데 제 사진은 늘 그날 냄새부터 물어요.", x + 32,
+             y + 72, 19, white);
+        text("AI는 곧바로 색을 분류해요. 이웃은 기억을 들려주지만, 사진과 다른 날일 수도 있죠.", x + 32,
+             y + 112, 18, white);
+        if (s.total() < 3)
+        {
+            text(print("아직 액자 %d개가 비었어요. 사진 세 장을 걸고 다시 만나요.", 3 - s.total()), x + 32,
+                 y + 175, 19, teal);
+            text("ENTER / A    전시장으로", x + 949, y + 226, 18, white, 1);
+        }
+        else
+        {
+            for (int i : {0, 1})
+            {
+                box(x + 32 + i * 472, y + 161, 443, 49, 0x233942ff);
+                text(i ? "2 / X    이웃의 기억과 살구 필름" : "1 / A    AI 색채 목록과 청자 필름",
+                     x + 52 + i * 472, y + 174, 19, teal);
+            }
+            text("해설 방식은 한 번만 정합니다.    /    기획비 12,000원", x + 32, y + 230, 16, muted);
+            text("ESC / B    나중에", x + 948, y + 230, 16, white, 1);
+        }
+    }
     void streetLens(const Game& g, bool high, bool supported)
     {
         const auto& l = g.lens;
@@ -1925,13 +2028,15 @@ struct HUD
                     box(width * i / 3., 0, 1, height, 0xffffff32);
                     box(0, height * i / 3., width, 1, 0xffffff32);
                 }
-                constexpr const char* films[] = {"자연색", "흑백", "온기", "은염"};
+                constexpr const char* films[] = {"자연색", "흑백", "온기", "은염", "청자", "살구"};
                 box(34, 32, 342, 82, 0x07131eef);
                 box(34, 32, 5, 82, amber);
                 text("빛의 주소    /    SEOUL  2035", 54, 45, 19, white);
                 text(print("%s     ·     %02d / 25", l.id < 0 ? "자유 촬영" : names[l.id],
                            std::popcount(l.done)),
                      54, 79, 16, amber);
+                box(34, 119, 342, 39, 0x07131eef);
+                text("G / VIEW    물결 전시관 입장", 54, 129, 17, cyan);
                 box(width - 416, 32, 382, 53, 0x07131eef);
                 text(print("%d mm    %+.1f EV    %s    %s", StreetLens::focal[l.zoom], l.ev * .5,
                            films[l.film],
@@ -3149,6 +3254,12 @@ struct HUD
     }
     void draw(const Game& g)
     {
+        if (g.show.inside())
+        {
+            galleryView(g);
+            flush();
+            return;
+        }
         if (g.rail.inside())
         {
             railView(g);

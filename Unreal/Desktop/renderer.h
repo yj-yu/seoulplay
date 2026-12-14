@@ -137,7 +137,7 @@ struct Renderer
         auto locals = [&]() {
 #include "locals.inl"
         };
-        if (g.rail.inside())
+        if (g.rail.inside() || g.show.inside())
         {
             if (!shadow)
             {
@@ -356,6 +356,46 @@ struct Renderer
         a.page = Album::Review;
         uploadAlbum(a);
     }
+    GLuint galleryAtlas = 0;
+    void exhibition(Exhibition& s)
+    {
+        // The train and exhibition are mutually exclusive. Borrow its 2D
+        // unit for this draw only, leaving the cube probe on that unit intact.
+        ActiveTexture(GL_TEXTURE0 + 12);
+        GLint previous;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+        constexpr int w = Exhibition::width, h = Exhibition::height;
+        if (!galleryAtlas)
+        {
+            auto data = bytes("Desktop/data/gallery.raw");
+            if (data.size() != 8 + w * 320 * 4)
+                throw std::runtime_error("Invalid gallery lettering");
+            galleryAtlas = texture(12, w, 2048, GL_RGB8);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, h * 3, w, 320, GL_RGBA, GL_UNSIGNED_BYTE, data.data() + 8);
+            s.dirty = 7;
+        }
+        else
+            bind(12, galleryAtlas);
+        int mask = 0;
+        for (int i = 0; i < 3; i++)
+        {
+            auto& photo = s.shown(i);
+            if (!photo.present())
+                continue;
+            mask |= 1 << i;
+            if (s.dirty & (1u << i))
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, h * i, w, h, GL_BGR, GL_UNSIGNED_BYTE, photo.bgr.data());
+        }
+        s.dirty = 0;
+        interior.set("hung", mask);
+        interior.set("policy", s.policy);
+        auto& geo = models.at("Mulgyeol").geo;
+        BindVertexArray(geo.vao);
+        glDrawArrays(GL_TRIANGLES, 0, geo.count);
+        bind(12, GLuint(previous));
+    }
     void render(Game& g, int width, int height)
     {
         supersampled = highQuality && supportsHigh(width, height);
@@ -372,7 +412,7 @@ struct Renderer
         light = Mat::rows(r * (1 / span), r.cross(sun) * (1 / span), sun * (-1. / 1300), center);
         glEnable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
-        if (!g.rail.inside())
+        if (!g.rail.inside() && !g.show.inside())
         {
             BindFramebuffer(GL_FRAMEBUFFER, sunmap);
             glViewport(0, 0, res, res);
@@ -401,7 +441,7 @@ struct Renderer
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         glViewport(0, 0, w, h);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        if (!g.rail.inside())
+        if (!g.rail.inside() && !g.show.inside())
         {
             surfacePass(g);
             for (auto& [k, m] : blocks)
@@ -419,15 +459,18 @@ struct Renderer
             }
         }
         actors(g, false);
-        if (g.room.inside() || g.garden.inside() || g.rail.inside())
+        if (g.room.inside() || g.garden.inside() || g.rail.inside() || g.show.inside())
         {
             // Share the city lens and draw in local metres to retain sub-centimetre detail.
             prepare(interior, g);
             bool garden = g.garden.inside();
             V eye =
-                g.rail.inside()
+                (g.rail.inside() || g.show.inside())
                     ? cam.eye
                     : cam.eye - at(g.sim.walker, g.sim.walkerZ + (garden ? Greenhouse::roof : Room::height));
+            interior.set("gallery", int(g.show.inside()));
+            if (g.show.inside())
+                interior.set("time", g.show.age);
             interior.set("train", int(g.rail.inside()));
             interior.set("railMap", 12);
             interior.set("station", g.rail.id - DistrictStart);
@@ -445,7 +488,9 @@ struct Renderer
                 glDrawArrays(GL_TRIANGLES, 0, geo.count);
             };
             interior.set("selected", g.room.page == Room::Desk ? g.room.cursor : -1);
-            if (g.rail.inside())
+            if (g.show.inside())
+                exhibition(g.show);
+            else if (g.rail.inside())
                 piece("SaitLine");
             else if (garden)
             {
@@ -498,7 +543,7 @@ struct Renderer
         glViewport(0, 0, width, height);
         prepare(sky, g);
         sky.set("supersampled", int(supersampled));
-        sky.set("indoors", int(g.room.inside() || g.garden.inside() || g.rail.inside()));
+        sky.set("indoors", int(g.room.inside() || g.garden.inside() || g.rail.inside() || g.show.inside()));
         sky.set("frame", 3);
         sky.set("depth", 4);
         sky.set("velocity", g.flying ? 0. : std::abs(g.sim.velocity));

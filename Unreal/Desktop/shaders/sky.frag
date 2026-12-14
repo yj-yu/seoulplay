@@ -198,5 +198,14 @@ void main(){
     a=mix(a,vec3(density),.84)*mix(vec3(.66,.92,1.21),vec3(1.09,1.,.84),density);
     a+=vec3(.014,.023,.036)+.023*(hash(gl_FragCoord.xy)-.5);
  }
+ // The exhibition's two print stocks carry back into the street camera.
+ if(film==4){
+    a=mix(vec3(luma(a)),a,.62)*mix(vec3(.57,.96,1.21),vec3(.94,1.08,1.04),luma(a));
+    a+=vec3(.004,.017,.032);
+ }
+ if(film==5){
+    a=mix(a,vec3(luma(a)),.15)*vec3(1.16,.96,.78)+vec3(.035,.012,.019);
+    a+=.018*(hash(gl_FragCoord.xy)-.5);
+ }
  frag=vec4(pow(clamp(a,0.,1.),vec3(.4545)),1.);
 }

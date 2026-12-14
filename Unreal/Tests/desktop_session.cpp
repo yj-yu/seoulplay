@@ -2822,6 +2822,158 @@ int main(int argc, char** argv)
                 << "Verified 25 street compositions, controller, photo export, both credits, one payment and legacy saves"
                 << std::endl;
         }
+        {
+            g.onFoot();
+            auto& gallery = g.show;
+            // Read an Alpha 32 save and use the actual street shots exported above.
+            g.write();
+            restored.show.policy = 2;
+            restored.read();
+            assert(!restored.show.policy && !restored.show.total());
+            const auto initial = g.dispatch.balance;
+            auto street = g.sim.player();
+            double look = g.look, pitch = g.pitch;
+            press(SDLK_F6);
+            button(SDL_CONTROLLER_BUTTON_BACK);
+            assert(gallery.page == Exhibition::Floor && !g.paused && !g.canPhotograph());
+            assert(gallery.files.size() >= 3 && !gallery.total() && !gallery.clear(Exhibition::host));
+            snap("galleryEmpty");
+            gallery.feet = {3.42, -3.68};
+            press(SDLK_e);
+            press(SDLK_2);
+            assert(!gallery.policy && gallery.page == Exhibition::Opening);
+            button(SDL_CONTROLLER_BUTTON_B);
+            gallery.feet = {0, -4.42};
+            for (int i = 0; i < 120; ++i)
+                g.tick({1., 0., 0.}, 0, 1. / 60);
+            assert(gallery.nearby() == 1);
+            press(SDLK_e);
+            assert(gallery.page == Exhibition::Pick && gallery.preview.present());
+            snap("galleryPick");
+            button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+            assert(gallery.selection == 2);
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!gallery.wall[1] && gallery.page == Exhibition::Floor);
+            for (int i = 0; i < 3; ++i)
+            {
+                gallery.feet = {Exhibition::center(i), 1.};
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(gallery.slot == i && gallery.selection == i + 1);
+                if (i == 1)
+                {
+                    press(SDLK_LEFT);
+                    press(SDLK_RETURN);
+                    assert(gallery.duplicate() && gallery.page == Exhibition::Pick);
+                    press(SDLK_RIGHT);
+                }
+                button(SDL_CONTROLLER_BUTTON_A);
+                restored.read();
+                assert(gallery.page == Exhibition::Floor && restored.show.wall == gallery.wall &&
+                       gallery.wall[i] == gallery.files[i]);
+            }
+            gallery.feet = {0, -4.42};
+            snap("galleryHung");
+            const auto triptych = gallery.wall;
+            for (int choice : {1, 2})
+            {
+                gallery.feet = {3.42, -3.68};
+                press(SDLK_e);
+                assert(gallery.page == Exhibition::Opening);
+                button(choice == 1 ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_X);
+                assert(gallery.page == Exhibition::Review && gallery.policy == choice);
+                restored.read();
+                assert(restored.show.policy == choice && restored.show.wall == triptych);
+                assert(restored.dispatch.balance == initial + Exhibition::fee &&
+                       restored.lens.done == g.lens.done);
+                press(SDLK_RETURN);
+                press(SDLK_e);
+                press(SDLK_1);
+                assert(gallery.page == Exhibition::Review && g.dispatch.balance == initial + Exhibition::fee);
+                press(SDLK_RETURN);
+                gallery.feet = {3.43, .21};
+                assert(gallery.nearby() == 5);
+                gallery.feet = {3.43, .92};
+                assert(gallery.nearby() == 5);
+                gallery.feet = {3.43, 2.17};
+                assert(gallery.nearby() == 2);
+                for (int i = 0; i < 3; ++i)
+                {
+                    gallery.feet = Exhibition::guests[i] + forward(Exhibition::facing[i]);
+                    assert(gallery.clear(gallery.feet) && !gallery.clear(Exhibition::guests[i]));
+                    press(SDLK_e);
+                    assert(gallery.page == Exhibition::Conversation && gallery.speaker == i);
+                    assert(std::string(gallery.memory(1)) != gallery.memory(2));
+                    if (i == 1)
+                        snap(choice == 1 ? "galleryAuto" : "galleryMemory");
+                    press(SDLK_ESCAPE);
+                }
+                gallery.feet = {0, -4.42};
+                snap(choice == 1 ? "galleryBlue" : "galleryWarm");
+                button(SDL_CONTROLLER_BUTTON_B);
+                assert(!gallery.inside() && !g.paused && g.look == look && g.pitch == pitch &&
+                       (g.sim.player() - street).length() < .001);
+                press(SDLK_F6);
+                for (int i = 0; i < 6 && g.lens.film != 3 + choice; ++i)
+                    button(SDL_CONTROLLER_BUTTON_X);
+                assert(g.lens.film == 3 + choice);
+                snap(choice == 1 ? "celadon" : "apricot");
+                press(SDLK_t);
+                assert(!g.lens.film);
+                press(SDLK_g);
+                assert(gallery.mounted[1].present() && gallery.total() == 3);
+                if (choice == 1)
+                {
+                    // Branch from the identical pre-opening state.
+                    gallery.restore(0, triptych);
+                    g.dispatch.balance = initial;
+                }
+            }
+            // Step past Gaeul to reach the print before taking it down.
+            gallery.feet = {Exhibition::center(0), 1.};
+            assert(gallery.nearby() == 4);
+            for (int i = 0; i < 25; ++i)
+                g.tick({1., 0., 0.}, 0, 1. / 60);
+            assert(gallery.nearby() == 0);
+            press(SDLK_e);
+            assert(gallery.page == Exhibition::Pick && gallery.slot == 0);
+            press(SDLK_LEFT);
+            press(SDLK_RETURN);
+            assert(gallery.total() == 2 && fs::exists(Exhibition::file(gallery.root, triptych[0])));
+            press(SDLK_ESCAPE);
+            restored.read();
+            assert(restored.show.total() == 2 && restored.show.policy == 2);
+            // A moved profile with a single padded 3x2 BMP and a truncated one.
+            auto profile = root / "small" / "records.txt";
+            auto dir = profile.parent_path() / "StreetPhotos";
+            for (auto id : {11, 22})
+            {
+                auto file = Exhibition::file(dir, id);
+                fs::create_directories(file.parent_path());
+                std::ofstream out(file, std::ios::binary);
+                auto header = Album::header(3, 2);
+                out.write(reinterpret_cast<const char*>(header.data()), header.size());
+                unsigned char pixels[24] = {64, 72, 201, 64,  72, 201, 64,  72, 201, 0,  0,
+                                            0,  16, 32,  196, 16, 32,  196, 16, 32,  196};
+                out.write(reinterpret_cast<const char*>(pixels), id == 11 ? 24 : 23);
+            }
+            Exhibition tiny;
+            tiny.restore(2, {11, 11, -1});
+            assert(tiny.total() == 1);
+            tiny.enter(profile, 0, 0);
+            assert(tiny.files.size() == 1 && tiny.mounted[0].tone == 1);
+            auto& rgb = tiny.mounted[0].bgr;
+            assert(rgb.front() == 16 && rgb[3 * 512] == 64 &&
+                   rgb[3 * (Exhibition::width * 575 + 512) + 1] == 32);
+            tiny.feet = {0, 1};
+            tiny.inspect();
+            tiny.select(-5);
+            assert(tiny.duplicate() && !tiny.hang());
+            tiny.enter(root / "absent" / "records.txt", 0, 0);
+            assert(tiny.policy == 2 && !tiny.total() && tiny.files.empty());
+            std::cout
+                << "Verified walkable exhibition, rehang, guests, both films, keyboard, controller and missing photos"
+                << std::endl;
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"
