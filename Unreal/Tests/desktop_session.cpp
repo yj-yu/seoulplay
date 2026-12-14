@@ -2687,6 +2687,141 @@ int main(int argc, char** argv)
                 << "Verified 25 Sait Line rides, aisle collision, conversations, both exits, relationships and Alpha 30 saves"
                 << std::endl;
         }
+        {
+            g.onFoot();
+            auto& lens = g.lens;
+            g.visits.restore(DistrictJournal::mask, 0, DistrictJournal::mask);
+            g.journal.collected = DistrictJournal::mask;
+            g.write();
+            restored.lens.done = ~0u;
+            restored.read();
+            assert(!restored.lens.done && !restored.lens.mapped);
+            assert(!StreetLens::store(g.save / "missing", 1279, 720));
+            assert(!StreetLens::store({}, 1280, 720));
+            auto triggerCamera = [&]() {
+                SDL_Event e{};
+                e.type = SDL_CONTROLLERAXISMOTION;
+                e.caxis.which = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(app.pad.pad));
+                e.caxis.axis = SDL_CONTROLLER_AXIS_TRIGGERRIGHT;
+                for (int value : {0, 30000, 30000, 0})
+                {
+                    e.caxis.value = value;
+                    assert(SDL_PushEvent(&e) == 1);
+                }
+                app.events();
+            };
+            g.travel(3);
+            triggerCamera();
+            press(SDLK_F6);
+            assert(g.sim.driving && !lens.open());
+            g.onFoot();
+            press(SDLK_F6);
+            assert(lens.page == StreetLens::Finder && lens.id < 0);
+            press(SDLK_F1);
+            press(SDLK_m);
+            press(SDLK_l);
+            assert(!g.map && !g.race.active && g.album.page == Album::Closed);
+            double now = g.time;
+            g.tick({1.}, 0, .12);
+            assert(g.time == now);
+            for (int i = 0; i < 9; i++)
+            {
+                press(SDLK_UP);
+                press(SDLK_LEFT);
+            }
+            assert(lens.ev == -4 && lens.zoom == 6);
+            button(SDL_CONTROLLER_BUTTON_Y);
+            button(SDL_CONTROLLER_BUTTON_X);
+            assert(lens.focus == 1 && lens.film == 1);
+            button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+            assert(!lens.guides);
+            press(SDLK_RETURN);
+            snap("freeShotNative");
+            button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+            assert(app.renderer.highQuality);
+            press(SDLK_RETURN);
+            snap("freeShot");
+            assert(app.renderer.supersampled && app.renderer.w == 2560 && app.renderer.h == 1440);
+            press(SDLK_F7);
+            assert(!app.renderer.highQuality);
+            assert(!lens.failed && !lens.done && !lens.pending);
+            press(SDLK_ESCAPE);
+            assert(!g.paused && !lens.open());
+            auto initial = g.dispatch.balance;
+            for (int id = DistrictStart; id < SiteCount; ++id)
+            {
+                auto p = Encounters::spot(id).resident;
+                g.fastTravel(id);
+                g.startWalk(p + Welcome::axis(id) * 5., g.look);
+                auto originalYaw = g.look;
+                if (id == DistrictStart)
+                    snap("beforePath");
+                triggerCamera();
+                assert(lens.page == StreetLens::Finder && lens.id == id);
+                button(SDL_CONTROLLER_BUTTON_DPAD_UP);
+                assert(lens.zoom == 2);
+                Pos uv;
+                double z;
+                lens.turn(4., 0);
+                g.aim(16. / 9);
+                assert(!g.framed(uv, z));
+                lens.yaw = originalYaw;
+                g.aim(16. / 9);
+                assert(g.framed(uv, z));
+                if (id == DistrictStart)
+                {
+                    snap("streetLens");
+                    auto good = g.save;
+                    g.save /= "missing";
+                    press(SDLK_RETURN);
+                    app.display();
+                    assert(lens.failed && lens.page == StreetLens::Finder && !lens.done);
+                    g.save = good;
+                    press(SDLK_RETURN);
+                    snap("streetCredit");
+                    assert(lens.page == StreetLens::Credit);
+                    button(SDL_CONTROLLER_BUTTON_B);
+                    assert(lens.page == StreetLens::Finder && !lens.done);
+                }
+                button(SDL_CONTROLLER_BUTTON_A);
+                app.display();
+                if (lens.page != StreetLens::Credit)
+                    std::cerr << "Photo " << id << " depth rejected " << lens.obstructed << std::endl;
+                assert(!lens.failed && lens.page == StreetLens::Credit);
+                bool mapped = id % 2;
+                button(mapped ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_X);
+                assert(lens.page == StreetLens::Receipt && lens.policy(id) == (mapped ? 1 : 2));
+                if (mapped)
+                    assert(g.greetingRange(id) == 24);
+                press(SDLK_1);
+                assert(g.dispatch.balance == initial + (id - DistrictStart + 1) * StreetLens::fee);
+                press(SDLK_RETURN);
+                if (id == DistrictStart + 1)
+                {
+                    press(SDLK_t);
+                    press(SDLK_t);
+                    press(SDLK_t);
+                    assert(lens.film == 3);
+                    snap("silver");
+                    press(SDLK_RETURN);
+                    app.display();
+                    assert(lens.page == StreetLens::Finder);
+                }
+                button(SDL_CONTROLLER_BUTTON_B);
+                assert(!lens.open() && !g.paused && g.look == originalYaw);
+                if (id == DistrictStart)
+                    snap("afterPath");
+            }
+            restored.read();
+            assert(lens.done == DistrictJournal::mask && restored.lens.done == lens.done &&
+                   restored.lens.mapped == lens.mapped && restored.rail.direct == g.rail.direct &&
+                   restored.dispatch.balance == initial + 25 * StreetLens::fee);
+            restored.lens.restore(1, ~0u, g.visits);
+            assert(restored.lens.mapped == 1);
+            std::cout
+                << "Verified 25 street compositions, controller, photo export, both credits, one payment and legacy saves"
+                << std::endl;
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

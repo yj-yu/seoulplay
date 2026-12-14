@@ -3,7 +3,9 @@ in vec3 P;
 out vec4 frag;
 void main(){
     float edge=length(Q.xy);
-    if(Q.w>4.5 && Q.w<5.5){
+    if(Q.w<-.5){
+        frag=vec4(.003,.005,.008,Q.z*exp(-4.*edge*edge));
+    }else if(Q.w>4.5 && Q.w<5.5){
         frag=vec4(.05,1.72,2.15,Q.z*(1.-smoothstep(.6,1.,abs(Q.x))));
     }else if(Q.w>3.5){
         float dist=abs(Q.y-.41+abs(Q.x)*.96);

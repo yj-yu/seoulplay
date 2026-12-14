@@ -161,6 +161,7 @@ def portraits(loft, capsule, part):
                     low -= 0.012 * cos(a * 8 + index)
                 if cut == "long":
                     low += 0.018
+                low += 0.003 * sin(2.15*j + index)
                 rings = []
                 sweep = []
                 for t in (0, 0.09, 0.22, 0.40, 0.59, 0.78, 0.93, 1):
@@ -183,7 +184,12 @@ def portraits(loft, capsule, part):
                         )
                     )
                     sweep.append(y * direction)
-                loft(hair, rings, sides=9, sweep=sweep)
+                loft(hair, rings, sides=12, sweep=sweep)
+                # Narrow flyaways follow the curve, separating the tips.
+                if j % 2:
+                    locks = [(z-0.007, max(0.0003,0.14*r), w*0.16, x+r*0.85)
+                             for z,r,w,x in rings]
+                    loft(hair, locks, sides=5, sweep=[v+0.005 for v in sweep])
         else:
             for j in range(7):
                 capsule(
@@ -221,11 +227,11 @@ def portraits(loft, capsule, part):
     # without scaling the head, the spectacles or the nose.
     ink = color(0x241922, 15)
     for k in (-1, 1):
-        capsule(color(0xFFEFE3), 0.106, 0.038 * k, 0, 0.009, 0.022, 0.010, 14)
-        capsule(color(0x532E20, 15), 0.114, 0.037 * k, 0, 0.004, 0.009, 0.010, 12)
-        capsule(ink, 0.118, 0.037 * k, 0, 0.002, 0.006, 0.007, 12)
+        capsule(color(0xFFEFE3), 0.106, 0.038 * k, 0, 0.009, 0.021, 0.008, 20)
+        capsule(color(0x532E20, 15), 0.114, 0.037 * k, 0, 0.004, 0.0084, 0.0083, 16)
+        capsule(ink, 0.118, 0.037 * k, 0, 0.002, 0.005, 0.0056, 16)
         capsule(
-            color(0xFFF6E6, 13), 0.120, 0.037 * k - 0.003, 0.004, 0.0015, 0.0024, 0.0024
+            color(0xFFF6E6, 13), 0.120, 0.037 * k - 0.003, 0.004, 0.001, 0.0017, 0.0017
         )
         for j in range(11):
             t = j / 10
@@ -233,18 +239,25 @@ def portraits(loft, capsule, part):
                 ink,
                 0.113 + 0.005 * sin(3.14 * t) - 0.008 * t * t,
                 (0.017 + 0.045 * t) * k,
-                0.001 + 0.009 * sin(2.93 * t),
+                0.001 + 0.007 * sin(2.93 * t),
                 0.002,
                 0.0037,
                 0.0019,
                 6,
             )
+            # Lower lid and the softer crease above the lashes.
+            for high in (False, True):
+                arc = sin(3.14*t)
+                capsule(color(0xA16050 if high else 0xC17B6A),
+                        0.113 - 0.011*t*t + 0.001*arc, (0.018 + 0.04*t)*k,
+                        (0.005+0.008*arc) if high else -0.007*arc, 0.001,
+                        0.003, 0.0007, 6)
     part("Eyes", pivot)
     for smile in (0, 1):
         for j in range(15):
             a = (j - 7) / 7
             capsule(
-                color(0x9D4740),
+                color(0x8C3932),
                 0.112 - 0.005 * a * a,
                 0.023 * a,
                 -0.031 + a * a * (0.008 if smile else 0.001),
@@ -253,6 +266,9 @@ def portraits(loft, capsule, part):
                 0.0035 - 0.002 * abs(a),
                 6,
             )
+            if abs(a) < .94:
+                capsule(color(0xCD7165), .111-.006*a*a, .023*a,
+                        -.034+a*a*(.009 if smile else .003), .003, .003, .0025, 8)
         part("Smile" + str(smile), pivot)
 
     # An opening centred at the lip line. Animate it separately from the head.

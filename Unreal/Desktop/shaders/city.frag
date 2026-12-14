@@ -1,5 +1,5 @@
 in vec3 P,C,relativePos;in vec2 U;
-uniform int indoors,layer,captureEnv,streetPhoto,walkLights;
+uniform int indoors,layer,captureEnv,streetPhoto,walkLights,locationPath;
 uniform vec3 walkStart,walkEnd,walkPair;
 uniform sampler2D prints,portraits;
 uniform int featured, shelterEnding, servings;
@@ -8,6 +8,7 @@ uniform sampler2D normalMap;
 uniform float cycle;
 uniform sampler2D wall,office,asphalt,signs,trees;
 uniform vec3 chassis,axis;
+uniform samplerCube environment;
 uniform sampler2DShadow shadow;
 out vec4 frag;
 float direct(vec3 n){
@@ -21,6 +22,26 @@ float direct(vec3 n){
 float stroke(vec2 p,vec2 a,vec2 b){
  vec2 d=b-a;
  return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
+}
+// Trace through a shallow virtual room behind the glass. The facade UVs
+// repeat per bay. Only the interior changes with the viewer, never the frame.
+vec3 suite(vec2 pane,vec3 n,vec3 v,float seed){
+    vec2 uv=fract(pane);
+    vec2 slope=vec2(dot(v,vec3(n.y,-n.x,0.)),v.z)/max(.07,dot(v,n));
+    vec2 stepRay=-slope*vec2(.78,.85);
+    vec2 hit=(step(vec2(0.),stepRay)-uv)/(stepRay+vec2(.00001));
+    float depth=min(1.,min(hit.x,hit.y));
+    vec2 coord=uv+stepRay*depth;
+    float wall=hit.x<min(1.,hit.y)?.54:1.;
+    float ceiling=step(hit.y,min(hit.x,1.))*step(0.,stepRay.y);
+    float floorMask=step(hit.y,min(hit.x,1.))*(1.-ceiling);
+    float lamp=(1.-smoothstep(.028,.066,abs(depth-.62)))*
+               (1.-smoothstep(.29,.34,abs(coord.x-.5)))*ceiling;
+    float blinds=step(uv.y,.19+.68*seed)*step(.53,seed);
+    float slat=.62+.22*cos(uv.y*103.);
+    float cabinet=step(.28,seed)*step(coord.x,.47)*step(coord.y,.34);
+    vec3 room=vec3(wall*(.57+.38*coord.y)*(1.-.63*floorMask)*(1.-.7*cabinet)+lamp*2.8);
+    return mix(room,vec3(slat),blinds*.81);
 }
 void main(){
  vec4 leaf=vec4(1.);
@@ -38,17 +59,18 @@ void main(){
     vec4 t=layer==1?texture(wall,U):texture(office,U);
     base*=pow(t.rgb,vec3(2.2));
     metal=t.a*(layer==1?.35:.69);
-    base*=.78+.26*hash(floor(P.xy*.048));
-    if(weather==3||weather==1){
-        // Share a temperature across suites, vary blinds and intensity per window.
-        vec2 pane=U*vec2(8.,4.);
-        vec2 block=floor(pane*vec2(.5,1.));
-        float room=hash(block), blinds=hash(floor(pane));
-        float litRoom=smoothstep(.61,.65,room)*smoothstep(.12,.31,blinds);
-        vec3 tint=mix(vec3(1.,.57,.23),vec3(.48,.75,1.),smoothstep(.39,.98,hash(block+13.)));
-        float curtain=.64+.36*smoothstep(.21,.81,fract(pane.y));
-        glow=tint*curtain*litRoom*t.a*t.a*(.21+.73*blinds)*(weather==3?.79:.28);
-    }
+    vec2 pane=U*vec2(8.,4.);
+    vec2 block=floor(pane*vec2(.5,1.));
+    float room=hash(block),blinds=hash(floor(pane));
+    float litRoom=smoothstep(.58,.65,room)*smoothstep(.12,.31,blinds);
+    vec3 tint=mix(vec3(1.,.58,.28),vec3(.58,.77,1.),smoothstep(.39,.98,hash(block+13.)));
+    vec3 interior=vec3(.78);
+    if(dist<145. && t.a>.15)
+        interior=mix(suite(pane,n,v,blinds),interior,smoothstep(72.,145.,dist));
+    base*=.83+.17*room;
+    base*=mix(vec3(1.),interior,t.a*.67);
+    float power=weather==3?.71:weather==1?.36:weather==2?.155:.043;
+    glow=tint*interior*litRoom*t.a*t.a*(.21+.73*blinds)*power;
     // 2035 smart-glass spandrels, recessed fins and luminous roof lines.
     vec2 grid=U*vec2(8.,4.);
     vec2 edge=min(fract(grid),1.-fract(grid));
@@ -66,12 +88,24 @@ void main(){
         base*=vec3(.68,.85,1.2);
     }
  }else if(layer==0){
-    base*=.77+.31*noise(P.xy*.16)+.13*noise(P.xy*.61);
+    base*=.72+.33*noise(P.xy*.16)+.19*noise(P.xy*.61);
     if(max(C.r,max(C.g,C.b))-min(C.r,min(C.g,C.b))<.117){
         vec2 p=P.xy*vec2(1.18,2.36);p.x+=.5*mod(floor(p.y),2.);
-        vec2 edge=min(fract(p),1.-fract(p));
-        float grout=1.-smoothstep(.003,.042,min(edge.x,edge.y));
-        base*=mix(.78+.29*hash(floor(p))-.32*grout,1.,smoothstep(20.,72.,dist));
+        vec2 edge=(.5-abs(fract(p)-.5))*vec2(1.,.5);
+        float joint=min(edge.x,edge.y);
+        float fine=1.-smoothstep(12.,43.,dist);
+        float grain=texture(asphalt,P.xy*.69).r;
+        float aa=length(fwidth(relativePos))*.41;
+        float grout=(1.-smoothstep(.001,.012+aa,joint))*min(1.,.014/max(aa,.001));
+        float bevel=smoothstep(.005,.012,joint)*(1.-smoothstep(.012,.02,joint))*(1.-smoothstep(.002,.019,aa));
+        float stone=hash(floor(p));
+        base*=mix(.74+.28*stone-.54*grout+.13*bevel+(.58*grain-.26),1.,1.-fine);
+        base*=mix(vec3(.90,.96,1.),vec3(1.04,1.,.96),stone);
+        if(weather==2){
+            float wet=smoothstep(.28,.72,noise(P.xy*.56)+.11*grain-.1*stone);
+            base*=.74-.35*wet;
+            metal=.19+.38*wet;
+        }
     }
  }else if(layer==5){
     n=normalize(n+vec3(.021*noise(P.xy*.67),.034*noise(P.xy*vec2(.22,1.3)+time*.12),0));
@@ -118,12 +152,19 @@ void main(){
  vec3 rgb=glow+base*(directColor*lit*max(0.,dot(n,sun))+indirect*(.76+.24*n.z));
  if(metal>.01){
     vec3 env=sky(r);
+    if(captureEnv==0 && (layer==1||layer==2||layer==6)){
+        vec4 sampleCity=textureLod(environment,r,layer==1?2.3:1.35);
+        vec3 local=sampleCity.rgb+env*(1.-clamp(sampleCity.a,0.,1.));
+        env=mix(env,local,.86*(1.-smoothstep(90.,320.,dist)));
+    }
     float b=pow(1.-max(.0,dot(n,v)),4.);
     float glint=pow(max(0.,dot(r,sun)),260.);
     rgb+=metal*(env*(.08+.28*b)*(r.z<0.?.21:1.)+vec3(.94,.74,.52)*lit*glint*1.47);
  }
  if(weather==3 && dist<140. && layer!=7)
     rgb+=street(P,n,r,base,layer==4?.27:metal*.46);
+ if(layer==3 && U.x>=-5.1 && U.x< -3.9)
+    rgb=vec3(1.,.74,.43)*(weather==3?2.4:.64);
  if(layer==3 && U.x>=-8.1 && U.x<-6.9){
     rgb=pow(C,vec3(2.2))*(weather==3?1.85:.85);
  }
@@ -188,7 +229,19 @@ void main(){
     }
  }else if(layer==6 && U.x>7.5){
     if(!gl_FrontFacing)rgb=vec3(.028,.04,.055);
-    else if(U.y<.75)rgb=base*(weather==3?1.26:.72)+sky(r)*.076;
+    else if(U.y<.75){
+        float top=fract(U.y*4096./192.);
+        float pane=abs(fract(U.x*5.)-.5);
+        float frame=smoothstep(.464,.49,pane);
+        vec3 shop=base*(weather==3?1.25:weather==1?1.02:.62);
+        shop+=vec3(.54,.32,.155)*exp(-9.*top);
+        rgb=mix(shop,vec3(.032,.041,.05),frame);
+        if(captureEnv==0){
+            vec4 reflected=textureLod(environment,r,1.);
+            float fresnel=pow(1.-max(0.,dot(v,n)),3.);
+            rgb=mix(rgb,reflected.rgb+(1.-reflected.a)*sky(r),(.17+.52*fresnel)*(1.-frame));
+        }
+    }
     else rgb=base*(weather==3?1.36:1.);
  }else if(layer==6 && U.x>1.5)rgb=base*(weather==3?1.12:.92);
  if(layer==6 && U.x<1.5 && U.y<.78){
@@ -218,12 +271,18 @@ void main(){
  }
  // Recessed path lamps on the surveyed pedestrian strip. Adaptive lights
  // follow the two walkers, fading out when neither is nearby.
- if(layer==0 && walkLights!=0 && n.z>.64 && dist<100.){
+ if(layer==0 && (walkLights!=0 || locationPath!=0) && n.z>.64 && dist<100.){
     vec2 span=walkEnd.xy-walkStart.xy;
     vec2 axis=normalize(span),delta=P.xy-walkStart.xy;
     float along=dot(delta,axis);
     float across=abs(dot(delta,vec2(axis.y,-axis.x)));
-    if(along>=0. && along<length(span) && across<1.95){
+    if(locationPath!=0 && along>0. && along<length(span)-1. && across<.32){
+        float chevron=abs(fract((along+.73*across)/2.)-.53);
+        float ink=(1.-smoothstep(.019,.033,chevron))*(1.-smoothstep(.24,.31,across));
+        float pulse=.5+.5*cos(along*.71-time*2.7);
+        rgb=mix(rgb,vec3(.31,.83,.79)*(.51+1.27*pulse),ink);
+    }
+    if(walkLights!=0 && along>=0. && along<length(span) && across<1.95){
         float seam=abs(across-1.06);
         float lamp=length(vec2(seam,max(0.,abs(fract(along)-.5)-.19)));
         float edge=1.-smoothstep(.042,.056,lamp);
@@ -242,11 +301,14 @@ void main(){
  }
  float fog=1.-exp(-pow(max(0.,dist-55.)*(weather==2?.00108:weather==3?.00142:.000365),1.96));
  fog=max(fog,smoothstep(1280.,1910.,dist));
+ // Fine suspended mist separates successive blocks even on clear days.
+ fog=max(fog,1.-exp(-max(0.,dist-11.)*(weather==2?.00176:weather==1?.00071:weather==3?.00087:.00056)));
  rgb=mix(rgb,haze(),fog);
  // Reserve HDR alpha for wet surfaces. Negative weights select river ripples.
  float surface=1.;
  if(n.z>.88){
     if(layer==5)surface=-.54;
+    if(weather==2 && layer==0 && metal>.01)surface=.65*metal;
     if(weather==3&&layer==4)surface=.07+.19*smoothstep(.23,.73,noise(P.xy*.38));
     if(weather==2&&layer==4)
        surface=.14+.36*smoothstep(.22,.74,noise(P.xy*.49)+noise(P.xy*3.1)*.17);

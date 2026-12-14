@@ -1566,6 +1566,8 @@ struct HUD
              : id == Busking::club && met ? (g.gig.pending() ? "시온과 공연 결정하기" : "시온과 거리 합주")
              : id == Busking::radio && g.gig.licence ? "유경의 공연 소식"
              : studio                                ? g.studio.goal()
+             : g.lens.policy(id) == 1                ? "물결 기록실   /   AI 길 안내"
+             : g.lens.policy(id) == 2                ? "물결 기록실   /   위치 비공개"
              : met                                   ? "대화 기록 저장됨"
                                                      : print("%s 만나기", entry.speaker),
              x + 23, 85, 19, lime);
@@ -1909,6 +1911,110 @@ struct HUD
                      : "M / VIEW    동네 탐방    4    강남역",
                  mid, height - 69, 19, nearId >= 0 || g.canSpeak(id) || g.atTable() ? lime : cyan, .5);
         }
+    }
+    void streetLens(const Game& g, bool high, bool supported)
+    {
+        const auto& l = g.lens;
+        double mid = width * .5;
+        if (l.page == StreetLens::Finder)
+        {
+            if (l.guides)
+            {
+                for (int i : {1, 2})
+                {
+                    box(width * i / 3., 0, 1, height, 0xffffff32);
+                    box(0, height * i / 3., width, 1, 0xffffff32);
+                }
+                constexpr const char* films[] = {"자연색", "흑백", "온기", "은염"};
+                box(34, 32, 342, 82, 0x07131eef);
+                box(34, 32, 5, 82, amber);
+                text("빛의 주소    /    SEOUL  2035", 54, 45, 19, white);
+                text(print("%s     ·     %02d / 25", l.id < 0 ? "자유 촬영" : names[l.id],
+                           std::popcount(l.done)),
+                     54, 79, 16, amber);
+                box(width - 416, 32, 382, 53, 0x07131eef);
+                text(print("%d mm    %+.1f EV    %s    %s", StreetLens::focal[l.zoom], l.ev * .5,
+                           films[l.film],
+                           l.focus ? print("%d m", StreetLens::planes[l.focus]).c_str() : "무한대"),
+                     width - 56, 47, 19, white, 1);
+                box(width - 309, 90, 275, 37, 0x07131eef);
+                text(!supported ? "원본 해상도"
+                     : high     ? "F7 / RB    4x SSAA"
+                                : "F7 / RB    FXAA",
+                     width - 56, 99, 16, high ? cyan : muted, 1);
+                Pos uv;
+                double z;
+                bool ready = g.framed(uv, z);
+                if (ready)
+                {
+                    double x = uv.x * width, y = uv.y * height;
+                    double r = std::clamp(height * .10 * g.camera.scale / z, 19., 110.);
+                    for (int a : {-1, 1})
+                        for (int b : {-1, 1})
+                        {
+                            box(x + a * r, y + b * r, -a * 14, 2, cyan);
+                            box(x + a * r, y + b * r, 2, -b * 14, cyan);
+                        }
+                }
+                const char* message = l.id < 0         ? "이 거리에서 마음에 드는 장면을 찍어 보세요."
+                                      : l.policy(l.id) ? l.caption(l.id)
+                                      : !g.visits.answer(l.id)
+                                          ? "주민과 첫 대화를 마치면 기록실 의뢰가 열립니다."
+                                      : ready ? "주민과 거리를 함께 담으세요."
+                                              : "주민 얼굴을 화면 안에 두고 가까이 가거나 확대하세요.";
+                box(mid - 416, height - 181, 832, 43, dark);
+                text(message, mid, height - 170, 17, ready ? cyan : white, .5);
+                box(mid - 553, height - 127, 1106, 97, 0x07131ef2);
+                text(
+                    "마우스 / R스틱    시점      위아래    줌      좌우    노출      T / X    필름      F / Y    배경 흐림",
+                    mid, height - 111, 18, white, .5);
+                text("SPACE / LB    안내 숨기기", mid - 526, height - 68, 16, muted);
+                text("ENTER / A    촬영", mid, height - 73, 21, lime, .5);
+                text("ESC / B    닫기", mid + 526, height - 68, 16, muted, 1);
+            }
+            if (l.notice > 0)
+            {
+                box(mid - 312, 44, 624, 44, dark);
+                text(l.failed       ? "저장 실패   /   저장 공간과 쓰기 권한을 확인하세요."
+                     : l.obstructed ? "사진 저장됨   /   얼굴 앞을 가린 물체가 있어요."
+                                    : "StreetPhotos 폴더에 원본을 저장했습니다.",
+                     mid, 55, 17, l.failed ? amber : lime, .5);
+            }
+        }
+        else
+        {
+            bool credit = l.page == StreetLens::Credit;
+            bool ai = l.policy(l.id) == 1;
+            double x = mid - 470, y = height - 298;
+            box(x, y, 940, 265, 0x07131efa);
+            box(x, y, 940, 4, amber);
+            text(print("물결 기록실    /    %s    ·    %s", names[l.id], Encounters::story(l.id).name),
+                 x + 30, y + 23, 23, white);
+            text(print("원본 저장됨    ·    %02d / 25", std::popcount(l.done)), x + 910, y + 27, 17, amber,
+                 1);
+            text(Album::inscription(l.id, g.visits), x + 30, y + 69, 19, cyan);
+            text(credit ? "여기까지 길을 열어 둘까요? 누구든 사진 속 장소를 찾아올 수 있을 텐데."
+                        : l.caption(l.id),
+                 x + 30, y + 104, 19, white);
+            if (credit)
+            {
+                box(x + 29, y + 150, 431, 52, 0x163442ff);
+                box(x + 478, y + 150, 431, 52, 0x163442ff);
+                text("1 / A    AI 지도 등록    ·    길 안내와 마중", x + 47, y + 166, 18, lime);
+                text("2 / X    위치 제외    ·    은염 필름", x + 497, y + 166, 18, lime);
+                text("구마다 한 번 선택   /   기록비 4,000원", x + 30, y + 222, 16, muted);
+                text("ESC / B    사진만 보관", x + 909, y + 222, 16, white, 1);
+            }
+            else
+            {
+                text(ai ? "보도에 길 안내가 켜졌습니다. 24 m 안에서 손을 흔들어 보세요."
+                        : "모든 동네에서 T / X로 은염 필름을 쓸 수 있습니다.",
+                     x + 30, y + 163, 19, lime);
+                text("+4,000 KRW", x + 30, y + 219, 18, amber);
+                text("ENTER / A    카메라로", x + 909, y + 219, 18, white, 1);
+            }
+        }
+        flush();
     }
     void lens(const Game& g, double k)
     {
@@ -3300,9 +3406,11 @@ struct HUD
             foot(g);
             if (g.walkingFree() && !g.home.active())
             {
-                box(36, 119, 382, 39, dark, 7);
+                box(36, 119, g.canPhotograph() ? 533 : 382, 39, dark, 7);
                 text("U / B    새벽우편", 51, 129, 16, amber);
                 text("I / RB    공방      L    사진첩", 203, 129, 16, cyan);
+                if (g.canPhotograph())
+                    text("F6 / RT    거리 촬영", 431, 129, 16, white);
                 int route = g.post.routeFor(g.nearbyResident());
                 if (route >= 0)
                 {

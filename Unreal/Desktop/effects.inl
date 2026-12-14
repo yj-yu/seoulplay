@@ -4,6 +4,14 @@ struct FXVertex
 };
 Program effects{"effects"};
 Geometry ribbons;
+// Collect foot contacts during the colour pass, after culling. Keep the
+// soft footprint separate from the directional shadow map and wet alpha.
+struct FootContact
+{
+    V point, axis;
+    double weight;
+};
+std::vector<FootContact> contacts;
 std::vector<FXVertex> particles;
 void trails(const Game& g)
 {
@@ -16,6 +24,11 @@ void trails(const Game& g)
             particles.push_back({float(p.x), float(p.y), float(p.z), u, v, float(alpha), float(mode)});
         }
     };
+    for (const auto& foot : contacts)
+    {
+        auto spread = foot.axis * .31;
+        quad(foot.point - spread, foot.point + spread, Up.cross(foot.axis) * .18, foot.weight, -1);
+    }
     // Project route chevrons into the depth-tested world so buildings occlude them.
     auto& route = g.dispatch.directions;
     if (route.live() && g.sim.driving && !g.hide)

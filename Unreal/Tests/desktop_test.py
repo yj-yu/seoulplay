@@ -61,6 +61,18 @@ with TemporaryDirectory() as work:
     assert display_patch("railCar", 130, 540) != display_patch("railMoving", 130, 540)
     # Same animal, camera and scene, with and without the new collar.
     assert display_patch("catCare", 370, 490) != display_patch("catTagged", 370, 490)
+    assert display_patch("beforePath", 470, 625) != display_patch("afterPath", 470, 625)
+    photos = sorted((Path(work) / "SeoulPlay/SeoulPlay/StreetPhotos").glob("*/Seoul.bmp"))
+    assert len(photos) == 29
+    assert all(p.stat().st_size == 54+1280*720*3 for p in photos)
+    assert display_patch("freeShot", 160, 570) != display_patch("freeShotNative", 160, 570)
+    # A hidden viewfinder must export the same RGB image before the save toast.
+    from PIL import Image
+
+    with Image.open(photos[1]) as photo, Image.open(Path(work) / "freeShot.ppm") as screen:
+        assert photo.size == screen.size == (1280, 720)
+        assert photo.crop((0, 120, 1280, 720)).tobytes() == screen.crop((0, 120, 1280, 720)).tobytes()
+        assert photo.crop((0, 0, 1280, 120)).tobytes() != screen.crop((0, 0, 1280, 120)).tobytes()
     # Only inspect the rendered model, excluding the option labels.
     def mirror_patch(name):
         data = (Path(work) / (name + ".ppm")).read_bytes().split(b"\n", 3)[3]
@@ -74,7 +86,7 @@ with TemporaryDirectory() as work:
     assert len(prints) == 25
     assert len({p.read_bytes() for p in prints}) == 25
     assert all(p.stat().st_size == 54+600*400*3 for p in prints)
-    for name in ["railCar", "railMoving", "railPassenger", "railChoice", "railReceipt", "catObserve", "catCare", "catTagged", "catLocal", "mirrorPreview", "customWalk", "bondBook", "bondWalk", "bondStory", "bondChoice", "bondReply", "gardenLift", "garden", "valves", "crates", "gardenReceipt", "friendInvite", "friendMap", "friendWalk", "friendMeet", "friendReport", "moaHover", "moaPark", "frequencyBrief", "frequencyField", "frequencyChoice", "frequencyResult", "wave", "approaching", "welcomed", "greetingLens", "room", "roomDesk", "roomPhoto", "roomDefault", "post", "postVote", "postReceipt", "satchel", "noBag", "together", "trial", "vote", "lights", "revisitWalk", "invite", "supper", "cook", "bill", "afterSupper", "lens", "proof", "album", "caption", "window", "firstSong", "secondSong", "rights", "broadcast", "streetOnly", "locked", "guide", "quilt", "turn", "studio", "restoration", "film", "offer", "fee", "publicPrint", "privatePrint", "walkMap", "districtWalk", "resident", "reflection", "interviewNotes", "plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
+    for name in ["streetLens", "streetCredit", "silver", "beforePath", "afterPath", "railCar", "railMoving", "railPassenger", "railChoice", "railReceipt", "catObserve", "catCare", "catTagged", "catLocal", "mirrorPreview", "customWalk", "bondBook", "bondWalk", "bondStory", "bondChoice", "bondReply", "gardenLift", "garden", "valves", "crates", "gardenReceipt", "friendInvite", "friendMap", "friendWalk", "friendMeet", "friendReport", "moaHover", "moaPark", "frequencyBrief", "frequencyField", "frequencyChoice", "frequencyResult", "wave", "approaching", "welcomed", "greetingLens", "room", "roomDesk", "roomPhoto", "roomDefault", "post", "postVote", "postReceipt", "satchel", "noBag", "together", "trial", "vote", "lights", "revisitWalk", "invite", "supper", "cook", "bill", "afterSupper", "lens", "proof", "album", "caption", "window", "firstSong", "secondSong", "rights", "broadcast", "streetOnly", "locked", "guide", "quilt", "turn", "studio", "restoration", "film", "offer", "fee", "publicPrint", "privatePrint", "walkMap", "districtWalk", "resident", "reflection", "interviewNotes", "plaza", "maru", "ledger", "notes", "choice", "guest", "district", "voice", "rewind", "echo", "pit", "funds", "gate", "keys", "nitro", "victory", "board", "story", "route", "request", "skyline"]:
         snap = Path(work) / f"{name}.ppm"
         assert snap.stat().st_size > 1280 * 720 * 3
         assert len(set(snap.read_bytes()[40::499])) > 100, name

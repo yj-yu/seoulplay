@@ -36,8 +36,12 @@ void main(){
         base*=.88+.22*tuft;
     }
     if(code==8){
-        float seam=abs(fract(U.y*7.+.19*sin(6.28*U.x))-.5);
-        float fibres=sin(U.x*376.)*sin(U.y*401.);
+        float folds=U.y*38.+.92*sin(6.28*U.x)+.27*sin(16.*U.x);
+        float seam=abs(fract(U.y*7.+.13*sin(6.28*U.x))-.5);
+        float fine=1.-smoothstep(.001,.006,length(fwidth(localPoint)));
+        float fibres=(noise(U*vec2(264.,522.))-.5)*fine;
+        float thread=step(.43,fract(U.x*144.))*(1.-smoothstep(.014,.021,seam))*fine;
+        base*=.93+.055*sin(folds)+.025*sin(folds*2.4)+.22*thread;
         if(weave!=0){
             vec2 cloth=vec2(U.x*9.,U.y*7.);
             cloth.x+=mod(floor(cloth.y),2.)*.5;
@@ -48,7 +52,7 @@ void main(){
             base*=swatch<2.?teal:swatch<4.?rust:vec3(1.);
             if(min(hem.x,hem.y)<.021)base=vec3(.06);
         }
-        base*=coatTint*(.91+.05*fibres+.09*smoothstep(.003,.026,seam));
+        base*=coatTint*(.76+.22*fibres+.24*smoothstep(.002,.033,seam));
     }
     if(code==9)base*=.59+1.8*trimTint;
     if(code==10)base*=.71+.45*trimTint.g;
@@ -104,19 +108,41 @@ void main(){
     // Indirect fill under the brow and a warm edge on the portrait meshes.
     if(code==14 || code==15 || code==16 || code==17){
         vec3 softbox=normalize(v+.74*cross(v,vec3(0,0,1))+vec3(0,0,.57));
-        float fill=.23+.56*max(0.,dot(n,softbox));
-        vec3 diffuseLight=key*lit*diffuse*.48+vec3(1.,.91,.84)*fill;
+        vec3 p=localPoint;
         float edge=pow(1.-max(0.,dot(n,v)),3.);
-        color=base*diffuseLight+vec3(.18,.14,.12)*edge*(code==14 || code==16?1.:.38);
-        float sheen=pow(max(0.,dot(n,normalize(softbox+v))),20.);
-        color+=sheen*(code==15 || code==17?.023:.045);
+        float keyDot=max(0.,dot(n,softbox));
+        float halfDot=max(0.,dot(n,normalize(softbox+v)));
+        vec3 bounce=weather==1?vec3(1.08,.77,.59):weather==3?vec3(.52,.64,.84):vec3(.92,.94,1.);
+        vec3 diffuseLight=key*lit*diffuse*.42+vec3(.135,.151,.19)+bounce*(.096+.58*keyDot);
+        if(code==14||code==16){
+            // Local facial landmarks remain fixed as the resident turns.
+            vec2 y=vec2(abs(p.y),p.z);
+            vec2 cheek=(y-vec2(.056,.009))/vec2(.031,.021);
+            vec2 socket=(y-vec2(.038,.046))/vec2(.026,.018);
+            float face=smoothstep(.066,.102,p.x);
+            float redness=face*exp(-dot(cheek,cheek));
+            float shade=face*exp(-dot(socket,socket));
+            float pores=noise(p.yz*472.+p.x*53.)-.5;
+            base*=1.+.056*pores;
+            base*=vec3(1.09,.71,.76)*redness+vec3(1.-redness);
+            base*=1.-.38*shade-.19*smoothstep(.054,.09,p.z)*face;
+            float wrap=pow(1.-keyDot,2.);
+            color=base*(diffuseLight+vec3(.19,.06,.037)*wrap);
+            color+=vec3(.123,.068,.047)*edge+.064*pow(halfDot,26.)*(1.+.47*pores);
+        }else{
+            float fibre=noise(vec2(U.x*123.+p.z*19.,p.z*14.));
+            float band=exp(-pow(abs(n.z-.29)*4.,2.));
+            color=base*diffuseLight*(.69+.62*fibre);
+            color+=bounce*(.021*pow(halfDot,27.)+.056*band*keyDot*(.21+fibre));
+            color+=vec3(.115,.101,.092)*edge;
+        }
     }
     if(code==18){
         float rim=pow(1.-abs(dot(v,n)),3.);
         color+=base*.16+vec3(.14,.12,.082)*rim;
     }
     float spec=pow(max(.0,dot(r,sun)),370.);
-    float gloss=code==5?.81:code==1?.48:code==6?.56:.025;
+    float gloss=code==5?.81:code==1?.48:code==6?.56:code>=8?.005:.018;
     if(code==1){
         color*=.71+.42*pow(1.-abs(dot(v,n)),2.);
         color+=paint*env*(.23+.42*b);

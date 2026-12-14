@@ -10,6 +10,14 @@ struct Renderer
     };
     std::map<std::string, Model> models;
     GLuint sunmap = 0, frame = 0, color = 0, z = 0, blank = 0;
+    // Four geometry samples per output pixel. Keep post and the interface
+    // at display resolution. Bound the two HDR targets to 192 MiB together.
+    bool highQuality = false, supersampled = false;
+    int maxTexture = 0;
+    bool supportsHigh(int width, int height) const
+    {
+        return width <= maxTexture / 2 && height <= maxTexture / 2 && int64_t(width) * height <= 4194304;
+    }
     int w = 0, h = 0, res;
     V sun;
     Mat light;
@@ -19,6 +27,7 @@ struct Renderer
 #include "effects.inl"
     Renderer(int size) : res(size)
     {
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTexture);
         GenVertexArrays(1, &blank);
         asset(0, "SeoulWall");
         asset(1, "SeoulOffice");
@@ -349,7 +358,10 @@ struct Renderer
     }
     void render(Game& g, int width, int height)
     {
-        resize(width, height);
+        supersampled = highQuality && supportsHigh(width, height);
+        int samples = supersampled ? 2 : 1;
+        resize(width * samples, height * samples);
+        contacts.clear();
         g.aim(double(w) / h);
         auto& cam = g.camera;
         auto& blocks = g.city.resident;
@@ -466,9 +478,26 @@ struct Renderer
         }
         else
             trails(g);
+        auto& lens = g.lens;
+        if (lens.open() && lens.pending)
+        {
+            Pos uv;
+            double z;
+            lens.obstructed = false;
+            if (g.framed(uv, z))
+            {
+                float depthValue = 1;
+                glReadPixels(int(uv.x * w), int((1. - uv.y) * h), 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT,
+                             &depthValue);
+                double actual = .18 * 4400. / (4400. - depthValue * 4399.82);
+                lens.obstructed = std::abs(z - actual) > .37;
+            }
+        }
         glDisable(GL_DEPTH_TEST);
         BindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, width, height);
         prepare(sky, g);
+        sky.set("supersampled", int(supersampled));
         sky.set("indoors", int(g.room.inside() || g.garden.inside() || g.rail.inside()));
         sky.set("frame", 3);
         sky.set("depth", 4);
@@ -499,7 +528,10 @@ struct Renderer
             focus = std::clamp(
                 (Encounters::spot(g.album.district()).arrival - g.welcome.point(g.album.district())).length(),
                 1.25, 3.16);
-        sky.set("film", g.album.page == Album::Lens ? g.album.film : 0);
+        if (lens.open())
+            focus = StreetLens::planes[lens.focus];
+        sky.set("exposure", lens.open() ? std::exp2(lens.ev * .5) : 1.);
+        sky.set("film", lens.open() ? lens.film : g.album.page == Album::Lens ? g.album.film : 0);
         sky.set("focus", focus);
         sky.set("front", cam.front);
         sky.set("across", cam.across * (cam.aspect / cam.scale));

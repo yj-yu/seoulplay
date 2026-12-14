@@ -63,8 +63,11 @@ void surfacePass(const Game& g)
     int lights = g.home.policy(block);
     if (g.home.active() && block == g.home.id)
         lights = g.home.page == HomeWalk::Result ? lights : g.home.preview ? g.home.preview : 3;
+    bool route =
+        g.lens.policy(block) == 1 && !g.sim.driving && !g.flying && !g.home.active() && !g.lens.open();
+    city.set("locationPath", int(route));
     city.set("walkLights", lights);
-    if (lights)
+    if (lights || route)
     {
         const auto& spot = Encounters::spot(block);
         city.set("walkStart", at(spot.arrival));
@@ -72,6 +75,7 @@ void surfacePass(const Game& g)
         city.set("walkPair", V{g.sim.walker.x, -g.sim.walker.y, g.home.active() ? g.home.distance : -10.});
     }
     city.set("wall", 0);
+    city.set("environment", 12);
     city.set("office", 1);
     city.set("asphalt", 6);
     city.set("signs", 7);
@@ -94,7 +98,7 @@ void reflectCity(const Game& g)
 {
     if (g.flying)
         return;
-    V p = at(g.sim.car, g.sim.carZ + 1.42);
+    V p = g.sim.driving ? at(g.sim.car, g.sim.carZ + 1.42) : at(g.sim.walker, g.sim.walkerZ + 1.58);
     if ((p - lastCapture).dot(p - lastCapture) < .00001 && lastWeather == g.weather && face % 6 == 0 &&
         g.paused)
         return;
@@ -109,6 +113,9 @@ void reflectCity(const Game& g)
     glClearColor(0, 0, 0, 0);
     surfacePass(g);
     city.set("eye", p);
+    // This pass writes the cube. Only the main pass may sample it.
+    ActiveTexture(GL_TEXTURE0 + 12);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
     city.set("captureEnv", 1);
     for (int i = 0; i < count; ++i)
     {
@@ -140,5 +147,6 @@ void reflectCity(const Game& g)
     city.set("captureEnv", 0);
     BindFramebuffer(GL_FRAMEBUFFER, 0);
     ActiveTexture(GL_TEXTURE0 + 12);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, probe);
     GenerateMipmap(GL_TEXTURE_CUBE_MAP);
 }

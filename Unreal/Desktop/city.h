@@ -6,6 +6,7 @@
 #include "mirror.h"
 #include "busking.h"
 #include "album.h"
+#include "streetlens.h"
 #include "pavilion.h"
 #include "noodles.h"
 #include "homewalk.h"
@@ -180,6 +181,27 @@ struct Game
     Workshop workshop;
     Busking gig;
     Album album;
+    StreetLens lens;
+    bool canPhotograph() const
+    {
+        return !paused && !map && walkingFree() && !home.active() && !friendWalk.active() && !freq.outside();
+    }
+    // Project the interviewed resident's face. The depth pass also checks
+    // for occlusion when the shutter fires. Free photography works anywhere.
+    bool framed(Pos& uv, double& z) const
+    {
+        int id = lens.id;
+        if (id < DistrictStart || id >= SiteCount || !visits.answer(id) || lens.policy(id))
+            return false;
+        auto p = welcome.point(id);
+        V d = at(p, city.world.elevation(p) + 1.60 * Encounters::scale(Encounters::seed(id))) - camera.eye;
+        z = camera.front.dot(d);
+        if (z < 1.4 || z > 32)
+            return false;
+        double k = camera.scale * .5 / z;
+        uv = {.5 + k * camera.across.dot(d) / camera.aspect, .5 - k * camera.up.dot(d)};
+        return std::abs(uv.x - .5) < .41 && std::abs(uv.y - .5) < .39 && k * 1.7 > .10;
+    }
     Supper supper;
     HomeWalk home;
     Post post;
@@ -379,14 +401,16 @@ struct Game
         pitch = .14;
         paused = false;
     }
-    double expressionTime = 0;
+    double expressionTime = 0, interviewAge = 0;
     int greetingRange(int siteId) const
     {
         if (siteId < DistrictStart || siteId >= SiteCount || !visits.answer(siteId))
             return 0;
-        return (home.policy(siteId) || friendWalk.policy(siteId) == 1 || bonds.policy(siteId) == 2) ? 24
-               : supper.shared(siteId)                                                              ? 18
-                                                                                                    : 12;
+        return (lens.policy(siteId) == 1 || home.policy(siteId) || friendWalk.policy(siteId) == 1 ||
+                bonds.policy(siteId) == 2)
+                   ? 24
+               : supper.shared(siteId) ? 18
+                                       : 12;
     }
     bool canWave(int id) const
     {
@@ -606,6 +630,7 @@ struct Game
         if (!visits.choosing() || (option != 1 && option != 2))
             return;
         int id = visits.speaker;
+        interviewAge = 0;
         unsigned bit = DistrictJournal::bit(id);
         visits.met |= bit;
         if (option == 2)
@@ -963,7 +988,7 @@ struct Game
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
-        bool extra = style || cat.friends || rail.done;
+        bool extra = style || cat.friends || rail.done || lens.done;
         if (freq.done || friendWalk.done || garden.finished || bonds.finished || extra)
             out << " " << freq.done << " " << freq.shared;
         if (friendWalk.done || garden.finished || bonds.finished || extra)
@@ -974,10 +999,12 @@ struct Game
             out << " " << bonds.finished << " " << bonds.scheduled;
         if (extra)
             out << " " << style;
-        if (cat.friends || rail.done)
+        if (cat.friends || rail.done || lens.done)
             out << " " << cat.friends << " " << cat.tracked;
-        if (rail.done)
+        if (rail.done || lens.done)
             out << " " << rail.done << " " << rail.direct;
+        if (lens.done)
+            out << " " << lens.done << " " << lens.mapped;
         out << "\n";
     }
     void read()
@@ -985,6 +1012,7 @@ struct Game
         welcome = {};
         freq = {};
         friendWalk = {};
+        lens = {};
         rail = {};
         cat = {};
         mirror = {};
@@ -1077,6 +1105,9 @@ struct Game
             unsigned stops, express;
             if (in >> stops >> express)
                 rail.restore(stops, express);
+            unsigned pictures, locations;
+            if (in >> pictures >> locations)
+                lens.restore(pictures, locations, visits);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -1151,6 +1182,7 @@ struct Game
     void travel(int i, int event = -1)
     {
         auto& world = city.world;
+        lens.page = StreetLens::Closed;
         journal.cancel();
         replay.reset();
         race.cancel();
@@ -1255,11 +1287,20 @@ struct Game
     void tick(AfterRain::Controls c, double up, double dt)
     {
         city.pump(positionNow());
+        if (lens.open())
+        {
+            lens.notice = std::max(0., lens.notice - dt);
+            return;
+        }
         touch.notice = std::max(0., touch.notice - dt);
         supper.tick(dt);
         if (mirror.open || !paused || visits.open() || studioConversation() || freq.closeup() ||
             friendWalk.pair() || bonds.scene())
             expressionTime += dt;
+        if (visits.open() || studioConversation())
+            interviewAge += dt;
+        else
+            interviewAge = 0;
         if (bonds.scene())
             bonds.speaking += dt;
         if (friendWalk.page == Companion::Meet)
@@ -1423,6 +1464,12 @@ struct Game
     }
     void aim(double aspect)
     {
+        if (lens.open())
+        {
+            V ray = at(forward(lens.yaw)) * std::cos(lens.pitch) - Up * std::sin(lens.pitch);
+            camera.view(at(sim.walker, sim.walkerZ + 1.58), ray, aspect, StreetLens::focal[lens.zoom] / 12.);
+            return;
+        }
         V dir = at(forward(look)) * std::cos(pitch) - Up * std::sin(pitch);
         if (cat.open())
         {
@@ -1578,11 +1625,12 @@ struct Game
             double size = Encounters::scale(Encounters::seed(id));
             double z = city.world.elevation(target);
             bool letter = post.page == Post::Scene || post.page == Post::Receipt;
-            camera.view(at(target + away * 1.85, z + 1.60 * size),
-                        at(away * (-1.), letter              ? -.114
-                                         : supper.shared(id) ? -.060
-                                                             : -.081),
-                        aspect, supper.shared(id) ? 3.08 : 3.26);
+            // Step slightly off-axis for a three-quarter portrait. Scale
+            // the lens with stature so tall hair clears the dialogue panel.
+            Pos offset = away * 1.85 + Pos{-away.y, away.x} * (id % 2 ? .26 : -.26);
+            camera.view(at(target + offset, z + 1.607 * size),
+                        at(offset * -1., (letter ? -.17 : -.127) * size), aspect,
+                        (supper.shared(id) ? 3.55 : 4.12) / size);
             return;
         }
         if (request.phase == Request::Offer || shelter.open() || visits.open() || studioConversation())

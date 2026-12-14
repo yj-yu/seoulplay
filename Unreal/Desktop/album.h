@@ -96,21 +96,22 @@ struct Album
     {
         return profile.parent_path() / "Portraits" / ("Seoul-" + std::to_string(index + 1) + ".bmp");
     }
-    static std::array<uint8_t, 54> header()
+    static std::array<uint8_t, 54> header(int width = w, int height = h)
     {
         std::array<uint8_t, 54> result{'B', 'M'};
         auto put = [&](int offset, int value) {
             for (int i = 0; i < 4; ++i)
                 result[offset + i] = uint8_t(value >> (8 * i));
         };
-        put(2, bytes + 54);
+        int size = ((width * 3 + 3) & ~3) * height;
+        put(2, size + 54);
         put(10, 54);
         put(14, 40);
-        put(18, w);
-        put(22, h);
+        put(18, width);
+        put(22, height);
         result[26] = 1;
         result[28] = 24;
-        put(34, bytes);
+        put(34, size);
         return result;
     }
     // Bits 0..5 encode the displayed print and caption type. Keep reward

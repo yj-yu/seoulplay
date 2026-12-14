@@ -1,9 +1,11 @@
 """Build the native pedestrian rig from cross-sections in metres, facing local +X."""
-from math import cos, sin, tau, hypot
+import struct
+from itertools import pairwise
+from math import cos, hypot, sin, tau
+
+from cats import cats
 from faces import portraits
 from keepsakes import build as player_accessories
-from cats import cats
-import struct
 
 
 def residents(file):
@@ -36,7 +38,7 @@ def residents(file):
             length = max(1e-9, hypot(nx, ny, nz))
             return nx / length, ny / length, nz / length
 
-        for row, (a, b) in enumerate(zip(rings, rings[1:])):
+        for row, (a, b) in enumerate(pairwise(rings)):
             for i in range(sides):
                 points = []
                 for j in (i, i + 1):
@@ -74,9 +76,20 @@ def residents(file):
             loft(ink, [(-.089,.005,.009,.117),(.039,.005,.009,.124)],dy=.087*side,sides=5)
         capsule(sole,.15,-.104,.287,.006,.03,.012)
         capsule(ink,.155,-.098,.287,.005,.016,.006)
-        loft(ink, [(.408,.127,.216,.015),(.464,.108,.161,.018),(.476,.093,.147,.012)])
-        capsule(ink, -.005, 0, .47, .123, .15, .067)
-        capsule(skin, .023, 0, .526, .063, .059, .094)
+        # Knit neckline, double turned storm collar and inset shoulder yoke.
+        charcoal = (63, 67, 75, 0)
+        for side in (-1, 1):
+            loft(charcoal, [(.321,.006,.003,.155), (.37,.007,.006,.151),
+                            (.412,.007,.007,.132), (.456,.006,.003,.100)],
+                 sides=8, sweep=[side * width * t for t in (.075,.081,.106,.118)])
+            capsule(metal,.134,.104*side,.401,.004,.006,.006)
+        loft(ink, [(.393,.128,.205*width,.014),(.423,.126,.184*width,.014),
+                   (.459,.105,.151*width,.016),(.47,.098,.136*width,.011)], sides=20)
+        loft(charcoal, [(.423,.127,.187*width,.014),(.429,.124,.181*width,.015)], sides=20)
+        loft(ink, [(.427,.113,.141,.012),(.463,.105,.132,.007),
+                   (.49,.092,.117,0),(.506,.083,.094,.001),(.506,.062,.065,.012)], sides=20)
+        loft(charcoal, [(.487,.096,.12,0),(.496,.09,.112,.001)], sides=20)
+        capsule(skin, .023, 0, .526, .060, .057, .094, 16)
         if not slim:
             shell_copy = data[:]
             part("Shell", (0, 0, .994))
@@ -133,7 +146,10 @@ def residents(file):
         part("Boot" + side, (-.007, .092 * sign, .099))
         loft(textile, [(-.296,.054,.055,.004),(-.265,.07,.061,0),(-.24,.065,.068,.003),
                        (-.207,.074,.073,0),(-.112,.079,.077,0),(-.066,.084,.077,0),
-                       (-.046,.08,.072,0),(.022,.078,.067,0),(.065,.061,.055,0),(.088,0,0,0)])
+                       (-.046,.08,.072,0),(.006,.081,.068,0),(.036,.075,.062,0),
+                       (.058,.061,.057,.002),(.075,.047,.045,.005),(.085,.027,.024,.005),(.088,0,0,.005)],
+             sides=16, sweep=[sign*t for t in (.024,.022,.021,.019,.013,.008,.005,0,-.006,-.017,-.035,-.05,-.061)])
+        loft(charcoal, [(-.041,.082,.075,0),(-.034,.082,.074,0)], sides=16,dy=.005*sign)
         loft(ink, [(-.062,.086,.078,0),(-.046,.083,.074,0)])
         part("Arm" + side, (.01, .211 * sign, 1.39))
         loft(textile, [(-.262, .046, .044, .0), (-.243, .056, .052, .0),

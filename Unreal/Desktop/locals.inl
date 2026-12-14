@@ -54,6 +54,11 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
         turnTime = g.rail.speech;
         speaking = g.rail.page == Rail::Listen && turnTime < 3.15;
     }
+    if (witness && !visitor && (g.visits.open() || g.studioConversation()))
+    {
+        turnTime = g.interviewAge;
+        speaking = turnTime < 3.15 && !g.gig.open() && g.post.page == Post::Closed;
+    }
     bool greeted = !train && witness && !seated && !strolling && g.welcome.id == district;
     bool closeUp =
         witness && (pair || g.album.page == Album::Lens || g.visits.open() || g.studioConversation());
@@ -87,9 +92,9 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
     }
     else if (self)
     {
-        if (s.driving ||
-            (!shadow && (g.home.open() || g.shelter.open() || g.visits.open() || g.studioConversation() ||
-                         g.request.phase == Request::Offer || (!fitting && !g.flying && g.view == 2))))
+        if (s.driving || (!shadow && (g.home.open() || g.shelter.open() || g.visits.open() ||
+                                      g.studioConversation() || g.request.phase == Request::Offer ||
+                                      (g.lens.open() || (!fitting && !g.flying && g.view == 2)))))
             continue;
         fixed.point = s.walker;
         fixed.h = s.walkerZ;
@@ -293,8 +298,12 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
                      : (r.seed & 4) ? "Head2"
                                     : "Head0",
                      torso, waist,
-                     guitarist ? -.07 + .062 * std::cos(rhythm) - .17 * wave : .024 * std::sin(r.clock * 3.),
-                     pair      ? r.glance
+                     guitarist  ? -.07 + .062 * std::cos(rhythm) - .17 * wave
+                     : speaking ? .046 * std::sin(turnTime * 5.)
+                                : .024 * std::sin(r.clock * 3.),
+                     pair ? r.glance
+                     : witness && (g.visits.open() || g.studioConversation())
+                         ? (district % 2 ? -.088 : .088) + .032 * std::sin(r.clock * 1.42)
                      : talking ? 0.
                                : r.glance);
     if (witness || self)
@@ -344,7 +353,14 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
         Mat hip = joint("Hip" + side, root, {}, seated ? 1.47 : .325 * step + .22 * bend);
         Mat knee =
             joint("Knee" + side, hip, models.at("LocalHip" + side).pivot, seated ? -1.47 : -.72 * bend - .025);
-        joint("Boot" + side, knee, models.at("LocalKnee" + side).pivot, -.31 * step + .37 * bend);
+        Mat boot = joint("Boot" + side, knee, models.at("LocalKnee" + side).pivot, -.31 * step + .37 * bend);
+        if (!shadow && !fitting && !train && !seated && dist < 44.)
+        {
+            V axis = at(forward(yaw));
+            V p{boot.v[3], boot.v[7], r.h + .025};
+            double lift = std::max(0., boot.v[11] - r.h - .13);
+            contacts.push_back({p + axis * .056, axis, .73 * std::exp(-lift * 10.)});
+        }
         if (guitarist)
         {
             // Solve the elbow against the moving strum and fret positions.

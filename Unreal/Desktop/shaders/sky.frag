@@ -1,7 +1,7 @@
 in vec2 U;out vec4 frag;
 uniform sampler2D frame,depth;
-uniform float velocity,burst,focus;
-uniform int film,indoors;
+uniform float velocity,burst,focus,exposure;
+uniform int film,indoors,supersampled;
 uniform vec3 front,across,up;
 float linear(float h){return .18*4400./(4400.-h*4399.82);}
 // Filter along a high-contrast edge without softening the instrument layer.
@@ -66,24 +66,69 @@ vec3 reflectedScene(vec3 base,vec3 ray,float z,float surface){
     }
     return base;
 }
+// Reconstruct view space in metres (positive depth). Take the shorter
+// neighbour on each axis so silhouettes don't produce false normals.
+vec3 viewPoint(vec2 uv,float z){
+    return vec3((uv*2.-1.)*vec2(length(across),length(up)),1.)*z;
+}
+vec3 neighbour(vec2 q){
+    return viewPoint(q,linear(textureLod(depth,q,0.).r));
+}
+vec3 tangentAt(vec2 uv,vec3 p,vec2 stepUV){
+    vec3 a=neighbour(uv+stepUV)-p,b=p-neighbour(uv-stepUV);
+    return abs(a.z)<abs(b.z)?a:b;
+}
+float occlusion(float z,ivec2 pixel){
+    vec2 px=1./vec2(textureSize(depth,0));
+    // The output centre lies on a four-texel boundary in supersampling
+    // mode. Match every tangent and spiral tap to the chosen depth sample.
+    vec2 center=(vec2(pixel)+.5)*px;
+    vec3 p=viewPoint(center,z);
+    vec3 tx=tangentAt(center,p,vec2(px.x,0.)),ty=tangentAt(center,p,vec2(0.,px.y));
+    vec3 normal=normalize(cross(ty,tx));
+    float pixelWidth=2.*px.y*length(up)*z;
+    float radius=clamp(.14*z,.14,1.65);
+    float reach=min(84.,radius/pixelWidth);
+    float sum=0.;
+    // A stable spiral, biased towards small folds and shoe contact.
+    for(int i=0;i<18;i++){
+        float t=(float(i)+.5)/18.,a=float(i)*2.399963;
+        vec2 uv=center+round((1.+reach*t*t)*vec2(cos(a),sin(a)))*px;
+        if(any(greaterThan(abs(uv-.5),vec2(.5))))continue;
+        vec3 delta=neighbour(uv)-p;
+        float d2=dot(delta,delta);
+        float bias=.00065+pixelWidth*.21;
+        float horizon=max(0.,(dot(normal,delta)-bias)*inversesqrt(.000001+d2)-.075);
+        sum+=horizon*(1.-smoothstep(0.,radius*radius,d2));
+    }
+    return exp(-.157*sum);
+}
 void main(){
  float z=texture(depth,U).r;
  vec3 d=normalize(front+across*(U.x*2.-1.)+up*(U.y*2.-1.));
  vec3 a=texture(frame,U).rgb;
+ // Linear HDR sampling at the centre of a 2x2 block averages its four
+ // colours. The sky is procedural, so add its uncovered fraction separately.
+ ivec2 pixel=ivec2(gl_FragCoord.xy);
+ float coverage=0.;
+ if(supersampled!=0){
+    pixel*=2;
+    z=1.;
+    ivec2 corner=pixel;
+    for(int j=0;j<4;j++){
+        ivec2 tap=corner+ivec2(j%2,j/2);
+        float sampleZ=texelFetch(depth,tap,0).r;
+        if(sampleZ>.999999)coverage+=.25;
+        if(sampleZ<z){z=sampleZ;pixel=tap;}
+    }
+ }
  if(z>.999999) a=sky(d);
  else {
-    a=resolve(U,a);
-    float len=linear(z),ao=0.;
-    vec2 du=vec2(.5625,1.)*min(.015,5./len);
-    for(int i=0;i<12;i++){
-       float f=float(i)*2.4;
-       vec2 u=U+vec2(cos(f),sin(f))*du*(.13+.073*float(i));
-       float h=len-linear(texture(depth,u).r);
-       ao+=smoothstep(.7,6.,h)*(1.-smoothstep(8.,40.,h));
-    }
-    float surface=texelFetch(frame,ivec2(gl_FragCoord.xy),0).a;
+    if(supersampled==0)a=resolve(U,a);
+    float len=linear(z);
+    float surface=texelFetch(frame,pixel,0).a;
     a=reflectedScene(a,d,len,surface);
-    a*=exp(-ao*.057);
+    if(len<110.)a*=mix(occlusion(len,pixel),1.,smoothstep(42.,110.,len));
     // Short radial shutter, depth-aware so the car and instruments stay crisp.
     float shutter=(.022*smoothstep(17.,52.,velocity)+.024*burst)*smoothstep(.15,.56,length(U-.5));
     if(shutter>.0008 && !(abs(U.x-.5)<.19&&U.y<.45&&len<10.)){
@@ -102,25 +147,32 @@ void main(){
  if(focus>0. && z<.999999){
     float blur=smoothstep(focus+.65,focus+9.,linear(z));
     if(blur>0.){
-        vec2 radius=vec2(.003,.0053)*blur;
+        vec2 scale=vec2(textureSize(frame,0));
+        vec2 radius=vec2(scale.y/scale.x,1.)*blur*.009;
         vec3 sum=a;
-        float count=1.;
+        float count=1.,skyWeight=0.;
         for(int i=1;i<=21;i++){
             float f=float(i)*2.39996;
             vec2 q=U+radius*sqrt(float(i)/21.)*vec2(cos(f),sin(f));
             float h=textureLod(depth,q,0.).r;
-            if(h>.999999 || linear(h)<focus+.5)continue;
-            sum+=textureLod(frame,q,0.).rgb;
+            if(linear(h)<focus+.5)continue;
+            if(h>.999999)skyWeight+=1.;
+            else sum+=textureLod(frame,q,0.).rgb;
             count+=1.;
         }
-        a=mix(a,sum/count,.87*blur);
+        if(skyWeight>0.)sum+=skyWeight*sky(d);
+        a=mix(a,sum/count,.98*blur);
     }
+ }
+ if(coverage>0. && coverage<1.){
+    float softened=focus>0.?smoothstep(focus+.65,focus+9.,linear(z)):0.;
+    a+=sky(d)*coverage*(1.-softened);
  }
  if(weather==2 && (indoors==0 || linear(z)>10.)){
     vec2 line=vec2(U.x+.127*U.y,U.y+time*1.53)*vec2(480.,10.);
     a+=.08*step(.963,hash(floor(line)))*smoothstep(.47,.5,fract(line.x));
  }
- vec2 texel=1./vec2(textureSize(frame,0));
+ vec2 texel=(supersampled==0?1.:2.)/vec2(textureSize(frame,0));
  vec3 glow=vec3(0.);
  for(int j=0;j<12;j++){
     float t=float(j)*2.4;
@@ -136,9 +188,15 @@ void main(){
     }
     a+=halo*.013;
  }
- a*=1.04-.58*dot(U-.5,U-.5);
+ a*=exposure*(1.04-.58*dot(U-.5,U-.5));
  a=(a*(2.51*a+.03))/(a*(2.43*a+.59)+.14);
  if(film==1)a=vec3(luma(a))*vec3(1.03,1.,.97);
  if(film==2)a=a*vec3(1.14,1.,.79)+vec3(.021,.012,.014);
+ if(film==3){
+    // Silver print with cool shadows and warm paper highlights.
+    float density=smoothstep(.015,.93,luma(a));
+    a=mix(a,vec3(density),.84)*mix(vec3(.66,.92,1.21),vec3(1.09,1.,.84),density);
+    a+=vec3(.014,.023,.036)+.023*(hash(gl_FragCoord.xy)-.5);
+ }
  frag=vec4(pow(clamp(a,0.,1.),vec3(.4545)),1.);
 }

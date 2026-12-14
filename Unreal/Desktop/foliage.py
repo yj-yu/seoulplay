@@ -1,18 +1,20 @@
 """Four deciduous tree cutouts with branching silhouettes and sun-facing leaf clusters."""
 
-import random, math
+import math
+import random
+
 from PIL import Image, ImageDraw
 
 
 def grove():
     rng = random.Random(2404)
     atlas = Image.new("RGBA", (2048, 768))
-    for i, palette in enumerate([(151, 177, 57), (94, 141, 45), (65, 124, 61), (142, 164, 39)]):
+    for i, palette in enumerate([(143, 158, 65), (96, 133, 61), (65, 118, 71), (192, 146, 54)]):
         tile = Image.new("RGBA", (512, 768), (*palette, 0))
         canvas = ImageDraw.Draw(tile)
         tips = []
 
-        def branch(x, y, angle, length, width, level):
+        def branch(x, y, angle, length, width, level, canvas=canvas, tips=tips):
             end = x + length * math.sin(angle), y - length * math.cos(angle)
             canvas.line((x, y, *end), fill=(76, 62, 50), width=max(1, round(width)))
             if level == 0:
@@ -34,6 +36,18 @@ def grove():
                 v = y + r * math.sin(a) * 32
                 k = shade * rng.uniform(0.54, 1.23) * (1 - (v - y) * 0.012) * (1.21 - v * 0.0011)
                 col = tuple(min(255, round(c * k)) for c in palette)
-                canvas.ellipse((u - 4, v - 4, u + 4, v + 3), fill=col)
+                # Leaves taper at both ends, with a warm highlight at the crown.
+                dx, dy = 5 * math.cos(a), 5 * math.sin(a)
+                canvas.polygon([(u-dx,v-dy), (u-dy*.5,v+dx*.5),
+                                (u+dx,v+dy), (u+dy*.5,v-dx*.5)], fill=col)
+        # Keep the canopy clear of the atlas seams. Soft taper prevents
+        # neighbouring cutouts from exposing a vertical edge at oblique angles.
+        alpha = tile.getchannel("A")
+        for x in range(64):
+            for y in range(660):
+                if x < 15 + 53 * rng.random() ** 2 + 12 * math.sin(y*.06):
+                    alpha.putpixel((x, y), 0)
+                    alpha.putpixel((511-x, y), 0)
+        tile.putalpha(alpha)
         atlas.paste(tile, (i * 512, 0))
     return atlas

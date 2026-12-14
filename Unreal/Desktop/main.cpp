@@ -14,6 +14,7 @@ struct Session
     Pad pad;
     int width = 1440, height = 810;
     bool running = true, capturing = false;
+    double qualityNotice = 0;
     Session(SDL_Window* win, int resolution) : window(win), renderer(resolution)
     {
     }
@@ -43,6 +44,25 @@ struct Session
             return;
         }
         renderer.render(game, width, height);
+        auto& lens = game.lens;
+        if (lens.open())
+        {
+            if (lens.pending)
+            {
+                lens.pending = false;
+                lens.failed = !capturing && !StreetLens::store(game.save, width, height);
+                lens.notice = 2.8;
+                Pos uv;
+                double z;
+                if (!lens.failed && !lens.obstructed && game.framed(uv, z))
+                {
+                    lens.page = StreetLens::Credit;
+                    cursor();
+                }
+            }
+            hud.streetLens(game, renderer.supersampled, renderer.supportsHigh(width, height));
+            return;
+        }
         if (a.page == Album::Lens)
         {
             if (a.exposing)
@@ -57,10 +77,19 @@ struct Session
             hud.garage(game, width, height);
         else
             hud.draw(game);
+        if (qualityNotice > 0 && !game.hide)
+        {
+            hud.box(hud.width * .5 - 154, 38, 308, 44, HUD::dark);
+            hud.text(!renderer.supportsHigh(width, height) ? "원본 해상도"
+                     : renderer.supersampled               ? "F7    /    4x SSAA"
+                                                           : "F7    /    FXAA",
+                     hud.width * .5, 49, 18, HUD::white, .5);
+            hud.flush();
+        }
     }
     void cursor()
     {
-        bool menu = game.paused || game.map;
+        bool menu = (game.paused && game.lens.page != StreetLens::Finder) || game.map;
         SDL_SetRelativeMouseMode(menu ? SDL_FALSE : SDL_TRUE);
         SDL_ShowCursor(menu ? SDL_ENABLE : SDL_DISABLE);
     }
@@ -70,6 +99,53 @@ struct Session
         if (id == Neon::id)
             game.weather = 3;
         cursor();
+    }
+    void streetKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& l = g.lens;
+        bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER;
+        if (code == SDLK_ESCAPE || code == SDLK_F6 || (l.page == StreetLens::Receipt && enter))
+        {
+            if (l.page == StreetLens::Finder)
+            {
+                l.page = StreetLens::Closed;
+                l.pending = false;
+                g.paused = false;
+            }
+            else
+            {
+                l.page = StreetLens::Finder;
+                l.notice = 0;
+            }
+            cursor();
+            return;
+        }
+        if (l.page == StreetLens::Credit)
+        {
+            if (l.decide(code == SDLK_1 ? 1 : code == SDLK_2 ? 2 : 0))
+            {
+                g.dispatch.balance += StreetLens::fee;
+                if (!capturing)
+                    g.write();
+            }
+            return;
+        }
+        if (l.page != StreetLens::Finder || l.pending)
+            return;
+        if (enter)
+            l.pending = true;
+        if (code == SDLK_SPACE)
+            l.guides = !l.guides;
+        if (code == SDLK_t)
+            l.film = (l.film + 1) % ((l.done & ~l.mapped) ? 4 : 3);
+        if (code == SDLK_f)
+            l.focus = (l.focus + 1) % int(std::size(StreetLens::planes));
+        if (code == SDLK_UP || code == SDLK_DOWN)
+            l.zoom =
+                std::clamp(l.zoom + (code == SDLK_UP ? 1 : -1), 0, int(std::size(StreetLens::focal)) - 1);
+        if (code == SDLK_LEFT || code == SDLK_RIGHT)
+            l.ev = std::clamp(l.ev + (code == SDLK_RIGHT ? 1 : -1), -4, 4);
     }
     void albumKey(SDL_Keycode code)
     {
@@ -624,6 +700,21 @@ struct Session
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             return;
         }
+        if (code == SDLK_F7 && !g.lens.pending)
+        {
+            renderer.highQuality = !renderer.highQuality;
+            qualityNotice = capturing ? 0 : 1.8;
+            return;
+        }
+        if (g.lens.open())
+            return streetKey(code);
+        if (code == SDLK_F6 && g.canPhotograph())
+        {
+            g.lens.begin(g.nearbyResident(), g.look);
+            g.paused = true;
+            cursor();
+            return;
+        }
         if (g.rail.inside())
             return railKey(code);
         if (code == SDLK_j && g.notebookAvailable())
@@ -1099,8 +1190,13 @@ struct Session
                 pad.connect();
                 break;
             case SDL_CONTROLLERAXISMOTION:
-                if (pad.railPressed(e.caxis) && game.notebookAvailable())
-                    key(SDLK_j);
+                if (pad.railPressed(e.caxis))
+                {
+                    if (game.notebookAvailable())
+                        key(SDLK_j);
+                    else if (game.canPhotograph())
+                        key(SDLK_F6);
+                }
                 if (pad.wavePressed(e.caxis))
                 {
                     if (game.notebookAvailable())
@@ -1170,6 +1266,11 @@ struct Session
                 }
                 break;
             case SDL_MOUSEBUTTONDOWN:
+                if (game.lens.page == StreetLens::Finder && e.button.button == SDL_BUTTON_LEFT)
+                {
+                    key(SDLK_RETURN);
+                    break;
+                }
                 if (game.touch.page == Phone::Page::Garage && e.button.button == SDL_BUTTON_LEFT)
                 {
                     int w, h;
@@ -1224,7 +1325,9 @@ struct Session
                 }
                 break;
             case SDL_MOUSEMOTION:
-                if (game.map)
+                if (game.lens.open())
+                    game.lens.turn(e.motion.xrel * .0029, e.motion.yrel * .0029);
+                else if (game.map)
                     pointer(e.motion.x, e.motion.y);
                 else if (!game.paused)
                 {
@@ -1257,8 +1360,13 @@ struct Session
                                       axis(SDL_SCANCODE_D, SDL_SCANCODE_A), game.look,
                                       keys[SDL_SCANCODE_LSHIFT] != 0, keys[SDL_SCANCODE_SPACE] != 0};
             double climb = axis(SDL_SCANCODE_E, SDL_SCANCODE_Q);
-            pad.apply(game, input, climb, dt);
+            if (game.lens.open())
+                game.lens.turn(dt * 2.2 * (input.turn + pad.axis(SDL_CONTROLLER_AXIS_RIGHTX)),
+                               dt * 1.46 * (-input.gas + pad.axis(SDL_CONTROLLER_AXIS_RIGHTY)));
+            else
+                pad.apply(game, input, climb, dt);
             double impact = game.flash;
+            qualityNotice = std::max(0., qualityNotice - dt);
             game.tick(input, climb, dt);
             if (pad.pad && game.flash > impact)
                 SDL_GameControllerRumble(pad.pad, 41000, 25000, 155);
@@ -1604,6 +1712,42 @@ struct Session
             if (mode == "hello")
                 key(SDLK_e);
         }
+        if ((mode == "viewfinder" || mode == "credit" || mode == "silver" || mode == "pathlight") &&
+            site >= DistrictStart)
+        {
+            g.onFoot();
+            g.fastTravel(site);
+            unsigned bit = DistrictJournal::bit(site);
+            g.visits.restore(bit, 0, bit);
+            g.journal.collected = bit;
+            auto p = Encounters::spot(site).resident;
+            g.startWalk(p + Welcome::axis(site) * 5., g.look);
+            key(SDLK_F6);
+            key(SDLK_UP);
+
+            if (mode != "viewfinder")
+            {
+                key(SDLK_RETURN);
+                display();
+                if (g.lens.page != StreetLens::Credit)
+                    throw std::runtime_error("Face not framed");
+                if (mode == "silver")
+                {
+                    key(SDLK_2);
+                    key(SDLK_RETURN);
+                    for (int i = 0; i < 3; i++)
+                        key(SDLK_t);
+                    key(SDLK_SPACE);
+                }
+                else if (mode == "pathlight")
+                {
+                    key(SDLK_1);
+                    key(SDLK_RETURN);
+                    key(SDLK_ESCAPE);
+                    g.fastTravel(site);
+                }
+            }
+        }
         if ((mode == "resident" || mode == "districtWalk" || mode == "walkMap") && site >= DistrictStart)
         {
             auto spot = Encounters::spot(site);
@@ -1941,6 +2085,11 @@ int main(int argc, char** argv)
             {
                 auto site = std::atoi(argv[3]);
                 std::string mode = argc > 7 ? argv[7] : "drive";
+                if (mode.ends_with("HQ"))
+                {
+                    mode.resize(mode.size() - 2);
+                    session.renderer.highQuality = true;
+                }
                 if (site < 0 || site >= ((mode == "race" || mode == "rewind") ? TotalEvents : SiteCount))
                     throw std::runtime_error("Invalid site");
                 session.capture(argv[2], site, std::clamp(std::atoi(argv[4]), 0, 3), std::atoi(argv[5]), mode,
