@@ -51,6 +51,35 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
+        if (game.bonds.page != Bonds::Closed)
+        {
+            auto page = game.bonds.page;
+            switch (event.button)
+            {
+            case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+                return SDLK_LEFT;
+            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+                return SDLK_RIGHT;
+            case SDL_CONTROLLER_BUTTON_DPAD_UP:
+                return SDLK_UP;
+            case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+                return SDLK_DOWN;
+            case SDL_CONTROLLER_BUTTON_A:
+                return page == Bonds::Choice ? SDLK_1 : SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_X:
+                return page == Bonds::Choice ? SDLK_2 : SDLK_SPACE;
+            case SDL_CONTROLLER_BUTTON_Y:
+                return SDLK_y;
+            case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+                return SDLK_e;
+            case SDL_CONTROLLER_BUTTON_B:
+                return page == Bonds::Walk && !game.paused ? SDLK_BACKSPACE : SDLK_ESCAPE;
+            case SDL_CONTROLLER_BUTTON_START:
+                return SDLK_ESCAPE;
+            default:
+                return SDLK_UNKNOWN;
+            }
+        }
         if (game.map && game.walkingFree() && event.button == SDL_CONTROLLER_BUTTON_LEFTSTICK)
             return SDLK_h;
         if (game.friendWalk.active() && !game.map)

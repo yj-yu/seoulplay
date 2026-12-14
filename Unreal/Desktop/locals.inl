@@ -17,7 +17,7 @@ int local = fitting ? -1 : seated ? g.supper.guest : Encounters::nearby(s.player
 const int residents = int(g.street.people.size());
 for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int(g.crossing.size()); ++index)
 {
-    if (pair && index > -5)
+    if ((pair && index > -5) || (g.bonds.scene() && index > -6))
         break;
     bool visitor = index == -6;
     int district = visitor ? trip.guest : local;
@@ -31,6 +31,11 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
     bool witness = index == -5 || visitor;
     double turnTime = trip.conversation - (visitor ? 0. : 3.45);
     bool speaking = trip.page == Companion::Meet && turnTime > 0 && turnTime < 3.15;
+    if (visitor && g.bonds.scene())
+    {
+        turnTime = g.bonds.speaking;
+        speaking = turnTime < 3.15;
+    }
     bool greeted = witness && !seated && !strolling && g.welcome.id == district;
     bool closeUp =
         witness && (pair || g.album.page == Album::Lens || g.visits.open() || g.studioConversation());
@@ -94,6 +99,12 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
             fixed.yaw = trip.yaw;
             fixed.stride = trip.stride;
             fixed.gait = trip.gait;
+            if (g.bonds.scene())
+            {
+                auto v = s.walker - trip.point;
+                fixed.yaw = v.length() > .01 ? std::atan2(v.x, v.y) : g.look + 3.14159265;
+                fixed.gait = 0;
+            }
         }
         if (greeted && !closeUp)
         {

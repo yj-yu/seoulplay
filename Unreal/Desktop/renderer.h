@@ -448,6 +448,8 @@ struct Renderer
                 !g.shelter.open() ? g.welcome.point(g.portraitSite()) : g.shelter.point(g.shelter.speaker);
             focus = (at(q, g.city.world.elevation(q) + 1.5) - cam.eye).dot(cam.front);
         }
+        if (g.bonds.scene())
+            focus = (at(g.friendWalk.point, g.friendWalk.height + 1.55) - cam.eye).dot(cam.front);
         if (g.friendWalk.pair())
             focus = 2.7;
         if (g.album.page == Album::Lens)

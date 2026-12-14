@@ -243,6 +243,83 @@ struct Session
         }
         cursor();
     }
+    void bondKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& b = g.bonds;
+        bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER || code == SDLK_e;
+        bool back = code == SDLK_ESCAPE;
+        if (b.page == Bonds::Book)
+        {
+            int step = code == SDLK_LEFT    ? -1
+                       : code == SDLK_RIGHT ? 1
+                       : code == SDLK_UP    ? -5
+                       : code == SDLK_DOWN  ? 5
+                                            : 0;
+            if (step)
+                b.id = DistrictStart +
+                       (b.id - DistrictStart + step + DistrictJournal::count) % DistrictJournal::count;
+            else if (back || code == SDLK_k || code == SDLK_m)
+            {
+                b.close();
+                g.paused = false;
+                g.hover = b.id;
+                gridSelected = true;
+                g.openMap();
+            }
+            else if (code == SDLK_SPACE)
+                g.fastTravel(b.id);
+            else if (enter || (code == SDLK_y && b.policy(b.id)))
+                g.appointment(code == SDLK_y);
+        }
+        else if (b.page == Bonds::Walk)
+        {
+            if (code == SDLK_BACKSPACE)
+            {
+                b.close();
+                g.friendWalk.stop();
+                g.paused = false;
+            }
+            else if (back)
+                g.paused = !g.paused;
+            else if (!g.paused && enter && b.walked >= Bonds::stretch && g.sideBySide())
+            {
+                b.page = !b.leg ? Bonds::Question : Bonds::Choice;
+                b.speaking = 0;
+                g.paused = true;
+            }
+        }
+        else if (b.page == Bonds::Reply && (enter || back))
+        {
+            b.close();
+            g.friendWalk.stop();
+            g.paused = false;
+        }
+        else if (back || (b.page == Bonds::Question && enter))
+        {
+            if (!back)
+            {
+                ++b.leg;
+                b.walked = 0;
+            }
+            b.page = Bonds::Walk;
+            g.paused = false;
+        }
+        else if (b.page == Bonds::Choice && b.policy(b.id))
+        {
+            if (enter)
+            {
+                b.page = Bonds::Reply;
+                b.speaking = 0;
+            }
+        }
+        else if (b.page == Bonds::Choice && (code == SDLK_1 || code == SDLK_2))
+        {
+            if (b.commit(code == SDLK_1 ? 1 : 2) && !capturing)
+                g.write();
+        }
+        cursor();
+    }
     void greenhouseKey(SDL_Keycode code)
     {
         auto& g = game;
@@ -454,6 +531,17 @@ struct Session
         {
             bool fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+            return;
+        }
+        if (g.bonds.page != Bonds::Closed)
+            return bondKey(code);
+        if (code == SDLK_k && g.notebookAvailable())
+        {
+            g.bonds.page = Bonds::Book;
+            g.bonds.id = g.hover;
+            g.paused = true;
+            g.map = false;
+            cursor();
             return;
         }
         if (g.garden.inside())
@@ -904,7 +992,12 @@ struct Session
                 break;
             case SDL_CONTROLLERAXISMOTION:
                 if (pad.wavePressed(e.caxis))
-                    game.wave();
+                {
+                    if (game.notebookAvailable())
+                        key(SDLK_k);
+                    else
+                        game.wave();
+                }
                 break;
             case SDL_CONTROLLERBUTTONDOWN: {
                 auto code = pad.key(e.cbutton, game);
@@ -1137,6 +1230,40 @@ struct Session
                     key(SDLK_e);
                 if (mode == "duoResult")
                     key(SDLK_2);
+            }
+        }
+        if (site >= DistrictStart && (mode == "bondmap" || mode == "bonds" || mode == "outing" ||
+                                      mode == "confidence" || mode == "promise" || mode == "kept"))
+        {
+            g.onFoot();
+            unsigned known = 0x172ecb | DistrictJournal::bit(site);
+            g.journal.collected = known;
+            g.visits.restore(known, 0x844, known);
+            g.supper.restore(known, 0, g.visits);
+            g.garden.restore(0x104ea | DistrictJournal::bit(site), 0xc2);
+            g.bonds.restore(0x42 & ~DistrictJournal::bit(site), 2, g.visits);
+            g.hover = site;
+            key(SDLK_m);
+            if (mode != "bondmap")
+                key(SDLK_k);
+            if (mode != "bonds" && mode != "bondmap")
+            {
+                key(SDLK_RETURN);
+                for (int leg = 0; leg < 2; ++leg)
+                {
+                    for (int i = 0; i < (mode == "outing" ? 142 : 260) && g.bonds.walked < Bonds::stretch;
+                         ++i)
+                        g.tick({1, 0, g.look}, 0, 1. / 60);
+                    if (mode == "outing")
+                        break;
+                    key(SDLK_e);
+                    if (mode == "confidence")
+                        break;
+                    if (!leg)
+                        key(SDLK_RETURN);
+                    else if (mode == "kept")
+                        key(SDLK_2);
+                }
             }
         }
         if (site >= DistrictStart && (mode == "lift" || mode == "garden" || mode == "valves" ||

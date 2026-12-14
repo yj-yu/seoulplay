@@ -2143,6 +2143,158 @@ int main(int argc, char** argv)
                 << "Verified 25 greenhouse lifts, water puzzles, crop allocation, meal costs and Alpha 26 restore"
                 << std::endl;
         }
+        {
+            g.onFoot();
+            auto& book = g.bonds;
+            auto all = DistrictJournal::mask;
+            auto triggerBook = [&] {
+                SDL_Event e{};
+                e.type = SDL_CONTROLLERAXISMOTION;
+                e.caxis.which = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(app.pad.pad));
+                e.caxis.axis = SDL_CONTROLLER_AXIS_TRIGGERLEFT;
+                for (int v : {0, 30000, 0})
+                {
+                    e.caxis.value = v;
+                    assert(SDL_PushEvent(&e) == 1);
+                    app.events();
+                }
+            };
+            g.journal.collected = all;
+            g.visits.restore(all, 0x555555, all);
+            g.home = {};
+            g.friendWalk = {};
+            g.freq = {};
+            g.supper = {};
+            g.garden.restore(all, 0x11111);
+            g.album.shots[0].clear();
+            g.hover = DistrictStart;
+            button(SDL_CONTROLLER_BUTTON_BACK);
+            triggerBook();
+            assert(book.page == Bonds::Book && g.paused && !g.map);
+            assert(!g.canInvite(DistrictStart));
+            button(SDL_CONTROLLER_BUTTON_A);
+            assert(book.page == Bonds::Book);
+            button(SDL_CONTROLLER_BUTTON_DPAD_UP);
+            assert(book.id == DistrictStart + 20);
+            button(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(g.map && !g.paused && g.hover == DistrictStart);
+            press(SDLK_k);
+            button(SDL_CONTROLLER_BUTTON_X);
+            assert(g.site == DistrictStart && !g.paused && !g.map && book.page == Bonds::Closed);
+            g.supper.restore(all, 0, g.visits);
+            g.write();
+            restored.read();
+            assert(!restored.bonds.finished && restored.canInvite(DistrictStart) &&
+                   restored.garden.finished == all);
+            auto balance = g.dispatch.balance;
+            auto open = [&](int who) {
+                g.hover = who;
+                press(SDLK_m);
+                if (who % 2)
+                    triggerBook();
+                else
+                    press(SDLK_k);
+                assert(book.id == who && book.page == Bonds::Book && g.canInvite(who));
+            };
+            auto together = [&] {
+                for (int i = 0; i < 280 && book.walked < Bonds::stretch; i++)
+                    g.tick({1, 0, g.look}, 0, 1. / 60);
+                assert(book.walked == Bonds::stretch && g.sideBySide());
+            };
+            for (int id = DistrictStart; id < SiteCount; id++)
+            {
+                open(id);
+                if (id == 24)
+                    snap("bondBook");
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(!g.paused && book.page == Bonds::Walk && g.friendWalk.guest == id && g.site == id);
+                if (id == DistrictStart)
+                {
+                    auto p = g.friendWalk.point;
+                    g.friendWalk.point = g.sim.walker + forward(g.look) * 6;
+                    g.tick({1, 0, g.look}, 0, .02);
+                    assert(!book.walked);
+                    g.friendWalk.point = p;
+                    press(SDLK_F1);
+                    press(SDLK_f);
+                    press(SDLK_m);
+                    assert(!g.race.active && !g.sim.driving && !g.map);
+                    button(SDL_CONTROLLER_BUTTON_START);
+                    g.tick({1, 0, g.look}, 0, .1);
+                    assert(g.paused && !book.walked);
+                    button(SDL_CONTROLLER_BUTTON_START);
+                    button(SDL_CONTROLLER_BUTTON_B);
+                    assert(!book.finished && !g.friendWalk.active() && !g.paused);
+                    open(id);
+                    press(SDLK_RETURN);
+                }
+                press(SDLK_e);
+                assert(book.page == Bonds::Walk && !g.paused);
+                together();
+                if (id == 18)
+                    snap("bondWalk");
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                assert(g.paused && book.page == Bonds::Question);
+                if (id == 18)
+                    snap("bondStory");
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(book.leg == 1 && !book.walked && !g.paused);
+                together();
+                press(SDLK_e);
+                assert(book.page == Bonds::Choice);
+                if (id == 24)
+                    snap("bondChoice");
+                press(SDLK_ESCAPE);
+                assert(!book.policy(id) && !g.paused);
+                press(SDLK_e);
+                int option = id % 2 + 1;
+                if (id % 4 < 2)
+                    press(option == 1 ? SDLK_1 : SDLK_2);
+                else
+                    button(option == 1 ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_X);
+                assert(book.policy(id) == option && book.page == Bonds::Reply && !book.commit(3 - option));
+                if (id == 24)
+                    snap("bondReply");
+                press(SDLK_RETURN);
+                assert(!g.paused && !g.friendWalk.active() && book.page == Bonds::Closed);
+                open(id);
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(!g.paused && book.page == Bonds::Closed);
+                if (option == 2)
+                {
+                    assert(g.greetingRange(id) == 24 && g.welcome.id == id);
+                    for (int i = 0; i < 850; i++)
+                        g.tick({}, 0, 1. / 60);
+                }
+                assert(g.canSpeak(id) && g.dispatch.balance == balance);
+            }
+            restored.read();
+            assert(restored.bonds.finished == all && restored.bonds.scheduled == book.scheduled);
+            assert(restored.garden.distributed == 0x11111 && restored.bonds.page == Bonds::Closed);
+            open(24);
+            button(SDL_CONTROLLER_BUTTON_Y);
+            together();
+            press(SDLK_e);
+            press(SDLK_RETURN);
+            together();
+            press(SDLK_e);
+            assert(book.page == Bonds::Choice);
+            press(SDLK_2);
+            press(SDLK_RETURN);
+            assert(book.page == Bonds::Reply && book.policy(24) == 1 && g.dispatch.balance == balance);
+            press(SDLK_RETURN);
+            // An appointment made with no greenhouse, survey or introduction history
+            // still leaves the three older save fields at their original offsets.
+            g.garden = {};
+            g.write();
+            restored.read();
+            assert(!restored.garden.finished && !restored.freq.done && !restored.friendWalk.done);
+            assert(restored.bonds.finished == all && restored.bonds.scheduled == book.scheduled);
+            std::cout
+                << "Verified 25 friendships, both promises, walking distance, replay and Alpha 27 restore"
+                << std::endl;
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

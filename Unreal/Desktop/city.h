@@ -13,6 +13,7 @@
 #include "welcome.h"
 #include "frequency.h"
 #include "companion.h"
+#include "bonds.h"
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "boulevard.h"
@@ -190,6 +191,49 @@ struct Game
     Welcome welcome;
     Frequency freq;
     Companion friendWalk;
+    Bonds bonds;
+    std::array<bool, 7> memories(int siteId) const
+    {
+        return {visits.answer(siteId) != 0,
+                garden.policy(siteId) != 0,
+                supper.shared(siteId),
+                home.policy(siteId) != 0,
+                !album.shots[siteId - DistrictStart].empty(),
+                freq.policy(siteId) != 0,
+                friendWalk.policy(siteId) != 0};
+    }
+    bool canInvite(int who) const
+    {
+        auto events = memories(who);
+        return bonds.policy(who) || (events[0] && std::count(events.begin(), events.end(), true) >= 3);
+    }
+    bool notebookAvailable() const
+    {
+        return map && walkingFree() && !home.active() && !friendWalk.active() && !freq.outside();
+    }
+    bool sideBySide() const
+    {
+        return (sim.walker - friendWalk.point).length() <= 3.2 &&
+               std::abs(sim.walkerZ - friendWalk.height) < 1.35;
+    }
+    void appointment(bool replay)
+    {
+        int id = bonds.id;
+        if (bonds.page != Bonds::Book || !canInvite(id))
+            return;
+        fastTravel(id);
+        if (!replay && bonds.policy(id))
+        {
+            // The approach segment is the same unobstructed pavement as a normal greeting.
+            if (bonds.policy(id) == 1)
+                startWalk(Encounters::spot(id).resident + Welcome::axis(id) * 2.45, look);
+            else
+                wave();
+            return;
+        }
+        bringFriend(id);
+        bonds.page = Bonds::Walk;
+    }
     void startTogether()
     {
         auto& f = friendWalk;
@@ -270,7 +314,9 @@ struct Game
     {
         if (siteId < DistrictStart || siteId >= SiteCount || !visits.answer(siteId))
             return 0;
-        return (home.policy(siteId) || friendWalk.policy(siteId) == 1) ? 24 : supper.shared(siteId) ? 18 : 12;
+        return (home.policy(siteId) || friendWalk.policy(siteId) == 1 || bonds.policy(siteId) == 2) ? 24
+               : supper.shared(siteId)                                                              ? 18
+                                                                                                    : 12;
     }
     bool canWave(int id) const
     {
@@ -810,12 +856,14 @@ struct Game
         out << visits.met << " " << visits.second << " " << studio.stage << " " << workshop.save() << " "
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
-        if (freq.done || friendWalk.done || garden.finished)
+        if (freq.done || friendWalk.done || garden.finished || bonds.finished)
             out << " " << freq.done << " " << freq.shared;
-        if (friendWalk.done || garden.finished)
+        if (friendWalk.done || garden.finished || bonds.finished)
             out << " " << friendWalk.done << " " << friendWalk.automatic;
-        if (garden.finished)
+        if (garden.finished || bonds.finished)
             out << " " << garden.finished << " " << garden.distributed;
+        if (bonds.finished)
+            out << " " << bonds.finished << " " << bonds.scheduled;
         out << "\n";
     }
     void read()
@@ -823,6 +871,7 @@ struct Game
         welcome = {};
         freq = {};
         friendWalk = {};
+        bonds = {};
         garden = {};
         char* dir = SDL_GetPrefPath("SeoulPlay", "SeoulPlay");
         if (!dir)
@@ -895,6 +944,9 @@ struct Game
             unsigned crops, delivery;
             if (in >> crops >> delivery)
                 garden.restore(crops, delivery);
+            unsigned promises, scheduled;
+            if (in >> promises >> scheduled)
+                bonds.restore(promises, scheduled, visits);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -934,23 +986,26 @@ struct Game
         auto d = spot.resident - spot.arrival;
         startWalk(spot.arrival, std::atan2(d.x, d.y));
         if (guest >= DistrictStart)
+            bringFriend(guest);
+    }
+    void bringFriend(int guest)
+    {
+        auto& spot = Encounters::spot(site);
+        friendWalk.guest = guest;
+        Pos side = right(look);
+        Pos p = spot.arrival + forward(look) * 1.4;
+        for (double offset : {1.08, -1.08})
         {
-            friendWalk.guest = guest;
-            Pos side = right(look);
-            Pos p = spot.arrival + forward(look) * 1.4;
-            for (double offset : {1.08, -1.08})
+            auto candidate = spot.arrival + side * offset + forward(look) * .38;
+            auto floor = city.world.floorAt(candidate);
+            if (!floor.road && !floor.water && city.world.freeAt(candidate, .28, sim.walkerZ) &&
+                (sim.car - candidate).length() > 3.)
             {
-                auto candidate = spot.arrival + side * offset + forward(look) * .38;
-                auto floor = city.world.floorAt(candidate);
-                if (!floor.road && !floor.water && city.world.freeAt(candidate, .28, sim.walkerZ) &&
-                    (sim.car - candidate).length() > 3.)
-                {
-                    p = candidate;
-                    break;
-                }
+                p = candidate;
+                break;
             }
-            friendWalk.begin(p, city.world.elevation(p), look);
         }
+        friendWalk.begin(p, city.world.elevation(p), look);
     }
     void startWalk(Pos pos, double heading)
     {
@@ -981,6 +1036,7 @@ struct Game
         home.stop();
         post.page = Post::Closed;
         room.page = Room::Outside;
+        bonds.close();
         garden.page = Greenhouse::Outside;
         freq.page = Frequency::Closed;
         friendWalk.stop();
@@ -1066,8 +1122,11 @@ struct Game
         city.pump(positionNow());
         touch.notice = std::max(0., touch.notice - dt);
         supper.tick(dt);
-        if (!paused || visits.open() || studioConversation() || freq.closeup() || friendWalk.pair())
+        if (!paused || visits.open() || studioConversation() || freq.closeup() || friendWalk.pair() ||
+            bonds.scene())
             expressionTime += dt;
+        if (bonds.scene())
+            bonds.speaking += dt;
         if (friendWalk.page == Companion::Meet)
             friendWalk.conversation += dt;
         if (gig.advance(dt))
@@ -1120,9 +1179,12 @@ struct Game
         double yaw = sim.yaw, z = sim.carZ;
         if (!sim.driving && workshop.quick())
             c.sprintScale = 1.2;
+        auto oldFeet = sim.walker;
         race.advance(sim, c, dt);
         freq.advance(sim.walker);
         friendWalk.follow(sim, dt);
+        if (bonds.page == Bonds::Walk && sideBySide())
+            bonds.walked = std::min(Bonds::stretch, bonds.walked + (sim.walker - oldFeet).length());
         if (welcome.state != Welcome::Idle)
         {
             if (!walkingFree() || home.active())
@@ -1205,6 +1267,18 @@ struct Game
     void aim(double aspect)
     {
         V dir = at(forward(look)) * std::cos(pitch) - Up * std::sin(pitch);
+        if (bonds.scene())
+        {
+            auto p = friendWalk.point;
+            Pos away = sim.walker - p;
+            double gap = away.length();
+            away = gap > .01 ? away * (1. / gap) : forward(look) * -1.;
+            double radius = std::clamp(gap, 1.1, 1.88);
+            double size = Encounters::scale(Encounters::seed(bonds.id));
+            camera.view(at(p + away * radius, friendWalk.height + 1.61 * size), at(away * -1., -.11), aspect,
+                        1.59 * radius);
+            return;
+        }
         if (friendWalk.pair())
         {
             auto target = friendWalk.center, away = Welcome::axis(friendWalk.host());

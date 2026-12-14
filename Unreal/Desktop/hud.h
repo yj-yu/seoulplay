@@ -275,7 +275,13 @@ struct HUD
             text("첫 기록    +3,000 KRW", l, base + 505, 17, amber);
             text("전 구 완성    +25,000 KRW", l, base + 536, 16, amber);
         }
-        text("방향키    지역 선택", l, base + 631, 17);
+        if (g.notebookAvailable())
+        {
+            text("방향키   지역", l, base + 632, 15);
+            text("K / LT   우리 사이", l + 104, base + 632, 15, lime);
+        }
+        else
+            text("방향키    지역 선택", l, base + 631, 17);
         text(walking ? "SPACE / A    도보 탐방" : "SPACE / A    빠른 이동", l, base + 668, 17,
              walking ? lime : muted);
         text(g.walkingFree() && !g.friendWalk.active() ? "L / LB    사진첩     M / B    닫기"
@@ -1679,10 +1685,12 @@ struct HUD
             {
                 box(mid - 409, height - 184, 818, 85, 0x0b1924f5, 6);
                 text(print("%s     /     %s", Encounters::story(id).name,
-                           g.friendWalk.policy(id) == 1 ? "이음 AI로 약속을 잡은 사이"
-                           : range == 24                ? "귀갓길을 함께 걸은 사이"
-                           : range == 18                ? "한 끼를 나눈 사이"
-                                                        : "안부를 나눈 사이"),
+                           g.bonds.policy(id) == 2        ? "둘만의 약속을 한 사이"
+                           : g.bonds.policy(id) == 1      ? "서로 일정을 나눈 사이"
+                           : g.friendWalk.policy(id) == 1 ? "이음 AI로 약속을 잡은 사이"
+                           : range == 24                  ? "귀갓길을 함께 걸은 사이"
+                           : range == 18                  ? "한 끼를 나눈 사이"
+                                                          : "안부를 나눈 사이"),
                      mid - 384, height - 172, 16, amber);
                 text(g.canSpeak(id) ? "E / LB    대화" : "마중 나오는 중", mid + 384, height - 172, 16, lime,
                      1);
@@ -2488,6 +2496,167 @@ struct HUD
                  x + 32, y + 198, 18, lime);
         }
     }
+    void bondView(const Game& g)
+    {
+        auto& b = g.bonds;
+        int id = b.id, choice = b.policy(id);
+        auto& story = Bonds::stories[id - DistrictStart];
+        auto name = Encounters::story(id).name;
+        double mid = width * .5, x = mid - 562, y = height * .5 - 352;
+        constexpr U paper = 0xf5eedbff, ink = 0x112124ff, teal = 0x146356ff, mint = 0x89e4caff;
+        if (b.page == Bonds::Book)
+        {
+            box(0, 0, width, height, 0x07191cda);
+            box(x, y, 1124, 704, ink);
+            box(x + 565, y, 559, 704, paper);
+            box(x + 565, y, 7, 704, 0xddcfb4ff);
+            text("우리 사이", x + 31, y + 24, 34, paper);
+            text(print("약속    %02d / 25", std::popcount(b.finished)), x + 529, y + 38, 18, mint, 1);
+            for (int i = 0; i < 25; i++)
+            {
+                int who = DistrictStart + i;
+                auto events = g.memories(who);
+                double a = x + 31 + 101 * (i % 5), h = y + 98 + 102 * (i / 5);
+                bool selected = who == id, met = events[0];
+                U fg = selected ? ink : met ? paper : 0x9eafb2ff;
+                box(a, h, 94, 94, selected ? mint : met ? 0x284140ff : 0x1c2d30ff);
+                text(names[who], a + 10, h + 10, 15, fg);
+                text(Encounters::story(who).name, a + 10, h + 35, 21, fg);
+                for (int j = 0; j < 7; j++)
+                    box(a + 10 + 11 * j, h + 75, 8, 5, events[j] ? selected ? ink : mint : 0x60808070);
+                if (b.policy(who))
+                    disk({a + 79, h + 48}, 6, selected ? teal : amber);
+                else if (g.canInvite(who))
+                    box(a + 73, h + 46, 12, 3, selected ? teal : mint);
+            }
+            text("방향키    /    이웃 선택", x + 31, y + 643, 17, muted);
+            text("ESC / B    지도로", x + 529, y + 643, 17, muted, 1);
+            double a = x + 605;
+            auto events = g.memories(id);
+            bool ready = g.canInvite(id);
+            text(print("%s    /    %s", names[id], DistrictJournal::entry(id).speaker), a, y + 32, 18, teal);
+            text(name, a, y + 71, 37, ink);
+            text(choice      ? "약속한 사이"
+                 : ready     ? "산책 초대장"
+                 : events[0] ? "알아 가는 중"
+                             : "첫 만남 전",
+                 a, y + 139, 21, teal);
+            if (events[4])
+                portrait(id - DistrictStart, a + 280, y + 29, 198);
+            else
+            {
+                // District number printed in a circular postmark until a portrait is taken.
+                Pos c{a + 413, y + 95};
+                disk(c, 63, teal);
+                disk(c, 60, paper);
+                disk(c, 55, teal);
+                disk(c, 53, paper);
+                text("SEOUL", c.x, c.y - 37, 14, teal, .5);
+                text(print("%02d", id - DistrictStart + 1), c.x, c.y - 17, 33, teal, .5);
+                text("2035", c.x, c.y + 22, 12, teal, .5);
+            }
+            box(a, y + 184, 480, 2, teal);
+            const char* labels[] = {"첫 대답", "온실", "식사", "귀갓길", "사진", "모아", "소개"};
+            for (int j = 0; j < 7; j++)
+            {
+                double cx = a + 31 + 69 * j;
+                disk({cx, y + 225}, 12, teal);
+                if (!events[j])
+                    disk({cx, y + 225}, 10, paper);
+                else
+                {
+                    line({cx - 6, y + 225}, {cx - 1, y + 230}, 2, paper);
+                    line({cx - 1, y + 230}, {cx + 7, y + 220}, 2, paper);
+                }
+                text(labels[j], cx, y + 249, 16, ink, .5);
+            }
+            text("처음 건넨 말", a, y + 306, 16, teal);
+            text(events[0] ? Encounters::story(id).answer[g.visits.answer(id) - 1] : "아직 만나지 않았어요.",
+                 a, y + 339, 22, ink);
+            box(a, y + 396, 480, 1, 0xc5beabff);
+            text(choice  ? choice == 1 ? "이음 AI    /    일정 공유" : "직접 약속    /    비공개"
+                 : ready ? "같이 걸어요"
+                         : "산책을 열려면",
+                 a, y + 425, 18, teal);
+            text(choice  ? choice == 1 ? "약속 장소에서 바로 만날 수 있어요."
+                                       : "동네에 도착하면 손을 흔들어 불러요."
+                 : ready ? "두 번에 걸쳐 8 m씩 나란히 걸어 보세요."
+                         : "첫 대답과 다른 활동 두 가지를 마치세요.",
+                 a, y + 461, 20, ink);
+            text(choice       ? "Y    산책 다시 보기"
+                 : ready      ? "마지막 약속은 한 번만 정할 수 있어요."
+                 : !events[0] ? "하늘색 표식까지 걸어가 E / LB로 인사하세요."
+                 : !events[1] ? "새싹 표식에서 E / LB로 온실에 올라가세요."
+                              : "주민과 대화 중 O / 십자키 위로 모아를 찾으세요.",
+                 a, y + 507, 17, teal);
+            box(a, y + 571, 480, 58, ready ? teal : 0xded7c4ff);
+            text(choice  ? "ENTER / A    만나러 가기"
+                 : ready ? "ENTER / A    둘만의 산책"
+                         : "산책 초대 대기 중",
+                 a + 240, y + 587, 19, ready ? white : ink, .5);
+            text("SPACE / X    동네 입구로", a + 240, y + 652, 18, teal, .5);
+            return;
+        }
+        if (b.page == Bonds::Walk)
+        {
+            radar(g);
+            box(36, 34, 342, 95, ink, 4);
+            text(print("둘만의 산책    /    %s", name), 55, 47, 21, mint);
+            text(print("%s    ·    %d / 2", names[id], b.leg + 1), 55, 90, 17, paper);
+            box(width - 287, 34, 251, 45, ink, 4);
+            text(g.paused ? "BACKSPACE    헤어지기" : "BACKSPACE / B    헤어지기", width - 162, 44, 16, paper,
+                 .5);
+            box(mid - 319, height - 117, 638, 85, ink, 6);
+            text(g.paused                     ? "ESC / START    산책 계속하기"
+                 : !g.sideBySide()            ? print("%s 님이 따라오도록 기다려 주세요", name)
+                 : b.walked >= Bonds::stretch ? "E / A    멈춰서 이야기하기"
+                                              : print("함께 걷기    %.1f / 8 m", b.walked),
+                 mid, height - 102, 20, paper, .5);
+            box(mid - 270, height - 59, 540, 6, 0x324e50ff);
+            box(mid - 270, height - 59, 540 * b.walked / Bonds::stretch, 6, mint);
+            return;
+        }
+        bool question = b.page == Bonds::Question, decision = b.page == Bonds::Choice;
+        double l = mid - 461, t = height - 252;
+        box(l, t, 922, 222, 0x0b1f20f7, 5);
+        box(l + 6, t, 922, 3, mint);
+        text(print("%s    /    %s", name, names[id]), l + 31, t + 17, 19, mint);
+        text(question              ? "둘만의 산책    01"
+             : decision && !choice ? "결정은 바로 저장됩니다"
+                                   : "우리 사이    /    약속",
+             l + 892, t + 19, 16, muted, 1);
+        if (question)
+            text(print("내가 건넨 말    /    %s", Encounters::story(id).answer[g.visits.answer(id) - 1]),
+                 l + 31, t + 61, 18, muted);
+        else
+            text(decision      ? story.confidence
+                 : choice == 1 ? story.shared
+                               : story.privateLine,
+                 l + 31, t + 61, 22);
+        if (decision && choice)
+        {
+            text(choice == 1 ? "이음 AI에 일정을 공유했다." : "둘이 직접 만나기로 했다.", l + 31, t + 108, 18,
+                 muted);
+            text("ENTER / A    약속 돌아보기", l + 31, t + 166, 18, mint);
+        }
+        else if (decision)
+        {
+            text("이음 AI가 두 사람의 일정을 읽고 만날 시각을 정할까요?", l + 31, t + 108, 18, muted);
+            text("1 / A    일정 공유   ·   바로 만나기", l + 31, t + 164, 19, mint);
+            text("2 / X    직접 약속   ·   마중 24 m", l + 890, t + 164, 19, amber, 1);
+        }
+        else
+        {
+            if (question)
+                text(story.opening[g.visits.answer(id) - 1], l + 31, t + 107, 21, paper);
+            else
+                text(choice == 1 ? "우리 사이   /   다음 약속부터 만날 장소로 바로 이동해요."
+                                 : "우리 사이   /   다음엔 입구에서 손을 흔들면 마중 나와요.",
+                     l + 31, t + 107, 18, mint);
+            text(question ? "ENTER / A    계속 걷기" : "ENTER / A    인사하고 헤어지기", l + 31, t + 166, 18,
+                 mint);
+        }
+    }
     void companionView(const Game& g)
     {
         auto& trip = g.friendWalk;
@@ -2595,6 +2764,12 @@ struct HUD
     }
     void draw(const Game& g)
     {
+        if (g.bonds.page != Bonds::Closed)
+        {
+            bondView(g);
+            flush();
+            return;
+        }
         if (g.friendWalk.active())
         {
             companionView(g);
@@ -2652,6 +2827,13 @@ struct HUD
             int id = g.visits.open() ? g.visits.speaker : Studio::district;
             if (g.canSurvey())
             {
+                if (g.canInvite(id))
+                {
+                    box(width - 298, 197, 264, 82, dark, 4);
+                    text(g.bonds.policy(id) ? "우리 사이    /    다시 만나기" : "둘만의 산책 초대장",
+                         width - 277, 208, 18, lime);
+                    text("도보 지도에서 K / LT", width - 277, 244, 17);
+                }
                 box(32, 197, 265, 82, dark, 4);
                 box(32, 289, 265, 82, dark, 4);
                 text("나란히", 51, 300, 20, cyan);
