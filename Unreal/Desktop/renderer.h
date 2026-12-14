@@ -198,8 +198,9 @@ struct Renderer
                 scene.set("ghost", 0);
             }
         }
-        if (!g.freq.closeup())
+        if (!g.freq.closeup() && !g.cat.open())
             locals();
+#include "cat.inl"
         // Returned recorders still live in the district. A local wipe grounds the unit.
         int district = g.nearbyResident();
         if (district >= DistrictStart && !g.paused && !g.home.active() && !g.friendWalk.active() &&
@@ -459,6 +460,10 @@ struct Renderer
         }
         if (g.bonds.scene())
             focus = (at(g.friendWalk.point, g.friendWalk.height + 1.55) - cam.eye).dot(cam.front);
+        if (g.cat.open())
+            focus =
+                (at(g.cat.point(), g.city.world.elevation(g.cat.point()) + .35) - cam.eye).dot(cam.front) -
+                .23;
         if (g.friendWalk.pair())
             focus = 2.7;
         if (g.album.page == Album::Lens)

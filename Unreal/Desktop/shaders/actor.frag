@@ -1,4 +1,6 @@
-in vec3 P,N,C;in vec2 U;
+in vec3 P,N,C,localPoint;
+in vec2 U;
+uniform int catType;
 flat in int code;
 uniform vec3 paint,coatTint,trimTint,skinTint,hairTint;
 uniform int avatar;
@@ -18,6 +20,21 @@ void main(){
     vec4 reflection=textureLod(environment,r,code==5?.6:code==1?1.1:2.6);
     env=env*(1.-clamp(reflection.a,0.,1.))+reflection.rgb;
     vec3 base=code==1?paint:pow(C,vec3(2.2));
+    if(code==18){
+        vec3 p=localPoint;
+        float tuft=noise(p.yz*310.+p.x*83.);
+        float wave=p.x*80.+p.z*24.+noise(p.xy*17.+p.z*7.)*4.;
+        float stripe=smoothstep(.51,.85,sin(wave)+.18*tuft);
+        vec3 ginger=mix(vec3(.80,.332,.096),vec3(.39,.114,.039),stripe*.81);
+        vec3 ash=mix(vec3(.39,.38,.36),vec3(.066,.054,.06),stripe);
+        vec3 charcoal=vec3(.038,.04,.052);
+        vec3 cream=vec3(.89,.83,.69);
+        float mask=noise(p.xz*11.+p.y*5.);
+        base=catType==0?ginger:catType==1?ash:catType==2?mix(cream,charcoal,smoothstep(.25,.29,mask)):
+             catType==3?mix(cream,ginger,smoothstep(.57,.63,mask)):
+             mix(mix(charcoal,ginger,smoothstep(.28,.32,mask)),cream,smoothstep(.52,.56,mask));
+        base*=.88+.22*tuft;
+    }
     if(code==8){
         float seam=abs(fract(U.y*7.+.19*sin(6.28*U.x))-.5);
         float fibres=sin(U.x*376.)*sin(U.y*401.);
@@ -86,6 +103,10 @@ void main(){
         color=base*diffuseLight+vec3(.18,.14,.12)*edge*(code==14 || code==16?1.:.38);
         float sheen=pow(max(0.,dot(n,normalize(softbox+v))),20.);
         color+=sheen*(code==15 || code==17?.023:.045);
+    }
+    if(code==18){
+        float rim=pow(1.-abs(dot(v,n)),3.);
+        color+=base*.16+vec3(.14,.12,.082)*rim;
     }
     float spec=pow(max(.0,dot(r,sun)),370.);
     float gloss=code==5?.81:code==1?.48:code==6?.56:.025;

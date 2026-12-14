@@ -2418,6 +2418,121 @@ int main(int argc, char** argv)
                 << "Verified seven appearance controls, four keepsakes, preview, cancel, equipment and legacy saves"
                 << std::endl;
         }
+        {
+            g.onFoot();
+            auto& kitten = g.cat;
+            g.mirror.worn = {2, 1, 0, 0, 0, 0, 0};
+            g.write();
+            restored.read();
+            assert(!restored.cat.friends && restored.mirror.worn == g.mirror.worn);
+            auto walk = [&](int frames, double speed = 1.) {
+                for (int i = 0; i < frames; i++)
+                    g.tick({speed, 0, g.look}, 0, 1. / 60);
+            };
+            int pads[] = {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y};
+            unsigned patterns = 0;
+            for (int id = DistrictStart; id < SiteCount; ++id)
+            {
+                g.fastTravel(id);
+                assert(kitten.id == id && !g.nearCat());
+                for (int i = 8; i <= 80; ++i)
+                {
+                    auto p = AlleyCat::location(id, i * .25, kitten.lateral);
+                    auto floor = g.city.world.floorAt(p);
+                    assert(!floor.water && !floor.road && g.city.world.clear(p, .18, true));
+                }
+                walk(350);
+                assert(g.nearCat());
+                auto pos = g.sim.walker;
+                auto yaw = g.look;
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                assert(g.paused && kitten.page == AlleyCat::Observe);
+                press(SDLK_f);
+                press(SDLK_m);
+                assert(!g.sim.driving && !g.map && g.paused);
+                if (id == DistrictStart)
+                    snap("catObserve");
+                press(SDLK_1 + kitten.signal() - 1);
+                assert(kitten.progress == 1);
+                press(SDLK_1 + kitten.signal() % 3);
+                assert(!kitten.progress && kitten.recoil > 0);
+                button(SDL_CONTROLLER_BUTTON_B);
+                assert(!g.paused && !kitten.open() && !kitten.policy(id));
+                press(SDLK_e);
+                assert(kitten.page == AlleyCat::Observe && !kitten.progress && !kitten.recoil);
+                int pattern = 0;
+                for (int j = 0; j < 3; ++j)
+                {
+                    int cue = kitten.signal() - 1;
+                    pattern = pattern * 3 + cue;
+                    if ((id + j) % 2)
+                        button(pads[cue]);
+                    else
+                        press(SDLK_1 + cue);
+                }
+                assert(!(patterns & (1u << pattern)));
+                patterns |= 1u << pattern;
+                assert(kitten.page == AlleyCat::Care);
+                press(SDLK_3);
+                assert(!kitten.policy(id));
+                if (id == DistrictStart)
+                    snap("catCare");
+                bool ai = id % 2;
+                if (ai)
+                    button(SDL_CONTROLLER_BUTTON_A);
+                else
+                    press(SDLK_2);
+                assert(kitten.page == AlleyCat::Journal && kitten.policy(id) == (ai ? 1 : 2));
+                if (id == DistrictStart)
+                    snap("catTagged");
+                if (id == DistrictStart + 1)
+                    snap("catLocal");
+                press(ai ? SDLK_2 : SDLK_1);
+                assert(kitten.policy(id) == (ai ? 1 : 2));
+                walk(145, 0);
+                assert(kitten.purr == 0);
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(kitten.purr > 0);
+                float samples[2048] = {};
+                g.mute = true;
+                app.sound.purr(g, samples, 1024);
+                auto audible = [&]() {
+                    return std::any_of(std::begin(samples), std::end(samples),
+                                       [](float v) { return v != 0; });
+                };
+                assert(!audible());
+                g.mute = false;
+                app.sound.purr(g, samples, 1024);
+                assert(audible());
+                press(SDLK_ESCAPE);
+                assert(!g.paused && !kitten.open() && g.look == yaw && (g.sim.walker - pos).length() < .001);
+                restored.read();
+                assert(restored.cat.friends == kitten.friends && restored.cat.tracked == kitten.tracked &&
+                       restored.mirror.worn == g.mirror.worn);
+                g.fastTravel(id);
+                walk(200);
+                walk(180, 0);
+                assert(ai ? g.nearCat() : kitten.distance == 15.);
+                walk(110);
+                walk(180, 0);
+                assert(g.nearCat());
+                press(SDLK_e);
+                assert(kitten.page == AlleyCat::Journal);
+                button(SDL_CONTROLLER_BUTTON_B);
+                assert(!g.paused && !kitten.open());
+            }
+            assert(kitten.friends == DistrictJournal::mask);
+            g.mirror = {};
+            g.write();
+            restored.read();
+            assert(!restored.mirror.save() && restored.cat.friends == kitten.friends &&
+                   restored.cat.tracked == kitten.tracked);
+            restored.cat.restore(1, ~0u);
+            assert(restored.cat.tracked == 1);
+            std::cout
+                << "Verified 25 cat approaches, gesture sequences, care choices, purring, return visits and saves"
+                << std::endl;
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

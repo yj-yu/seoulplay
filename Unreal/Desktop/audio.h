@@ -238,6 +238,29 @@ struct Audio
             }
         }
     }
+    double purrPhase = 0, breath = 0, purrLevel = 0;
+    void purr(const Game& g, float* out, int count)
+    {
+        if (g.mute || !g.cat.open())
+        {
+            purrLevel = 0;
+            return;
+        }
+        double tone = 24. + g.cat.id % 5;
+        for (int i = 0; i < count; ++i)
+        {
+            breath = std::fmod(breath + .000076, 6.2831853);
+            purrPhase = std::fmod(purrPhase + .000130899694 * (tone + 1.4 * std::sin(breath)), 6.2831853);
+            purrLevel += (std::min(1., g.cat.purr * 3.) - purrLevel) * .001;
+            double pulse = .5 + .5 * std::cos(purrPhase);
+            double value =
+                purrLevel * (.65 + .35 * std::sin(breath)) *
+                (.12 * std::sin(3 * purrPhase) + .055 * std::sin(5 * purrPhase) + .011 * motor.noise()) *
+                pulse;
+            for (int j : {0, 1})
+                out[2 * i + j] = float(std::clamp(out[2 * i + j] + value, -.96, .96));
+        }
+    }
     void open()
     {
         if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
@@ -278,6 +301,7 @@ struct Audio
                 sample *= .12f;
         receiver(g, buf.data(), count);
         beacon(g, buf.data(), count);
+        purr(g, buf.data(), count);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)

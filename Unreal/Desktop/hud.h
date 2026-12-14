@@ -302,6 +302,19 @@ struct HUD
         disk(active, 13, lime);
         disk(active, 10, dark);
         disk(active, 5, lime);
+        if (g.notebookAvailable())
+        {
+            int policy = g.cat.policy(site);
+            double a = width * .5 - 215, h = y + size - 64;
+            box(a, h, 430, 47, dark, 4);
+            paw({a + 29, h + 25}, policy == 1 ? cyan : amber);
+            text(print("%s    /    %s", AlleyCat::stories[site - DistrictStart].name,
+                       policy == 1   ? "AI 돌봄표"
+                       : policy == 2 ? "이웃 순번제"
+                                     : "골목 고양이"),
+                 a + 54, h + 12, 17);
+            text(print("%02d / 25", std::popcount(g.cat.friends)), a + 403, h + 13, 16, amber, 1);
+        }
         auto here = project(g.positionNow());
         disk(here, 9, dark);
         disk(here, 6, white);
@@ -1651,6 +1664,69 @@ struct HUD
         for (int sign : {-1, 1})
             line(c + dir * 13, c + dir * 4 + side * (sign * 9), 3, color);
     }
+    void paw(Pos p, U color)
+    {
+        disk(p, 6.5, color);
+        disk({p.x - 5, p.y + 2}, 4., color);
+        disk({p.x + 5, p.y + 2}, 4., color);
+        for (int i : {-3, -1, 1, 3})
+            disk({p.x + i * 3., p.y - 11. + std::abs(i) * 1.8}, 2.7, color);
+    }
+    void catView(const Game& g)
+    {
+        auto& c = g.cat;
+        auto& story = c.story();
+        double mid = width * .5, x = mid - 462, y = height - 231;
+        constexpr U ink = 0x102020f5, honey = 0xffc880ff, mint = 0x85e7c0ff;
+        box(34, 31, 285, 88, ink, 4);
+        paw({65, 75}, honey);
+        text(print("%s    /    %s", names[c.id], story.name), 91, 44, 21);
+        text(print("골목 친구    %02d / 25", std::popcount(c.friends)), 91, 81, 16, honey);
+        box(width - 236, 33, 201, 46, ink, 4);
+        text("ESC / B    거리로", width - 135, 45, 17, white, .5);
+        box(x, y, 924, 201, ink, 6);
+        box(x + 6, y, 924, 3, honey);
+        if (c.page == AlleyCat::Observe)
+        {
+            int cue = c.signal();
+            text(c.recoil > 0 ? "조금 놀랐어요. 다시 천천히 다가가세요." : story.habit, x + 30, y + 19, 19,
+                 c.recoil > 0 ? honey : white);
+            for (int i = 0; i < 3; ++i)
+                paw({x + 794 + i * 40, y + 34}, c.progress > i ? mint : 0x526362ff);
+            text(cue == 1   ? "천천히 눈을 감았다 떠요."
+                 : cue == 2 ? "코를 내밀어 냄새를 맡으려 해요."
+                            : "귀를 뒤로 눕히고 몸을 움츠려요.",
+                 x + 30, y + 67, 22, honey);
+            text("몸짓에 맞춰 세 번 인사하세요", x + 889, y + 71, 16, muted, 1);
+            const char* moves[] = {"1 / A    눈인사", "2 / X    손 내밀기", "3 / Y    한 발 물러서기"};
+            for (int j = 0; j < 3; j++)
+            {
+                box(x + 29 + 291 * j, y + 125, 278, 49, 0x27403fff, 4);
+                text(moves[j], x + 168 + 291 * j, y + 138, 18, white, .5);
+            }
+        }
+        else if (c.page == AlleyCat::Care)
+        {
+            text("이웃 돌봄회    /    골목 동물을 살피는 법", x + 32, y + 20, 20, honey);
+            text("AI는 움직임이 줄면 알림을 보내요. 밥을 주는 사람의 동선도 짐작할 수 있어요.", x + 32,
+                 y + 64, 19);
+            text("이웃이 직접 살피면 위치는 남지 않지만, 아픈 걸 늦게 발견할 수 있어요.", x + 32, y + 98, 18,
+                 muted);
+            text("1 / A    AI 돌봄표    ·    마중 11 m", x + 32, y + 150, 19, mint);
+            text("2 / X    이웃 순번제    ·    마중 4 m", x + 890, y + 150, 19, honey, 1);
+            text("선택은 저장됩니다", x + 890, y + 24, 16, muted, 1);
+        }
+        else
+        {
+            bool ai = c.policy(c.id) == 1;
+            text(ai ? "AI 돌봄표    /    마중 11 m" : "이웃 순번제    /    마중 4 m", x + 32, y + 19, 20,
+                 ai ? mint : honey);
+            text(ai ? story.tag : story.neighbours, x + 32, y + 67, 20);
+            text(c.purr > 0 ? "가만히 눈을 감고 가르랑거려요." : "ENTER / A    쓰다듬기", x + 32, y + 144, 19,
+                 mint);
+            text("다음에 오면 이 골목에서 함께 걸어요.", x + 890, y + 145, 17, muted, 1);
+        }
+    }
     void foot(const Game& g)
     {
         if (g.home.active())
@@ -1671,6 +1747,18 @@ struct HUD
                     directionArrow({width - 331., 241}, lift - g.sim.walker, g.look, lime);
                 text(print("새싹 표식    /    옥상 온실    %.1f m", gap), width - 303, 230, 17,
                      g.atLift(id) ? lime : white);
+            }
+            if (g.onCatPath() && (g.cat.point() - g.sim.walker).length() < 22.)
+            {
+                auto d = g.cat.point() - g.sim.walker;
+                U color = g.cat.policy(id) == 1 ? cyan : amber;
+                box(width - 360, 272, 324, 45, dark, 5);
+                if (!g.nearCat())
+                    directionArrow({width - 331., 294}, d, g.look, color);
+                else
+                    paw({width - 331., 296}, color);
+                text(print("골목 고양이    /    %s    %.1f m", g.cat.story().name, d.length()), width - 303,
+                     282, 17, color);
             }
             int range = g.greetingRange(id);
             auto& w = g.welcome;
@@ -1793,6 +1881,7 @@ struct HUD
                  : nearId >= 0    ? print("E / LB    %s   %s", Shelter::names[nearId],
                                           nearId == Shelter::Book ? "조사" : "대화")
                  : g.atLift(id)   ? "E / LB    옥상 온실로 올라가기"
+                 : g.nearCat()    ? print("E / LB    고양이 %s 만나기", g.cat.story().name)
                  : id == Studio::district && g.visits.answer(id) && !g.studio.done()
                      ? "하늘색 표식으로 걸어가세요"
                  : id >= 0 && !g.visits.answer(id) ? "하늘색 표식으로 걸어가세요"
@@ -2864,6 +2953,12 @@ struct HUD
     }
     void draw(const Game& g)
     {
+        if (g.cat.open())
+        {
+            catView(g);
+            flush();
+            return;
+        }
         if (g.bonds.page != Bonds::Closed)
         {
             bondView(g);

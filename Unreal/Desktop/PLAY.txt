@@ -1,9 +1,16 @@
-SEOULPLAY 2035    /    OPEN WORLD RPG       PC  ·  Alpha 29
+SEOULPLAY 2035    /    OPEN WORLD RPG       PC  ·  Alpha 30
 
 Windows 10 / 11 x64와 OpenGL 3.3 이상을 지원하는 그래픽 드라이버가 필요합니다.
 ZIP 파일을 먼저 모두 풀고 SeoulPlay.exe를 실행하세요. SDL2.dll과 Desktop, Content 폴더를
 실행 파일과 함께 두세요. 별도 런처나 계정, 인터넷, Unreal Editor는 필요하지 않습니다.
 Linux 빌드는 같은 폴더의 SeoulPlay를 실행하며 SDL2 및 OpenGL 시스템 라이브러리가 필요합니다.
+
+골목 고양이   /   25개 구의 골목 친구
+혼자 걸을 때 M 또는 View로 지도를 열고 동네를 골라 Space 또는 A로 이동하세요.
+주민 쪽으로 약 15 m 걸어가서 E 또는 LB로 고양이를 만나세요.
+눈을 감으면 1 또는 A로 눈인사, 코를 내밀면 2 또는 X로 손 내밀기, 귀를 눕히면 3 또는 Y로 물러서기입니다.
+세 번 인사하면 1 또는 A로 AI 돌봄표(마중 11 m), 2 또는 X로 이웃 순번제(마중 4 m)를 고릅니다.
+결정은 즉시 저장됩니다. 다시 만나면 Enter 또는 A로 쓰다듬으세요. Esc 또는 B로 거리로 돌아갑니다.
 
 공방 거울   /   내 모습 바꾸기
 혼자 걸을 때 I 또는 RB로 공방을 열고 Tab 또는 X로 거울을 보세요. 현재 입고 있는 옷으로 표시됩니다.

@@ -320,6 +320,31 @@ struct Session
         }
         cursor();
     }
+    void catKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& c = g.cat;
+        if (code == SDLK_ESCAPE)
+        {
+            c.page = AlleyCat::Away;
+            c.purr = 0;
+            g.paused = false;
+        }
+        else if (c.page == AlleyCat::Journal)
+        {
+            if (code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER)
+                c.purr = 2.;
+        }
+        else if (code >= SDLK_1 && code <= SDLK_3)
+        {
+            int option = code - SDLK_1 + 1;
+            if (c.page == AlleyCat::Observe)
+                c.gesture(option);
+            else if (c.choose(option) && !capturing)
+                g.write();
+        }
+        cursor();
+    }
     void mirrorKey(SDL_Keycode code)
     {
         auto& g = game;
@@ -556,6 +581,8 @@ struct Session
             SDL_SetWindowFullscreen(window, fullscreen ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             return;
         }
+        if (g.cat.open())
+            return catKey(code);
         if (g.mirror.open)
             return mirrorKey(code);
         if (g.bonds.page != Bonds::Closed)
@@ -1294,6 +1321,37 @@ struct Session
                     else if (mode == "kept")
                         key(SDLK_2);
                 }
+            }
+        }
+        if (site >= DistrictStart && (mode == "cat" || mode == "catwalk" || mode == "catcare" ||
+                                      mode == "cattag" || mode == "catnote" || mode == "catmeet"))
+        {
+            g.onFoot();
+            g.fastTravel(site);
+            auto& c = g.cat;
+            for (int i = 0; i < (mode == "catwalk" ? 245 : 320); ++i)
+                g.tick({1, 0, g.look}, 0, 1. / 60);
+            if (mode != "catwalk")
+            {
+                key(SDLK_e);
+                if (!c.open())
+                    throw std::runtime_error("Cat unreachable");
+                if (mode != "cat")
+                    for (int i = 0; i < 3; ++i)
+                        key(SDLK_1 + c.signal() - 1);
+                if (mode == "cattag" || mode == "catmeet")
+                    key(SDLK_1);
+                if (mode == "catnote")
+                    key(SDLK_2);
+                if (mode == "catmeet")
+                {
+                    key(SDLK_ESCAPE);
+                    g.fastTravel(site);
+                    for (int i = 0; i < 235; i++)
+                        g.tick({1, 0, g.look}, 0, 1. / 60);
+                }
+                else
+                    c.age = .43;
             }
         }
         if (site >= DistrictStart && (mode == "lift" || mode == "garden" || mode == "valves" ||

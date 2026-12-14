@@ -12,6 +12,7 @@
 #include "room.h"
 #include "greenhouse.h"
 #include "welcome.h"
+#include "alleycat.h"
 #include "frequency.h"
 #include "companion.h"
 #include "bonds.h"
@@ -192,6 +193,52 @@ struct Game
     Welcome welcome;
     Frequency freq;
     Companion friendWalk;
+    AlleyCat cat;
+    bool onCatPath() const
+    {
+        return cat.id >= DistrictStart && walkingFree() && !home.active() && !friendWalk.active() &&
+               !freq.outside() && welcome.state == Welcome::Idle && nearbyResident() == cat.id;
+    }
+    bool nearCat() const
+    {
+        return onCatPath() && inReach(cat.point(), 2.35);
+    }
+    void updateCat(double dt)
+    {
+        int id = nearbyResident();
+        if (id < 0)
+        {
+            cat.id = -1;
+            return;
+        }
+        if (cat.id != id)
+        {
+            // Pick a parallel strip on the pavement. Never send the cat into traffic.
+            double side = 0.;
+            for (double offset : {.72, -.72, .42, -.42})
+            {
+                bool good = true;
+                for (int i = 8; i <= 80; ++i)
+                {
+                    auto p = AlleyCat::location(id, i * .25, offset);
+                    auto floor = city.world.floorAt(p);
+                    if (floor.water || floor.road || !city.world.clear(p, .18, true))
+                    {
+                        good = false;
+                        break;
+                    }
+                }
+                if (good)
+                {
+                    side = offset;
+                    break;
+                }
+            }
+            cat.settle(id, side);
+        }
+        if (onCatPath())
+            cat.move(sim.walker, dt);
+    }
     Mirror mirror;
     bool ownsCharm(int id) const
     {
@@ -693,6 +740,12 @@ struct Game
             pitch = .08;
             return;
         }
+        if (nearCat())
+        {
+            cat.meet();
+            paused = true;
+            return;
+        }
         auto r = contact();
         if (!r || !request.offer(roads, sim, r->seed))
             return;
@@ -877,16 +930,19 @@ struct Game
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
-        if (freq.done || friendWalk.done || garden.finished || bonds.finished || style)
+        bool extra = style || cat.friends;
+        if (freq.done || friendWalk.done || garden.finished || bonds.finished || extra)
             out << " " << freq.done << " " << freq.shared;
-        if (friendWalk.done || garden.finished || bonds.finished || style)
+        if (friendWalk.done || garden.finished || bonds.finished || extra)
             out << " " << friendWalk.done << " " << friendWalk.automatic;
-        if (garden.finished || bonds.finished || style)
+        if (garden.finished || bonds.finished || extra)
             out << " " << garden.finished << " " << garden.distributed;
-        if (bonds.finished || style)
+        if (bonds.finished || extra)
             out << " " << bonds.finished << " " << bonds.scheduled;
-        if (style)
+        if (extra)
             out << " " << style;
+        if (cat.friends)
+            out << " " << cat.friends << " " << cat.tracked;
         out << "\n";
     }
     void read()
@@ -894,6 +950,7 @@ struct Game
         welcome = {};
         freq = {};
         friendWalk = {};
+        cat = {};
         mirror = {};
         bonds = {};
         garden = {};
@@ -978,6 +1035,9 @@ struct Game
                 if (!ownsCharm(mirror.worn[Mirror::Charm]))
                     mirror.worn[Mirror::Charm] = 0;
             }
+            unsigned knownCats, trackedCats;
+            if (in >> knownCats >> trackedCats)
+                cat.restore(knownCats, trackedCats);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -1047,6 +1107,7 @@ struct Game
         sim.walkSpeed = 0;
         pitch = .14;
         updateStreet(0);
+        updateCat(0);
     }
     void travel(int i, int event = -1)
     {
@@ -1060,6 +1121,8 @@ struct Game
         shelter.speaker = -1;
         visits.speaker = -1;
         studio.page = Studio::Closed;
+        cat.id = -1;
+        cat.page = AlleyCat::Away;
         mirror.open = false;
         workshop.open = false;
         gig.page = Busking::Closed;
@@ -1161,6 +1224,12 @@ struct Game
             bonds.speaking += dt;
         if (friendWalk.page == Companion::Meet)
             friendWalk.conversation += dt;
+        if (cat.open())
+        {
+            cat.age += dt;
+            cat.recoil = std::max(0., cat.recoil - dt);
+            cat.purr = std::max(0., cat.purr - dt);
+        }
         if (gig.advance(dt))
             write();
         if (paused || map)
@@ -1231,6 +1300,7 @@ struct Game
             else
                 home.advance(sim.walker, dt);
         }
+        updateCat(dt);
         updateStreet(dt);
         tread.step(sim, start, yaw, z, time, dt, brake, weather == 2);
         if (active)
@@ -1299,6 +1369,15 @@ struct Game
     void aim(double aspect)
     {
         V dir = at(forward(look)) * std::cos(pitch) - Up * std::sin(pitch);
+        if (cat.open())
+        {
+            auto point = cat.point();
+            auto d = Welcome::axis(cat.id);
+            Pos away = d * 1.10 + Pos{d.y, -d.x} * (cat.lateral * .53);
+            camera.view(at(point + away, city.world.elevation(point) + .49), at(away * -1., -.225), aspect,
+                        2.78);
+            return;
+        }
         if (bonds.scene())
         {
             auto p = friendWalk.point;

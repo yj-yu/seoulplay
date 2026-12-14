@@ -51,6 +51,23 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
+        if (game.cat.open())
+        {
+            switch (event.button)
+            {
+            case SDL_CONTROLLER_BUTTON_A:
+                return game.cat.page == AlleyCat::Journal ? SDLK_RETURN : SDLK_1;
+            case SDL_CONTROLLER_BUTTON_X:
+                return SDLK_2;
+            case SDL_CONTROLLER_BUTTON_Y:
+                return SDLK_3;
+            case SDL_CONTROLLER_BUTTON_B:
+            case SDL_CONTROLLER_BUTTON_START:
+                return SDLK_ESCAPE;
+            default:
+                return SDLK_UNKNOWN;
+            }
+        }
         if (game.bonds.page != Bonds::Closed)
         {
             auto page = game.bonds.page;
