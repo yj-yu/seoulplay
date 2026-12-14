@@ -3553,6 +3553,157 @@ int main(int argc, char** argv)
                 << std::endl;
         }
 
+        {
+            // Ticket zero. Walk the entire investigation using the same shortcuts as a new player.
+            g.onFoot();
+            g.visits = {};
+            g.journal = {};
+            g.shelter = {};
+            g.appeal = {};
+            g.supper = {};
+            g.stall = {};
+            g.garden = {};
+            g.home = {};
+            g.lens = {};
+            g.freq = {};
+            g.friendWalk = {};
+            g.rail = {};
+            g.bonds = {};
+            g.together = {};
+            g.album = {};
+            g.write();
+            auto& a = g.appeal;
+            restored.appeal.started = true;
+            restored.read();
+            assert(!restored.appeal.started);
+            button(SDL_CONTROLLER_BUTTON_B);
+            button(SDL_CONTROLLER_BUTTON_BACK);
+            assert(a.page == Appeal::File && !a.started);
+            press(SDLK_DOWN);
+            press(SDLK_RETURN);
+            assert(a.open() && !a.started);
+            press(SDLK_ESCAPE);
+            press(SDLK_e);
+            press(SDLK_g);
+            assert(a.page == Appeal::Statement && !a.started);
+            snap("inquiry");
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!a.open() && g.paused && g.shelter.open());
+            button(SDL_CONTROLLER_BUTTON_BACK);
+            button(SDL_CONTROLLER_BUTTON_A);
+            assert(a.active() && a.cursor == Appeal::Suan && !g.shelter.accepted);
+            restored.read();
+            assert(restored.appeal.save() == 1);
+            // Interview in reverse order. The first local conversation still belongs to the resident.
+            button(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+            for (int stop : {Appeal::Gwangsu, Appeal::Suan})
+            {
+                assert(a.page == Appeal::File && a.cursor == stop);
+                button(SDL_CONTROLLER_BUTTON_A);
+                approach(Appeal::sites[stop]);
+                press(SDLK_g);
+                assert(!a.open() && g.visits.choosing());
+                press(stop == Appeal::Gwangsu ? SDLK_2 : SDLK_1);
+                button(SDL_CONTROLLER_BUTTON_BACK);
+                assert(a.page == Appeal::Statement && a.speaker == stop);
+                press(SDLK_RETURN);
+                assert(a.knows(stop) && !g.visits.open());
+                restored.read();
+                assert(a.save() == restored.appeal.save());
+            }
+            assert(a.cursor == Appeal::Desk && a.ready());
+            press(SDLK_RETURN);
+            walkTo(0, 3.8);
+            press(SDLK_e);
+            press(SDLK_g);
+            assert(a.page == Appeal::Ledger);
+            press(SDLK_RETURN);
+            assert(a.wrong && !a.checked);
+            button(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+            button(SDL_CONTROLLER_BUTTON_A);
+            assert(a.wrong && !a.checked);
+            snap("receiptBook");
+            button(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+            press(SDLK_RETURN);
+            assert(a.checked && a.cursor == Appeal::Sora);
+            restored.read();
+            assert(restored.appeal.checked);
+            press(SDLK_RETURN);
+            press(SDLK_e);
+            press(SDLK_g);
+            auto cash = g.dispatch.balance;
+            button(SDL_CONTROLLER_BUTTON_Y);
+            assert(a.page == Appeal::Verdict && !a.ending && cash == g.dispatch.balance);
+            press(SDLK_ESCAPE);
+            press(SDLK_ESCAPE);
+            press(SDLK_u);
+            press(SDLK_g);
+            press(SDLK_UP);
+            press(SDLK_UP);
+            assert(a.cursor == Appeal::Maru);
+            press(SDLK_RETURN);
+            walkTo(-21, 10);
+            press(SDLK_e);
+            press(SDLK_g);
+            press(SDLK_RETURN);
+            assert(a.knows(Appeal::Maru) && a.page == Appeal::File);
+            const auto before = a;
+            for (int choice : {1, 2, 3})
+            {
+                a = before;
+                g.paused = true;
+                g.dispatch.balance = cash;
+                press(SDLK_RETURN);
+                press(SDLK_e);
+                press(SDLK_g);
+                assert(a.page == Appeal::Verdict);
+                button(choice == 1   ? SDL_CONTROLLER_BUTTON_A
+                       : choice == 2 ? SDL_CONTROLLER_BUTTON_X
+                                     : SDL_CONTROLLER_BUTTON_Y);
+                assert(a.ending == choice && a.page == Appeal::Receipt);
+                press(SDLK_1);
+                press(SDLK_RETURN);
+                assert(!a.open() && !g.paused && g.dispatch.balance == cash + Appeal::fee);
+                restored.read();
+                assert(restored.appeal.save() == a.save() && !restored.shelter.accepted &&
+                       !restored.appeal.open());
+                assert(restored.dispatch.balance == cash + Appeal::fee && !a.benefit(25, choice));
+                press(SDLK_e);
+                press(SDLK_g);
+                assert(a.page == Appeal::Statement &&
+                       std::string_view(a.lines(g.visits).first) == Appeal::later[0][choice - 1]);
+                press(SDLK_2);
+                press(SDLK_RETURN);
+                press(SDLK_ESCAPE);
+                assert(a.ending == choice && g.dispatch.balance == cash + Appeal::fee);
+                if (choice == 1)
+                    assert(g.greetingRange(24) == 24 && g.greetingRange(26) == 24);
+                if (choice == 2)
+                {
+                    g.supper.guest = 24;
+                    g.supper.page = Supper::Bill;
+                    g.paused = true;
+                    press(SDLK_2);
+                    assert(g.supper.shared(24) && !g.supper.passes &&
+                           g.dispatch.balance == cash + Appeal::fee);
+                    g.supper.page = Supper::Closed;
+                    g.paused = false;
+                }
+                if (choice == 3)
+                    assert(g.canInvite(24) && !g.canInvite(26));
+            }
+            Appeal invalid;
+            invalid.restore(119, g.visits);
+            assert(invalid.checked && !invalid.ending);
+            invalid.restore(127, {});
+            assert(!invalid.checked && !invalid.ending);
+            invalid.restore(255, g.visits);
+            assert(!invalid.started);
+            std::cout
+                << "Verified ticket zero, both witnesses, ledger, Maru, all three policies and old saves"
+                << std::endl;
+        }
+
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

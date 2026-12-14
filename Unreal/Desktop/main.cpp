@@ -599,7 +599,9 @@ struct Session
         }
         else if (meal.page == Supper::Bill && (code == SDLK_1 || code == SDLK_2))
         {
-            if (meal.pay(code == SDLK_1, g.dispatch.balance, g.garden.policy(meal.guest) == 2) && !capturing)
+            if (meal.pay(code == SDLK_1, g.dispatch.balance,
+                         g.garden.policy(meal.guest) == 2 || g.appeal.benefit(meal.guest, 2)) &&
+                !capturing)
                 g.write();
         }
         else if (enter)
@@ -986,6 +988,65 @@ struct Session
         }
         cursor();
     }
+    void appealKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& a = g.appeal;
+        bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER;
+        int step = code == SDLK_UP || code == SDLK_LEFT      ? -1
+                   : code == SDLK_DOWN || code == SDLK_RIGHT ? 1
+                                                             : 0;
+        if (code == SDLK_ESCAPE || (a.page == Appeal::Statement && a.ending && enter))
+            a.page = Appeal::Closed;
+        else if (a.page == Appeal::File)
+        {
+            a.cursor = (a.cursor + step + Appeal::Count) % Appeal::Count;
+            if (enter && (a.started || a.cursor == Appeal::Sora))
+            {
+                g.paused = false;
+                if (Appeal::roles[a.cursor] < 0)
+                    g.fastTravel(Appeal::sites[a.cursor]);
+                else
+                {
+                    g.onFoot();
+                    if (a.cursor == Appeal::Maru)
+                        g.startWalk(Shelter::door + Pos{-8, -4}, std::atan2(-15., 15.));
+                }
+            }
+        }
+        else if (a.page == Appeal::Receipt)
+        {
+            if (enter)
+            {
+                g.shelter.speaker = -1;
+                a.page = Appeal::Closed;
+            }
+        }
+        else
+        {
+            int previous = a.save();
+            if (a.page == Appeal::Statement && enter)
+                a.record();
+            else if (a.page == Appeal::Ledger)
+            {
+                a.row = (a.row + step + Appeal::rows) % Appeal::rows;
+                if (enter)
+                    a.match();
+            }
+            else if (a.page == Appeal::Verdict && code >= SDLK_1 && code <= SDLK_3 &&
+                     a.decide(code - SDLK_1 + 1))
+            {
+                g.dispatch.balance += Appeal::fee;
+                g.interviewAge = 0;
+            }
+            if (a.page == Appeal::File)
+                g.shelter.speaker = g.visits.speaker = -1;
+            if (a.save() != previous && !capturing)
+                g.write();
+        }
+        g.paused = a.open() || g.shelter.open() || g.visits.open();
+        cursor();
+    }
     void key(SDL_Keycode code)
     {
         auto& g = game;
@@ -1001,6 +1062,8 @@ struct Session
             qualityNotice = capturing ? 0 : 1.8;
             return;
         }
+        if (g.appeal.open())
+            return appealKey(code);
         if (g.together.open())
             return togetherKey(code);
         if (code == SDLK_l && g.canPoseTogether())
@@ -1075,6 +1138,12 @@ struct Session
             return surveyKey(code);
         if (code == SDLK_y && g.canSurvey())
             return companionKey(code);
+        if (code == SDLK_g && g.post.page == Post::Book)
+        {
+            g.post.page = Post::Closed;
+            g.appeal.file();
+            return;
+        }
         if (g.post.page != Post::Closed)
             return postKey(code);
         if (code == SDLK_u && g.walkingFree() && !g.map && !g.home.active() && !g.gig.open())
@@ -1238,6 +1307,12 @@ struct Session
                 }
             }
             cursor();
+            return;
+        }
+        if (code == SDLK_g && g.appealContact() >= 0)
+        {
+            g.appeal.meet(g.appealContact());
+            g.interviewAge = 0;
             return;
         }
         if (g.visits.open())
@@ -1737,8 +1812,43 @@ struct Session
             g.travel(site);
         g.city.radius = mode == "flight" ? 4 : 2;
         g.city.prime(g.sim.car, g.city.radius);
-        if (site >= DistrictStart &&
-            (mode == "twoshot" || mode == "five" || mode == "snap" || mode == "keepsake" || mode == "smiles"))
+        if (mode == "inquiry" || mode == "papers" || mode == "proof" || mode == "hearing" ||
+            mode == "pilot" || mode == "anonymous" || mode == "staff" || mode == "plaque")
+        {
+            g.onFoot();
+            if (mode != "inquiry" && mode != "papers")
+            {
+                auto mask = DistrictJournal::bit(24) | DistrictJournal::bit(26);
+                g.journal.collected = mask;
+                g.visits.restore(mask, 0, mask);
+                g.appeal.restore(mode == "proof" ? 15 : 31, g.visits);
+            }
+            if (mode == "proof")
+                g.startWalk(Shelter::door + Pos{0, 3.8}, 0);
+            key(SDLK_e);
+            key(SDLK_g);
+            if (mode == "proof")
+            {
+                key(SDLK_DOWN);
+                key(SDLK_DOWN);
+            }
+            if (mode == "papers")
+                key(SDLK_RETURN);
+            if (mode == "pilot" || mode == "anonymous" || mode == "staff" || mode == "plaque")
+            {
+                key(mode == "pilot" ? SDLK_1 : mode == "anonymous" ? SDLK_2 : SDLK_3);
+                if (mode == "plaque")
+                {
+                    key(SDLK_RETURN);
+                    g.startWalk(Shelter::door + Pos{-3.5, -4.5}, 0);
+                    g.pitch = -.04;
+                    g.view = 2;
+                    g.hide = true;
+                }
+            }
+        }
+        else if (site >= DistrictStart && (mode == "twoshot" || mode == "five" || mode == "snap" ||
+                                           mode == "keepsake" || mode == "smiles"))
         {
             g.onFoot();
             g.fastTravel(site);

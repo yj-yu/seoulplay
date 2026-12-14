@@ -2,7 +2,7 @@ in vec3 P,C,relativePos;in vec2 U;
 uniform int indoors,layer,captureEnv,streetPhoto,walkLights,locationPath;
 uniform vec3 walkStart,walkEnd,walkPair;
 uniform sampler2D prints,portraits;
-uniform int featured, shelterEnding, servings;
+uniform int featured, shelterEnding, appealPoster, servings;
 uniform float braking;
 uniform sampler2D normalMap;
 uniform float cycle;
@@ -124,16 +124,19 @@ void main(){
     metal*=.91+.13*tracks;
     if(weather==2)metal*=.25+.75*noise(st*4.);
  }else if(layer==6){
-    if(U.x>17.5){
-        base=pow(texture(signs,vec2((1.+fract(U.x))/3.,U.y)).rgb,vec3(2.2));
+    if(U.x>19.5){
+        float row=U.y+float(appealPoster)*896./4096.;
+        base=pow(texture(signs,vec2((3.+fract(U.x))/4.,row)).rgb,vec3(2.2));
+    }else if(U.x>17.5){
+        base=pow(texture(signs,vec2((1.+fract(U.x))/4.,U.y)).rgb,vec3(2.2));
     }else if(U.x>9.5){
         // Outdoor prints, the live placement notice, the name and weather strip.
         float row=U.y;
         if(U.x>15.5)row+=float(weather)*80./4096.;
         else if(U.x>11.5 && U.x<13.5)row+=float(shelterEnding)*448./4096.;
-        base=pow(texture(signs,vec2((2.+fract(U.x))/3.,row)).rgb,vec3(2.2));
+        base=pow(texture(signs,vec2((2.+fract(U.x))/4.,row)).rgb,vec3(2.2));
     }else if(U.x>7.5){
-        base=pow(texture(signs,vec2((U.x-7.)/3.,U.y)).rgb,vec3(2.2));
+        base=pow(texture(signs,vec2((U.x-7.)/4.,U.y)).rgb,vec3(2.2));
     }else if(U.x>5.5 && featured>=0){
         vec2 cell=vec2(featured%5,featured/5);
         vec2 uv=(cell+vec2(fract(U.x),1.-U.y))/vec2(5.,6.);
@@ -142,7 +145,7 @@ void main(){
         int panel=U.x>5.5?3:streetPhoto;
         vec2 uv=vec2((float(panel)+fract(U.x))/4.,U.y);
         base=pow(texture(prints,uv).rgb,vec3(2.2));
-    }else base=pow(texture(signs,vec2(U.x/3.,U.y)).rgb,vec3(2.2));
+    }else base=pow(texture(signs,vec2(U.x/4.,U.y)).rgb,vec3(2.2));
     metal=.1;
  }
  vec3 r=reflect(-v,n);

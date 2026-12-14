@@ -87,6 +87,7 @@ void surfacePass(const Game& g)
                          : meal.page == Supper::Welcome || meal.page == Supper::Guests ? 0
                                                                                        : 3);
     city.set("shelterEnding", g.shelter.ending);
+    city.set("appealPoster", g.appeal.ending);
     city.set("streetPhoto", g.studio.stage == 2 ? g.visits.answer(Studio::district) : 0);
     city.set("trees", 10);
     city.set("normalMap", 13);

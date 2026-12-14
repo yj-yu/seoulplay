@@ -58,6 +58,11 @@ def portraits(loft, capsule, part):
         None,
         ("side", 0, 0.96, 2, -0.001),
     ]
+    first_shelter = 9 + len(profiles)
+    profiles += [
+        ("bob", 1, 0.97, 1, 0.001),
+        ("crop", 3, 1.06, 2, 0.001),
+    ]
     for index, profile in enumerate(profiles, 9):
         if profile is None:
             continue
@@ -235,6 +240,8 @@ def portraits(loft, capsule, part):
                 capsule(color(0xD4A15B), -0.11, 0.017, 0.161, 0.009, 0.109, 0.006)
                 capsule(color(0x237669), -0.11, 0.118, 0.161, 0.013, 0.013, 0.013)
             part("Player" + str(index - first_player), pivot)
+        elif index >= first_shelter:
+            part("Shelter" + str(index - first_shelter), pivot)
         elif index >= first_client:
             part("Client" + str(index - first_client), pivot)
         else:

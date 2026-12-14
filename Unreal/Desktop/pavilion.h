@@ -226,7 +226,7 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees)
                     row, height);
     };
     display(-1.78f, 1.78f, 2.44f, 3.49f, Civic::Name, 3584, 192);
-    display(-4.27f, -2.98f, .72f, 2.91f, Civic::Print, 0, 896);
+    display(-4.27f, -2.98f, .72f, 2.91f, Civic::Audit, 0, 896);
     display(-2.89f, -1.94f, .72f, 2.38f, Civic::Print, 896, 896);
     display(2.03f, 4.54f, .85f, 2.78f, Civic::Notice, 1792, 448);
     display(2.03f, 4.54f, 2.89f, 3.28f, Civic::Forecast, 3776, 80);

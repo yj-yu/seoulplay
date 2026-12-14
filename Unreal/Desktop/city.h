@@ -24,6 +24,7 @@
 #include "boulevard.h"
 #include "airwave.h"
 #include "hotteok.h"
+#include "appeal.h"
 #include "echo.h"
 #include "PhoneHud.h"
 #include <future>
@@ -186,6 +187,15 @@ struct Game
     }
     Echo echo;
     Shelter shelter;
+    Appeal appeal;
+    int appealContact() const
+    {
+        if (!walkingFree() || map || home.active() || supper.open() || gig.open() || friendWalk.active() ||
+            post.page != Post::Closed || album.page != Album::Closed || freq.page != Frequency::Closed ||
+            lens.open())
+            return -1;
+        return appeal.contact(shelter, visits);
+    }
     Encounters visits;
     Studio studio;
     Workshop workshop;
@@ -320,7 +330,8 @@ struct Game
     bool canInvite(int who) const
     {
         auto events = memories(who);
-        return bonds.policy(who) || (events[0] && std::count(events.begin(), events.end(), true) >= 3);
+        return bonds.policy(who) || (events[0] && std::count(events.begin(), events.end(), true) >=
+                                                      (appeal.benefit(who, 3) ? 2 : 3));
     }
     bool notebookAvailable() const
     {
@@ -430,7 +441,7 @@ struct Game
         if (siteId < DistrictStart || siteId >= SiteCount || !visits.answer(siteId))
             return 0;
         return (lens.policy(siteId) == 1 || home.policy(siteId) || friendWalk.policy(siteId) == 1 ||
-                bonds.policy(siteId) == 2)
+                bonds.policy(siteId) == 2 || appeal.benefit(siteId, 1))
                    ? 24
                : supper.shared(siteId) ? 18
                                        : 12;
@@ -1064,7 +1075,9 @@ struct Game
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
-        bool exhibition = show.policy || show.total() || relay.done || stall.done;
+        // Later optional fields need placeholders for every preceding record.
+        bool tail = stall.done || appeal.started;
+        bool exhibition = show.policy || show.total() || relay.done || tail;
         bool extra = style || cat.friends || rail.done || lens.done || exhibition;
         if (freq.done || friendWalk.done || garden.finished || bonds.finished || extra)
             out << " " << freq.done << " " << freq.shared;
@@ -1084,13 +1097,15 @@ struct Game
             out << " " << lens.done << " " << lens.mapped;
         if (exhibition)
             out << " " << show.policy << " " << show.wall[0] << " " << show.wall[1] << " " << show.wall[2];
-        if (relay.done || stall.done)
+        if (relay.done || tail)
             out << " " << relay.done << " " << relay.paper;
-        if (fm.total() || stall.done)
+        if (fm.total() || tail)
             for (auto mix : fm.records)
                 out << " " << mix;
-        if (stall.done)
+        if (tail)
             out << " " << stall.done << " " << stall.reserved << " " << stall.clean;
+        if (appeal.started)
+            out << " " << appeal.save();
         out << "\n";
     }
     void read()
@@ -1101,6 +1116,7 @@ struct Game
         relay = {};
         fm = {};
         stall = {};
+        appeal = {};
         together = {};
         show = {};
         lens = {};
@@ -1216,6 +1232,9 @@ struct Game
                 unsigned shifts, booked, clean;
                 if (in >> shifts >> booked >> clean)
                     stall.restore(shifts, booked, clean);
+                int audit;
+                if (in >> audit)
+                    appeal.restore(audit, visits);
             }
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
@@ -1307,6 +1326,7 @@ struct Game
         auto& world = city.world;
         relay.stop();
         stall.page = Hotteok::Closed;
+        appeal.page = Appeal::Closed;
         together.photos.page = Album::Closed;
         fm.page = Airwave::Outside;
         show.page = Exhibition::Outside;
@@ -1433,10 +1453,10 @@ struct Game
         }
         touch.notice = std::max(0., touch.notice - dt);
         supper.tick(dt);
-        if (mirror.open || !paused || visits.open() || studioConversation() || freq.closeup() ||
-            friendWalk.pair() || bonds.scene())
+        if (mirror.open || !paused || shelter.open() || visits.open() || studioConversation() ||
+            freq.closeup() || friendWalk.pair() || bonds.scene())
             expressionTime += dt;
-        if (visits.open() || studioConversation())
+        if (shelter.open() || visits.open() || studioConversation())
             interviewAge += dt;
         else
             interviewAge = 0;
@@ -1876,6 +1896,24 @@ struct Game
             camera.view(at(target + away * distance, z + (reply ? 1.60 * size : 1.12)),
                         at(away * (-1.), reply ? -.125 : -.269), aspect,
                         reply ? std::min(3.4, distance * 1.58) / size : 2.36);
+            return;
+        }
+        if (shelter.open() && shelter.speaker != Shelter::Book)
+        {
+            auto target = shelter.point(shelter.speaker);
+            auto away = p - target;
+            double gap = away.length();
+            away = gap > .01 ? away * (1. / gap) : forward(look) * -1.;
+            double distance = 2.04;
+            for (double i = .4; i < distance; i += .2)
+                if (!city.world.clear(target + away * i, .16, true))
+                {
+                    distance = i - .16;
+                    break;
+                }
+            double scale = Encounters::scale(Shelter::seeds[shelter.speaker]);
+            camera.view(at(target + away * distance, city.world.elevation(target) + 1.60 * scale),
+                        at(away * -1., -.105), aspect, std::min(3.2, distance * 1.60) / scale);
             return;
         }
         if (shelter.open() || visits.open() || studioConversation())

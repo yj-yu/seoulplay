@@ -88,6 +88,12 @@ for (int index = radio        ? -3
     bool guitarist = !radio && !gallery && !train && witness && !travelling && !seated && !strolling &&
                      district == Busking::club;
     int role = index + 3;
+    bool hostFace = !radio && !train && !gallery && index >= -3 && index < 0 && role != Shelter::Robot;
+    // Keep the conversation camera clear even when the player stands between it and the speaker.
+    if (g.shelter.open() && g.shelter.speaker != Shelter::Book &&
+        (self || (index >= 0 && !commuter &&
+                  (g.street.people[index].point - g.shelter.point(g.shelter.speaker)).length() < 3.)))
+        continue;
     Sidewalk::Resident fixed;
     if ((g.album.page == Album::Lens || g.visits.open() || g.studioConversation()) && !witness &&
         (self || (index >= 0 && !commuter && district >= DistrictStart &&
@@ -227,9 +233,8 @@ for (int index = radio        ? -3
         if ((fixed.point - s.player()).length() > 105)
             continue;
         fixed.h = g.city.world.elevation(fixed.point);
-        constexpr unsigned style[] = {0x32583, 0x2170c, 0x11904};
-        fixed.seed = style[role];
-        fixed.clock = g.time + role;
+        fixed.seed = Shelter::seeds[role];
+        fixed.clock = g.expressionTime + role;
         fixed.yaw = role == Shelter::Robot ? 2.3 : role == Shelter::Guest ? -2.5 : 3.14;
     }
     if (posing && (self || visitor))
@@ -279,7 +284,8 @@ for (int index = radio        ? -3
             scene.set("skinTint", pigment(Mirror::Skin));
             scene.set("hairTint", pigment(Mirror::Hair));
         }
-        scene.set("portraitLight", int(posing && (self || visitor)));
+        scene.set("portraitLight",
+                  int((posing && (self || visitor)) || (hostFace && g.shelter.speaker == role)));
         scene.set("weave", self && outfit == Workshop::Quilt ? (recycled ? 2 : 1) : 0);
         scene.set("coatTint", self      ? (look[Mirror::Jacket] ? pigment(Mirror::Jacket) : coat[outfit])
                               : witness ? wardrobe[district % 12]
@@ -314,6 +320,11 @@ for (int index = radio        ? -3
     bool closeClient =
         radio || (client && ((g.request.phase == Request::Offer && g.request.speaker == r.seed) ||
                              (g.relay.modal() && g.relay.returning() && g.relay.giver.seed == r.seed)));
+    if (hostFace && g.shelter.speaker == role)
+    {
+        turnTime = g.interviewAge;
+        speaking = turnTime < 3.15;
+    }
     if (closeClient)
     {
         turnTime = radio ? g.fm.speech : g.relay.age;
@@ -397,6 +408,7 @@ for (int index = radio        ? -3
     }
     bool subject = posing && (self || visitor);
     Mat head = joint(witness        ? "Face" + std::to_string(district)
+                     : hostFace     ? (role == Shelter::Host ? "Shelter0" : "Shelter1")
                      : client       ? "Client" + std::to_string(identity)
                      : self         ? "Player" + std::to_string(look[Mirror::Cut])
                      : slim         ? "Head1"
@@ -425,7 +437,14 @@ for (int index = radio        ? -3
         if (identity == 1)
             draw("LocalCamera", torso);
     }
-    if (witness || self || client)
+    if (hostFace)
+    {
+        if (role == Shelter::Guest)
+            draw("LocalSpecs", head);
+        else
+            draw("LocalPass", torso);
+    }
+    if (witness || self || client || hostFace)
     {
         // Eyelids close briefly, except when posing for a photograph.
         double phase = std::fmod(radio         ? g.fm.age
@@ -558,6 +577,6 @@ for (int index = radio        ? -3
     }
     if (self && !shadow)
         scene.set("avatar", 0);
-    if (subject && !shadow)
+    if ((subject || hostFace) && !shadow)
         scene.set("portraitLight", 0);
 }

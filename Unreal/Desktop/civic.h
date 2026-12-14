@@ -1,6 +1,6 @@
 #pragma once
 
-// The last column of the city atlas holds the outdoor art and civic displays.
+// The final two columns of the city atlas holds the outdoor art and civic displays.
 // Inset two texels so a live notice never samples the next outcome.
 namespace Civic
 {
@@ -10,7 +10,8 @@ enum Display
     Notice = 12,
     Name = 14,
     Forecast = 16,
-    Diner = 18
+    Diner = 18,
+    Audit = 20
 };
 inline void face(Mesh& signs, Point a, Point b, Point c, Point d, Display display, int y, int height)
 {

@@ -1224,6 +1224,8 @@ struct HUD
         box(x + 10, y, 944, 3, amber);
         text(Shelter::names[q.speaker], x + 36, y + 20, 25, white);
         text(Shelter::roles[q.speaker], x + 178, y + 25, 17, cyan);
+        if (g.appealContact() >= 0)
+            text("G / VIEW    0번 대기표", x + 432, y + 24, 18, lime);
         text("한 자리의 밤    /    강남역", x + 910, y + 24, 17, amber, 1);
         auto lines = q.lines();
         text(lines.first, x + 36, y + 70, 22);
@@ -1484,8 +1486,9 @@ struct HUD
             {
                 text("온기패스 AI가 식사 시각과 동석자를 기록해 다음 식권을 추천한대요.", x + 36, y + 67, 21);
                 text("1 / A    식권 지원    0원", x + 36, y + 122, 20, lime);
-                bool donated = g.garden.policy(id) == 2;
-                text(donated                        ? "2 / X    나눔대 지원   ·   비공개 0원"
+                bool donated = g.garden.policy(id) == 2 || g.appeal.benefit(id, 2);
+                text(g.appeal.benefit(id, 2)        ? "2 / X    쉼터 지원   ·   비공개 0원"
+                     : donated                      ? "2 / X    나눔대 지원   ·   비공개 0원"
                      : g.dispatch.balance < q.price ? "2 / X    잔액 부족"
                                                     : "2 / X    현금    2,000원   ·   기록 비공개",
                      x + 436, y + 122, 20, !donated && g.dispatch.balance < q.price ? muted : lime);
@@ -1564,6 +1567,8 @@ struct HUD
                  : id == Studio::district ? "ENTER / A    옆 사진관에서 한 장 더 인화하기"
                                           : "ENTER / A    대화 마치기",
                  x + 34, y + 160, 18, lime);
+            if (g.appealContact() >= 0)
+                text("G / VIEW    0번 대기표", x + 453, y + 160, 18, amber);
             text("L / LB    인물 촬영", x + 905, y + 160, 17, cyan, 1);
         }
     }
@@ -1886,7 +1891,9 @@ struct HUD
             {
                 Pos p = q.point(i);
                 double dist = (p - g.sim.walker).length();
-                if (i != nearId && !q.marked(i))
+                if (i != nearId && !q.marked(i) &&
+                    !(g.appeal.active() && (Appeal::roles[g.appeal.next()] == i ||
+                                            (i == Shelter::Robot && !g.appeal.knows(Appeal::Maru)))))
                     continue;
                 auto& c = g.camera;
                 V d = at(p, g.city.world.elevation(p) + (i == Shelter::Book ? 1.56 : 2.2)) - c.eye;
@@ -3046,6 +3053,7 @@ struct HUD
         box(x, y, 1118, 5, tone);
         text("새벽우편", x + 31, y + 25, 37);
         text("서울    /    주민 배달 수첩", x + 224, y + 40, 17, muted);
+        text("G / VIEW    0번 대기표", x + 526, y + 38, 19, lime);
         text(print("전달 완료     %d / 3", p.total()), x + 1086, y + 33, 21, tone, 1);
         for (int i = 0; i < Post::count; i++)
         {
@@ -3467,10 +3475,11 @@ struct HUD
                  : ready ? "같이 걸어요"
                          : "산책을 열려면",
                  a, y + 425, 18, teal);
-            text(choice  ? choice == 1 ? "약속 장소에서 바로 만날 수 있어요."
-                                       : "동네에 도착하면 손을 흔들어 불러요."
-                 : ready ? "두 번에 걸쳐 8 m씩 나란히 걸어 보세요."
-                         : "첫 대답과 다른 활동 두 가지를 마치세요.",
+            text(choice                    ? choice == 1 ? "약속 장소에서 바로 만날 수 있어요."
+                                                         : "동네에 도착하면 손을 흔들어 불러요."
+                 : ready                   ? "두 번에 걸쳐 8 m씩 나란히 걸어 보세요."
+                 : g.appeal.benefit(id, 3) ? "야간 당번표   /   다른 활동 한 가지를 마치세요."
+                                           : "첫 대답과 다른 활동 두 가지를 마치세요.",
                  a, y + 461, 20, ink);
             text(choice       ? "Y    산책 다시 보기"
                  : ready      ? "마지막 약속은 한 번만 정할 수 있어요."
@@ -3726,8 +3735,153 @@ struct HUD
                  y + 143, 18, sea);
         }
     }
+    void appealView(const Game& g)
+    {
+        const auto& a = g.appeal;
+        const U paper = 0xf6eedbff, ink = 0x142f38ff, green = 0x176457ff, mint = 0xa1dfcaff,
+                clay = 0xad472aff;
+        double x = width * .5 - 532, y = height * .5 - 311;
+        if (a.page == Appeal::File || a.page == Appeal::Ledger)
+        {
+            bool book = a.page == Appeal::Ledger;
+            box(0, 0, width, height, 0x02101bc8);
+            box(x, y, 1064, 622, ink);
+            box(x, y, 1064, 5, mint);
+            text("0번 대기표", x + 35, y + 26, 35, paper);
+            text(book ? "강남역   /   수기 장부" : "서울   /   현장 수첩", x + 258, y + 42, 17, mint);
+            text("G-07     /     FRI     /     2035", x + 1028, y + 40, 18, muted, 1);
+            box(x + 24, y + 98, 618, 422, paper);
+            for (int i = 0; i < 14; i++)
+                disk({x + 642, y + 111 + i * 30}, 5, ink);
+            if (book)
+            {
+                text("접수 번호", x + 59, y + 122, 18, green);
+                text("하차 시각", x + 238, y + 122, 18, green);
+                text("표 모서리", x + 451, y + 122, 18, green);
+                for (int i = 0; i < Appeal::rows; i++)
+                {
+                    auto& r = Appeal::log[i];
+                    double t = y + 164 + i * 74;
+                    box(x + 44, t, 576, 1, 0xc8c7b6ff);
+                    if (i == a.row)
+                        box(x + 44, t, 576, 72, mint);
+                    text(print("No.   %d", r.ticket), x + 58, t + 19, 25, ink);
+                    text(print("02 : %02d", r.minute), x + 238, t + 19, 25, ink);
+                    if (r.punched)
+                        disk({x + 435, t + 36}, 9, ink);
+                    text(r.punched ? "천공" : "온전함", x + 457, t + 21, 21, ink);
+                }
+                text("청람개발    /    네 건 모두 처리 완료", x + 58, y + 472, 18, clay);
+                text("한 사람이 입실하지 못했다", x + 681, y + 119, 23, paper);
+                text("수안    /    막차에서 내린 시간", x + 681, y + 194, 17, muted);
+                text("새벽 02시 17분", x + 681, y + 226, 24, mint);
+                text("광수    /    임시 접수 표시", x + 681, y + 293, 17, muted);
+                text("모서리에 뚫린 구멍", x + 681, y + 325, 24, mint);
+                text(a.wrong ? "증언과 달라요. 다시 확인하세요." : "두 증언에 모두 맞는 표를 고르세요.",
+                     x + 681, y + 435, 18, amber);
+            }
+            else
+            {
+                for (int i = 0; i < Appeal::Count; i++)
+                {
+                    double t = y + 112 + i * 79;
+                    bool done = i == Appeal::Sora ? a.started : i == Appeal::Desk ? a.checked : a.knows(i);
+                    if (i == a.cursor)
+                        box(x + 43, t, 578, 77, mint);
+                    disk({x + 75, t + 39}, 13, done ? green : ink);
+                    if (!done)
+                        disk({x + 75, t + 39}, 9, i == a.cursor ? mint : paper);
+                    else
+                    {
+                        line({x + 68, t + 39}, {x + 73, t + 44}, 2, paper);
+                        line({x + 73, t + 44}, {x + 82, t + 33}, 2, paper);
+                    }
+                    text(Appeal::names[i], x + 105, t + 9, 22, ink);
+                    text(Appeal::places[i], x + 105, t + 43, 16, green);
+                    text(i == Appeal::Sora && a.checked ? (a.ending ? "결정 완료" : "결정하기")
+                                                        : Appeal::tasks[i],
+                         x + 594, t + 26, 18, ink, 1);
+                }
+                text(a.ending    ? "기록 완료"
+                     : a.checked ? "43번   /   입실 누락"
+                                 : "네 장의 표와 세 벌의 침구",
+                     x + 682, y + 128, 24, paper);
+                text(a.ending    ? Appeal::decisions[a.ending - 1]
+                     : a.checked ? "소라에게 새 접수 방식을 전하세요."
+                     : a.ready() ? "쉼터 안쪽에서 장부를 대조하세요."
+                     : a.started ? "두 증언은 어느 쪽부터 들어도 됩니다."
+                                 : "입구에서 소라에게 말을 걸어 보세요.",
+                     x + 682, y + 179, 18, mint);
+                box(x + 682, y + 230, 346, 1, 0x416067ff);
+                text(a.knows(Appeal::Suan) ? "수안     하차  02:17" : "수안     하차 시각 미확인", x + 682,
+                     y + 257, 18, a.knows(Appeal::Suan) ? paper : muted);
+                text(a.knows(Appeal::Gwangsu) ? "광수     모서리에 천공" : "광수     접수 표시 미확인",
+                     x + 682, y + 302, 18, a.knows(Appeal::Gwangsu) ? paper : muted);
+                text(a.knows(Appeal::Maru) ? "마루     야간 당번표 제안" : "마루     선택 증언", x + 682,
+                     y + 347, 18, a.knows(Appeal::Maru) ? paper : muted);
+                text(a.ending ? "다시 만나 그 뒤의 이야기를 들어 보세요."
+                              : "E / LB    대화 후 G / VIEW    조사",
+                     x + 682, y + 431, 18, amber);
+                text("도보 중 U / B    새벽우편에서 G / VIEW", x + 682, y + 467, 16, muted);
+            }
+            text("방향키    선택", x + 45, y + 558, 18, paper);
+            text(book                                     ? "ENTER / A    대조하기"
+                 : !a.started && a.cursor != Appeal::Sora ? "먼저 소라에게 의뢰를 받으세요."
+                                                          : "ENTER / A    근처로 이동",
+                 x + 267, y + 558, 19, mint);
+            text(book ? "ESC / B    대화로" : "ESC / B    거리로", x + 1021, y + 558, 17, muted, 1);
+            return;
+        }
+        bool decide = a.page == Appeal::Verdict, receipt = a.page == Appeal::Receipt;
+        y = height - (decide ? 407. : 264.);
+        box(x, y, 1064, height - y - 32, 0x091d26f9);
+        box(x, y, 1064, 4, mint);
+        text(Appeal::names[a.speaker], x + 33, y + 21, 25, paper);
+        text(Appeal::places[a.speaker], x + 235, y + 28, 17, muted);
+        text("0번 대기표    /    G-07", x + 1028, y + 27, 18, mint, 1);
+        if (decide)
+        {
+            text("43번은 길 안내만 받았어요. 청람개발이 숙박비를 돌려준대요. 다음 금요일엔 어떻게 할까요?",
+                 x + 34, y + 74, 21);
+            const char* keys[] = {"1 / A", "2 / X", "3 / Y"};
+            for (int i = 0; i < 3; i++)
+            {
+                double t = y + 129 + i * 63;
+                bool locked = i == 2 && !a.knows(Appeal::Maru);
+                box(x + 33, t - 8, 997, 1, 0x314956ff);
+                text(keys[i], x + 34, t + 7, 19, locked ? muted : mint);
+                text(Appeal::decisions[i], x + 124, t + 7, 19, locked ? muted : paper);
+                text(locked ? "광장 서쪽에서 마루의 증언을 먼저 기록하세요." : Appeal::costs[i], x + 342, t,
+                     16, locked ? amber : white);
+                if (!locked)
+                    text(Appeal::effect[i], x + 342, t + 25, 15, mint);
+            }
+            text("결정은 바로 저장됩니다.    /    조사비 10,000원", x + 34, y + 327, 16, amber);
+        }
+        else
+        {
+            auto l = a.lines(g.visits);
+            text(l.first, x + 34, y + 78, 21);
+            text(l.second, x + 34, y + 118, 20, a.ending ? mint : paper);
+            text(receipt      ? print("ENTER / A    거리로     +%d원    /    %s", Appeal::fee,
+                                      Appeal::decisions[a.ending - 1])
+                 : a.ending   ? "ENTER / A    대화로"
+                 : !a.started ? "ENTER / A    의뢰 받기"
+                 : a.speaker == Appeal::Sora || a.speaker == Appeal::Desk || a.knows(a.speaker)
+                     ? "ENTER / A    수첩 열기"
+                     : "ENTER / A    증언 기록",
+                 x + 34, y + 178, 18, mint);
+        }
+        text("ESC / B    대화로", x + 1028, height - 83, 17, muted, 1);
+    }
     void draw(const Game& g)
     {
+        if (g.appeal.open())
+        {
+            appealView(g);
+            flush();
+            return;
+        }
         if (g.stall.open())
         {
             griddleView(g);
@@ -4046,6 +4200,13 @@ struct HUD
                     text("I / RB    공방      L    사진첩", 203, 129, 16, cyan);
                     if (g.canPhotograph())
                         text("F6 / RT    거리 촬영", 431, 129, 16, white);
+                }
+                if (g.appeal.active())
+                {
+                    box(36, 219, 449, 39, dark, 7);
+                    text(print("0번 대기표   /   %s    ·    수첩 U / B 후 G / VIEW",
+                               Appeal::names[g.appeal.next()]),
+                         51, 229, 16, lime);
                 }
                 int route = g.post.routeFor(g.nearbyResident());
                 if (route >= 0)

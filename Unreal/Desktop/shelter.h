@@ -12,6 +12,7 @@ struct Shelter
         Book,
         Count
     };
+    static constexpr unsigned seeds[] = {0x32583, 0x2170c, 0x11904};
     static constexpr Pos door{4412, -7563};
     static constexpr Pos spawn{4412, -7570};
     static constexpr const char* names[] = {"소라", "마루 03", "재호", "수기 장부"};

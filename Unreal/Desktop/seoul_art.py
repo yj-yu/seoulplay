@@ -68,7 +68,7 @@ def river(kr, dusk):
 
 
 def civic_atlas(signs, kr):
-    atlas = Image.new("RGBA", (1536, 4096), "#112833")
+    atlas = Image.new("RGBA", (2048, 4096), "#112833")
     atlas.paste(signs)
     for i in range(2):
         atlas.paste(river(kr, i), (1024, i*896))
@@ -104,4 +104,34 @@ def civic_atlas(signs, kr):
         d.rectangle((1024, y, 1535, y+79), "#164351")
         d.text((1048, y+35), "강남역   ·   "+label, anchor="lm", font=kr(29), fill="#fbd58f")
         d.text((1512, y+35), caption, anchor="rm", font=kr(29), fill="#e1f2e9")
+    # The audit print has its own column, independent of street art and bed availability.
+    notices = [
+        ("0번 대기표", "그날 밤을 아시나요", "제보   /   입구 소라", "#ee9663"),
+        ("도착 확인 AI", "막차 승객 자동 등록", "승차 기록 보관   1년", "#92d0c7"),
+        ("익명 번호표", "주소 없이 접수 가능", "분실 시 재발급 불가", "#f0c975"),
+        ("야간 당번표", "금요일 새벽  02 — 04", "문밖까지 확인합니다", "#b4cea1"),
+    ]
+    ink, paper = "#142f38", "#f6eedb"
+    for i, (title, note, rule, color) in enumerate(notices):
+        img = Image.new("RGB", (512, 896), ink)
+        d = ImageDraw.Draw(img)
+        d.text((35, 34), "서울   /   야간 쉼터", font=kr(29), fill=paper)
+        d.text((478, 36), "2035", font=kr(26), fill=color, anchor="ra")
+        d.line((36, 97, 476, 97), paper, 2)
+        d.text((30, 123), title, font=kr(69), fill=paper)
+        d.text((35, 230), note, font=kr(36), fill=color)
+        # Overlapping punched tickets. Each policy prints a different serial.
+        d.rounded_rectangle((97, 315, 420, 648), 25, color)
+        d.rounded_rectangle((60, 353, 380, 693), 25, paper)
+        for x in (60, 380):
+            d.ellipse((x-25, 575, x+25, 625), fill=ink if x == 60 else color)
+        for x in range(96, 350, 18):
+            d.line((x, 600, x+8, 600), ink, 3)
+        d.text((220, 462), f"{i:02}", font=kr(182), anchor="mm", fill=ink, stroke_width=4)
+        for j in range(37):
+            x = 93+j*7
+            d.line((x, 633, x, 660), ink, 1+(7*j+i)%5)
+        d.line((36, 755, 476, 755), paper, 2)
+        d.text((35, 790), rule, font=kr(36), fill=paper)
+        atlas.paste(img, (1536, i*896))
     return atlas
