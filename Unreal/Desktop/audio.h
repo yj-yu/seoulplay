@@ -335,6 +335,65 @@ struct Audio
         if (device)
             SDL_CloseAudioDevice(device);
     }
+    // Four bars of electric piano over the player's 8-step loop. The portable
+    // copy contains only instruments, never the guest's spoken testimony.
+    uint64_t airSample = 0;
+    unsigned serial = 0;
+    void playAirwave(const Game& g, float* samples, int frames)
+    {
+        auto& a = g.fm;
+        int id = a.inside() ? a.id : a.listening;
+        if (id < 0 || (!a.inside() && (!g.walkingFree() || g.paused || g.map)))
+            return;
+        if (serial != a.serial)
+        {
+            serial = a.serial;
+            airSample = 0;
+        }
+        unsigned pattern = a.inside() ? a.draft : a.records[id];
+        constexpr int span = int(Airwave::period * 48000);
+        constexpr double key[] = {146.832, 164.814, 174.614, 195.998, 220., 246.942, 261.626, 293.665};
+        constexpr double harmony[] = {1., .75, .83333333, .66666667};
+        constexpr double tau = 6.283185307;
+        double gain = a.inside() ? 1. : .64;
+        for (int i = 0; i < frames; ++i, ++airSample)
+        {
+            if (g.mute)
+                continue;
+            int beat = int((airSample / span) % 32), slot = beat % 8;
+            double t = double(airSample % span) / 48000., bar = t + slot * Airwave::period;
+            double root = tau * key[id] * harmony[beat / 8];
+            double sustain = .034 * std::min(1., bar * 40.) * std::min(1., (8 * Airwave::period - bar) * 6.) *
+                             std::exp(-bar * .76);
+            double left = sustain * (sin(root * bar) + .7 * sin(root * 1.5 * bar));
+            double right = sustain * (sin(root * bar) + .5 * sin(root * 1.251 * bar + .28));
+            double amp = std::min(1., t * 540.) * std::min(1., (Airwave::period - t) * 130.);
+            if (pattern & (1u << slot))
+            {
+                double drum =
+                    .142 * amp * std::exp(-15. * t) * sin(tau * (53. * t + 1.6 * (1. - std::exp(-46. * t))));
+                left += drum;
+                right += drum;
+            }
+            if (pattern & (256u << slot))
+            {
+                double hit = .058 * amp * std::exp(-28. * t) *
+                             (sin(tau * 482 * t) + .54 * sin(tau * 1079 * t) + .22 * sin(tau * 2931 * t));
+                left += hit;
+                right += .52 * hit;
+            }
+            if (pattern & (65536u << slot))
+            {
+                double phase = root * t * (slot % 3 == 0 ? 3. : 2.);
+                double bell = .073 * amp * std::exp(-6. * t) *
+                              sin(phase + .57 * std::exp(-18. * t) * sin(phase * 3.004));
+                left += .61 * bell;
+                right += bell;
+            }
+            samples[i * 2] += gain * left;
+            samples[i * 2 + 1] += gain * right;
+        }
+    }
     void mix(const Game& g, int count, std::ostream* track = nullptr)
     {
         if (!device && !track)
@@ -385,6 +444,9 @@ struct Audio
         }
         else
             galleryClock = 0;
+        if (g.fm.inside())
+            std::fill(buf.begin(), buf.end(), 0.f);
+        playAirwave(g, buf.data(), count);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)

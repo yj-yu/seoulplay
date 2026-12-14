@@ -64,6 +64,17 @@ void main(){
         float strands=sin(U.x*101.+U.y*18.)*.06+sin(U.x*51.-U.y*14.)*.055;
         base*=hairTint*(.96+strands);
     }
+    if(witness==3){
+        vec3 key=normalize(vec3(.48,.64,.77));
+        float wrap=max(0.,.23+.77*dot(n,key));
+        vec3 fill=vec3(.29,.34,.416)+vec3(.93,.65,.43)*wrap;
+        float rim=pow(1.-max(0.,dot(n,v)),3.)*max(.0,n.x);
+        float shine=pow(max(.0,dot(normalize(v+key),n)),31.);
+        vec3 litColor=base*fill+vec3(.33,.51,.64)*rim+vec3(.06,.052,.043)*shine;
+        litColor*=.44+.56*smoothstep(0.,.65,P.z);
+        frag=vec4(litColor,1.);
+        return;
+    }
     if(witness==2){
         vec3 lamp=normalize(vec3(.48,.23,.85));
         float rim=pow(max(0.,1.-abs(dot(n,v))),3.);

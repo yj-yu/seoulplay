@@ -5,6 +5,7 @@ import struct
 from greenhouse import build_greenhouse
 from exhibition import build_gallery
 from rail import carriage
+from airwave import booth
 
 
 def build_room(file):
@@ -282,3 +283,4 @@ def build_room(file):
     build_greenhouse(face, box, pot, finish)
     build_gallery(face, box, pot, finish)
     carriage(face, box, pot, finish)
+    booth(face, box, pot, finish)

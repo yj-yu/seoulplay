@@ -3122,6 +3122,126 @@ int main(int argc, char** argv)
             std::cout
                 << "Verified 25 reversible pavement routes, 8 clients, 16 outcomes, repeat prevention, gamepad, driving and Alpha 33 migration"
                 << std::endl;
+            // Start from an Alpha 34 profile. Unlock one side of each interview
+            // in each pass and make a different arrangement for every guest.
+            auto& fm = g.fm;
+            g.onFoot();
+            assert(!fm.enter(relay, 2, 0., 0.));
+            auto walkTo = [&](Pos point) {
+                for (int i = 0; i < 200 && (point - fm.feet).length() > .05; ++i)
+                {
+                    auto d = point - fm.feet;
+                    g.tick({1., 0, std::atan2(d.x, d.y)}, 0., 1. / 60.);
+                    assert(Airwave::clear(fm.feet));
+                }
+                assert((point - fm.feet).length() < .06);
+            };
+            for (bool local : {false, true})
+            {
+                fm = {};
+                relay.restore(255, local ? 255 : 0);
+                g.write();
+                restored.read();
+                assert(restored.relay.done == 255 && restored.fm.total() == 0);
+                auto before = g.dispatch.balance;
+                for (int k = 0; k < 8; k++)
+                {
+                    offer(k);
+                    auto street = g.sim.walker;
+                    press(SDLK_TAB);
+                    assert(relay.ledger && fm.id == k);
+                    button(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+                    assert(fm.id == (k + 1) % 8);
+                    press(SDLK_UP);
+                    button(SDL_CONTROLLER_BUTTON_X);
+                    assert(fm.page == Airwave::Floor && fm.id == k && !g.walkingFree() && !g.paused);
+                    assert(Request::identity(fm.seed) == k);
+                    if (k == 2)
+                        snap("radioFloor");
+                    walkTo({-1.64, -.52});
+                    button(SDL_CONTROLLER_BUTTON_A);
+                    assert(fm.page == Airwave::Interview && g.paused);
+                    if (k == 2)
+                        snap(local ? "paperGuest" : "autoGuest");
+                    press(SDLK_RETURN);
+                    assert(fm.briefed);
+                    walkTo({1.38, -.52});
+                    press(SDLK_e);
+                    assert(fm.page == Airwave::Edit);
+                    press(SDLK_RETURN);
+                    assert(!fm.ready() && fm.page == Airwave::Edit);
+                    unsigned mask = Airwave::required(k) | (1u << ((k + 4) % 8));
+                    for (int i = 0; i < 3; i++)
+                    {
+                        for (int j = 0; j < 8; j++)
+                        {
+                            if (mask & (1u << (8 * i + j)))
+                                button(SDL_CONTROLLER_BUTTON_X);
+                            button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+                        }
+                        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+                    }
+                    assert(fm.ready() && fm.draft == mask);
+                    if (!k)
+                        snap("radioEdit");
+                    press(SDLK_RETURN);
+                    assert(fm.page == Airwave::Consent);
+                    button(SDL_CONTROLLER_BUTTON_B);
+                    assert(fm.page == Airwave::Edit && !fm.recorded());
+                    button(SDL_CONTROLLER_BUTTON_A);
+                    button(local ? SDL_CONTROLLER_BUTTON_X : SDL_CONTROLLER_BUTTON_A);
+                    assert(fm.page == Airwave::Encore && !fm.publish(local) && fm.total() == k + 1);
+                    assert(fm.records[k] == (mask | (local ? Airwave::local : 0)));
+                    restored.read();
+                    assert(restored.fm.records == fm.records && restored.relay.paper == relay.paper &&
+                           restored.show.wall == photos);
+                    assert(restored.dispatch.balance == before + Airwave::fee * (k + 1));
+                    button(SDL_CONTROLLER_BUTTON_A);
+                    press(SDLK_ESCAPE);
+                    assert(!fm.inside() && !g.paused && (g.sim.walker - street).length() < .001);
+                }
+                offer(2);
+                press(SDLK_TAB);
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                assert(fm.listening == 2 && bool(fm.transcript(relay)) == !local);
+                press(SDLK_SPACE);
+                walkTo({-1.64, -.52});
+                press(SDLK_e);
+                assert(fm.page == Airwave::Encore && g.dispatch.balance == before + 8 * Airwave::fee);
+                press(SDLK_ESCAPE);
+                press(SDLK_ESCAPE);
+                assert(!fm.inside() && g.walkingFree());
+                Audio audio;
+                float mix[4800]{};
+                g.mute = true;
+                audio.playAirwave(g, mix, 2400);
+                for (float s : mix)
+                    assert(s == 0.);
+                g.mute = false;
+                audio.playAirwave(g, mix, 2400);
+                double peak = 0, stereo = 0;
+                for (int i = 0; i < 4800; i += 2)
+                {
+                    peak = std::max(peak, std::abs(double(mix[i])));
+                    stereo += std::abs(mix[i] - mix[i + 1]);
+                }
+                assert(peak > .001 && peak < 1. && stereo > .01);
+                offer(2);
+                press(SDLK_TAB);
+                press(SDLK_r);
+                assert(fm.listening == -1);
+                press(SDLK_ESCAPE);
+                press(SDLK_ESCAPE);
+            }
+            auto malformed = fm.records;
+            malformed[0] = ~0u;
+            malformed[1] = Airwave::local;
+            relay.restore(3, 0);
+            fm.restore(relay, malformed);
+            assert(!fm.total());
+            std::cout
+                << "Verified eight studio guests, 16 broadcasts, beat grid, stereo replay, collisions, ledger, fee and Alpha 34 saves"
+                << std::endl;
         }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();

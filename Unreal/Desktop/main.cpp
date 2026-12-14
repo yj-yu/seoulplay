@@ -100,6 +100,74 @@ struct Session
             game.weather = 3;
         cursor();
     }
+    void studioVisit(int id)
+    {
+        auto& g = game;
+        if (!g.fm.enter(g.relay, id, g.look, g.pitch))
+            return;
+        g.relay.stop();
+        g.request = {};
+        g.paused = false;
+        g.look = 0;
+        g.pitch = .10;
+        cursor();
+    }
+    void studioKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& a = g.fm;
+        bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER || code == SDLK_e;
+        if (code == SDLK_n)
+            g.mute = !g.mute;
+        else if (code == SDLK_ESCAPE)
+        {
+            if (a.page == Airwave::Floor)
+            {
+                a.page = Airwave::Outside;
+                g.look = a.yaw;
+                g.pitch = a.pitch;
+                g.hold = 1.45;
+                ++a.serial;
+            }
+            else
+                a.page = a.page == Airwave::Consent ? Airwave::Edit : Airwave::Floor;
+        }
+        else if (a.page == Airwave::Floor && enter)
+            a.interact();
+        else if (a.page == Airwave::Interview && enter)
+        {
+            a.briefed = true;
+            a.page = Airwave::Floor;
+            g.look = 0;
+            g.pitch = .13;
+        }
+        else if (a.page == Airwave::Edit)
+        {
+            if (code == SDLK_LEFT || code == SDLK_RIGHT)
+                a.col = (a.col + (code == SDLK_LEFT ? 7 : 1)) % 8;
+            if (code == SDLK_UP || code == SDLK_DOWN)
+                a.row = (a.row + (code == SDLK_UP ? 2 : 1)) % 3;
+            if (code == SDLK_SPACE)
+                a.draft ^= 1u << (a.row * 8 + a.col);
+            if (enter && a.ready())
+            {
+                a.page = Airwave::Consent;
+                a.speech = 0;
+            }
+        }
+        else if (a.page == Airwave::Consent && (code == SDLK_1 || code == SDLK_2))
+        {
+            if (a.publish(code == SDLK_2))
+            {
+                g.dispatch.balance += Airwave::fee;
+                g.write();
+            }
+        }
+        else if (a.page == Airwave::Encore && enter)
+            a.page = Airwave::Floor;
+        g.paused = a.inside() && a.page != Airwave::Floor;
+        cursor();
+    }
     void relayKey(SDL_Keycode code)
     {
         auto& g = game;
@@ -107,6 +175,8 @@ struct Session
         bool enter = code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER;
         if (r.page == Relay::Result)
         {
+            if (code == SDLK_SPACE)
+                return studioVisit(r.kind);
             if (enter || code == SDLK_ESCAPE)
             {
                 r.stop();
@@ -806,6 +876,8 @@ struct Session
             qualityNotice = capturing ? 0 : 1.8;
             return;
         }
+        if (g.fm.inside())
+            return studioKey(code);
         if (g.relay.active() && (g.relay.modal() || g.paused ||
                                  (code != SDLK_c && code != SDLK_n && code != SDLK_t && code != SDLK_h)))
             return relayKey(code);
@@ -1080,9 +1152,23 @@ struct Session
         if (g.request.phase == Request::Offer)
         {
             if (code == SDLK_TAB)
+            {
                 g.relay.ledger = !g.relay.ledger;
+                g.fm.id = g.relay.kind;
+            }
             else if (g.relay.ledger)
             {
+                auto& a = g.fm;
+                if (code == SDLK_UP || code == SDLK_DOWN)
+                    a.id = (a.id + (code == SDLK_UP ? 7 : 1)) % 8;
+                if (code == SDLK_SPACE)
+                    return studioVisit(a.id);
+                if (code == SDLK_r && a.recorded())
+                {
+                    a.listening = a.listening == a.id ? -1 : a.id;
+                    a.subtitle = a.listening < 0 ? 0 : 9.;
+                    ++a.serial;
+                }
                 if (code == SDLK_RETURN || code == SDLK_KP_ENTER || code == SDLK_ESCAPE)
                     g.relay.ledger = false;
             }
@@ -1365,8 +1451,9 @@ struct Session
                 break;
             case SDL_WINDOWEVENT:
                 if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED &&
-                    (game.show.page == Exhibition::Floor || game.room.page == Room::Floor ||
-                     game.garden.page == Greenhouse::Aisle || game.rail.page == Rail::Aisle))
+                    (game.fm.page == Airwave::Floor || game.show.page == Exhibition::Floor ||
+                     game.room.page == Room::Floor || game.garden.page == Greenhouse::Aisle ||
+                     game.rail.page == Rail::Aisle))
                 {
                     game.paused = false;
                     cursor();
@@ -1507,6 +1594,48 @@ struct Session
             g.travel(site);
         g.city.radius = mode == "flight" ? 4 : 2;
         g.city.prime(g.sim.car, g.city.radius);
+        if (mode == "studioFM" || mode == "onAir" || mode == "editFM" || mode == "contractFM" ||
+            mode == "encoreFM")
+        {
+            g.onFoot();
+            auto& a = g.fm;
+            g.relay.restore(4, 4);
+            for (auto& person : g.street.people)
+                if (Request::identity(person.seed) == 2)
+                {
+                    g.relay.kind = 2;
+                    g.relay.giver = person;
+                    break;
+                }
+            studioVisit(2);
+            if (mode != "studioFM")
+            {
+                a.feet = {-1.64, -.5};
+                key(SDLK_e);
+                if (mode != "onAir")
+                {
+                    key(SDLK_RETURN);
+                    a.feet = {1.38, -.61};
+                    key(SDLK_e);
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        for (int j = 0; j < 8; ++j)
+                        {
+                            if ((Airwave::required(2) | 0x48a210) & (1u << (i * 8 + j)))
+                                key(SDLK_SPACE);
+                            key(SDLK_RIGHT);
+                        }
+                        key(SDLK_DOWN);
+                    }
+                    if (mode != "editFM")
+                    {
+                        key(SDLK_RETURN);
+                        if (mode == "encoreFM")
+                            key(SDLK_1);
+                    }
+                }
+            }
+        }
         if (mode == "client" || mode == "streetOffer" || mode == "relay" || mode == "locker" ||
             mode == "signed" || mode == "deliveryAI" || mode == "deliveryPaper")
         {

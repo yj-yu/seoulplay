@@ -22,7 +22,7 @@
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "boulevard.h"
-#include "relay.h"
+#include "airwave.h"
 #include "echo.h"
 #include "PhoneHud.h"
 #include <future>
@@ -176,6 +176,7 @@ struct Game
     std::vector<Sidewalk::Resident> crossing;
     Request request;
     Relay relay;
+    Airwave fm;
     Echo echo;
     Shelter shelter;
     Encounters visits;
@@ -596,9 +597,9 @@ struct Game
     }
     bool walkingFree() const
     {
-        return !relay.active() && !show.inside() && !rail.inside() && !garden.inside() && !room.inside() &&
-               !sim.driving && !flying && !race.active && !dispatch.active && !dispatch.directions.live() &&
-               request.phase == Request::Idle;
+        return !fm.inside() && !relay.active() && !show.inside() && !rail.inside() && !garden.inside() &&
+               !room.inside() && !sim.driving && !flying && !race.active && !dispatch.active &&
+               !dispatch.directions.live() && request.phase == Request::Idle;
     }
     int nearbyResident() const
     {
@@ -1060,6 +1061,9 @@ struct Game
             out << " " << show.policy << " " << show.wall[0] << " " << show.wall[1] << " " << show.wall[2];
         if (relay.done)
             out << " " << relay.done << " " << relay.paper;
+        if (relay.done && fm.total())
+            for (auto mix : fm.records)
+                out << " " << mix;
         out << "\n";
     }
     void read()
@@ -1068,6 +1072,7 @@ struct Game
         freq = {};
         friendWalk = {};
         relay = {};
+        fm = {};
         show = {};
         lens = {};
         rail = {};
@@ -1171,7 +1176,14 @@ struct Game
                 show.restore(curation, prints);
             unsigned served, byHand;
             if (in >> served >> byHand)
+            {
                 relay.restore(served, byHand);
+                std::array<unsigned, 8> saved{};
+                for (auto& mix : saved)
+                    if (!(in >> mix))
+                        break;
+                fm.restore(relay, saved);
+            }
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -1261,6 +1273,7 @@ struct Game
     {
         auto& world = city.world;
         relay.stop();
+        fm.page = Airwave::Outside;
         show.page = Exhibition::Outside;
         lens.page = StreetLens::Closed;
         journal.cancel();
@@ -1387,6 +1400,16 @@ struct Game
             friendWalk.conversation += dt;
         if ((relay.active() && (!paused || relay.modal())) || request.phase == Request::Offer)
             relay.age += dt;
+        if (fm.subtitle > 0 && canPhotograph())
+            fm.subtitle = std::max(0., fm.subtitle - dt);
+        if (fm.inside())
+        {
+            fm.age += dt;
+            fm.speech += dt;
+            if (!paused && fm.page == Airwave::Floor)
+                fm.step(c, dt);
+            return;
+        }
         if (show.inside())
         {
             if (!paused || show.page != Exhibition::Floor)
@@ -1601,6 +1624,16 @@ struct Game
             Pos target = freq.robot(), away = freq.approach();
             double z = city.world.elevation(target);
             camera.view(at(target + away * 1.96, z + 1.41), at(away * (-1.), -.215), aspect, 3.05);
+            return;
+        }
+        if (fm.inside())
+        {
+            if (fm.page == Airwave::Floor)
+                camera.view(at(fm.feet, 1.59), dir, aspect, 1.43);
+            else if (fm.page == Airwave::Edit)
+                camera.view(at({1.38, -.82}, 1.91), {0, -1., -.55}, aspect, 1.6);
+            else
+                camera.view(at({-1.48, -.61}, 1.58), {-.08, -1., -.11}, aspect, 2.6);
             return;
         }
         if (show.inside())

@@ -62,6 +62,8 @@ with TemporaryDirectory() as work:
     # Same animal, camera and scene, with and without the new collar.
     assert display_patch("catCare", 370, 490) != display_patch("catTagged", 370, 490)
     assert display_patch("beforePath", 470, 625) != display_patch("afterPath", 470, 625)
+    # Same guest, different previous receipts. Only compare the conversation text.
+    assert display_patch("paperGuest", 565, 620) != display_patch("autoGuest", 565, 620)
     photos = sorted((Path(work) / "SeoulPlay/SeoulPlay/StreetPhotos").glob("*/Seoul.bmp"))
     assert len(photos) == 29
     assert all(p.stat().st_size == 54+1280*720*3 for p in photos)

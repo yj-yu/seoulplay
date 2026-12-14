@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 from exhibition import signage
+from airwave import air_sign
 from prints import print_roll
 from avenue import avenue
 from seoul_art import civic_atlas
@@ -113,6 +114,7 @@ for i, station in enumerate(stations):
     draw.text((131, y + 83), station, font=kr(54), anchor="lm", fill="white")
     draw.text((466, y + 67), "→", font=kr(61), anchor="mm", fill="#ffbe65")
 save(signage(kr), "gallery")
+save(air_sign(kr), "airwave")
 save(rail, "rail")
 save(print_roll(), "prints")
 en = ImageFont.truetype(

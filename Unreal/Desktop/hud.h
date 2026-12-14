@@ -1921,8 +1921,101 @@ struct HUD
                  mid, height - 69, 19, nearId >= 0 || g.canSpeak(id) || g.atTable() ? lime : cyan, .5);
         }
     }
-    void relayLedger(const Relay& r)
+    void radioView(const Game& g)
     {
+        const auto& a = g.fm;
+        const auto& ep = Airwave::shows[a.id];
+        const auto who = Request::notes[a.id].from;
+        constexpr U deep = 0x0b1c24f6, sea = 0x89e7d1ff, cream = 0xffecd3ff, flame = 0xffa560ff;
+        double mid = width * .5;
+        if (a.page == Airwave::Floor)
+        {
+            box(32, 30, 380, 98, deep, 8);
+            box(32, 30, 4, 98, flame);
+            text(print("새벽주파수   /   %02d   %s", a.id + 1, ep.title), 53, 46, 20, cream);
+            text(print("%s     ·     녹음  %d / 8", who, a.total()), 53, 89, 16, sea);
+            box(width - 246, 30, 214, 48, deep, 7);
+            text("ESC / B    거리로", width - 139, 43, 17, white, .5);
+            bool action = a.nearGuest() || (a.nearDesk() && a.briefed);
+            box(mid - 324, height - 94, 648, 57, deep, 7);
+            text(action         ? a.recorded()    ? "E / A    방송 후 소식 듣기"
+                                  : a.nearGuest() ? "E / A    사연 듣기"
+                                                  : "E / A    리듬 편집"
+                 : a.recorded() ? "내가 만든 곡 재생 중    ·    마이크로 다가가세요"
+                 : a.briefed    ? "오른쪽 믹싱 콘솔로 걸어가세요"
+                                : "왼쪽 마이크 앞의 손님에게 다가가세요",
+                 mid, height - 77, 19, action ? sea : cream, .5);
+            return;
+        }
+        if (a.page == Airwave::Edit)
+        {
+            double x = mid - 434, y = height - 376;
+            box(x, y, 868, 340, deep, 12);
+            text(print("새벽주파수    /    %s", ep.title), x + 30, y + 22, 22, cream);
+            text(g.mute ? "N    소리 켜기" : "96 BPM   /   8 STEP", x + 835, y + 25, 17, sea, 1);
+            constexpr const char* instruments[] = {"큰북", "나무", "종"};
+            constexpr U colours[] = {flame, sea, 0xb2b5ffff};
+            unsigned needs = Airwave::required(a.id);
+            for (int j = 0; j < 8; ++j)
+            {
+                double l = x + 137 + j * 87;
+                bool beat = int(a.age / Airwave::period) % 8 == j;
+                text(print("%d", j + 1), l + 39, y + 67, 15, beat ? flame : muted, .5);
+                box(l, y + 89, 77, 3, beat ? flame : 0x28424bff);
+                for (int i = 0; i < 3; ++i)
+                {
+                    double top = y + 103 + i * 51;
+                    if (!j)
+                        text(instruments[i], x + 33, top + 10, 18, colours[i]);
+                    unsigned bit = 1u << (8 * i + j);
+                    if (i == a.row && j == a.col)
+                        box(l - 3, top - 3, 83, 47, white, 6);
+                    box(l, top, 77, 41, (a.draft & bit) ? colours[i] : 0x263c47ff, 4);
+                    if (needs & bit)
+                        box(l + 30, top + 12, 17, 17, a.draft & bit ? deep : flame, 8);
+                }
+            }
+            text(print("주황색 점 세 곳을 켜세요    %d / 3    ·    나머지는 자유롭게",
+                       std::popcount(needs & a.draft)),
+                 x + 31, y + 266, 16, cream);
+            text("방향키    이동     SPACE / X    켜기 · 끄기     ESC / B    일어서기", x + 31, y + 305, 16,
+                 muted);
+            text(a.ready() ? "ENTER / A    녹음 완료" : "편집 중", x + 834, y + 299, 18,
+                 a.ready() ? sea : muted, 1);
+            return;
+        }
+        double x = mid - 515, y = height - 232;
+        box(x, y, 1030, 199, deep, 9);
+        box(x + 8, y, 1014, 3, flame);
+        bool review = a.page == Airwave::Encore, consent = a.page == Airwave::Consent;
+        text(who, x + 34, y + 22, 21, sea);
+        text(print("%s   /   %s", ep.title,
+                   review    ? (a.records[a.id] & Airwave::local ? "현장 청취" : "AI 자막 송출")
+                   : consent ? "동의 범위"
+                             : "그날 이후"),
+             x + 994, y + 24, 18, flame, 1);
+        text(review    ? (a.records[a.id] & Airwave::local ? ep.room : ep.caption)
+             : consent ? "AI 자막으로 내보내면 검색 기록이 남아요. 여기서만 들으면 못 오는 분들이 있고요."
+                       : (g.relay.paper & (1u << a.id) ? ep.privateSlip : ep.linked),
+             x + 34, y + 73, 21, white);
+        if (consent)
+        {
+            text("1 / A    AI 자막 송출       2 / X    현장 청취만       ESC / B    다시 편집", x + 34,
+                 y + 143, 18, sea);
+            text("제작비  9,000원   ·   한 번만 선택", x + 994, y + 145, 16, flame, 1);
+        }
+        else
+        {
+            text(review ? "인계 장부에서 반주를 다시 들을 수 있습니다."
+                        : "이 사연에 어울리는 반주를 만들어 주세요.",
+                 x + 34, y + 143, 17, muted);
+            text(review ? "ENTER / A    일어서기" : "ENTER / A    믹싱 콘솔로", x + 994, y + 142, 18, sea, 1);
+        }
+    }
+    void relayLedger(const Game& g)
+    {
+        auto& r = g.relay;
+        auto& a = g.fm;
         constexpr U paper = 0xf4eedfff, ink = 0x1b333aff, secondary = 0x42616aff, sienna = 0xa34420ff,
                     jade = 0x00635aff;
         double x = width * .5 - 535, y = (height - 612) * .5;
@@ -1941,11 +2034,14 @@ struct HUD
             auto& note = Request::notes[i];
             bool seen = r.known(i), manual = r.paper & (1u << i);
             U accent = seen ? (manual ? sienna : jade) : secondary;
-            if (i == r.kind)
+            if (i == a.id)
                 box(x + 10, top, 1050, 55, 0xffe2b3ff);
             text(print("%02d", i + 1), x + 27, top + 17, 17, accent);
             text(note.title, x + 72, top + 6, 18, ink);
             text(note.from, x + 72, top + 31, 14, secondary);
+            if (a.records[i])
+                text(a.listening == i ? "재생" : (a.records[i] & Airwave::local ? "현장" : "송출"), x + 286,
+                     top + 30, 14, jade, 1);
             box(x + 305, top + 12, 89, 31, seen ? accent : 0xd8d7caff, 4);
             text(!seen    ? "미접수"
                  : manual ? "종이표"
@@ -1954,8 +2050,12 @@ struct HUD
             text(seen ? r.reply(i) : note.line, x + 417, top + 17, 16, seen ? ink : secondary);
             box(x + 23, top + 55, 1024, 1, 0xc8c9beff);
         }
-        text("평상복 배낭에 접수 방식에 따라 청록색 또는 주황색 핀이 달립니다.", x + 28, y + 572, 16,
-             secondary);
+        text(!r.known(a.id) ? "위아래로 선택   ·   도보 의뢰를 마치면 새벽주파수에 초대됩니다."
+             : a.recorded() ? (a.listening == a.id
+                                   ? "위아래로 선택     SPACE / X   방송실     R / LB   반주 끄기"
+                                   : "위아래로 선택     SPACE / X   방송실     R / LB   산책하며 반주 듣기")
+                            : "위아래로 선택     SPACE / X   새벽주파수 방송실로",
+             x + 28, y + 572, 16, ink);
         text("ESC / B    의뢰로 돌아가기", x + 1040, y + 572, 16, ink, 1);
     }
     void relayGuide(const Game& g)
@@ -1979,6 +2079,7 @@ struct HUD
                 text(print("%s    +%d원", r.returning() ? "종이표 회신" : "AI 자동 접수",
                            Relay::fee(r.returning())),
                      x + 32, y + 130, 19, honey);
+                text("SPACE / X    방송실 초대", x + 481, y + 130, 18, mint, .5);
                 text("ENTER / A    마치기", x + 930, y + 130, 18, white, 1);
             }
             else
@@ -3416,6 +3517,12 @@ struct HUD
     }
     void draw(const Game& g)
     {
+        if (g.fm.inside())
+        {
+            radioView(g);
+            flush();
+            return;
+        }
         if (g.relay.active())
         {
             relayGuide(g);
@@ -3576,7 +3683,7 @@ struct HUD
             auto& task = g.relay;
             if (task.ledger)
             {
-                relayLedger(task);
+                relayLedger(g);
                 flush();
                 return;
             }
@@ -3707,11 +3814,21 @@ struct HUD
             foot(g);
             if (g.walkingFree() && !g.home.active())
             {
-                box(36, 119, g.canPhotograph() ? 533 : 382, 39, dark, 7);
-                text("U / B    새벽우편", 51, 129, 16, amber);
-                text("I / RB    공방      L    사진첩", 203, 129, 16, cyan);
-                if (g.canPhotograph())
-                    text("F6 / RT    거리 촬영", 431, 129, 16, white);
+                if (g.fm.subtitle > 0 && g.fm.listening >= 0 && g.canPhotograph())
+                {
+                    auto words = g.fm.transcript(g.relay);
+                    box(36, 119, words ? 800 : 534, 39, dark, 7);
+                    text(words ? "FM   /   AI 자막" : "FM   /   반주", 51, 129, 16, amber);
+                    text(words ? words : Airwave::shows[g.fm.listening].title, 179, 129, 16, white);
+                }
+                else
+                {
+                    box(36, 119, g.canPhotograph() ? 533 : 382, 39, dark, 7);
+                    text("U / B    새벽우편", 51, 129, 16, amber);
+                    text("I / RB    공방      L    사진첩", 203, 129, 16, cyan);
+                    if (g.canPhotograph())
+                        text("F6 / RT    거리 촬영", 431, 129, 16, white);
+                }
                 int route = g.post.routeFor(g.nearbyResident());
                 if (route >= 0)
                 {

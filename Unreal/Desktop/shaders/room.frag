@@ -293,9 +293,67 @@ vec3 salon(vec3 n,vec3 v){
     if(code==32)lit+=vec3(.42,.31,.18)*(.19+pow(1.-abs(dot(n,v)),3.));
     return lit;
 }
+// Warm pools under the microphone and console, with cooler light through glass.
+uniform int booth;
+vec3 soundRoom(vec3 n,vec3 v){
+    if(code==43)return embankment(-v);
+    if(code==44)return 1.45*pow(texture(railMap,vec2(U.x,1.-U.y)).rgb,vec3(2.2));
+    if(code==47){
+        float r=length(U-.5);
+        if(r>.463)return vec3(.071,.069,.066);
+        if(r<.135)return vec3(.83,.24,.067)*smoothstep(.018,.021,r);
+        return vec3(.042,.054,.07)+vec3(.015)*sin(520.*r)+.29*pow(abs(normalize(U-.5).x),11.);
+    }
+    if(code==45){
+        float r=length(U-.5);
+        return vec3(.017,.026,.035)+vec3(.4,.21,.08)*(1.-smoothstep(.31,.42,r))+
+               vec3(.017,.015,.01)*cos(r*100.)-vec3(.32,.17,.067)*(1.-smoothstep(.14,.19,r));
+    }
+    if(code==46){
+        vec2 q=U*vec2(16.,12.);
+        float col=floor(q.x), stepIndex=mod(floor(time*3.2),8.);
+        int k=int(col*.5);
+        int rings=((selected>>k)&1)+((selected>>(8+k))&1)+((selected>>(16+k))&1);
+        float peak=1.+float(rings)*2.4+1.45*(1.+sin(5.2*time+col*.67));
+        vec3 tint=float(k)==stepIndex?vec3(1.,.35,.09):vec3(.04,.59,.52);
+        return vec3(.008,.024,.036)+tint*float(fract(q.x)<.73&&fract(q.y)<.74&&q.y<peak);
+    }
+    if(code>=50)return pow(C,vec3(2.2))*(((hung>>(code-50))&1)==1?1.4:.057);
+    if(code==2)return pow(C,vec3(2.2))*3.05;
+    vec3 paint=pow(C,vec3(2.2));
+    vec2 p=abs(n.z)>.6?P.xy:abs(n.x)>.6?P.yz:P.xz;
+    if(code==1||code==40){
+        paint*=.7+.52*noise(p*vec2(3.5,128.)+noise(p*4.));
+        if(code==40){
+            vec2 plank=vec2(p.x*.67+hash(vec2(floor(p.y*6.),3.)),p.y*6.);
+            paint*=.8+.2*hash(floor(plank));
+            if(fract(plank.x)<.003||fract(plank.y)<.018)paint*=.47;
+        }
+    }
+    if(code==41)paint*=.81+.32*noise(p*98.);
+    float warmth=bulb(n,vec3(-1.64,.29,2.68))+bulb(n,vec3(1.38,.29,2.68));
+    float window=smoothstep(.4,4.,P.x)*(weather==3?.14:.56);
+    vec3 light=vec3(.25,.29,.35)+vec3(.74,.88,1.)*window+vec3(2.8,1.72,1.02)*warmth;
+    float ao=.61+.39*smoothstep(.0,.51,P.z);
+    if(P.z<.07){
+        vec2 edge=max(abs(P.xy-vec2(1.38,.62))-vec2(1.06,.3),vec2(0.));
+        ao*=1.-.65*exp(-dot(edge,edge)*6.);
+        ao*=1.-.72*exp(-dot(P.xy-vec2(-1.64,1.28),P.xy-vec2(-1.64,1.28))*7.);
+    }
+    if(code==40){
+        vec2 rug=max(abs(P.xy-vec2(-1.56,.94))-vec2(1.23,1.075),vec2(0.));
+        ao*=1.-.44*exp(-dot(rug,rug)*340.);
+        ao*=.52+.48*smoothstep(0.,.5,4.-abs(P.x));
+        ao*=1.-.44*exp(-10.*pow(abs(abs(P.x-1.38)-1.14),2.)-8.*pow(abs(P.y-.62),2.));
+    }
+    if(P.y>2.7)ao*=.51+.49*smoothstep(0.,.24,abs(P.z-2.38));
+    vec3 spec=vec3(1.,.76,.41)*pow(max(.0,reflect(-v,n).z),15.)*(code==42?.65:.017);
+    return (paint*light+spec)*ao;
+}
 void main(){
     vec3 v=normalize(eye-P),n=normalize(N);
     if(dot(v,n)<0.)n=-n;
+    if(booth!=0){frag=vec4(soundRoom(n,v),1.);return;}
     if(gallery!=0){frag=vec4(salon(n,v),1.);return;}
     if(train!=0){frag=vec4(cabin(n,v),1.);return;}
     if(garden!=0){frag=vec4(greenhouse(n,v),1.);return;}

@@ -63,6 +63,29 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
+        if (game.fm.inside())
+        {
+            switch (event.button)
+            {
+            case SDL_CONTROLLER_BUTTON_A:
+                return game.fm.page == Airwave::Consent ? SDLK_1 : SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_X:
+                return game.fm.page == Airwave::Consent ? SDLK_2 : SDLK_SPACE;
+            case SDL_CONTROLLER_BUTTON_B:
+            case SDL_CONTROLLER_BUTTON_START:
+                return SDLK_ESCAPE;
+            case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+                return SDLK_LEFT;
+            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+                return SDLK_RIGHT;
+            case SDL_CONTROLLER_BUTTON_DPAD_UP:
+                return SDLK_UP;
+            case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+                return SDLK_DOWN;
+            default:
+                return SDLK_UNKNOWN;
+            }
+        }
         if (game.relay.active())
         {
             if (event.button == SDL_CONTROLLER_BUTTON_START)
@@ -74,7 +97,7 @@ struct Pad
             if (event.button == SDL_CONTROLLER_BUTTON_A && game.relay.modal())
                 return game.relay.page == Relay::Decide ? SDLK_1 : SDLK_RETURN;
             if (event.button == SDL_CONTROLLER_BUTTON_X)
-                return SDLK_2;
+                return game.relay.page == Relay::Result ? SDLK_SPACE : SDLK_2;
             if (event.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
                 return SDLK_c;
             if (event.button == SDL_CONTROLLER_BUTTON_DPAD_UP)
@@ -491,6 +514,15 @@ struct Pad
         }
         if (game.request.phase == Request::Offer)
         {
+            if (game.relay.ledger)
+            {
+                if (event.button == SDL_CONTROLLER_BUTTON_DPAD_UP)
+                    return SDLK_UP;
+                if (event.button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
+                    return SDLK_DOWN;
+                if (event.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
+                    return SDLK_r;
+            }
             if (event.button == SDL_CONTROLLER_BUTTON_Y)
                 return SDLK_TAB;
             if (event.button == SDL_CONTROLLER_BUTTON_X)

@@ -137,11 +137,11 @@ struct Renderer
         auto locals = [&]() {
 #include "locals.inl"
         };
-        if (g.rail.inside() || g.show.inside())
+        if (g.fm.inside() || g.rail.inside() || g.show.inside())
         {
             if (!shadow)
             {
-                scene.set("witness", 2);
+                scene.set("witness", g.fm.inside() ? 3 : 2);
                 locals();
                 scene.set("witness", 0);
             }
@@ -394,7 +394,7 @@ struct Renderer
         a.page = Album::Review;
         uploadAlbum(a);
     }
-    GLuint galleryAtlas = 0;
+    GLuint galleryAtlas = 0, airSign = 0;
     void exhibition(Exhibition& s)
     {
         // The train and exhibition are mutually exclusive. Borrow its 2D
@@ -450,7 +450,7 @@ struct Renderer
         light = Mat::rows(r * (1 / span), r.cross(sun) * (1 / span), sun * (-1. / 1300), center);
         glEnable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
-        if (!g.rail.inside() && !g.show.inside())
+        if (!g.fm.inside() && !g.rail.inside() && !g.show.inside())
         {
             BindFramebuffer(GL_FRAMEBUFFER, sunmap);
             glViewport(0, 0, res, res);
@@ -479,7 +479,7 @@ struct Renderer
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         glViewport(0, 0, w, h);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        if (!g.rail.inside() && !g.show.inside())
+        if (!g.fm.inside() && !g.rail.inside() && !g.show.inside())
         {
             surfacePass(g);
             for (auto& [k, m] : blocks)
@@ -497,15 +497,16 @@ struct Renderer
             }
         }
         actors(g, false);
-        if (g.room.inside() || g.garden.inside() || g.rail.inside() || g.show.inside())
+        if (g.room.inside() || g.garden.inside() || g.fm.inside() || g.rail.inside() || g.show.inside())
         {
             // Share the city lens and draw in local metres to retain sub-centimetre detail.
             prepare(interior, g);
             bool garden = g.garden.inside();
             V eye =
-                (g.rail.inside() || g.show.inside())
+                (g.fm.inside() || g.rail.inside() || g.show.inside())
                     ? cam.eye
                     : cam.eye - at(g.sim.walker, g.sim.walkerZ + (garden ? Greenhouse::roof : Room::height));
+            interior.set("booth", int(g.fm.inside()));
             interior.set("gallery", int(g.show.inside()));
             if (g.show.inside())
                 interior.set("time", g.show.age);
@@ -526,7 +527,31 @@ struct Renderer
                 glDrawArrays(GL_TRIANGLES, 0, geo.count);
             };
             interior.set("selected", g.room.page == Room::Desk ? g.room.cursor : -1);
-            if (g.show.inside())
+            if (g.fm.inside())
+            {
+                ActiveTexture(GL_TEXTURE0 + 12);
+                GLint previous;
+                glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+                if (!airSign)
+                {
+                    auto data = bytes("Desktop/data/airwave.raw");
+                    if (data.size() != 8 + 1024 * 256 * 4)
+                        throw std::runtime_error("Invalid radio sign");
+                    airSign = texture(12, 1024, 256, GL_RGB8, data.data() + 8);
+                }
+                else
+                    bind(12, airSign);
+                int on = 0;
+                for (int i = 0; i < 8; i++)
+                    if (g.fm.records[i])
+                        on |= 1 << i;
+                interior.set("hung", on);
+                interior.set("selected", int(g.fm.draft));
+                interior.set("time", g.fm.age);
+                piece("Saebyeok");
+                bind(12, GLuint(previous));
+            }
+            else if (g.show.inside())
                 exhibition(g.show);
             else if (g.rail.inside())
                 piece("SaitLine");
@@ -581,7 +606,8 @@ struct Renderer
         glViewport(0, 0, width, height);
         prepare(sky, g);
         sky.set("supersampled", int(supersampled));
-        sky.set("indoors", int(g.room.inside() || g.garden.inside() || g.rail.inside() || g.show.inside()));
+        sky.set("indoors", int(g.room.inside() || g.garden.inside() || g.fm.inside() || g.rail.inside() ||
+                               g.show.inside()));
         sky.set("frame", 3);
         sky.set("depth", 4);
         sky.set("velocity", g.flying ? 0. : std::abs(g.sim.velocity));
@@ -604,6 +630,8 @@ struct Renderer
                         .dot(cam.front) -
                     .18;
         }
+        if (g.fm.inside() && g.fm.page != Airwave::Floor && g.fm.page != Airwave::Edit)
+            focus = 1.74;
         if (g.rail.page == Rail::Listen)
             focus = 1.26;
         if (g.bonds.scene())

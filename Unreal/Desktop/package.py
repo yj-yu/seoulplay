@@ -26,6 +26,7 @@ required = [
         for s in [
             "Plate",
             "gallery",
+            "airwave",
             "rail",
             "SeoulWall",
             "SeoulMap",
