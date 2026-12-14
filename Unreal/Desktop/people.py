@@ -6,6 +6,7 @@ from math import cos, hypot, sin, tau
 from cats import cats
 from faces import portraits
 from keepsakes import build as player_accessories
+from relay import build as build_relay
 
 
 def residents(file):
@@ -418,3 +419,4 @@ def residents(file):
     capsule(graphite,0,0,0,.109,.018,.004)
     capsule(graphite,0,0,0,.018,.109,.004)
     part("MoaFan", (0, 0, 0))
+    build_relay(data, part, drum, capsule)

@@ -220,6 +220,44 @@ struct Renderer
         }
         if (!g.freq.closeup() && !g.cat.open())
             locals();
+        if (g.relay.active())
+        {
+            auto& r = g.relay;
+            auto p = r.robot();
+            auto facing = r.axis * (-1.);
+            double yaw = std::atan2(facing.x, facing.y);
+            double z = g.city.world.elevation(p) + .015;
+            auto body = Mat::model(p, z, yaw);
+            draw("LocalRelay", body);
+            double blink = std::clamp(std::abs(std::fmod(r.age, 3.8) - 2.5) * 12., .07, 1.);
+            auto head = body * Mat::rotate(.079 + .046 * std::sin(r.age * 2.1), {0, 0, 1.052});
+            draw("LocalRelayHead", head);
+            draw("LocalRelayEyes", head * Mat::axes({1, 0, 0}, {0, 1, 0}, Up * blink));
+            if (r.page == Relay::Decide)
+            {
+                double feed = std::clamp(r.age * 2., 0., 1.);
+                draw("LocalRelaySlip",
+                     body * Mat::axes({1, 0, 0}, {0, 1, 0}, Up, {-.068 + .068 * feed, 0, .556}));
+            }
+            if (!shadow)
+            {
+                contacts.push_back({at(p, z), at(facing), 2.});
+                if (!r.modal())
+                {
+                    for (double d = 1.6; d < r.length - .8; d += 2.55)
+                    {
+                        Pos spot = r.origin + r.axis * d;
+                        double ground = g.city.world.elevation(spot);
+                        Pos axis = r.travelAxis();
+                        double incline = std::atan2(g.city.world.elevation(spot + axis * .21) -
+                                                        g.city.world.elevation(spot - axis * .21),
+                                                    .42);
+                        draw("LocalRelayArrow",
+                             Mat::model(spot, ground + .034, std::atan2(axis.x, axis.y), incline));
+                    }
+                }
+            }
+        }
 #include "cat.inl"
         // Returned recorders still live in the district. A local wipe grounds the unit.
         int district = g.nearbyResident();
@@ -558,6 +596,13 @@ struct Renderer
             Pos q =
                 !g.shelter.open() ? g.welcome.point(g.portraitSite()) : g.shelter.point(g.shelter.speaker);
             focus = (at(q, g.city.world.elevation(q) + 1.5) - cam.eye).dot(cam.front);
+        }
+        if (g.relay.modal())
+        {
+            auto q = g.relay.goal();
+            focus = (at(q, g.city.world.elevation(q) + (g.relay.returning() ? 1.5 : 1.05)) - cam.eye)
+                        .dot(cam.front) -
+                    .18;
         }
         if (g.rail.page == Rail::Listen)
             focus = 1.26;

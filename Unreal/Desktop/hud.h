@@ -495,9 +495,18 @@ struct HUD
                 if ((pin - center).length() < 95)
                 {
                     int missing = Game::evidence(Request::identity(person.seed)) & ~g.receipts;
-                    disk(pin, missing ? 4. : 2.5, missing ? lime : cyan, 8);
+                    bool available = g.canPhotograph() && !g.relay.known(Request::identity(person.seed));
+                    disk(pin, missing || available ? 4. : 2.5, missing ? lime : available ? amber : cyan, 8);
                 }
             }
+        }
+        if (g.relay.active())
+        {
+            auto delta = project(g.relay.goal()) - center;
+            Pos pin = center + delta * std::min(1., 91. / std::max(1., delta.length()));
+            line(center, pin, 2, amber);
+            disk(pin, 8, dark);
+            disk(pin, 5, amber);
         }
         if (int id = g.nearbyResident(); id >= 0 && id != g.friendWalk.guest)
         {
@@ -1912,6 +1921,159 @@ struct HUD
                  mid, height - 69, 19, nearId >= 0 || g.canSpeak(id) || g.atTable() ? lime : cyan, .5);
         }
     }
+    void relayLedger(const Relay& r)
+    {
+        constexpr U paper = 0xf4eedfff, ink = 0x1b333aff, secondary = 0x42616aff, sienna = 0xa34420ff,
+                    jade = 0x00635aff;
+        double x = width * .5 - 535, y = (height - 612) * .5;
+        box(x - 6, y - 6, 1082, 624, 0x0b161cee, 8);
+        box(x, y, 1070, 612, paper);
+        box(x, y, 1070, 86, ink);
+        text("골목이음   /   인계 장부", x + 29, y + 17, 25, white);
+        text("서울 보행 물류 협동조합    ·    2035", x + 29, y + 53, 15, muted);
+        text(print("접수 %d / 8     ·     누적 사례비 %d원", std::popcount(r.done),
+                   std::popcount(r.paper) * Relay::fee(true) +
+                       std::popcount(r.done & ~r.paper) * Relay::fee(false)),
+             x + 1040, y + 32, 19, amber, 1);
+        for (int i = 0; i < 8; ++i)
+        {
+            double top = y + 96 + i * 57;
+            auto& note = Request::notes[i];
+            bool seen = r.known(i), manual = r.paper & (1u << i);
+            U accent = seen ? (manual ? sienna : jade) : secondary;
+            if (i == r.kind)
+                box(x + 10, top, 1050, 55, 0xffe2b3ff);
+            text(print("%02d", i + 1), x + 27, top + 17, 17, accent);
+            text(note.title, x + 72, top + 6, 18, ink);
+            text(note.from, x + 72, top + 31, 14, secondary);
+            box(x + 305, top + 12, 89, 31, seen ? accent : 0xd8d7caff, 4);
+            text(!seen    ? "미접수"
+                 : manual ? "종이표"
+                          : "AI 접수",
+                 x + 351, top + 18, 15, seen ? white : ink, .5);
+            text(seen ? r.reply(i) : note.line, x + 417, top + 17, 16, seen ? ink : secondary);
+            box(x + 23, top + 55, 1024, 1, 0xc8c9beff);
+        }
+        text("평상복 배낭에 접수 방식에 따라 청록색 또는 주황색 핀이 달립니다.", x + 28, y + 572, 16,
+             secondary);
+        text("ESC / B    의뢰로 돌아가기", x + 1040, y + 572, 16, ink, 1);
+    }
+    void relayGuide(const Game& g)
+    {
+        const auto& r = g.relay;
+        auto& note = Request::notes[r.kind];
+        double mid = width * .5;
+        constexpr U panel = 0x09191df5, mint = 0x95e1ccff, honey = 0xffbd69ff;
+        if (r.modal())
+        {
+            bool result = r.page == Relay::Result;
+            double x = mid - 481, y = height - (result ? 216 : 283);
+            box(x, y, 962, height - y - 28, panel, 9);
+            box(x + 6, y, 950, 3, honey);
+            text(result ? note.from : "이음 08    /    골목이음 협동조합", x + 32, y + 22, 20, mint);
+            text(print("%s    /    %d · 8", note.title, std::popcount(r.done)), x + 930, y + 22, 18, honey,
+                 1);
+            text(result ? r.reply() : r.story().question, x + 32, y + 69, 21, white);
+            if (result)
+            {
+                text(print("%s    +%d원", r.returning() ? "종이표 회신" : "AI 자동 접수",
+                           Relay::fee(r.returning())),
+                     x + 32, y + 130, 19, honey);
+                text("ENTER / A    마치기", x + 930, y + 130, 18, white, 1);
+            }
+            else
+            {
+                for (int i : {0, 1})
+                {
+                    double l = x + 32 + 456 * i;
+                    box(l, y + 118, 442, 74, 0x193138ff, 5);
+                    text(i ? "2 / X    종이표를 직접 돌려주기" : "1 / A    AI에 접수 맡기기", l + 17, y + 127,
+                         19, mint);
+                    text(i ? "의뢰인에게 돌아가면 7,500원" : "기록 전송 후 바로 정산   ·   5,000원", l + 17,
+                         y + 160, 16, white);
+                }
+                text("선택은 한 번만 할 수 있어요.", x + 32, y + 213, 16, muted);
+                text("ESC / B    나중에", x + 930, y + 213, 16, white, 1);
+            }
+            return;
+        }
+        if (g.paused)
+        {
+            box(mid - 279, height * .5 - 59, 558, 118, panel, 9);
+            text("골목이음   /   잠시 멈춤", mid, height * .5 - 38, 22, honey, .5);
+            text("ESC / START    계속      BACKSPACE / B    의뢰 중단", mid, height * .5 + 8, 17, white, .5);
+            return;
+        }
+        if (g.hide)
+            return;
+        bool back = r.returning(), ready = g.atRelay();
+        Pos delta = r.goal() - g.sim.walker;
+        box(34, 32, 365, 143, panel, 9);
+        box(34, 32, 4, 143, honey);
+        text(print("골목이음    /    %s", r.story().parcel), 55, 50, 21, white);
+        directionArrow({70, 108}, delta, g.look, honey);
+        text(back ? "종이표를 의뢰인에게" : "이음 08에 전달하기", 103, 95, 18, mint);
+        text(print("%.0f m", delta.length()), 376, 95, 18, honey, 1);
+        double off = (g.sim.walker - r.origin).length();
+        if (off > 55.)
+            text(print("의뢰 범위 이탈까지   %.0f m", 80. - off), 56, 141, 16, honey);
+        else
+            text("시간 제한 없음      BACKSPACE / B   중단", 56, 141, 15, muted);
+        auto& c = g.camera;
+        V d = at(r.goal(), g.city.world.elevation(r.goal()) + (back ? 2.13 : 1.65)) - c.eye;
+        double depth = c.front.dot(d), k = height * .5 * c.scale / std::max(.5, depth);
+        if (depth > .5 && std::abs(c.across.dot(d) * k) < mid - 94)
+        {
+            double x = mid + c.across.dot(d) * k,
+                   y = std::clamp(height * .5 - c.up.dot(d) * k, 220., height - 177.);
+            box(x - 80, y - 37, 160, 32, panel, 5);
+            text(print("%s   %.0f m", back ? "의뢰인" : "이음 08", delta.length()), x, y - 31, 16, honey, .5);
+            for (double side : {-1., 1.})
+                line({x, y + 10}, {x + side * 8, y + 3}, 3, honey);
+        }
+        box(mid - 274, height - 83, 548, 48, panel, 8);
+        text(ready  ? (back ? "E / LB    종이표 건네기" : "E / LB    수령 방식 정하기")
+             : back ? note.from
+                    : "주황색 화살표를 따라 보도를 걸어가세요.",
+             mid, height - 71, 19, ready ? lime : white, .5);
+        radar(g);
+    }
+    void streetClient(const Game& g)
+    {
+        if (!g.canPhotograph() || g.welcome.id >= 0 || g.canSpeak(g.nearbyResident()) || g.neighbour() >= 0)
+            return;
+        const auto& c = g.camera;
+        double mid = width * .5;
+        const Sidewalk::Resident* best = nullptr;
+        double distance = 26.;
+        Pos label{};
+        for (const auto& person : g.street.people)
+        {
+            double gap = (person.point - g.sim.walker).length();
+            if (gap >= distance || g.relay.known(Request::identity(person.seed)))
+                continue;
+            V d = at(person.point, person.h + 2.19) - c.eye;
+            double depth = c.front.dot(d);
+            if (depth < 1.)
+                continue;
+            double k = height * .5 * c.scale / depth;
+            Pos p = {mid + c.across.dot(d) * k, height * .5 - c.up.dot(d) * k};
+            if (p.x < 107 || p.x > width - 107 || p.y < 227 || p.y > height - 170)
+                continue;
+            if (!g.inReach(person.point, 26.))
+                continue;
+            distance = gap;
+            label = p;
+            best = &person;
+        }
+        if (best)
+        {
+            box(label.x - 78, label.y - 32, 156, 30, dark, 5);
+            text(print("골목이음    %.0f m", distance), label.x, label.y - 26, 16, amber, .5);
+            for (double side : {-1., 1.})
+                line({label.x, label.y + 10}, {label.x + side * 7, label.y + 4}, 3, amber);
+        }
+    }
     void galleryView(const Game& g)
     {
         auto& s = g.show;
@@ -3254,6 +3416,12 @@ struct HUD
     }
     void draw(const Game& g)
     {
+        if (g.relay.active())
+        {
+            relayGuide(g);
+            flush();
+            return;
+        }
         if (g.show.inside())
         {
             galleryView(g);
@@ -3405,18 +3573,39 @@ struct HUD
         if (g.request.phase == Request::Offer)
         {
             auto& r = g.request;
-            double x = width * .5 - 438, y = height - 216;
-            box(x, y, 876, 180, 0x08131ef5, 11);
-            box(x + 10, y, 876, 4, cyan);
-            text(r.note().from, x + 32, y + 21, 18, cyan);
-            text(print("%s    /    %s    /    %.0f초", names[r.site], kilometres(r.preview.left).c_str(),
-                       r.budget),
-                 x + 840, y + 21, 18, muted, 1);
-            text(r.note().line, x + 32, y + 61, 23, white);
-            text(print("사례비    %d KRW", r.pay), x + 32, y + 122, 20, amber);
-            box(x + 465, y + 107, 202, 49, lime, 6);
-            text("ENTER    수락", x + 567, y + 120, 19, 0x09131dff, .5);
-            text("ESC    거절", x + 758, y + 120, 19, white, .5);
+            auto& task = g.relay;
+            if (task.ledger)
+            {
+                relayLedger(task);
+                flush();
+                return;
+            }
+            double x = width * .5 - 477, y = height - 286;
+            box(x, y, 954, 252, 0x09171ff6, 9);
+            box(x + 5, y, 944, 3, amber);
+            text(r.note().from, x + 29, y + 22, 20, cyan);
+            text(print("골목이음   /   %d · 8", std::popcount(task.done)), x + 921, y + 22, 17, amber, 1);
+            text(r.note().line, x + 29, y + 63, 21, white);
+            text(task.known(r.kind) ? task.reply()
+                 : task.length      ? "걸어서 이음 08에 맡기면 기록을 보낼지 직접 정할 수 있어요."
+                                    : "이 자리에서는 걸어서 갈 수 있는 접수처가 없어요.",
+                 x + 29, y + 103, 17, muted);
+            if (task.length)
+            {
+                box(x + 29, y + 152, 374, 77, 0x173636ff, 6);
+                text("SPACE / X    도보 접수", x + 45, y + 162, 20, lime);
+                text(print("%.0f m   ·   시간 제한 없음   ·   5,000~7,500원", task.length), x + 45, y + 197,
+                     15, white);
+            }
+            if (r.preview.live())
+            {
+                box(x + 417, y + 152, 373, 77, 0x20323fff, 6);
+                text(print("ENTER / A    차량   ·   %s", names[r.site]), x + 433, y + 162, 19, cyan);
+                text(print("%s    %.0f초    %d원", kilometres(r.preview.left).c_str(), r.budget, r.pay),
+                     x + 433, y + 197, 16, white);
+            }
+            text("TAB / Y  장부", x + 921, y + 164, 16, amber, 1);
+            text("ESC / B  거절", x + 921, y + 198, 16, white, 1);
             flush();
             return;
         }
@@ -3514,6 +3703,7 @@ struct HUD
         }
         if (!s.driving && !g.flying)
         {
+            streetClient(g);
             foot(g);
             if (g.walkingFree() && !g.home.active())
             {

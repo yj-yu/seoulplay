@@ -22,7 +22,7 @@
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "boulevard.h"
-#include "requests.h"
+#include "relay.h"
 #include "echo.h"
 #include "PhoneHud.h"
 #include <future>
@@ -175,6 +175,7 @@ struct Game
     Sidewalk street;
     std::vector<Sidewalk::Resident> crossing;
     Request request;
+    Relay relay;
     Echo echo;
     Shelter shelter;
     Encounters visits;
@@ -595,8 +596,8 @@ struct Game
     }
     bool walkingFree() const
     {
-        return !show.inside() && !rail.inside() && !garden.inside() && !room.inside() && !sim.driving &&
-               !flying && !race.active && !dispatch.active && !dispatch.directions.live() &&
+        return !relay.active() && !show.inside() && !rail.inside() && !garden.inside() && !room.inside() &&
+               !sim.driving && !flying && !race.active && !dispatch.active && !dispatch.directions.live() &&
                request.phase == Request::Idle;
     }
     int nearbyResident() const
@@ -807,13 +808,60 @@ struct Game
             return;
         }
         auto r = contact();
-        if (!r || !request.offer(roads, sim, r->seed))
+        if (!r)
             return;
+        relay.stop();
+        relay.kind = Request::identity(r->seed);
+        relay.giver = *r;
+        relay.origin = sim.walker;
+        if (canPhotograph() && inReach(r->point, 3.6))
+            relay.plan(city.world, sim, *r);
+        if (!request.offer(roads, sim, r->seed))
+        {
+            if (!relay.length)
+                return;
+            request = {};
+            request.phase = Request::Offer;
+            request.speaker = r->seed;
+            request.kind = relay.kind;
+        }
         paused = true;
         auto dir = r->point - sim.walker;
         look = std::atan2(dir.x, dir.y);
         hold = 3;
         pitch = .21;
+    }
+    bool atRelay() const
+    {
+        return relay.active() && inReach(relay.goal(), relay.returning() ? 3.6 : 2.65);
+    }
+    void faceRelay()
+    {
+        auto delta = (relay.returning() ? relay.origin : relay.goal()) - sim.walker;
+        sim.heading = look = std::atan2(delta.x, delta.y);
+        pitch = .18;
+        hold = 1.5;
+    }
+    void beginRelay()
+    {
+        if (request.phase != Request::Offer || !relay.start())
+            return;
+        request = {};
+        welcome = {};
+        paused = false;
+        faceRelay();
+    }
+    void finishRelay()
+    {
+        int amount = relay.settle();
+        if (!amount)
+            return;
+        dispatch.balance += amount;
+        ++helped;
+        receipts |= evidence(relay.kind);
+        echo.arrive();
+        paused = true;
+        write();
     }
     void answer(bool accept)
     {
@@ -990,7 +1038,7 @@ struct Game
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
-        bool exhibition = show.policy || show.total();
+        bool exhibition = show.policy || show.total() || relay.done;
         bool extra = style || cat.friends || rail.done || lens.done || exhibition;
         if (freq.done || friendWalk.done || garden.finished || bonds.finished || extra)
             out << " " << freq.done << " " << freq.shared;
@@ -1010,6 +1058,8 @@ struct Game
             out << " " << lens.done << " " << lens.mapped;
         if (exhibition)
             out << " " << show.policy << " " << show.wall[0] << " " << show.wall[1] << " " << show.wall[2];
+        if (relay.done)
+            out << " " << relay.done << " " << relay.paper;
         out << "\n";
     }
     void read()
@@ -1017,6 +1067,7 @@ struct Game
         welcome = {};
         freq = {};
         friendWalk = {};
+        relay = {};
         show = {};
         lens = {};
         rail = {};
@@ -1118,6 +1169,9 @@ struct Game
             std::array<Exhibition::Id, 3> prints;
             if (in >> curation >> prints[0] >> prints[1] >> prints[2])
                 show.restore(curation, prints);
+            unsigned served, byHand;
+            if (in >> served >> byHand)
+                relay.restore(served, byHand);
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
     }
@@ -1126,6 +1180,20 @@ struct Game
         // Reserve the interview spot and its approaches when sidewalk paths are generated.
         bool sampling = !street.sampled || (sim.player() - street.last).length() > 26;
         street.tick(city.world, sim, dt);
+        // Keep the client at the handoff point until the paper slip returns.
+        if (relay.active())
+        {
+            for (auto& r : street.people)
+                if (r.seed == relay.giver.seed)
+                {
+                    r = relay.giver;
+                    // Keep the original phase so the client resumes without jumping.
+                    r.gait = 0;
+                    auto to = sim.walker - r.point;
+                    r.yaw = std::atan2(to.x, to.y);
+                    r.glance = 0;
+                }
+        }
         crossingCrowd(crossing, flow, city.world, sim.player());
         if (!sampling)
             return;
@@ -1192,6 +1260,7 @@ struct Game
     void travel(int i, int event = -1)
     {
         auto& world = city.world;
+        relay.stop();
         show.page = Exhibition::Outside;
         lens.page = StreetLens::Closed;
         journal.cancel();
@@ -1316,6 +1385,8 @@ struct Game
             bonds.speaking += dt;
         if (friendWalk.page == Companion::Meet)
             friendWalk.conversation += dt;
+        if ((relay.active() && (!paused || relay.modal())) || request.phase == Request::Offer)
+            relay.age += dt;
         if (show.inside())
         {
             if (!paused || show.page != Exhibition::Floor)
@@ -1420,6 +1491,8 @@ struct Game
             else
                 home.advance(sim.walker, dt);
         }
+        if (relay.active() && (sim.walker - relay.origin).length() > 80.)
+            relay.stop();
         updateCat(dt);
         updateStreet(dt);
         tread.step(sim, start, yaw, z, time, dt, brake, weather == 2);
@@ -1673,12 +1746,32 @@ struct Game
                         (supper.shared(id) ? 3.55 : 4.12) / size);
             return;
         }
-        if (request.phase == Request::Offer || shelter.open() || visits.open() || studioConversation())
+        if (relay.modal() || request.phase == Request::Offer)
+        {
+            bool reply = relay.returning() || request.phase == Request::Offer;
+            auto target = reply ? relay.giver.point : relay.robot();
+            auto away = reply ? relay.origin - target : relay.axis * (-1.);
+            away = away * (1. / std::max(.01, away.length()));
+            if (away.length() < .5)
+                away = relay.giver.axis;
+            double distance = reply ? 2.48 : 2.17;
+            if (reply)
+                for (double i = .5; i < distance; i += .2)
+                    if (!city.world.clear(target + away * i, .19, true))
+                    {
+                        distance = i - .2;
+                        break;
+                    }
+            double z = city.world.elevation(target);
+            double size = Encounters::scale(relay.giver.seed);
+            camera.view(at(target + away * distance, z + (reply ? 1.60 * size : 1.12)),
+                        at(away * (-1.), reply ? -.125 : -.269), aspect,
+                        reply ? std::min(3.4, distance * 1.58) / size : 2.36);
+            return;
+        }
+        if (shelter.open() || visits.open() || studioConversation())
         {
             double back = 1.;
-            for (const auto& r : street.people)
-                if (r.seed == request.speaker)
-                    back = std::clamp(3.25 - (r.point - p).length(), 0., 2.55);
             if (shelter.open())
                 back = std::clamp(3.25 - (shelter.point(shelter.speaker) - p).length(), 0., 2.55);
             if (visits.open() || studioConversation())

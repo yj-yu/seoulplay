@@ -122,9 +122,10 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
     }
     else if (self)
     {
-        if (s.driving || (!shadow && (g.home.open() || g.shelter.open() || g.visits.open() ||
-                                      g.studioConversation() || g.request.phase == Request::Offer ||
-                                      (g.lens.open() || (!fitting && !g.flying && g.view == 2)))))
+        if (s.driving ||
+            (!shadow && (g.home.open() || g.shelter.open() || g.visits.open() || g.studioConversation() ||
+                         g.request.phase == Request::Offer || g.relay.modal() ||
+                         (g.lens.open() || (!fitting && !g.flying && g.view == 2)))))
             continue;
         fixed.point = s.walker;
         fixed.h = s.walkerZ;
@@ -214,6 +215,10 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
     const auto& r = index < 0 ? fixed : commuter ? g.crossing[index - residents] : g.street.people[index];
     V offset = at(r.point, r.h) - g.camera.eye;
     double dist = std::sqrt(offset.dot(offset));
+    if ((g.relay.modal() || g.request.phase == Request::Offer) &&
+        ((g.relay.modal() && !g.relay.returning()) || index < 0 || r.seed != g.relay.giver.seed) &&
+        dist < 3.1)
+        continue;
     if (dist > 108 || dist < .55 || (!shadow && offset.dot(g.camera.front) < -2.))
         continue;
     // A pedestrian between the follow camera and the player can fill the screen.
@@ -261,10 +266,23 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
                          !closeUp && !(greeted && g.welcome.state == Welcome::Returning)
                      ? std::atan2(delta.x, delta.y)
                      : r.yaw;
+    if (index >= 0 && !commuter && (g.request.phase == Request::Offer || g.relay.modal()) &&
+        r.seed == g.relay.giver.seed)
+    {
+        yaw = std::atan2(g.camera.eye.x - r.point.x, -g.camera.eye.y - r.point.y);
+    }
     auto root = Mat::model(r.point, r.h + .021 + .024 * r.gait * std::cos(r.stride * 2), yaw) *
                 Mat::axes({size, 0, 0}, {0, size, 0}, {0, 0, size});
     const int identity = Request::identity(r.seed);
     bool bot = identity == Request::courier;
+    bool client = index >= 0 && !commuter && !bot && dist < 15.;
+    bool closeClient = client && ((g.request.phase == Request::Offer && g.request.speaker == r.seed) ||
+                                  (g.relay.modal() && g.relay.returning() && g.relay.giver.seed == r.seed));
+    if (closeClient)
+    {
+        turnTime = g.relay.age;
+        speaking = turnTime < 3.15;
+    }
     auto joint = [&](std::string part, const Mat& parent, V origin, double angle, double swivel = 0.) {
         if (bot && part.starts_with("Body"))
             part = "Body";
@@ -292,6 +310,25 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
              torso * Mat::axes({0, -.964, .266}, {0, -.266, -.964}, {1, 0, 0}, {.214, .083, .092}));
     if (self && !outfit && !carrying)
         draw("LocalCityPack", torso);
+    if (self && !outfit && !carrying && !g.relay.active())
+    {
+        for (int i = 0; i < 8; ++i)
+        {
+            if (!g.relay.known(i))
+                continue;
+            double y = (i % 4 - 1.5) * .044;
+            draw((g.relay.paper & (1u << i)) ? "LocalPinPaper" : "LocalPinAI",
+                 torso *
+                     Mat::axes({1, 0, 0}, {0, 1, 0}, Up, {-.354 + 1.46 * y * y, y, .080 + .047 * (i / 4)}));
+        }
+    }
+    if (self && g.relay.active())
+    {
+        constexpr double depth[] = {-.357, -.39, -.225, -.26};
+        double back = carrying ? -.306 : depth[outfit];
+        draw(g.relay.returning() ? "LocalRelayTicket" : "LocalRelayPouch",
+             torso * Mat::axes({1, 0, 0}, {0, 1, 0}, Up, {back, 0, .202}));
+    }
     if (self && look[Mirror::Charm])
     {
         // Attach the clip to each bag's outer seam. Swing laterally with the gait.
@@ -323,6 +360,7 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
         wave = std::clamp(std::min(t, .94 - t) * 4.2, 0., 1.);
     }
     Mat head = joint(witness        ? "Face" + std::to_string(district)
+                     : client       ? "Client" + std::to_string(identity)
                      : self         ? "Player" + std::to_string(look[Mirror::Cut])
                      : slim         ? "Head1"
                      : (r.seed & 4) ? "Head2"
@@ -334,15 +372,29 @@ for (int index = travelling ? -6 : local >= 0 ? -5 : -4; index < residents + int
                      pair ? r.glance
                      : witness && (g.visits.open() || g.studioConversation())
                          ? (district % 2 ? -.088 : .088) + .032 * std::sin(r.clock * 1.42)
-                     : talking ? 0.
-                               : r.glance);
-    if (witness || self)
+                     : (talking || closeClient) ? 0.
+                                                : r.glance);
+    if (client)
+    {
+        if (identity == 0 || identity == 2)
+            draw("LocalSpecs", head);
+        if (identity == 3 || identity == 5)
+            draw("LocalPhones", head);
+        if (identity == 4)
+            draw("LocalApron", torso);
+        if (identity == 2 || identity == 7)
+            draw("LocalPass", torso);
+        if (identity == 1)
+            draw("LocalCamera", torso);
+    }
+    if (witness || self || client)
     {
         // Eyelids close briefly, except when posing for a photograph.
-        double phase = std::fmod(r.clock, 3.8 + .1 * (district % 5));
+        double phase = std::fmod(closeClient ? g.relay.age : r.clock, 3.8 + .1 * (district % 5));
         double lid = (g.album.page == Album::Lens) ? 1. : std::clamp(std::abs(phase - 2.4) * 12., .085, 1.);
         draw("LocalEyes", head * Mat::axes({1, 0, 0}, {0, 1, 0}, {0, 0, lid}, {0, 0, .039}));
-        bool smile = greeted || seated || visitor || pair || g.album.page == Album::Lens;
+        bool smile = (closeClient && g.relay.page == Relay::Result) || greeted || seated || visitor || pair ||
+                     g.album.page == Album::Lens;
         draw(smile ? "LocalSmile1" : "LocalSmile0", head);
         if (speaking)
         {

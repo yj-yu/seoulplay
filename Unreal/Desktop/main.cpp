@@ -100,6 +100,50 @@ struct Session
             game.weather = 3;
         cursor();
     }
+    void relayKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& r = g.relay;
+        bool enter = code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER;
+        if (r.page == Relay::Result)
+        {
+            if (enter || code == SDLK_ESCAPE)
+            {
+                r.stop();
+                g.paused = false;
+            }
+        }
+        else if (r.page == Relay::Decide)
+        {
+            if (code == SDLK_1)
+                g.finishRelay();
+            if (code == SDLK_2 || code == SDLK_ESCAPE)
+            {
+                r.page = code == SDLK_2 ? Relay::Returning : Relay::Outbound;
+                g.paused = false;
+                g.faceRelay();
+            }
+        }
+        else if (code == SDLK_BACKSPACE)
+        {
+            r.stop();
+            g.paused = false;
+        }
+        else if (code == SDLK_ESCAPE)
+            g.paused = !g.paused;
+        else if (!g.paused && enter && g.atRelay())
+        {
+            if (r.page == Relay::Returning)
+                g.finishRelay();
+            else
+            {
+                r.page = Relay::Decide;
+                r.age = 0;
+                g.paused = true;
+            }
+        }
+        cursor();
+    }
     void galleryKey(SDL_Keycode code)
     {
         auto& g = game;
@@ -762,6 +806,9 @@ struct Session
             qualityNotice = capturing ? 0 : 1.8;
             return;
         }
+        if (g.relay.active() && (g.relay.modal() || g.paused ||
+                                 (code != SDLK_c && code != SDLK_n && code != SDLK_t && code != SDLK_h)))
+            return relayKey(code);
         if (g.show.inside())
             return galleryKey(code);
         if (g.lens.open())
@@ -1032,7 +1079,16 @@ struct Session
         }
         if (g.request.phase == Request::Offer)
         {
-            if (code == SDLK_RETURN || code == SDLK_KP_ENTER)
+            if (code == SDLK_TAB)
+                g.relay.ledger = !g.relay.ledger;
+            else if (g.relay.ledger)
+            {
+                if (code == SDLK_RETURN || code == SDLK_KP_ENTER || code == SDLK_ESCAPE)
+                    g.relay.ledger = false;
+            }
+            else if (code == SDLK_SPACE)
+                g.beginRelay();
+            else if ((code == SDLK_RETURN || code == SDLK_KP_ENTER) && g.request.preview.live())
                 g.answer(true);
             else if (code == SDLK_ESCAPE || code == SDLK_e)
                 g.answer(false);
@@ -1451,6 +1507,70 @@ struct Session
             g.travel(site);
         g.city.radius = mode == "flight" ? 4 : 2;
         g.city.prime(g.sim.car, g.city.radius);
+        if (mode == "client" || mode == "streetOffer" || mode == "relay" || mode == "locker" ||
+            mode == "signed" || mode == "deliveryAI" || mode == "deliveryPaper")
+        {
+            g.onFoot();
+            bool found = false;
+            for (auto& person : g.street.people)
+            {
+                if (Request::identity(person.seed) != 2)
+                    continue;
+                Pos stand = person.point + person.axis * 1.9;
+                if (!g.city.world.clear(stand, .48))
+                    continue;
+                g.sim.walker = stand;
+                g.sim.walkerZ = g.city.world.elevation(stand);
+                g.look = std::atan2(-person.axis.x, -person.axis.y);
+                g.pitch = .17;
+                if (g.contact() != &person || g.neighbour() != -1)
+                    continue;
+                if (mode == "client")
+                {
+                    found = true;
+                    break;
+                }
+                key(SDLK_e);
+                if (g.request.phase == Request::Offer && g.relay.length > 16.)
+                {
+                    found = true;
+                    break;
+                }
+                key(SDLK_ESCAPE);
+            }
+            if (!found)
+                throw std::runtime_error("No relay client");
+            if (mode != "client" && mode != "streetOffer")
+            {
+                key(SDLK_SPACE);
+                auto& r = g.relay;
+                if (!r.active())
+                    throw std::runtime_error("No walking offer");
+                auto walk = [&](double distance) {
+                    for (int i = 0; i < 500 && !g.atRelay() && (r.goal() - g.sim.walker).length() > distance;
+                         i++)
+                        g.tick({1., 0, g.look, true}, 0, 1. / 60.);
+                };
+                walk(mode == "relay" ? 7. : 2.);
+                if (mode != "relay")
+                {
+                    key(SDLK_e);
+                    if (r.page != Relay::Decide)
+                        throw std::runtime_error("Locker unreachable");
+                    if (mode != "locker")
+                    {
+                        key(mode == "deliveryAI" ? SDLK_1 : SDLK_2);
+                        if (mode == "deliveryPaper")
+                        {
+                            walk(3.);
+                            key(SDLK_e);
+                            if (r.page != Relay::Result)
+                                throw std::runtime_error("Client unreachable");
+                        }
+                    }
+                }
+            }
+        }
         if (mode == "salon" || mode == "curate" || mode == "opening" || mode == "visitors" ||
             mode == "labels" || mode == "visitorTalk")
         {

@@ -46,12 +46,27 @@ def portraits(loft, capsule, part):
         ("bun", 0, 0.97, 1, 0.000),
         ("crop", 0, 1.07, 1, -0.002),
     ]
-    for index, (cut, tone, jaw, tint, slope) in enumerate(profiles, 9):
+    # Pavement clients in Request::notes order. Duri uses a mechanical head.
+    first_client = 9 + len(profiles)
+    profiles += [
+        ("short", 3, 1.03, 1, 0.003),
+        ("fringe", 1, 0.94, 2, -0.002),
+        ("bun", 1, 0.93, 0, 0.002),
+        ("wave", 0, 1.06, 1, -0.001),
+        ("crop", 4, 1.08, 2, 0.003),
+        ("bob", 2, 0.98, 1, 0.001),
+        None,
+        ("side", 0, 0.96, 2, -0.001),
+    ]
+    for index, profile in enumerate(profiles, 9):
+        if profile is None:
+            continue
+        cut, tone, jaw, tint, slope = profile
         skin = color([0xFFC3A3, 0xEDAB85, 0xCA8B68][tint])
         hair = color([0x231D25, 0x3F2927, 0x773E2B, 0x534A46, 0xA59989][tone], 15)
         brow = color(0x49332D if tone < 3 else 0x554841, 15)
         shadow = color([0xD68573, 0xBD715B, 0x97503D][tint])
-        player = index >= first_player
+        player = first_player <= index < first_client
         if player:
             skin, shadow = color(0xFFFFFF, 16), color(0xBB8686, 16)
             hair, brow = color(0xFFFFFF, 17), color(0x998080, 17)
@@ -220,6 +235,8 @@ def portraits(loft, capsule, part):
                 capsule(color(0xD4A15B), -0.11, 0.017, 0.161, 0.009, 0.109, 0.006)
                 capsule(color(0x237669), -0.11, 0.118, 0.161, 0.013, 0.013, 0.013)
             part("Player" + str(index - first_player), pivot)
+        elif index >= first_client:
+            part("Client" + str(index - first_client), pivot)
         else:
             part("Face" + str(index), pivot)
 

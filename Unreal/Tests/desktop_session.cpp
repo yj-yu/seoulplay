@@ -2974,6 +2974,155 @@ int main(int argc, char** argv)
                 << "Verified walkable exhibition, rehang, guests, both films, keyboard, controller and missing photos"
                 << std::endl;
         }
+        {
+            g.onFoot();
+            auto& relay = g.relay;
+            g.write();
+            restored.relay.restore(255, 255);
+            restored.read();
+            assert(!restored.relay.done && !restored.relay.paper);
+            const auto photos = g.show.wall;
+            const auto cash = g.dispatch.balance;
+            int count = g.helped;
+            // Walk the offered path using normal collision and fixed-step controls.
+            auto approach = [&]() {
+                auto d = relay.travelAxis();
+                for (int i = 0; i < 450 && !g.atRelay(); ++i)
+                    g.tick({1., 0, std::atan2(d.x, d.y), true}, 0, 1. / 60);
+                assert(g.atRelay() && !g.sim.driving);
+            };
+            auto offer = [&](int kind) {
+                g.onFoot();
+                g.street = {};
+                g.updateStreet(0);
+                for (const auto& person : g.street.people)
+                {
+                    if (Request::identity(person.seed) != kind)
+                        continue;
+                    auto stand = person.point + person.axis * 1.9;
+                    if (!g.city.world.clear(stand, .48))
+                        continue;
+                    g.sim.walker = stand;
+                    g.sim.walkerZ = g.city.world.elevation(stand);
+                    if (g.contact() != &person || g.neighbour() != -1 || g.atDiner())
+                        continue;
+                    button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                    if (g.request.phase == Request::Offer && (relay.length >= 8 || relay.known(kind)))
+                        return;
+                    if (g.paused)
+                        press(SDLK_ESCAPE);
+                }
+                assert(false && "Missing pavement client");
+            };
+            offer(2);
+            assert(g.request.preview.live());
+            button(SDL_CONTROLLER_BUTTON_Y);
+            assert(relay.ledger);
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!relay.ledger && g.request.phase == Request::Offer);
+            snap("relayOffer");
+            press(SDLK_SPACE);
+            assert(!g.paused && relay.page == Relay::Outbound && !g.dispatch.directions.live());
+            press(SDLK_f);
+            press(SDLK_e);
+            assert(!g.sim.driving && relay.page == Relay::Outbound);
+            button(SDL_CONTROLLER_BUTTON_START);
+            assert(g.paused);
+            button(SDL_CONTROLLER_BUTTON_START);
+            button(SDL_CONTROLLER_BUTTON_B);
+            assert(!g.paused && !relay.active() && !relay.done);
+            // Both outcomes for each of the eight clients. Only completed
+            // receipts persist, even if the player cancels the trip halfway.
+            for (bool manual : {false, true})
+            {
+                relay.restore(0, 0);
+                g.dispatch.balance = cash;
+                g.helped = count;
+                for (int kind = 0; kind < 8; ++kind)
+                {
+                    offer(kind);
+                    assert(g.request.kind == kind);
+                    button(SDL_CONTROLLER_BUTTON_X);
+                    assert(relay.page == Relay::Outbound && !g.paused);
+                    if (kind == 2)
+                        snap("relayWalk");
+                    approach();
+                    button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                    assert(relay.page == Relay::Decide && g.paused);
+                    if (kind == 2)
+                    {
+                        snap("relayLocker");
+                        button(SDL_CONTROLLER_BUTTON_B);
+                        assert(relay.page == Relay::Outbound && !g.paused);
+                        press(SDLK_e);
+                    }
+                    button(manual ? SDL_CONTROLLER_BUTTON_X : SDL_CONTROLLER_BUTTON_A);
+                    if (manual)
+                    {
+                        assert(relay.page == Relay::Returning && !relay.known(kind));
+                        if (kind == 2)
+                            snap("relayReturn");
+                        approach();
+                        press(SDLK_e);
+                    }
+                    assert(relay.page == Relay::Result && relay.known(kind) && relay.returning() == manual);
+                    if (kind == 2)
+                        snap(manual ? "relayPaper" : "relayAI");
+                    const auto expected = cash + (kind + 1) * Relay::fee(manual);
+                    g.finishRelay();
+                    assert(g.dispatch.balance == expected && g.helped == count + kind + 1);
+                    button(SDL_CONTROLLER_BUTTON_A);
+                    assert(!relay.active() && !g.paused);
+                    restored.read();
+                    assert(restored.relay.done == relay.done && restored.relay.paper == relay.paper &&
+                           restored.dispatch.balance == expected && restored.show.wall == photos &&
+                           restored.rail.done == g.rail.done && restored.lens.done == g.lens.done);
+                }
+                assert(relay.done == 255 && relay.paper == (manual ? 255u : 0u));
+                offer(2);
+                press(SDLK_TAB);
+                assert(relay.ledger);
+                if (manual)
+                    snap("relayLedger");
+                button(SDL_CONTROLLER_BUTTON_A);
+                assert(!relay.ledger && g.request.phase == Request::Offer);
+                assert(!relay.length);
+                press(SDLK_SPACE);
+                assert(!relay.active() && g.request.phase == Request::Offer);
+                press(SDLK_RETURN);
+                assert(g.request.active() && g.dispatch.directions.live());
+            }
+            relay.restore(0x101, ~0u);
+            assert(relay.done == 1 && relay.paper == 1);
+            relay.restore(0, 0);
+            for (int id = DistrictStart; id < SiteCount; ++id)
+            {
+                g.onFoot();
+                g.fastTravel(id);
+                // Find a local resident with a dry route and walk both ways.
+                for (auto& person : g.street.people)
+                {
+                    Pos stand = person.point + person.axis * 1.9;
+                    if (!g.city.world.clear(stand, .48))
+                        continue;
+                    g.sim.walker = stand;
+                    g.sim.walkerZ = g.city.world.elevation(stand);
+                    if (!g.inReach(person.point, 3.6))
+                        continue;
+                    relay.plan(g.city.world, g.sim, person);
+                    if (relay.length >= 10.)
+                        break;
+                }
+                assert(relay.start());
+                approach();
+                relay.page = Relay::Returning;
+                approach();
+                relay.stop();
+            }
+            std::cout
+                << "Verified 25 reversible pavement routes, 8 clients, 16 outcomes, repeat prevention, gamepad, driving and Alpha 33 migration"
+                << std::endl;
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

@@ -10,6 +10,40 @@ struct Audio
     double passing[2]{}, road[2]{}, air[2]{}, beat = 0, heel = 0, signal = 0, phase = 0, hz = 0;
     int lastStep = 0;
     double scrub = 0, sweep = 0, galleryClock = 0;
+    Relay::Page relayPage = Relay::Idle;
+    double relayClock = 0;
+    void receiptTone(const Game& g, float* samples, int count)
+    {
+        if (relayPage != g.relay.page)
+        {
+            relayPage = g.relay.page;
+            relayClock = 0;
+        }
+        if (relayPage == Relay::Idle || relayClock >= .68)
+            return;
+        auto delta = g.relay.goal() - g.sim.walker;
+        double pan = Flow::dot(delta, right(g.look)) / std::max(1., delta.length());
+        bool success = relayPage == Relay::Result;
+        double frequency = success ? 523.25 : relayPage == Relay::Decide ? 392. : 329.63;
+        for (int i = 0; i < count; i++)
+        {
+            double time = relayClock;
+            relayClock += 1. / 48000.;
+            if (g.mute || time >= .68)
+                continue;
+            auto bell = [](double t, double hz) {
+                if (t < 0)
+                    return 0.;
+                return .072 * std::min(1., 120. * t) * std::exp(-10. * t) * std::sin(6.2831853 * t * hz);
+            };
+            double ping =
+                bell(time, frequency) + bell(time - .12, frequency * (g.relay.returning() ? .75 : 1.5));
+            if (success)
+                ping += bell(time - .235, frequency * 2);
+            samples[i * 2] += ping * (.8 - .2 * pan);
+            samples[i * 2 + 1] += ping * (.8 + .2 * pan);
+        }
+    }
     bool arrived = false;
     double cuePan = 0, announced = -1;
     Request::Phase previous = Request::Idle;
@@ -324,6 +358,7 @@ struct Audio
         receiver(g, buf.data(), count);
         beacon(g, buf.data(), count);
         carriage(g, buf.data(), count);
+        receiptTone(g, buf.data(), count);
         purr(g, buf.data(), count);
         // The opening turns the three prints into a quiet repeating chord.
         // Drive its phase from the queued sample clock, not the frame rate.
