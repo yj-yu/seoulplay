@@ -268,6 +268,11 @@ struct HUD
             text(walking ? "동네에서 주민을 만나" : "각 구의 기록 지점까지", l, base + 420, 18);
             text(walking ? "대답을 골라 보세요." : "직접 운전해 정차하세요.", l, base + 451, 18);
             if (walking)
+                text(g.stall.policy(site) == 1   ? "호떡    /    AI 예약함"
+                     : g.stall.policy(site) == 2 ? "호떡    /    현장 줄"
+                                                 : "온기상회    /    호떡 굽기",
+                     l, base + 480, 16, cyan);
+            if (walking)
                 text(print("만난 주민    %02d / 25", g.visits.count()), l, base + 571, 17, cyan);
             if (walking)
                 text(g.garden.policy(site) == 1   ? "온실    /    AI 배송"
@@ -1510,6 +1515,8 @@ struct HUD
         auto& entry = DistrictJournal::entry(id);
         bool dj = id == Busking::radio && g.gig.licence && answer;
         double x = width * .5 - 468, y = height - (answer ? (dj ? 288 : 246) : 310);
+        if (answer && g.stall.policy(id))
+            y -= 40;
         box(x, y, 936, height - y - 35, 0x07151ff8, 8);
         box(x + 8, y, 936, 3, cyan);
         text(story.name, x + 33, y + 19, 26);
@@ -1543,6 +1550,11 @@ struct HUD
                                         : "신청곡이 또 왔어요. 틀어 드릴 수가 없어서 약도를 부쳤어요."),
                      x + 34, y + 101, 20, amber);
             }
+            if (g.stall.policy(id))
+            {
+                y += 40;
+                text(print("호떡 수레   /   %s", g.stall.reply(id)), x + 34, y + 101, 17, amber);
+            }
             text(id == Busking::club
                      ? (g.gig.pending() ? "SPACE / Y    공연 결정 이어가기     ENTER / A    마치기"
                                         : "SPACE / Y    거리 합주     ENTER / A    마치기")
@@ -1552,7 +1564,7 @@ struct HUD
             text("L / LB    인물 촬영", x + 905, y + 160, 17, cyan, 1);
         }
     }
-    void meetingGuide(const Game& g, int id)
+    Pos meetingGuide(const Game& g, int id)
     {
         auto& entry = DistrictJournal::entry(id);
         Pos p = g.welcome.point(id);
@@ -1590,6 +1602,9 @@ struct HUD
         double px =
             depth < .5 ? (dx > 0 ? width - 106. : 106.) : std::clamp(width * .5 + dx * k, 106., width - 106.);
         double py = depth < .5 ? height * .55 : std::clamp(height * .5 - c.up.dot(d) * k, 202., height - 204.);
+        // Keep the resident marker below the right-hand activity list.
+        if (px + 82 > x - 6)
+            py = std::max(py, 414.);
         bool atShop = work && g.welcome.id != id;
         U color = (atShop ? g.atTable() : g.canSpeak(id)) ? lime : cyan;
         box(px - 82, py - 35, 164, 33, dark, 6);
@@ -1601,6 +1616,7 @@ struct HUD
              px, py - 29, 17, color, .5);
         for (double side : {-1., 1.})
             line({px, py + 10}, {px + side * 8, py + 3}, 3, color);
+        return {px, py};
     }
     void walkingTogether(const Game& g)
     {
@@ -1766,7 +1782,21 @@ struct HUD
         int id = g.nearbyResident();
         if (id >= 0)
         {
-            meetingGuide(g, id);
+            auto marker = meetingGuide(g, id);
+            if (!g.atCart(id))
+                streetClient(g, marker);
+            if (g.canPhotograph() && g.welcome.state == Welcome::Idle)
+            {
+                auto delta = Hotteok::point(id) - g.sim.walker;
+                if (delta.length() < 18.)
+                {
+                    box(width - 360, 326, 324, 45, dark, 5);
+                    directionArrow({width - 331., 348}, delta, g.look, amber);
+                    text(print("%s 호떡    /    %.1f m", Hotteok::notes[id - DistrictStart].filling,
+                               delta.length()),
+                         width - 303, 337, 17, g.atCart(id) ? lime : amber);
+                }
+            }
             auto lift = Greenhouse::entrance(id);
             auto gap = (lift - g.sim.walker).length();
             if (gap < 25. && g.welcome.state == Welcome::Idle && g.walkingFree())
@@ -1910,6 +1940,7 @@ struct HUD
                  : nearId >= 0    ? print("E / LB    %s   %s", Shelter::names[nearId],
                                           nearId == Shelter::Book ? "조사" : "대화")
                  : g.atLift(id)   ? "E / LB    옥상 온실로 올라가기"
+                 : g.atCart(id)   ? "E / LB    온기상회   ·   호떡 굽기"
                  : g.nearCat()    ? print("E / LB    고양이 %s 만나기", g.cat.story().name)
                  : id == Studio::district && g.visits.answer(id) && !g.studio.done()
                      ? "하늘색 표식으로 걸어가세요"
@@ -1919,6 +1950,116 @@ struct HUD
                      ? (q.reported ? "B    사건 기록     M    서울 지도" : "주황색 표식으로 걸어가세요")
                      : "M / VIEW    동네 탐방    4    강남역",
                  mid, height - 69, 19, nearId >= 0 || g.canSpeak(id) || g.atTable() ? lime : cyan, .5);
+        }
+    }
+    void griddleView(const Game& g)
+    {
+        auto& s = g.stall;
+        int policy = s.policy(s.id);
+        constexpr U brown = 0x261918f7, gold = 0xffbe6bff, cream = 0xffeed2ff, jade = 0x89e6ccff;
+        double mid = width * .5;
+        box(32, 30, 390, 92, brown, 9);
+        box(32, 30, 5, 92, gold);
+        text(print("%s   /   %s 호떡", names[s.id], Hotteok::notes[s.id - DistrictStart].filling), 56, 44, 23,
+             cream);
+        text(print("온기상회    ·    영업 %d / 25     첫판 성공 %d", std::popcount(s.done),
+                   std::popcount(s.clean)),
+             56, 86, 16, gold);
+        if (s.page == Hotteok::Grill || s.page == Hotteok::Break)
+        {
+            box(width - 394, 30, 360, 92, brown, 9);
+            text(s.slow ? "약불    /    절반 속도" : "중불    /    기본 속도", width - 369, 46, 19, gold);
+            text(print("TAB / Y   불 조절     다시 구운 수   %d", s.misses), width - 369, 85, 16, cream);
+            for (int i = 0; i < 3; i++)
+            {
+                auto& c = s.cakes[i];
+                bool off = c.side == 2, ready = s.ready(i), late = s.burnt(i);
+                U accent = late ? 0xff805cff : ready ? jade : gold;
+                double x = mid - 496 + i * 334, y = height - 185;
+                bool active = s.slot == i;
+                if (active)
+                    box(x - 3, y - 3, 326, 107, cream, 9);
+                box(x, y, 320, 101, brown, 7);
+                text(print("%d    %s", i + 1,
+                           off      ? "포장 완료"
+                           : c.side ? "뒷면"
+                                    : "앞면"),
+                     x + 19, y + 16, 19, off ? jade : cream);
+                text(off     ? "완료"
+                     : late  ? "탔어요 · 재시작"
+                     : ready ? (c.side ? "꺼내기" : "뒤집기")
+                             : "굽는 중",
+                     x + 301, y + 16, 18, accent, 1);
+                double span = s.target(i) + s.margin(), goal = s.target(i) / span;
+                box(x + 21, y + 63, 278, 11, 0x745449ff, 2);
+                box(x + 21 + 278 * goal, y + 63, 278 * (1. - goal), 11, 0x358874ff);
+                box(x + 21, y + 63, 278 * (off ? 1. : std::min(1., c.heat / span)), 11, off ? jade : accent,
+                    2);
+                box(x + 20 + 278 * goal, y + 55, 3, 27, cream);
+            }
+            box(mid - 501, height - 66, 1002, 47, brown, 7);
+            text(
+                "초록 구간에서  ENTER / A     ·     좌우   선택     ·     1 / 2 / 3   바로 조리     ·     ESC / B   멈춤",
+                mid, height - 53, 17, cream, .5);
+            if (s.page == Hotteok::Break)
+            {
+                box(mid - 300, height * .5 - 72, 600, 144, brown, 9);
+                text("불을 잠시 껐습니다", mid, height * .5 - 43, 24, cream, .5);
+                text("ENTER / A   계속하기     BACKSPACE / X   그만두기", mid, height * .5 + 19, 18, gold,
+                     .5);
+            }
+            return;
+        }
+        double x = mid - 492, y = height - 232;
+        box(x, y, 984, 201, brown, 10);
+        box(x + 6, y, 972, 3, gold);
+        if (s.page == Hotteok::Offer)
+        {
+            text(policy ? "온기상회   /   다시 굽기" : "온기상회   /   오늘의 일손", x + 30, y + 19, 23,
+                 gold);
+            text(print("예약 노하우   +%.2f초     단골 수당   +%d원", s.margin() - 1.8, s.tip()), x + 952,
+                 y + 24, 16, jade, 1);
+            text("세 장을 한꺼번에 구워요. 초록 구간에서 한 번 뒤집고, 다시 익으면 꺼내세요.", x + 30, y + 66,
+                 20, cream);
+            text(
+                policy
+                    ? s.reply(s.id)
+                    : "처음 구우면 6,000원과 단골 수당    ·    태우지 않고 세 장을 완성하면 한 번 더 2,000원",
+                x + 30, y + 104, 17, muted);
+            text("ENTER / A    시작", x + 30, y + 154, 19, jade);
+            text(s.slow ? "TAB / Y    약불 켜짐" : "TAB / Y    약불로 천천히", mid, y + 154, 18, cream, .5);
+            text("ESC / B    나가기", x + 952, y + 154, 17, muted, 1);
+        }
+        else if (s.page == Hotteok::Share && !policy)
+        {
+            text("마지막 세 장, 누구에게 건넬까요?", x + 30, y + 19, 22, cream);
+            text("한 번 선택하면 이 동네 수레에 남습니다", x + 950, y + 23, 16, muted, 1);
+            for (int i = 0; i < 2; i++)
+            {
+                double left = x + 27 + i * 474;
+                box(left, y + 62, 455, 114, 0x40302aff, 6);
+                text(i ? "2 / X    현장 줄에 내놓기" : "1 / A    AI 예약함에 넣기", left + 16, y + 72, 20,
+                     i ? gold : jade);
+                text(i ? "이름 없이 받지만 기다리기 힘든 분도 있어요."
+                       : "교대에 맞춰 받아요. 근무표가 필요해요.",
+                     left + 16, y + 111, 17, cream);
+                text(i ? "이후 첫 영업 수당 +300원   ·   최대 1,500원"
+                       : "이후 조리 여유 +0.18초   ·   최대 0.9초",
+                     left + 16, y + 145, 15, muted);
+            }
+        }
+        else
+        {
+            bool served = s.page == Hotteok::Receipt;
+            text(print("%s    /    %s", Encounters::story(s.id).name, policy == 1 ? "AI 예약함" : "현장 줄"),
+                 x + 30, y + 22, 21, jade);
+            text(served ? (s.earned ? print("정산    +%d원", s.earned) : "연습 완료")
+                        : "다시 굽기   /   기존 방식 유지",
+                 x + 949, y + 24, 19, gold, 1);
+            text(s.reply(s.id), x + 30, y + 78, 21, cream);
+            text(served ? "ENTER / A    거리로" : "ENTER / A    건네기", x + 950, y + 151, 18, cream, 1);
+            text(served ? "우리 사이    /    호떡 수레에 기록했어요." : "기존 정산은 다시 지급되지 않습니다.",
+                 x + 30, y + 151, 17, muted);
         }
     }
     void radioView(const Game& g)
@@ -2139,7 +2280,7 @@ struct HUD
              mid, height - 71, 19, ready ? lime : white, .5);
         radar(g);
     }
-    void streetClient(const Game& g)
+    void streetClient(const Game& g, Pos resident)
     {
         if (!g.canPhotograph() || g.welcome.id >= 0 || g.canSpeak(g.nearbyResident()) || g.neighbour() >= 0)
             return;
@@ -2160,6 +2301,9 @@ struct HUD
             double k = height * .5 * c.scale / depth;
             Pos p = {mid + c.across.dot(d) * k, height * .5 - c.up.dot(d) * k};
             if (p.x < 107 || p.x > width - 107 || p.y < 227 || p.y > height - 170)
+                continue;
+            if (resident.x > 0 && ((p.x > width - 444 && p.y < 410) ||
+                                  (std::abs(p.x - resident.x) < 166 && std::abs(p.y - resident.y) < 52)))
                 continue;
             if (!g.inReach(person.point, 26.))
                 continue;
@@ -3202,7 +3346,7 @@ struct HUD
                 text(names[who], a + 10, h + 10, 15, fg);
                 text(Encounters::story(who).name, a + 10, h + 35, 21, fg);
                 for (int j = 0; j < int(events.size()); j++)
-                    box(a + 9 + 10 * j, h + 75, 7, 5, events[j] ? selected ? ink : mint : 0x60808070);
+                    box(a + 8 + 9 * j, h + 75, 6, 5, events[j] ? selected ? ink : mint : 0x60808070);
                 if (b.policy(who))
                     disk({a + 79, h + 48}, 6, selected ? teal : amber);
                 else if (g.canInvite(who))
@@ -3236,11 +3380,12 @@ struct HUD
                 text("2035", c.x, c.y + 22, 12, teal, .5);
             }
             box(a, y + 184, 480, 2, teal);
-            const char* labels[] = {"첫 대답", "온실", "식사", "귀갓길", "사진", "모아", "소개", "사잇선"};
+            const char* labels[] = {"첫 대답", "온실", "식사",   "귀갓길", "사진",
+                                    "모아",    "소개", "사잇선", "호떡"};
             static_assert(std::size(labels) == std::tuple_size_v<decltype(events)>);
             for (int j = 0; j < int(events.size()); j++)
             {
-                double cx = a + 27 + 60 * j;
+                double cx = a + 25 + 53 * j;
                 disk({cx, y + 225}, 12, teal);
                 if (!events[j])
                     disk({cx, y + 225}, 10, paper);
@@ -3517,6 +3662,12 @@ struct HUD
     }
     void draw(const Game& g)
     {
+        if (g.stall.open())
+        {
+            griddleView(g);
+            flush();
+            return;
+        }
         if (g.fm.inside())
         {
             radioView(g);
@@ -3810,7 +3961,8 @@ struct HUD
         }
         if (!s.driving && !g.flying)
         {
-            streetClient(g);
+            if (g.nearbyResident() < 0)
+                streetClient(g, {});
             foot(g);
             if (g.walkingFree() && !g.home.active())
             {

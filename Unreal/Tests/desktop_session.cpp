@@ -3243,6 +3243,159 @@ int main(int argc, char** argv)
                 << "Verified eight studio guests, 16 broadcasts, beat grid, stereo replay, collisions, ledger, fee and Alpha 34 saves"
                 << std::endl;
         }
+        {
+            g.onFoot();
+            auto& stove = g.stall;
+            g.relay.restore(4, 4);
+            g.fm.records[2] = Airwave::required(2) | Airwave::local;
+            g.write();
+            restored.stall.restore(~0u, ~0u, ~0u);
+            restored.read();
+            assert(!restored.stall.done && restored.fm.records[2] == g.fm.records[2]);
+            auto approachCart = [&](int id) {
+                g.fastTravel(id);
+                auto p = Hotteok::point(id), f = Hotteok::front(id);
+                if (id == 12)
+                {
+                    auto heading = g.look;
+                    auto delta = p - g.sim.walker;
+                    g.look = std::atan2(delta.x, delta.y);
+                    snap("cartApproach");
+                    auto marker = app.hud.meetingGuide(g, id);
+                    assert(marker.x + 82 <= app.hud.width - 366 || marker.y >= 414.);
+                    app.hud.flush();
+                    g.look = heading;
+                }
+                for (double d : {-.94, 0., .94})
+                    for (double side : {-.42, 0., .42})
+                    {
+                        auto q = p + Welcome::axis(id) * d + f * side;
+                        auto floor = g.city.world.floorAt(q);
+                        assert(!floor.road && !floor.water && g.city.world.freeAt(q, .22, floor.h));
+                    }
+                for (int i = 0; i < 125 && !g.atCart(id); i++)
+                    g.tick({1., 0, g.look}, 0, 1. / 60.);
+                assert(g.atCart(id) && !g.sim.driving);
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                assert(stove.page == Hotteok::Offer && stove.id == id);
+            };
+            auto finishBatch = [&]() {
+                for (int step = 0; step < 800 && stove.page == Hotteok::Grill; step++)
+                {
+                    g.tick({}, 0, .05);
+                    if (stove.ready(stove.slot))
+                    {
+                        if (stove.id % 2)
+                            button(SDL_CONTROLLER_BUTTON_A);
+                        else
+                            press(SDLK_1 + stove.slot);
+                    }
+                }
+                assert(stove.page == Hotteok::Share);
+            };
+            for (bool ai : {false, true})
+            {
+                stove = {};
+                for (int id = DistrictStart; id < SiteCount; id++)
+                {
+                    auto cash = g.dispatch.balance;
+                    approachCart(id);
+                    auto old = g.sim.walker;
+                    int fee = 6000 + stove.tip();
+                    bool burn = id == DistrictStart;
+                    if (burn)
+                    {
+                        press(SDLK_RETURN);
+                        press(SDLK_ESCAPE);
+                        assert(stove.page == Hotteok::Break);
+                        g.tick({}, 0, 3.);
+                        assert(!stove.age);
+                        button(SDL_CONTROLLER_BUTTON_X);
+                        assert(!stove.open() && !g.paused && g.dispatch.balance == cash);
+                        press(SDLK_e);
+                        button(SDL_CONTROLLER_BUTTON_Y);
+                        assert(stove.slow);
+                    }
+                    button(SDL_CONTROLLER_BUTTON_A);
+                    assert(stove.page == Hotteok::Grill && g.paused);
+                    if (burn)
+                    {
+                        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+                        assert(stove.slot == 1);
+                        press(SDLK_LEFT);
+                        g.tick({}, 0, .1);
+                        assert(stove.age == .05 && !stove.turn(0));
+                        for (int i = 0; i < 110; i++)
+                            g.tick({}, 0, .1);
+                        assert(stove.burnt(0));
+                        press(SDLK_1);
+                        assert(stove.misses == 1 && !stove.cakes[0].heat);
+                    }
+                    if (id == 10)
+                    {
+                        g.tick({}, 0, 2.76);
+                        assert(stove.ready(stove.slot));
+                        snap("pans");
+                        float mix[2400]{};
+                        Audio audio;
+                        g.mute = false;
+                        audio.panSound(g, mix, 1200);
+                        double power = 0, separation = 0;
+                        for (int i = 0; i < 2400; i += 2)
+                        {
+                            power += std::abs(mix[i]);
+                            separation += std::abs(mix[i] - mix[i + 1]);
+                        }
+                        assert(power > 1 && separation > .1);
+                    }
+                    finishBatch();
+                    button(ai ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_X);
+                    assert(stove.policy(id) == (ai ? 1 : 2) && stove.page == Hotteok::Receipt &&
+                           g.memories(id)[8]);
+                    assert(stove.earned == fee + (burn ? 0 : 2000) &&
+                           g.dispatch.balance == cash + stove.earned);
+                    assert(!stove.settle(2));
+                    if (id == 10)
+                        snap(ai ? "ordered" : "walkup");
+                    press(SDLK_RETURN);
+                    assert(!stove.open() && !g.paused && (old - g.sim.walker).length() < .001);
+                    restored.read();
+                    assert(restored.stall.done == stove.done && restored.stall.clean == stove.clean &&
+                           restored.stall.reserved == stove.reserved);
+                    assert(restored.dispatch.balance == g.dispatch.balance &&
+                           restored.fm.records == g.fm.records && restored.relay.paper == 4);
+                }
+                assert(std::popcount(stove.done) == 25 && std::popcount(stove.clean) == 24);
+                assert(stove.tip() == (ai ? 0 : 1500) && std::abs(stove.margin() - (ai ? 2.7 : 1.8)) < .001);
+                auto cash = g.dispatch.balance;
+                for (int i = 0; i < 2; i++)
+                {
+                    approachCart(DistrictStart);
+                    press(SDLK_RETURN);
+                    finishBatch();
+                    assert(!stove.settle(ai ? 2 : 1));
+                    press(SDLK_RETURN);
+                    assert(stove.earned == (i ? 0 : 2000) && g.dispatch.balance == cash + 2000);
+                    press(SDLK_RETURN);
+                }
+                auto f = Hotteok::front(DistrictStart);
+                for (int i = 0; i < 60; i++)
+                    g.tick({1., 0, std::atan2(-f.x, -f.y)}, 0, 1. / 60.);
+                assert(!Hotteok::contains(DistrictStart, g.sim.walker));
+            }
+            stove.restore(0x80000001, ~0u, ~0u);
+            assert(stove.done == 1 && stove.clean == 1 && stove.reserved == 1);
+            g.relay = {};
+            g.fm = {};
+            g.write();
+            restored.read();
+            assert(restored.stall.done == 1 && !restored.fm.total() && !restored.relay.done);
+            press(SDLK_f);
+            assert(!stove.open());
+            std::cout
+                << "Verified 25 hotteok approaches, 50 choices, grill timing, stereo, reheating, controls, fees and Alpha 35 saves"
+                << std::endl;
+        }
         assert(SDL_JoystickDetachVirtual(virtualId) == 0);
         app.events();
         std::cout << "Rewind verified on all five courses, including assisted finish and ghost protection"

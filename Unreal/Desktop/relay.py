@@ -1,4 +1,5 @@
 """I-eum pavement locker, receipt and messenger pouch in local metres."""
+from hotteok import build_cart
 
 import struct
 from math import cos, sin, tau
@@ -126,3 +127,4 @@ def build(data, part, drum, capsule):
         capsule(color, -0.007, 0, 0, 0.006, 0.018, 0.018, 12)
         panel(teal, -0.013, 0, 0.002, 0.003, 0.024, 0.005)
         part(name, origin)
+    build_cart(panel, part, drum, capsule)

@@ -1,6 +1,6 @@
 in vec3 P,N,C,localPoint;
 in vec2 U;
-uniform int catType;
+uniform int catType,griddle;
 flat in int code;
 uniform vec3 paint,coatTint,trimTint,skinTint,hairTint;
 uniform int avatar;
@@ -160,6 +160,27 @@ void main(){
         if(rival==1&&abs(U.y-.5)<.018)color+=vec3(.54,.13,.024);
     }
     color+=gloss*(env*(.28+b*1.43)+key*lit*spec*9.);
+    if(griddle!=0){
+        vec3 q=localPoint;
+        float pool=max(0.,1.-abs(q.y)*.78);
+        color+=base*vec3(.93,.56,.245)*(.42+.52*pool)*(.81+.13*n.z);
+        if(code==19){
+            vec2 p=q.xy;
+            float ring=length(p);
+            float toasted=noise(p*47.)+.32*noise(p*128.);
+            float crust=smoothstep(.51,.89,toasted)*(.4+.6*smoothstep(.048,.13,ring));
+            float oil=max(.0,dot(n,normalize(v+vec3(-.21,.3,1.))));
+            float bubbles=noise(p*225.+noise(p*137.));
+            float edge=smoothstep(.114,.149,ring);
+            color=base*vec3(1.43,1.14,.93)*(.72+.31*n.z)*(1.-.63*crust);
+            color*=.77+.4*bubbles;
+            color=mix(color,vec3(.82,.44,.13),edge*.41);
+            color*=1.-.33*smoothstep(.69,.9,bubbles);
+            if(C.r<.3)color*=.33;
+            color+=vec3(.165,.106,.034)*pow(oil,28.)*noise(p*240.);
+        }
+        if(code==6&&q.z>.95&&q.z<1.006)color+=.048*noise(q.xy*184.);
+    }
     if(code==4) color=pow(texture(plate,U).rgb,vec3(2.2))*(weather==3?.31:.88);
     if(code==13) color=base*1.9;
     if(code==2) color=vec3(4,6,8);

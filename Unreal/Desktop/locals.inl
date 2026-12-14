@@ -230,6 +230,9 @@ for (int index = radio        ? -3
         fixed.yaw = role == Shelter::Robot ? 2.3 : role == Shelter::Guest ? -2.5 : 3.14;
     }
     const auto& r = index < 0 ? fixed : commuter ? g.crossing[index - residents] : g.street.people[index];
+    if (index >= 0 && local >= DistrictStart && !train && !gallery && !radio && g.walkingFree() &&
+        Hotteok::contains(local, r.point))
+        continue;
     V offset = at(r.point, r.h) - g.camera.eye;
     double dist = std::sqrt(offset.dot(offset));
     if ((g.relay.modal() || g.request.phase == Request::Offer) &&

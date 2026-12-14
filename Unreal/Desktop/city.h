@@ -23,6 +23,7 @@
 #include "Signs.h"
 #include "boulevard.h"
 #include "airwave.h"
+#include "hotteok.h"
 #include "echo.h"
 #include "PhoneHud.h"
 #include <future>
@@ -177,6 +178,12 @@ struct Game
     Request request;
     Relay relay;
     Airwave fm;
+    Hotteok stall;
+    bool atCart(int id) const
+    {
+        return id >= DistrictStart && id < SiteCount && canPhotograph() && welcome.state == Welcome::Idle &&
+               !canSpeak(id) && !atLift(id) && !nearCat() && inReach(Hotteok::point(id), 2.62);
+    }
     Echo echo;
     Shelter shelter;
     Encounters visits;
@@ -287,7 +294,7 @@ struct Game
         }
     }
     Bonds bonds;
-    std::array<bool, 8> memories(int siteId) const
+    std::array<bool, 9> memories(int siteId) const
     {
         return {visits.answer(siteId) != 0,
                 garden.policy(siteId) != 0,
@@ -296,7 +303,8 @@ struct Game
                 !album.shots[siteId - DistrictStart].empty(),
                 freq.policy(siteId) != 0,
                 friendWalk.policy(siteId) != 0,
-                rail.policy(siteId) != 0};
+                rail.policy(siteId) != 0,
+                stall.policy(siteId) != 0};
     }
     bool canInvite(int who) const
     {
@@ -597,9 +605,9 @@ struct Game
     }
     bool walkingFree() const
     {
-        return !fm.inside() && !relay.active() && !show.inside() && !rail.inside() && !garden.inside() &&
-               !room.inside() && !sim.driving && !flying && !race.active && !dispatch.active &&
-               !dispatch.directions.live() && request.phase == Request::Idle;
+        return !stall.open() && !fm.inside() && !relay.active() && !show.inside() && !rail.inside() &&
+               !garden.inside() && !room.inside() && !sim.driving && !flying && !race.active &&
+               !dispatch.active && !dispatch.directions.live() && request.phase == Request::Idle;
     }
     int nearbyResident() const
     {
@@ -805,6 +813,12 @@ struct Game
         if (nearCat())
         {
             cat.meet();
+            paused = true;
+            return;
+        }
+        if (atCart(id))
+        {
+            stall.arrive(id);
             paused = true;
             return;
         }
@@ -1039,7 +1053,7 @@ struct Game
             << gig.save() << " " << album.save() << " " << supper.meals << " " << supper.passes << " "
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
-        bool exhibition = show.policy || show.total() || relay.done;
+        bool exhibition = show.policy || show.total() || relay.done || stall.done;
         bool extra = style || cat.friends || rail.done || lens.done || exhibition;
         if (freq.done || friendWalk.done || garden.finished || bonds.finished || extra)
             out << " " << freq.done << " " << freq.shared;
@@ -1059,11 +1073,13 @@ struct Game
             out << " " << lens.done << " " << lens.mapped;
         if (exhibition)
             out << " " << show.policy << " " << show.wall[0] << " " << show.wall[1] << " " << show.wall[2];
-        if (relay.done)
+        if (relay.done || stall.done)
             out << " " << relay.done << " " << relay.paper;
-        if (relay.done && fm.total())
+        if (fm.total() || stall.done)
             for (auto mix : fm.records)
                 out << " " << mix;
+        if (stall.done)
+            out << " " << stall.done << " " << stall.reserved << " " << stall.clean;
         out << "\n";
     }
     void read()
@@ -1073,6 +1089,7 @@ struct Game
         friendWalk = {};
         relay = {};
         fm = {};
+        stall = {};
         show = {};
         lens = {};
         rail = {};
@@ -1183,6 +1200,9 @@ struct Game
                     if (!(in >> mix))
                         break;
                 fm.restore(relay, saved);
+                unsigned shifts, booked, clean;
+                if (in >> shifts >> booked >> clean)
+                    stall.restore(shifts, booked, clean);
             }
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
@@ -1273,6 +1293,7 @@ struct Game
     {
         auto& world = city.world;
         relay.stop();
+        stall.page = Hotteok::Closed;
         fm.page = Airwave::Outside;
         show.page = Exhibition::Outside;
         lens.page = StreetLens::Closed;
@@ -1380,6 +1401,11 @@ struct Game
     void tick(AfterRain::Controls c, double up, double dt)
     {
         city.pump(positionNow());
+        if (stall.open())
+        {
+            stall.tick(dt);
+            return;
+        }
         if (lens.open())
         {
             lens.notice = std::max(0., lens.notice - dt);
@@ -1495,7 +1521,21 @@ struct Game
         if (!sim.driving && workshop.quick())
             c.sprintScale = 1.2;
         auto oldFeet = sim.walker;
+        double oldZ = sim.walkerZ;
         race.advance(sim, c, dt);
+        // Never divert drivers or change the collision used by other missions.
+        if (canPhotograph())
+        {
+            int block = nearbyResident();
+            if (block >= DistrictStart && Hotteok::contains(block, sim.walker) &&
+                !Hotteok::contains(block, oldFeet) &&
+                std::abs(sim.walkerZ - city.world.elevation(Hotteok::point(block))) < 1.6)
+            {
+                sim.walker = oldFeet;
+                sim.walkerZ = oldZ;
+                sim.walkSpeed = 0;
+            }
+        }
         freq.advance(sim.walker);
         friendWalk.follow(sim, dt);
         if (bonds.page == Bonds::Walk && sideBySide())
@@ -1584,6 +1624,17 @@ struct Game
     }
     void aim(double aspect)
     {
+        if (stall.open())
+        {
+            auto p = Hotteok::point(stall.id), f = Hotteok::front(stall.id);
+            double h = city.world.elevation(p);
+            bool grill = stall.page == Hotteok::Grill || stall.page == Hotteok::Break;
+            if (grill)
+                camera.view(at(p + f * .68, h + 1.818), at(f * (-1.), -1.29), aspect, 2.27);
+            else
+                camera.view(at(p + f * 2.83, h + 1.54), at(f * (-1.), -.125), aspect, 1.82);
+            return;
+        }
         if (lens.open())
         {
             V ray = at(forward(lens.yaw)) * std::cos(lens.pitch) - Up * std::sin(lens.pitch);

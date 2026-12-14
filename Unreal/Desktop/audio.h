@@ -394,6 +394,50 @@ struct Audio
             samples[i * 2 + 1] += gain * right;
         }
     }
+    // The ready chime moves between the three pans, even on the slow setting.
+    unsigned sizzle = 17;
+    bool ringing[3]{};
+    double bellAge[3]{}, lastNoise = 0;
+    void panSound(const Game& g, float* samples, int count)
+    {
+        auto& s = g.stall;
+        if (s.page != Hotteok::Grill)
+        {
+            for (auto& r : ringing)
+                r = false;
+            return;
+        }
+        int cooking = 0;
+        for (int j = 0; j < 3; j++)
+        {
+            if (!ringing[j] && s.ready(j))
+                bellAge[j] = 0.;
+            ringing[j] = s.ready(j);
+            cooking += s.cakes[j].side < 2;
+        }
+        if (g.mute)
+            return;
+        for (int i = 0; i < count; i++)
+        {
+            sizzle = sizzle * 1664525u + 1013904223u;
+            double noise = double(sizzle >> 16) / 32768. - 1.;
+            double fry = (noise - lastNoise) * .006 * cooking;
+            lastNoise = noise;
+            samples[i * 2] += fry;
+            samples[i * 2 + 1] += fry * .83;
+            for (int j = 0; j < 3; j++)
+            {
+                if (!ringing[j] || bellAge[j] > .5)
+                    continue;
+                double t = bellAge[j];
+                bellAge[j] += 1. / 48000;
+                double tone = .082 * std::min(1., t * 350.) * std::exp(-12. * t) *
+                              std::sin(6.2831853 * (495. + j * 110.) * t);
+                samples[2 * i] += tone * (1. - .36 * j);
+                samples[2 * i + 1] += tone * (.28 + .36 * j);
+            }
+        }
+    }
     void mix(const Game& g, int count, std::ostream* track = nullptr)
     {
         if (!device && !track)
@@ -447,6 +491,7 @@ struct Audio
         if (g.fm.inside())
             std::fill(buf.begin(), buf.end(), 0.f);
         playAirwave(g, buf.data(), count);
+        panSound(g, buf.data(), count);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)

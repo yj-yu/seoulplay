@@ -218,7 +218,46 @@ struct Renderer
                 scene.set("ghost", 0);
             }
         }
-        if (!g.freq.closeup() && !g.cat.open())
+        auto& cart = g.stall;
+        int booth = cart.open() ? cart.id : g.nearbyResident();
+        if (s.driving && !g.flying && !g.race.active && !g.map)
+            booth = Encounters::nearby(s.car);
+        if (booth >= DistrictStart &&
+            (cart.open() || (!g.home.active() && !g.freq.outside() && !g.friendWalk.active() && !g.paused)))
+        {
+            auto p = Hotteok::point(booth), f = Hotteok::front(booth);
+            double z = g.city.world.elevation(p);
+            auto base = Mat::model(p, z + .008, std::atan2(f.x, f.y));
+            if (!shadow)
+                scene.set("griddle", 1);
+            draw("LocalGriddle", base);
+            if (cart.policy(booth))
+                draw(cart.policy(booth) == 1 ? "LocalOrders" : "LocalCounterBags", base);
+            bool live = cart.page == Hotteok::Grill || cart.page == Hotteok::Break;
+            if (live || !cart.open() || cart.page == Hotteok::Offer)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    auto& cake = cart.cakes[i];
+                    if (live && cake.side == 2)
+                        continue;
+                    double angle = live ? cake.flip / .42 * 3.14159265 : 0.;
+                    int browning = !live ? 1 : cart.burnt(i) ? 3 : cart.ready(i) ? 2 : cake.side ? 1 : 0;
+                    double y = (1 - i) * .421;
+                    draw("LocalCake" + std::to_string(browning),
+                         base * Mat::rotate(angle, {0, y, 1.043 + .24 * std::sin(angle)}));
+                    if (live && cart.slot == i)
+                        draw("LocalTurner", base * Mat::rotate(-.13, {.134, y, 1.025}));
+                }
+            }
+            if (!shadow)
+            {
+                scene.set("griddle", 0);
+                for (double d : {-.68, 0., .68})
+                    contacts.push_back({at(p + Welcome::axis(booth) * d, z), at(f), 1.8});
+            }
+        }
+        if (!g.freq.closeup() && !g.cat.open() && !g.stall.open())
             locals();
         if (g.relay.active())
         {
@@ -612,7 +651,8 @@ struct Renderer
         sky.set("depth", 4);
         sky.set("velocity", g.flying ? 0. : std::abs(g.sim.velocity));
         sky.set("burst", g.fovKick);
-        double focus = 0;
+        double focus =
+            g.stall.open() && g.stall.page != Hotteok::Grill && g.stall.page != Hotteok::Break ? 2.68 : 0.;
         if (g.request.phase == Request::Offer)
             for (const auto& person : g.street.people)
                 if (person.seed == g.request.speaker)

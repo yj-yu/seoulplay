@@ -100,6 +100,63 @@ struct Session
             game.weather = 3;
         cursor();
     }
+    void stallKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& s = g.stall;
+        bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER || code == SDLK_e || code == SDLK_SPACE;
+        if (code == SDLK_n)
+            g.mute = !g.mute;
+        if (code == SDLK_ESCAPE)
+        {
+            if (s.page == Hotteok::Grill)
+                s.page = Hotteok::Break;
+            else if (s.page == Hotteok::Break)
+                s.page = Hotteok::Grill;
+            else
+                s.page = Hotteok::Closed;
+        }
+        else if (s.page == Hotteok::Break)
+        {
+            if (enter)
+                s.page = Hotteok::Grill;
+            if (code == SDLK_BACKSPACE)
+                s.page = Hotteok::Closed;
+        }
+        else if (s.page == Hotteok::Offer || s.page == Hotteok::Grill)
+        {
+            if (code == SDLK_TAB)
+                s.slow = !s.slow;
+            if (s.page == Hotteok::Offer)
+            {
+                if (enter)
+                    s.start();
+            }
+            else if (code == SDLK_LEFT || code == SDLK_RIGHT)
+                s.slot = (s.slot + (code == SDLK_LEFT ? 2 : 1)) % 3;
+            else if (enter)
+                s.turn(s.slot);
+            else if (code >= SDLK_1 && code <= SDLK_3)
+                s.turn(code - SDLK_1);
+        }
+        else if (s.page == Hotteok::Share)
+        {
+            int choice = s.policy(s.id);
+            if (!choice)
+                choice = code == SDLK_1 ? 1 : code == SDLK_2 ? 2 : 0;
+            else if (!enter)
+                choice = 0;
+            if (s.settle(choice))
+            {
+                g.dispatch.balance += s.earned;
+                g.write();
+            }
+        }
+        else if (s.page == Hotteok::Receipt && enter)
+            s.page = Hotteok::Closed;
+        g.paused = s.open();
+        cursor();
+    }
     void studioVisit(int id)
     {
         auto& g = game;
@@ -876,6 +933,8 @@ struct Session
             qualityNotice = capturing ? 0 : 1.8;
             return;
         }
+        if (g.stall.open())
+            return stallKey(code);
         if (g.fm.inside())
             return studioKey(code);
         if (g.relay.active() && (g.relay.modal() || g.paused ||
@@ -1460,6 +1519,8 @@ struct Session
                 }
                 if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && !game.map)
                 {
+                    if (game.stall.page == Hotteok::Grill)
+                        game.stall.page = Hotteok::Break;
                     if (game.gig.page == Busking::Live)
                         game.gig.page = Busking::Break;
                     game.paused = true;
@@ -1594,6 +1655,50 @@ struct Session
             g.travel(site);
         g.city.radius = mode == "flight" ? 4 : 2;
         g.city.prime(g.sim.car, g.city.radius);
+        if (mode == "cart" || mode == "cartWalk" || mode == "grill" || mode == "batch" || mode == "queue" ||
+            mode == "booking" || mode == "regular")
+        {
+            int id = site >= DistrictStart ? site : 10;
+            g.onFoot();
+            g.fastTravel(id);
+            auto& s = g.stall;
+            if (mode == "cartWalk")
+                g.look =
+                    std::atan2((Hotteok::point(id) - g.sim.walker).x, (Hotteok::point(id) - g.sim.walker).y);
+            else
+            {
+                for (int i = 0; i < 120 && !g.atCart(id); ++i)
+                    g.tick({1., 0, g.look}, 0, 1. / 60.);
+                key(SDLK_e);
+                if (!s.open())
+                    throw std::runtime_error("Stall not reached");
+                if (mode != "cart")
+                {
+                    key(SDLK_RETURN);
+                    for (int frame = 0; frame < 1000 && s.page == Hotteok::Grill; ++frame)
+                    {
+                        g.tick({}, 0, 1. / 60.);
+                        if (mode == "grill" && frame == 260)
+                            break;
+                        if (s.ready(s.slot) && s.cakes[s.slot].heat > s.target(s.slot) + .42)
+                            key(SDLK_RETURN);
+                    }
+                    if (mode != "batch" && mode != "grill")
+                    {
+                        key(mode == "booking" ? SDLK_1 : SDLK_2);
+                        if (s.page != Hotteok::Receipt)
+                            throw std::runtime_error("No serving");
+                        if (mode == "regular")
+                        {
+                            key(SDLK_RETURN);
+                            g.fastTravel(id);
+                            auto d = Hotteok::point(id) - g.sim.walker;
+                            g.look = std::atan2(d.x, d.y);
+                        }
+                    }
+                }
+            }
+        }
         if (mode == "studioFM" || mode == "onAir" || mode == "editFM" || mode == "contractFM" ||
             mode == "encoreFM")
         {

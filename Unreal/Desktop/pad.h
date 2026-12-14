@@ -63,6 +63,30 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
+        if (game.stall.open())
+        {
+            switch (event.button)
+            {
+            case SDL_CONTROLLER_BUTTON_START:
+            case SDL_CONTROLLER_BUTTON_B:
+                return SDLK_ESCAPE;
+            case SDL_CONTROLLER_BUTTON_A:
+                return game.stall.page == Hotteok::Share && !game.stall.policy(game.stall.id) ? SDLK_1
+                                                                                              : SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_X:
+                return game.stall.page == Hotteok::Break   ? SDLK_BACKSPACE
+                       : game.stall.page == Hotteok::Share ? SDLK_2
+                                                           : SDLK_UNKNOWN;
+            case SDL_CONTROLLER_BUTTON_Y:
+                return SDLK_TAB;
+            case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+                return SDLK_LEFT;
+            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+                return SDLK_RIGHT;
+            default:
+                return SDLK_UNKNOWN;
+            }
+        }
         if (game.fm.inside())
         {
             switch (event.button)
