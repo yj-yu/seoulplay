@@ -198,6 +198,7 @@ struct Portraits
         auto& active = shadow ? current : program;
         active.set("action", V{e.weight[0], e.weight[1], e.weight[2]});
         active.set("pressLips", e.weight[SeoulCast::Expression::Press]);
+        Uniform2f(active.loc("tongue"), e.tongueTip, e.tongueBack);
         active.set("detail", V{e.weight[3], e.weight[4], actor.look.skin >= 3 ? 1. : 0.});
         if (shadow)
             active.set("posed", 1);

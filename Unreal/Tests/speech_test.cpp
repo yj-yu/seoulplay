@@ -19,7 +19,8 @@ int main()
             auto a = sample(full, age, seed);
             auto b = sample(full, age, seed);
             assert(a.duration == end && a.jaw == b.jaw && a.press == b.press);
-            for (float k : {a.jaw, a.spread, a.press, a.round, a.brow, a.blink})
+            assert(a.tongueTip == b.tongueTip && a.tongueBack == b.tongueBack);
+            for (float k : {a.jaw, a.spread, a.press, a.round, a.brow, a.blink, a.tongueTip, a.tongueBack})
                 assert(0.f <= k && k <= 1.f);
             assert(a.jaw + a.press <= 1.00001f && a.round + a.press <= 1.00001f);
             assert(std::abs(a.nod) < .10f && std::abs(a.glance) <= 1.001f);
@@ -30,7 +31,8 @@ int main()
             if (age > 3.15)
                 later = std::max(later, a.jaw);
             if (age > end)
-                assert(!a.jaw && !a.round && !a.press && !a.spread && !a.nod && !a.glance);
+                assert(!a.jaw && !a.round && !a.press && !a.spread && !a.nod && !a.glance && !a.tongueTip &&
+                       !a.tongueBack);
         }
         assert(contact == 1.f && open > .5f && later > .4f && blink > .8f && brow > .39f);
     }
@@ -45,6 +47,20 @@ int main()
         auto released = sample({token}, .21, 0);
         assert(released.jaw > .65f && !released.press);
     }
+    for (auto token : {"나", "다", "따", "라", "타"})
+    {
+        auto onset = sample({token}, .108, 0);
+        assert(onset.tongueTip > .99f && onset.tongueBack == 0.f);
+    }
+    for (auto token : {"가", "까", "카"})
+    {
+        auto onset = sample({token}, .108, 0);
+        assert(onset.tongueTip == 0.f && onset.tongueBack > .99f);
+    }
+    assert(sample({"안"}, .248, 0).tongueTip > .93f);
+    assert(sample({"악"}, .248, 0).tongueBack > .93f);
+    assert(!sample({"바"}, .1, 0).tongueTip && !sample({"바"}, .1, 0).tongueBack);
+    assert(sample({"라"}, .16, 0).tongueTip < sample({"나"}, .16, 0).tongueTip);
     assert(sample({"밥"}, .263, 0).press > .85);
     assert(sample({"아아"}, .12, 0).duration < sample({"아, 아"}, .12, 0).duration);
     assert(!sample({"", "", ""}, 0., 0).duration);

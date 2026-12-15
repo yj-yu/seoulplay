@@ -288,6 +288,55 @@ void checkCarry(const Library& lib)
     }
 }
 
+// Project the front binding onto the moving forehead, independently for
+// the two helmet fits. Check the binding itself, not the overhanging brim.
+static void checkHelmet(const Library& lib, unsigned id)
+{
+    const auto& actor = lib.heads.cast[id];
+    const auto& part = lib.gear.items[unsigned(headgear(id))];
+    const auto& surface = lib.heads.head;
+    auto rest = surface.vertices(actor);
+    for (int pose : {-1, int(Expression::Brows), int(Expression::Smile), int(Expression::Blink)})
+    {
+        auto face = rest;
+        Expression expr;
+        if (pose >= 0)
+            expr.weight[pose] = 1;
+        for (size_t i = 0; i < face.size(); ++i)
+            face[i] = expr.apply(rest[i], surface.poses[i], &actor.blink[i]);
+        std::vector<std::array<Point, 3>> forehead;
+        for (size_t i = 0; i < surface.detail.size(); i += 3)
+        {
+            auto a = face[surface.detail[i]], b = face[surface.detail[i + 1]], c = face[surface.detail[i + 2]];
+            if (a.kind == float(Skin) && std::max({a.p.x, b.p.x, c.p.x}) > .056f &&
+                std::min({a.p.z, b.p.z, c.p.z}) < .065f && std::max({a.p.z, b.p.z, c.p.z}) > .050f)
+                forehead.push_back({a.p, b.p - a.p, c.p - a.p});
+        }
+        unsigned tested = 0;
+        for (const auto& vertex : part.vertices)
+        {
+            Point p = Point{float(vertex.p.x), float(vertex.p.y), float(vertex.p.z)} * (1.f / 32000.f);
+            if (vertex.finish != 24 || p.x <= .064f || p.z <= .051f || std::abs(p.y) >= .06f)
+                continue;
+            bool hit = false;
+            for (auto [a, u, v] : forehead)
+            {
+                auto ray = p - a;
+                float det = u.y * v.z - u.z * v.y;
+                if (std::abs(det) < 1.e-12f)
+                    continue;
+                float j = (ray.y * v.z - ray.z * v.y) / det, k = (ray.z * u.y - ray.y * u.z) / det;
+                if (j < 0 || k < 0 || j + k > 1.f)
+                    continue;
+                assert(ray.x - j * u.x - k * v.x > .0003f);
+                hit = true;
+            }
+            tested += hit;
+        }
+        assert(tested >= 155);
+    }
+}
+
 int main()
 {
     Library lib;
@@ -295,6 +344,8 @@ int main()
     assert(lib.clothes.load(readFile("Cast/Wardrobe.bin")));
     auto gear = readFile("Cast/Equipment.bin");
     assert(lib.gear.load(gear));
+    checkHelmet(lib, 26);
+    checkHelmet(lib, 33);
     for (auto& item : lib.gear.items)
     {
         for (size_t i = 0; i < item.indices.size(); i += 3)

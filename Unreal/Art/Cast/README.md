@@ -25,6 +25,8 @@ From the Unreal directory run `python3 Tools/cast/bake.py /path/to/archives`. Th
 
 `Tests/cast_test.cpp` measures visible eye area in three projections through the blink on all 63 heads. `Tests/street_cast_test.cpp` checks the same per-face deltas on the vertex stream consumed by the UE renderer.
 
+[dentition.py](../../Tools/cast/dentition.py) fits the incisor edges to the model's neutral lip seam. Each upper arch stays fixed to the head, while the lower arch follows a jaw hinge. The tongue tip and the back of the tongue respond separately to Hangul onsets and finals. These are visual timing cues for the subtitled conversations. The portable tests check tooth motion, tongue lift and both site helmets against the moving forehead.
+
 After baking the colour atlas run `python3 Tools/cast/complexion.py` to build SkinNormal.png. [dermis.py](../../Tools/cast/dermis.py) supplies folds for both atlases. Rebuild both after a change to the folds. The face islands store a contraction mask in their alpha channel above the cutout threshold. The inside of the mouth has its own patch. Only the near mesh includes the tongue and teeth.
 
 In the hair islands red holds pigment and green and blue hold the doubled angle of the smoothed gradient. The two renderers can recover the local direction without flipping the highlights at a UV seam. The small grayscale tiles contain individual strands aligned with V. SkinNormal.png contains the corresponding scalp ridges as well as the face relief. [root_hairs.py](../../Tools/cast/root_hairs.py) uses Embree to trace a fitted hairline even for mesh previews. It samples the alpha of the assembled atlas before growing short fibres. Regenerate the atlas after any coverage change.

@@ -3,6 +3,7 @@
 import argparse
 import struct
 
+import dentition
 import eyelids
 import numpy as np
 from groom import brow_patch, fit_brows, guard_patch, hair
@@ -89,19 +90,7 @@ def accessory(a, path, mat, high=False, index=0):
         # and its reflection on the eye itself, including when the gaze shifts.
         uv = part.uv[q[:, :, 1]].mean(1)
         q = q[(uv[:, 0] < 0.82) | (uv[:, 1] > 0.18)]
-    if mat == ENAMEL:
-        # Only the anterior surfaces can be seen during speech.
-        pos = part.fit(a.base)
-        q = q[pos[q[:, :, 0], 2].mean(1) > 1.21]
-    patch = Patch(q, part.uv, mat, high, mat not in (ENAMEL, TONGUE))
-    if mat == ENAMEL:
-        # Match the bite to the lip seam. The helper fits both dental
-        # arches too high by roughly four mm on the sculpted characters.
-        # A common offset retains the jaw motion and natural overbite.
-        def teeth(shape):
-            return part.fit(shape) - (0, 0.036, 0)
-
-        return patch, teeth
+    patch = Patch(q, part.uv, mat, high, mat != TONGUE)
     patch.slot = index
     return patch, part.fit
 
@@ -126,6 +115,8 @@ def assemble(group, members, convert, pieces, poses, shapes, alpha=None):
         fields["ao"] = 255
 
         def project(i, shape, which=-1, piece=piece, fit=fit):
+            if ENAMEL in piece.kind:
+                return fit(members[i], convert[i], PEOPLE[i], which == 1)
             if LASH in piece.kind:
                 return fit(skin, convert[i](skin.points(shape)), PEOPLE[i], which == 0)
             if BRISTLE in piece.kind:
@@ -225,7 +216,7 @@ def bake(archive, rays):
         brow_patch(),
         eyelids.patch(),
         guard_patch(),
-        accessory(archive, "teeth/teeth_base", ENAMEL),
+        dentition.arches(archive),
         accessory(archive, "tongue/tongue01", TONGUE, high=True),
     ]
     chunks.extend(assemble(0, members, rigging, parts, poses, shapes))

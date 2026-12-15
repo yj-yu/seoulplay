@@ -28,12 +28,19 @@ def helmet(data, capsule, part, pivot, slim=False):
     # Rear fit band slopes below the temples, leaving the brows free.
     sides = 96
 
+    def seat(a):
+        # A round shell pinches the forehead at both ends of the brow.
+        # Roll the front band out by up to 5 mm, preserving both hinges.
+        c = max(0.0, cos(a))
+        return 0.0028 * c**2 + 0.033 * sin(a)**2 * c**6
+
     def contour(color, profile):
         def ring(i, j):
             z, rx, ry, dx = profile[j]
             a = tau * i / sides
             c = cos(a)
-            return (dx + rx * c, ry * sin(a), z + 0.007 * c), (i / sides, z)
+            fit = seat(a) if color in (seal, rubber) else 0.0
+            return (dx + rx * c + fit, ry * sin(a), z + 0.007 * c), (i / sides, z)
 
         mesh.grid(sides, len(profile) - 1, ring, color, wrap=True)
 
@@ -48,6 +55,12 @@ def helmet(data, capsule, part, pivot, slim=False):
         ],
     )
     contour(rubber, [(0.055, 0.108, 0.092, -0.005), (0.059, 0.110, 0.094, -0.005)])
+    # Soft binding along the lower edge of the forehead pad.
+    path = []
+    for j in range(-18, 19):
+        a = tau * j / sides
+        path.append((-.004 + .106 * cos(a) + seat(a), .090 * sin(a), .053 + .007 * cos(a)))
+    mesh.tube(path, web, .0012, depth=.0015, shape=.64)
     contour(
         honey,
         [

@@ -343,14 +343,15 @@ struct Mesh
             }
             else if (kind == Tongue)
             {
-                color = Point{.127f, .066f, .055f} * std::clamp((v.p.x - .042f) * 23.f, .06f, .92f);
+                color = Point{.254f, .184f, .174f} * std::clamp((v.p.x - .042f) * 23.f, .06f, .92f);
                 rough = .46f;
             }
             else if (kind == Teeth)
             {
-                float depth = std::clamp((v.p.x - .055f) * 24.f, .21f, .83f);
-                color = color * depth;
-                rough = .34f;
+                const float depth = std::clamp((v.p.x - .054f) * 29.f, .12f, .99f);
+                const float side = std::clamp(1.27f - std::abs(v.p.y) * 42.f, .20f, 1.f);
+                color = Point{.98f, .91f, .83f} * (depth * side);
+                rough = .275f;
             }
             else if (kind == Eye)
                 color = {.865f, .787f, .742f};

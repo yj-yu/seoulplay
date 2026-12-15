@@ -15,6 +15,7 @@ struct Pose
 {
     float jaw{}, round{}, spread{}, press{};
     float brow{}, nod{}, glance{}, blink{};
+    float tongueTip{}, tongueBack{};
     double duration{};
 };
 
@@ -134,6 +135,25 @@ inline Pose sample(const Text& lines, double age, unsigned seed)
                 opening += weight * vowel.jaw * stress;
                 puckered += weight * vowel.round + glideWeight;
                 wide += weight * vowel.spread;
+                if (hangul)
+                {
+                    // Brief contact near the upper incisors for ㄴ, ㄷ, ㄸ,
+                    // ㄹ and ㅌ. Use a narrower pulse for the tap in ㄹ.
+                    // ㄱ, ㄲ and ㅋ close farther back along the palate.
+                    const double start = dt - .018;
+                    const double end = dt - span + .014;
+                    if ((initial >= 2 && initial <= 5) || initial == 16)
+                        pose.tongueTip += float(pulse(start, initial == 5 ? .069 : .115));
+                    if (initial == 9 || initial == 10 || (initial >= 12 && initial <= 14))
+                        pose.tongueTip += .54f * float(pulse(start, .108));
+                    if (initial <= 1 || initial == 15)
+                        pose.tongueBack += float(pulse(start, .119));
+                    if ((final >= 4 && final <= 8) || (final >= 11 && final <= 13) ||
+                        final == 15 || final == 19 || final == 20 || final == 22 || final == 23 || final == 25)
+                        pose.tongueTip += float(pulse(end, .096));
+                    if ((final >= 1 && final <= 3) || final == 9 || final == 21 || final == 24)
+                        pose.tongueBack += float(pulse(end, .108));
+                }
                 // Onsets ㅁ, ㅂ, ㅃ, ㅍ and bilabial finals interrupt
                 // coarticulation. Hold contact briefly before the release.
                 if (closed)
@@ -163,6 +183,8 @@ inline Pose sample(const Text& lines, double age, unsigned seed)
     pose.jaw = float(opening * free);
     pose.round = float(std::min(.94, puckered * free));
     pose.spread = float(wide * free);
+    pose.tongueTip = std::min(1.f, pose.tongueTip) * (1.f - pose.press);
+    pose.tongueBack = std::min(1.f, pose.tongueBack) * (1.f - pose.press);
     pose.brow = std::min(.65f, pose.brow);
     pose.blink = std::min(1.f, pose.blink);
     return pose;

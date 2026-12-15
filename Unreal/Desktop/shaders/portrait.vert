@@ -1,5 +1,6 @@
 #version 330
 uniform float pressLips;
+uniform vec2 tongue;
 uniform vec3 ends,part,flutter;
 uniform mat4 vp,model;
 uniform vec3 eye,action,detail;
@@ -27,8 +28,14 @@ flat out int kind;
 void main(){
     kind=int(material.x+.5);
     ambient=material.y;
-    vec3 move=blink*action.x+jaw*action.y+smile*action.z+roundLips*detail.x+brows*detail.y+press*pressLips;
-    vec3 slope=lidN*action.x+jawN*action.y+smileN*action.z+lipsN*detail.x+browN*detail.y+pressN*pressLips;
+    float opening=action.y;
+    if(kind==8){
+        float tip=smoothstep(.054,.077,pos.x);
+        float arch=(1.-tip)*smoothstep(.026,.048,pos.x);
+        opening-=(opening+.116)*dot(tongue,vec2(tip,arch));
+    }
+    vec3 move=blink*action.x+jaw*opening+smile*action.z+roundLips*detail.x+brows*detail.y+press*pressLips;
+    vec3 slope=lidN*action.x+jawN*opening+smileN*action.z+lipsN*detail.x+browN*detail.y+pressN*pressLips;
     // Hair uses slots 4-6 for the smoothed UV frame and guide weights.
     bool hair=kind==6;
     hairAcross=hair?mat3(model)*blink:vec3(0.);

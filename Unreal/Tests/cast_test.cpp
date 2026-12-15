@@ -99,6 +99,50 @@ static void lids(const Surface& face, const Actor& actor, const std::vector<Vert
     }
 }
 
+static void speechRig(const Surface& mesh, const std::vector<Vertex>& skin)
+{
+    Expression jaw, tip, back;
+    jaw.weight[Expression::Open] = 1.f;
+    Speech::Pose pose;
+    pose.jaw = 1;
+    pose.tongueTip = 1;
+    tip.speak(pose);
+    pose.tongueTip = 0;
+    pose.tongueBack = 1;
+    back.speak(pose);
+    unsigned fixed = 0, lower = 0, front = 0, rear = 0;
+    for (size_t i = 0; i < skin.size(); ++i)
+    {
+        const auto& neutral = skin[i];
+        auto kind = mesh.corners[i].kind;
+        if (kind != Teeth && kind != Tongue)
+            continue;
+        auto open = jaw.apply(neutral, mesh.poses[i]).p;
+        auto lifted = tip.apply(neutral, mesh.poses[i]).p;
+        auto raised = back.apply(neutral, mesh.poses[i]).p;
+        if (kind == Teeth)
+        {
+            assert(squared(open - lifted) == 0 && squared(open - raised) == 0);
+            auto delta = open - neutral.p;
+            if (squared(delta) < 1.e-10f)
+                ++fixed;
+            else
+            {
+                assert(delta.z < -.004f && delta.x < -.001f);
+                ++lower;
+            }
+        }
+        else
+        {
+            if (neutral.p.x > .072f && lifted.z > open.z + .004f && lifted.z > raised.z)
+                ++front;
+            if (neutral.p.x < .055f && raised.z > open.z + .001f && raised.z > lifted.z)
+                ++rear;
+        }
+    }
+    assert(fixed > 3000 && lower > 3000 && front > 7 && rear > 30);
+}
+
 int main()
 {
     std::ifstream file("Content/Seoul/Cast/Heads.bin", std::ios::binary);
@@ -175,6 +219,7 @@ int main()
         auto hair = art.styles[actor.look.cut].vertices(actor);
         assert(!hair.empty() && !skin.empty());
         lids(art.head, actor, skin);
+        speechRig(art.head, skin);
         std::array<int, MaterialCount> material{};
         for (const auto* mesh : {&skin, &hair})
         {

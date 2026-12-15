@@ -1,6 +1,7 @@
 #version 330
 layout(location=0)in vec3 pos;
 layout(location=1)in vec2 uv;
+layout(location=3)in vec2 material;
 layout(location=4)in vec3 blink;
 layout(location=5)in vec3 jaw;
 layout(location=6)in vec3 smile;
@@ -9,6 +10,7 @@ layout(location=8)in vec3 brows;
 layout(location=9)in vec3 press;
 out vec2 U;
 uniform float pressLips;
+uniform vec2 tongue;
 uniform vec3 ends,part,flutter;
 uniform mat4 light,model;
 uniform int posed;
@@ -19,7 +21,13 @@ void main(){
     if(posed==2){
         p+=ends*smile.x+part*smile.y+flutter*smile.z;
     }else if(posed==1){
-        p+=(blink*action.x+jaw*action.y+smile*action.z+roundLips*detail.x+brows*detail.y+press*pressLips)/6400.;
+        float opening=action.y;
+        if(int(material.x+.5)==8){
+            float tip=smoothstep(.054,.077,pos.x);
+            float arch=(1.-tip)*smoothstep(.026,.048,pos.x);
+            opening-=(opening+.116)*dot(tongue,vec2(tip,arch));
+        }
+        p+=(blink*action.x+jaw*opening+smile*action.z+roundLips*detail.x+brows*detail.y+press*pressLips)/6400.;
     }
     gl_Position=light*vec4(mat3(model)*p+(model[3].xyz-origin),1.);
 }

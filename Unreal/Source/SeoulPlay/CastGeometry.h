@@ -370,6 +370,7 @@ struct Expression
     };
     std::array<float, ActionCount> weight{};
     float gazeX{}, gazeY{};
+    float tongueTip{}, tongueBack{};
     HairMotion hair;
     // The eye atlas spans 60 mm horizontally and 54 mm vertically per
     // UV unit. Rotate the iris over a 12 mm eyeball, countering head
@@ -429,6 +430,8 @@ struct Expression
     void speak(const Speech::Pose& pose)
     {
         weight[Open] = pose.jaw;
+        tongueTip = pose.tongueTip;
+        tongueBack = pose.tongueBack;
         weight[Round] = pose.round;
         weight[Press] = pose.press;
         weight[Smile] = std::clamp(
@@ -452,6 +455,19 @@ struct Expression
         return {(x + s * .13f * y) * unit, (y - s * .13f * x) * unit};
     }
 
+    // The tongue moves from the lowered jaw position toward the palate.
+    // Keep the root attached and leave the tongue behind the front teeth.
+    float tongueOpen(float x) const
+    {
+        auto ease = [](float u) {
+            u = std::clamp(u, 0.f, 1.f);
+            return u * u * (3.f - 2.f * u);
+        };
+        const float tip = ease((x - .054f) / .023f);
+        const float arch = (1.f - tip) * ease((x - .026f) / .022f);
+        return weight[Open] - (weight[Open] + .116f) * (tongueTip * tip + tongueBack * arch);
+    }
+
     Vertex apply(const Vertex& neutral, const Blend& shape, const Delta* eyelid = nullptr) const
     {
         Vertex v = neutral;
@@ -459,8 +475,9 @@ struct Expression
         {
             auto& d = eyelid && j == Blink ? *eyelid : shape[j];
             auto point = [](const int8_t* x) { return Point{float(x[0]), float(x[1]), float(x[2])}; };
-            v.p += point(d.move) * (MotionScale * weight[j]);
-            v.normal += point(d.slope) * (weight[j] / 63.f);
+            const float w = j == Open && v.kind == float(Tongue) ? tongueOpen(neutral.p.x) : weight[j];
+            v.p += point(d.move) * (MotionScale * w);
+            v.normal += point(d.slope) * (w / 63.f);
         }
         v.normal = v.normal.unit();
         if (v.kind == float(Eye))
