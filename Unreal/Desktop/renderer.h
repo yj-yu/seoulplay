@@ -6,6 +6,7 @@
 #include "CastAccessories.h"
 #include "CastFooting.h"
 #include "subject_light.h"
+#include "street_sun.h"
 #include "rainfield.h"
 struct Renderer
 {
@@ -17,6 +18,7 @@ struct Renderer
         V pivot;
     };
     SubjectLight subjectLight;
+    StreetSun streetSun;
     Portraits cast;
     Outfits clothes;
     std::map<std::string, Model> models;
@@ -164,6 +166,7 @@ struct Renderer
         shader.set("weather", g.weather);
         shader.set("time", g.time);
         shader.set("shadow", 2);
+        streetSun.apply(shader);
     }
     void actorShadows(const Game& g)
     {
@@ -185,7 +188,49 @@ struct Renderer
         }
         depth.set("origin", V{});
     }
-    void actors(const Game& g, bool shadow, int tile = -1)
+    void sunlight(const Game& g, bool local)
+    {
+        if (local)
+        {
+            streetSun.plan(g.camera, sun, std::min(res, maxTexture));
+            streetSun.begin();
+            validate();
+        }
+        else
+        {
+            BindFramebuffer(GL_FRAMEBUFFER, sunmap);
+            glViewport(0, 0, res, res);
+            glClear(GL_DEPTH_BUFFER_BIT);
+        }
+        depth.use();
+        depth.set("origin", local ? g.camera.eye : V{});
+        depth.set("light", local ? streetSun.map : light);
+        depth.set("model", Mat::axes());
+        const double span = g.flying ? 1024. : 153.;
+        V center = at(g.positionNow(), g.city.world.elevation(g.positionNow()));
+        auto visible = [&](V p, double radius) {
+            if (local)
+                return streetSun.includes(p, radius);
+            auto d = p - center;
+            return d.dot(d) <= (span + radius) * (span + radius);
+        };
+        for (auto& [k, m] : g.city.resident)
+        {
+            if (!visible(m->center, 570))
+                continue;
+            for (int i : {Wall, Office, Solid, Asphalt})
+                m->batches[i].draw(true);
+        }
+        depth.set("trees", 10);
+        depth.set("cutout", 1);
+        for (auto& [k, m] : g.city.resident)
+            if (visible(m->center, 490))
+                m->batches[Count + 1].draw();
+        depth.set("cutout", 0);
+        actors(g, true, -1, local);
+        depth.set("origin", V{});
+    }
+    void actors(const Game& g, bool shadow, int tile = -1, bool localSun = false)
     {
         bool portraitDepth = tile >= 0;
         auto& s = g.sim;
@@ -236,7 +281,9 @@ struct Renderer
             cloth.set("fabric", 1);
             cloth.set("relief", 6);
             cloth.set("studio", studio);
-            cloth.set("casting", portraitDepth ? 2 : int(shadow));
+            cloth.set("casting", portraitDepth || localSun ? 2 : int(shadow));
+            if (localSun)
+                cloth.set("light", streetSun.map);
             if (portraitDepth)
                 cloth.set("light", subjectLight.map[tile]);
             subjectLight.apply(cloth, shadow);
@@ -304,7 +351,7 @@ struct Renderer
         for (auto& c : g.flow.cars)
         {
             V p = at(c.p, c.h);
-            if (!g.camera.visible(p, shadow ? 32 : 6))
+            if (localSun ? !streetSun.includes(p, 8.) : !g.camera.visible(p, shadow ? 32 : 6))
                 continue;
             if (shadow && (c.p - g.positionNow()).length() > 130)
                 continue;
@@ -681,37 +728,24 @@ struct Renderer
         light = Mat::rows(r * (1 / span), r.cross(sun) * (1 / span), sun * (-1. / 1300), center);
         glEnable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
-        if (!g.fm.inside() && !g.rail.inside() && !g.show.inside())
+        const bool exterior = !g.fm.inside() && !g.rail.inside() && !g.show.inside();
+        if (exterior)
         {
-            BindFramebuffer(GL_FRAMEBUFFER, sunmap);
-            glViewport(0, 0, res, res);
-            glClear(GL_DEPTH_BUFFER_BIT);
-            depth.use();
-            depth.set("light", light);
-            depth.set("model", Mat::axes());
-            for (auto& [k, m] : blocks)
-            {
-                auto d = m->center - center;
-                if (d.dot(d) > std::pow(span + 570, 2))
-                    continue;
-                for (int i : {Wall, Office, Solid, Asphalt})
-                    m->batches[i].draw();
-            }
-            depth.set("trees", 10);
-            depth.set("cutout", 1);
-            for (auto& [k, m] : blocks)
-                if ((m->center - center).dot(m->center - center) < std::pow(span + 490, 2))
-                    m->batches[Count + 1].draw();
-            depth.set("cutout", 0);
-            actors(g, true);
+            sunlight(g, false);
             findLamps(g);
             reflectCity(g);
         }
         actorShadows(g);
+        const bool nearSun = exterior && g.weather <= 1 && !g.flying && !g.map && !g.workshop.open &&
+                             !g.room.inside() && !g.garden.inside();
+        if (nearSun)
+            sunlight(g, true);
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         glViewport(0, 0, w, h);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        if (!g.fm.inside() && !g.rail.inside() && !g.show.inside())
+        if (nearSun)
+            streetSun.read();
+        if (exterior)
         {
             surfacePass(g);
             for (auto& [k, m] : blocks)
@@ -731,6 +765,7 @@ struct Renderer
         showers.count = 0;
         showers.puddles.begin(g.expressionTime, g.weather == 2);
         actors(g, false);
+        streetSun.restore();
         if (g.room.inside() || g.garden.inside() || g.fm.inside() || g.rail.inside() || g.show.inside())
         {
             // Share the city lens and draw in local metres to retain sub-centimetre detail.

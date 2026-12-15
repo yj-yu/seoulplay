@@ -17,7 +17,7 @@ float direct(vec3 n){
  float lightval=0.;
  for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)
  lightval+=texture(shadow,vec3(q.xy+vec2(x,y)*.00032,q.z-.000035));
- return lightval/9.;
+ return closeSun(lightval/9.,relativePos,n);
 }
 float stroke(vec2 p,vec2 a,vec2 b){
  vec2 d=b-a;

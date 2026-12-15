@@ -348,7 +348,7 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
             return;
         auto p = sampleStrip(lo, l, rise), q = sampleStrip(hi, l, rise);
         auto u = sampleStrip(hi, r, rise), v = sampleStrip(lo, r, rise);
-        mesh.quad(p, q, u, v, color, (hi - lo) / 6.f, (r - l) / 6.f);
+        mesh.quad(p, q, u, v, color | (rise > 0 && rise < .1f ? Mesh::Inlay : 0u), (hi - lo) / 6.f, (r - l) / 6.f);
         if (r - l > .22f && rise > .02f)
             paving.add(p, q, u, v);
     };
@@ -426,10 +426,10 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
                         continue;
                     auto led = [&](float t, float lateral) { return sampleStrip(t, lateral, .078f); };
                     float w = half - .18f;
-                    auto k = solid.add(led(lo, -w), 0x505b60, -12, timing);
-                    solid.add(led(hi, -w), 0x505b60, -12, timing);
-                    solid.add(led(hi, w), 0x505b60, -12, timing);
-                    solid.add(led(lo, w), 0x505b60, -12, timing);
+                    auto k = solid.add(led(lo, -w), Mesh::Inlay | 0x505b60, -12, timing);
+                    solid.add(led(hi, -w), Mesh::Inlay | 0x505b60, -12, timing);
+                    solid.add(led(hi, w), Mesh::Inlay | 0x505b60, -12, timing);
+                    solid.add(led(lo, w), Mesh::Inlay | 0x505b60, -12, timing);
                     solid.tri(k, k + 1, k + 2);
                     solid.tri(k, k + 2, k + 3);
                 }
@@ -471,7 +471,7 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
                             std::swap(w0, w1);
                         }
                         solid.quad(sampleStrip(p, mid - w0, .081f), sampleStrip(q, mid - w1, .081f),
-                                   sampleStrip(q, mid + w1, .081f), sampleStrip(p, mid + w0, .081f), 0xf6f6ef);
+                                   sampleStrip(q, mid + w1, .081f), sampleStrip(p, mid + w0, .081f), Mesh::Inlay | 0xf6f6ef);
                     }
                 }
             }
@@ -523,7 +523,7 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
                     float dir = sign < 0 && !s.one() ? -1.f : 1.f;
                     auto inset = [&](float t, float sideOffset) {
                         return solid.add(sampleStrip(t, edge + sideOffset * .125f, .062f),
-                                         median ? 0xbe9850 : 0x93baba, (median ? -16.f : -14.f) + .5f * sideOffset,
+                                         Mesh::Inlay | (median ? 0xbe9850 : 0x93baba), (median ? -16.f : -14.f) + .5f * sideOffset,
                                          dir * (run + t));
                     };
                     auto first = inset(paintA, -1);

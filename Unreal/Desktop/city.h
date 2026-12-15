@@ -84,7 +84,7 @@ struct Block
     void upload()
     {
         for (int layer = 0; layer < Count; layer++)
-            batches[layer].load(tile->meshes[layer], tile->east, tile->south);
+            batches[layer].load(tile->meshes[layer], tile->east, tile->south, layer == Solid);
         batches[Count].load(signs, tile->east, tile->south);
         batches[Count + 1].load(trees, tile->east, tile->south);
     }

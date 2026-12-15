@@ -261,6 +261,8 @@ for (int index = radio        ? -3
     if (index >= 0 && local >= DistrictStart && !train && !gallery && !radio && g.walkingFree() &&
         Hotteok::contains(local, r.point))
         continue;
+    if (localSun && !streetSun.includes(at(r.point, r.h + 1.), 1.65))
+        continue;
     if (portraitDepth && !subjectLight.includes(at(r.point, r.h + 1.)))
         continue;
     V offset = at(r.point, r.h) - g.camera.eye;

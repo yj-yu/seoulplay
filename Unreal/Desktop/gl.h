@@ -242,7 +242,7 @@ struct Program
 struct Geometry
 {
     GLuint vao = 0, buffers[2]{};
-    int count = 0;
+    int count = 0, casters = 0;
     Geometry() = default;
     Geometry(const Geometry&) = delete;
     ~Geometry()
@@ -265,7 +265,7 @@ struct Geometry
         EnableVertexAttribArray(id);
         VertexAttribPointer(id, n, type, type == GL_UNSIGNED_BYTE, stride, reinterpret_cast<void*>(offset));
     }
-    void load(Mesh& m, float east, float south)
+    void load(Mesh& m, float east, float south, bool sortInlays = false)
     {
         if (m.indices.empty())
             return;
@@ -282,15 +282,17 @@ struct Geometry
         attrib(2, 3, 20, 24, GL_UNSIGNED_BYTE);
         BindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1]);
         count = int(m.indices.size());
+        casters = sortInlays ? int(m.orderCasters()) : count;
         BufferData(GL_ELEMENT_ARRAY_BUFFER, count * 4, m.indices.data(), GL_STATIC_DRAW);
         m = {};
     }
-    void draw() const
+    void draw(bool shadow = false) const
     {
-        if (count)
+        int n = shadow ? casters : count;
+        if (n)
         {
             BindVertexArray(vao);
-            glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, nullptr);
+            glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_INT, nullptr);
         }
     }
 };

@@ -118,13 +118,13 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees)
     auto ring = [&](float cx, float cy, float radius, float width, int count, uint32_t shade, bool dots) {
         auto polar = [&](float t, float r) {
             float a = t * 6.2831853f / count;
-            return paving(cx + r * std::cos(a), cy + r * std::sin(a), dots ? .032f : .021f);
+            return paving(cx + r * std::cos(a), cy + r * std::sin(a), dots ? .008f : .004f);
         };
         for (int i = 0; i < count; ++i)
         {
             float b = i + (dots ? .36f : 1.f);
             m.quad(polar(i, radius), polar(b, radius), polar(b, radius + width), polar(i, radius + width),
-                   shade, 1, 1, dots ? -8.f : 0.f);
+                   Mesh::Inlay | shade, 1, 1, dots ? -8.f : 0.f);
         }
     };
     for (float r : {6.62f, 7.95f, 8.2f})
@@ -137,11 +137,11 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees)
         for (int i = 0; i < 19; ++i)
         {
             float v = -.54f * i, q = s * 1.48f;
-            m.quad(paving(q, v, .026f), paving(q + .095f, v, .026f), paving(q + .095f, v - .53f, .026f),
-                   paving(q, v - .53f, .026f), 0xb9996d);
+            m.quad(paving(q, v, .006f), paving(q + .095f, v, .006f), paving(q + .095f, v - .53f, .006f),
+                   paving(q, v - .53f, .006f), Mesh::Inlay | 0xb9996d);
             float a = s * 1.29f;
-            m.quad(paving(a, v, .035f), paving(a + .043f, v, .035f), paving(a + .043f, v - .16f, .035f),
-                   paving(a, v - .16f, .035f), 0xffde96, 1, 1, -8);
+            m.quad(paving(a, v, .009f), paving(a + .043f, v, .009f), paving(a + .043f, v - .16f, .009f),
+                   paving(a, v - .16f, .009f), Mesh::Inlay | 0xffde96, 1, 1, -8);
         }
     }
     for (int side : {-1, 1})

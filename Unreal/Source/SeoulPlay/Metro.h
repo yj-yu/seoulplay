@@ -84,6 +84,28 @@ struct Mesh
 {
     std::vector<Vertex> vertices;
     std::vector<uint32_t> indices;
+    // Road paint and flush lighting use a small drawing offset. They
+    // receive shadows but are not raised solids. RGB is always the low
+    // 24 bits, so this flag is ignored by the UE colour conversion too.
+    static constexpr uint32_t Inlay = 0x01000000u;
+    size_t orderCasters()
+    {
+        std::vector<uint32_t> flat;
+        size_t write = 0;
+        for (size_t i = 0; i < indices.size(); i += 3)
+        {
+            if ((vertices[indices[i]].rgb & 0xff000000u) == Inlay)
+                flat.insert(flat.end(), indices.begin() + i, indices.begin() + i + 3);
+            else
+            {
+                if (write != i)
+                    std::copy_n(indices.begin() + i, 3, indices.begin() + write);
+                write += 3;
+            }
+        }
+        std::copy(flat.begin(), flat.end(), indices.begin() + write);
+        return write;
+    }
     uint32_t add(Point p, uint32_t color, float u = 0, float v = 0)
     {
         vertices.push_back({p, u, v, color});

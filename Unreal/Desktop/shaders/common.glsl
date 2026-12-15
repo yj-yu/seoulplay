@@ -113,3 +113,54 @@ float castVisibility(int layer,vec3 relativePos,vec3 n){
     }
     return 1.-filtered*(1.-smoothstep(.36,.478,bounds))/18.;
 }
+
+// Sunlight on close pavements. The wide cascade covers the skyline and
+// the moving 32 m cascade resolves a boot, the bag in a hand and railings.
+uniform sampler2D streetDepth;
+uniform mat4 streetLight;
+uniform float streetSpan, streetRange;
+
+float streetSample(vec2 px,vec2 offset,float z,vec2 slope){
+    ivec2 tap=ivec2(px+offset);
+    float dz=(z-texelFetch(streetDepth,tap,0).x)*streetRange;
+    // Correct the receiver plane at the *texel centre*, even on an incline.
+    return dz+dot(vec2(tap)+.5-px,slope);
+}
+
+float closeSun(float wide,vec3 relative,vec3 n){
+    if(streetSpan==0.)return wide;
+    vec3 q=(streetLight*vec4(relative,1.)).xyz*.5+.5;
+    float edge=max(abs(q.x-.5),abs(q.y-.5));
+    float blend=(1.-smoothstep(.375,.48,edge))*(1.-smoothstep(18.,26.,length(relative)));
+    if(blend<=0.)return wide;
+    float count=float(textureSize(streetDepth,0).x);
+    float pitch=2.*streetSpan/count;
+    vec2 px=q.xy*count;
+    float facing=dot(n,sun);
+    vec2 slope=(mat3(streetLight)*n).xy;
+    slope*=streetSpan*pitch/((facing>=0.?1.:-1.)*max(.28,abs(facing)));
+    float bias=.003+pitch*mix(.99,.24,abs(facing));
+    // Search for a blocker in the neighbourhood. Sun angular radius
+    // controls the penumbra as the occluder separates from its shadow.
+    float sum=0.,weight=.001;
+    for(int i=0;i<9;i++){
+        float a=2.399963*float(i);
+        vec2 o=vec2(cos(a),sin(a))*sqrt(float(i))*1.16;
+        float gap=streetSample(px,o,q.z,slope);
+        float hit=smoothstep(bias,bias+pitch*.7,gap);
+        sum+=hit*clamp(gap,0.,24.);
+        weight+=hit;
+    }
+    if(weight<.01)return mix(wide,1.,blend);
+    float radius=clamp(1.22+.0051*sum/(weight*pitch),1.22,8.);
+    float covered=0.;
+    for(int i=0;i<22;i++){
+        float a=2.399963*float(i);
+        float r=radius*sqrt((float(i)+.5)/22.);
+        vec2 o=vec2(cos(a),sin(a))*r;
+        float gap=streetSample(px,o,q.z,slope);
+        float shift=bias+max(0.,.32-abs(facing))*pitch*r;
+        covered+=smoothstep(shift,shift+pitch*.62,gap);
+    }
+    return mix(wide,1.-covered/22.,blend);
+}

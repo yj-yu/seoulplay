@@ -4,6 +4,47 @@
 #undef main
 #include <cassert>
 #include <tuple>
+static void checkStreetSun()
+{
+    StreetSun local;
+    Camera c;
+    c.view({18791.421, -14222.3, 17.3}, {-.4, -.8, -.18}, 1.77, 1.2);
+    for (V sun : {V{-.61, -.57, .91}.norm(), V{-.84, -.34, .31}.norm()})
+        for (int size : {1536, 3072})
+        {
+            const V start = c.eye;
+            for (int i = 0; i < 51; ++i)
+            {
+                c.eye = start + c.across * (.0071 * i);
+                local.plan(c, sun, size);
+                assert(local.size == std::min(size, 2048));
+                const double pitch = 2 * StreetSun::Half / local.size;
+                for (V v : {local.across, local.up})
+                {
+                    double cell = local.center.dot(v) / pitch;
+                    assert(std::abs(cell - std::round(cell)) < .00001);
+                    assert(!local.includes(local.center + v * 19., 2.));
+                    assert(local.includes(local.center - v * 17., 2.));
+                }
+                assert(local.includes(c.eye, 0.) && local.includes(c.eye + sun * 840., 0.));
+            }
+        }
+    // Stable partitioning only changes the draw order. It must retain
+    // all of the colour triangles including those in the last marking.
+    Mesh m;
+    for (int i = 0; i < 4; ++i)
+        m.quad({}, {}, {}, {}, 0xdec123 | (i % 2 ? Mesh::Inlay : 0u));
+    auto before = m.indices;
+    auto end = m.orderCasters();
+    assert(end == 12 && m.indices.size() == before.size());
+    for (size_t i = 0; i < m.indices.size(); ++i)
+    {
+        size_t group = i / 6;
+        size_t source = (group % 2) * 2 + group / 2;
+        assert(m.indices[i] == before[source * 6 + i % 6]);
+    }
+}
+
 // Use metre-scale world points just inside the metro bounds. A splash
 // survives subsequent camera motion, with no repeats or off-screen catch-up.
 static void checkFootfalls()
@@ -46,6 +87,7 @@ int main(int argc, char** argv)
 {
     assert(argc == 2);
     checkFootfalls();
+    checkStreetSun();
     fs::path root(argv[1]);
     SDL_SetMainReady();
     assert(SDL_Init(SDL_INIT_VIDEO) == 0);
@@ -70,8 +112,19 @@ int main(int argc, char** argv)
             assert(SDL_PushEvent(&e) == 1);
             app.events();
         };
+        auto font = [] {
+            GLint slot = 0, id = 0;
+            glGetIntegerv(GL_ACTIVE_TEXTURE, &slot);
+            ActiveTexture(GL_TEXTURE0 + StreetSun::Unit);
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &id);
+            ActiveTexture(slot);
+            return id;
+        };
+        const GLint atlas = font();
+        assert(atlas != 0);
         auto snap = [&](std::string name) {
             app.display();
+            assert(!app.renderer.streetSun.active && font() == atlas);
             assert(glGetError() == 0);
             std::vector<char> px(1280 * 720 * 3);
             glReadPixels(0, 0, 1280, 720, GL_RGB, GL_UNSIGNED_BYTE, px.data());
@@ -1352,6 +1405,11 @@ int main(int argc, char** argv)
             g.weather = hour;
             snap("weather" + std::to_string(hour));
             assert(app.renderer.lamps.empty() == (hour == 0 || hour == 2));
+            auto& cascade = app.renderer.streetSun;
+            assert(cascade.atlas && cascade.size == 1536);
+            assert(GLint(cascade.atlas) != atlas);
+            if (hour < 2)
+                assert(cascade.includes(g.camera.eye, 0.));
         }
         std::cout << "Verified Gangnam gallery, entrance access and four shelter notices\n";
         // A legacy profile has no receipts. Walk in, invite a neighbour,
