@@ -1,0 +1,116 @@
+in vec3 relative,N,rest;
+in vec2 U;
+in float ambient,dyeAmount,forearm,handSide;
+flat in int kind;
+uniform sampler2D fabric,relief;
+uniform sampler2DShadow shadow;
+uniform vec3 pigment,skinTone;
+uniform int pattern,studio,casting,weave,hiddenHands;
+out vec4 frag;
+
+// Cotangent frame from the deformed garment. All UV seams and mirrored
+// panels retain their own tangent, including on a bent elbow or raised arm.
+vec3 mapped(vec3 n,vec3 bump){
+    vec3 a=dFdx(relative), b=dFdy(relative);
+    vec2 c=dFdx(U),d=dFdy(U);
+    vec3 right=cross(b,n),up=cross(n,a);
+    vec3 x=right*c.x+up*d.x,y=right*c.y+up*d.y;
+    float scale=inversesqrt(max(1e-22,max(dot(x,x),dot(y,y))));
+    return normalize(n*max(.44,bump.z)+(x*bump.x-y*bump.y)*scale);
+}
+void main(){
+    // A removable prosthesis, raised palm or finger pose replaces only the
+    // underlying hand. Bits 0 and 1 suppress palms, bit 2 opens the left cuff.
+    if(kind==2 && (hiddenHands & (handSide<0.?1:2))!=0)discard;
+    if(kind==0 && (hiddenHands & 4)!=0 && forearm>.60 && rest.z<1.044)discard;
+    if(kind==8 && (hiddenHands & 4)==0)discard;
+    if(casting==1){frag=vec4(1.);return;}
+    vec3 pos=relative+eye;
+    vec3 v=normalize(-relative);
+    vec3 n=normalize(N);
+    if(dot(v,n)<0.)n=-n;
+    // Uniform-colour metal chips have constant UVs. Avoid a singular
+    // anisotropic footprint when sampling those atlas swatches.
+    vec3 source=(kind==5||kind==8?textureLod(fabric,U,0.):texture(fabric,U)).rgb;
+    vec3 bump=texture(relief,U).rgb*2.-1.;
+    float near=1.-smoothstep(.002,.006,length(fwidth(rest)));
+    float rough=.71;
+    float fuzz=1.;
+    vec3 base;
+    if(kind<=1){
+        vec3 yarn=pow(source,vec3(2.2));
+        float luma=dot(yarn,vec3(.2126,.7152,.0722));
+        float neutral=pattern==0?.064:pattern==1?.047:pattern==2?.065:.019;
+        float response=clamp(luma/neutral,.036,3.6);
+        vec3 panel=pigment*response;
+        float mask=dyeAmount;
+        if(pattern==1&&mask<.5)mask*=.34;
+        if(pattern==3)mask*=1.-smoothstep(.23,.48,max(source.r,source.b));
+        if(pattern==2)mask*=.79;
+        base=mix(yarn,panel,mask);
+        if(weave!=0&&mask>.27){
+            vec2 cell=rest.yz*vec2(14.,11.)+rest.x*vec2(5.,0.);
+            cell.x+=mod(floor(cell.y),2.)*.5;
+            vec2 border=abs(fract(cell)-.5);
+            float edge=smoothstep(.46,.492,max(border.x,border.y));
+            float id=mod(floor(cell.x)+2.*floor(cell.y),5.);
+            vec3 other=weave==2?vec3(.047,.135,.264):vec3(.043,.21,.19);
+            base*=1.-.25*edge;
+            base=mix(base,other*(.61+.33*response),.49*step(id,2.)*mask);
+        }
+        // Weft and warp are subtle at normal play distance.
+        float grain=(noise(U*4800.)-.5)*near;
+        base*=1.+.18*grain;
+        if(kind==1){rough=.43;fuzz=.18;}
+        bump.xy*=1.25;
+        n=mapped(n,bump);
+    }else if(kind==2){
+        float t=U.x*4.14;
+        float seam=1.-smoothstep(.064,.166,abs(fract(t+.5)-.5));
+        float pad=smoothstep(3.34,3.5,t)*(1.-smoothstep(3.86,4.0,t));
+        if(handSide<0. && (hiddenHands & 4)!=0){
+            vec3 ceramic=vec3(.57,.58,.55);
+            float joint=seam*smoothstep(.78,1.,t);
+            float insert=1.-smoothstep(.008,.014,abs(rest.x-.005));
+            insert*=smoothstep(.78,.797,rest.z)*(1.-smoothstep(.82,.831,rest.z));
+            base=mix(ceramic,vec3(.027,.046,.056),max(joint,insert));
+            base=mix(base,vec3(.123,.158,.17),pad*.72);
+            rough=.33;fuzz=.02;
+        }else{
+            base=skinTone*vec3(.83,.77,.73)*(1.-.081*seam);
+            base*=mix(vec3(1.),vec3(1.03,.885,.872),smoothstep(1.,3.9,t));
+            rough=.52;fuzz=.33;
+        }
+    }else if(kind>=4){
+        base=pow(source,vec3(2.2));
+        rough=kind==4?.70:kind==5||kind==8?.35:kind==6?.16:.56;
+        fuzz=kind==4?.35:.02;
+    }else{
+        float rib=cos(atan(rest.y,rest.x)*117.)*.11*near;
+        base=vec3(.031,.037,.046)*(1.+rib);
+    }
+    bool inside=studio!=0;
+    bool late=weather==3&&!inside, gold=weather==1&&!inside;
+    vec3 q=(light*vec4(pos+.048*n,1.)).xyz*.5+.5;
+    float lit=inside||any(greaterThan(abs(q.xy-.5),vec2(.498)))?0.:texture(shadow,q-vec3(0,0,.00007));
+    vec3 sunRGB=weather==0?vec3(1.27,1.15,1.01):gold?vec3(1.62,.75,.36):vec3(.26,.34,.42);
+    vec3 skyLight=late?vec3(.082,.125,.218):gold?vec3(.235,.27,.355):vec3(.31,.375,.47);
+    vec3 soft=normalize(v+(inside?vec3(.69,.45,.64):vec3(.56,-.31,.63)));
+    vec3 key=late?vec3(.41,.36,.32):gold?vec3(.69,.46,.35):vec3(.63,.587,.56);
+    if(inside)key=studio==2?vec3(.91,.62,.43):vec3(.77,.65,.56);
+    float diffuse=max(0.,dot(n,soft));
+    float sheen=pow(1.-clamp(abs(dot(n,v)),0.,1.),3.);
+    float grazing=pow(max(0.,dot(n,normalize(v+soft))),mix(93.,15.,rough));
+    float fibre=.045*fuzz*sheen;
+    float wet=weather==2&&!inside?max(0.,n.z)*.46:0.;
+    vec3 bounce=skyLight*(.72+.41*n.z)+vec3(.057,.04,.023)*max(0.,-n.z);
+    vec3 energy=bounce+lit*sunRGB*max(0.,dot(n,sun))+key*diffuse;
+    vec3 shade=base*energy*(1.-.34*wet)+key*(fibre+(.018+.16*wet)*grazing);
+    if(late||gold)shade+=.32*street(pos,n,reflect(-v,n),base,.15);
+    if(kind==5||kind==6||kind==8){
+        vec3 sky=skyLight*(.22+1.2*smoothstep(-.2,.54,reflect(-v,n).z));
+        shade+=sky*(.048+.28*sheen)+key*grazing*(kind==6?.57:.17);
+    }
+    shade*=ambient;
+    frag=vec4(studio==1?pow(max(shade,vec3(0.)),vec3(1./2.2)):shade,1.);
+}

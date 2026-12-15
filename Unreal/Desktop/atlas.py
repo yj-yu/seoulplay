@@ -21,6 +21,8 @@ def save(im, name):
 
 
 save(Image.open(here.parent / "Art/Cast/Portrait.png").convert("RGBA"), "Portrait")
+for piece in ("Cloth", "ClothNormal"):
+    save(Image.open(here.parent / "Art/Cast" / (piece + ".png")).convert("RGBA"), piece)
 
 for key in ("SeoulWall", "SeoulOffice", "Plate", "SeoulMap"):
     save(Image.open(here.parent / "Art" / (key + ".png")).convert("RGBA"), key)

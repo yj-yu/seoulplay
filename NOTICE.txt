@@ -47,8 +47,10 @@ map data credits, licences and derivative database access.
 https://github.com/yj-yu/seoulplay/blob/main/Unreal/Content/Seoul/Attribution.txt
 
 SeoulPlay character art
-The heads, face targets, eye, skin, teeth, eyebrows and hair incorporate
-CC0 1.0 data from the MakeHuman community and the MPFB art collection.
+The heads, face targets, eyes, skin, teeth, eyebrows, hair, hands,
+garments, footwear and skin weights incorporate CC0 1.0 data from the
+MakeHuman community and the MPFB art collection. Clothing sources are
+male_casualsuit01/03/05 and male_elegantsuit01, with shoes01/02/04/05.
 https://creativecommons.org/publicdomain/zero/1.0/
 https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/LICENSE.md
 https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
@@ -57,4 +59,5 @@ https://static.makehumancommunity.org/assets/assetpacks/hair01.html
 Thanks to Data Collection AB, Joel Palmius, Jonas Hauquier and the MakeHuman
 team, Mika Suominen (face units), Toigo (inverted bob with bangs), and
 rehmanpolanski (hair bun). Original SeoulPlay sculpts, grooming, material
-packing, fitted accessories, animation mixing and shaders.
+packing, fitted accessories, ceramic forearm, motion solving and shaders.
+The equipment decals use rendered lettering from Noto Sans CJK KR.

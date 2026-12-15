@@ -1,6 +1,7 @@
 #pragma once
 #include "city.h"
 #include "portrait.h"
+#include "outfits.h"
 struct Renderer
 {
     Program interior{"room"}, city{"city"}, scene{"actor"}, sky{"sky"}, depth{"shadow", false};
@@ -10,6 +11,7 @@ struct Renderer
         V pivot;
     };
     Portraits cast;
+    Outfits clothes;
     std::map<std::string, Model> models;
     GLuint sunmap = 0, frame = 0, color = 0, z = 0, blank = 0;
     // Four geometry samples per output pixel. Keep post and the interface
@@ -137,24 +139,37 @@ struct Renderer
             glDrawArrays(GL_TRIANGLES, 0, geo.count);
         };
         auto locals = [&]() {
-            // Borrow the wall texture unit during this batch only. The GL 3.3
-            // minimum of 16 texture units is also sufficient for the full city.
-            ActiveTexture(GL_TEXTURE0);
-            GLint wall = 0;
-            glGetIntegerv(GL_TEXTURE_BINDING_2D, &wall);
+            // Borrow three city units for the duration of the batch only.
+            int previous[3]{};
+            constexpr int slots[] = {0, 1, 6};
+            for (int i = 0; i < 3; ++i)
+            {
+                ActiveTexture(GL_TEXTURE0 + slots[i]);
+                glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous[i]);
+            }
             bind(0, cast.atlas);
+            bind(1, clothes.fabric);
+            bind(6, clothes.relief);
+            int studio = g.workshop.open ? 1 : g.fm.inside() ? 2 : g.rail.inside() || g.show.inside() ? 3 : 0;
             if (!shadow)
             {
                 auto& portrait = cast.program;
                 prepare(portrait, g);
                 lightStreet(portrait);
                 portrait.set("atlas", 0);
-                portrait.set("studio", g.workshop.open ? 1 : g.fm.inside() ? 2 :
-                             g.rail.inside() || g.show.inside() ? 3 : 0);
-                shader.use();
+                portrait.set("studio", studio);
             }
+            auto& cloth = clothes.cloth;
+            prepare(cloth, g);
+            lightStreet(cloth);
+            cloth.set("fabric", 1);
+            cloth.set("relief", 6);
+            cloth.set("studio", studio);
+            cloth.set("casting", int(shadow));
+            shader.use();
 #include "locals.inl"
-            bind(0, GLuint(wall));
+            for (int i = 0; i < 3; ++i)
+                bind(slots[i], GLuint(previous[i]));
         };
         if (g.fm.inside() || g.rail.inside() || g.show.inside())
         {

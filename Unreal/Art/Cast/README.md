@@ -1,6 +1,6 @@
 # SeoulPlay character art
 
-`Content/Seoul/Cast/Heads.bin` and `Art/Cast/Portrait.png` are the checked-in inputs for a game build. Building the game does not download anything. The desktop build unpacks the 4096² sRGB atlas into Desktop/data. All positions are relative to the neck joint, in metres with X forward, Y right and Z up. See [CastGeometry.h](../../Source/SeoulPlay/CastGeometry.h) for decoding, validation, smooth seams and the CPU reference for animated positions and normals.
+The inputs for a game build are the two binaries in `Content/Seoul/Cast/` and the three texture atlases in `Art/Cast/`. Building the game does not download anything. The desktop build unpacks the 4096² colour and normal maps into Desktop/data. Head positions are relative to the neck joint, in metres with X forward, Y right and Z up. See [CastGeometry.h](../../Source/SeoulPlay/CastGeometry.h) for decoding, validation, smooth seams and the CPU reference for animated positions and normals.
 
 The cast has 25 district contacts, seven street contacts, two shelter residents and five player variants. Duri and Maru retain their mechanical rigs. The player can still override the hair and skin colours independently. The visual keys are independent of the save format.
 
@@ -19,11 +19,21 @@ From the Unreal directory run `python3 Tools/cast/bake.py /path/to/archives`. Th
 
 The applicable [MPFB art data dedication](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/LICENSE.md#c-the-license-for-the-bundled-assets) and pack manifests specify CC0. The two community cuts are Toigo's inverted bob with bangs and rehmanpolanski's hair bun. See [NOTICE.txt](../../../NOTICE.txt).
 
+## Bodies, equipment and motion
+
+From the same directory run `python3 Tools/cast/wardrobe.py /path/to/archives` for the body and equipment bake. Decals use the same Korean Noto Sans CJK Bold font and `SEOUL_FONT`, `SEOUL_FONT_INDEX` overrides as the desktop atlas. Then run `python3 Desktop/atlas.py` to refresh the raw textures. Rebuild `Desktop/models.py` in Blender when upgrading from the rigid body rigs.
+
+Four outfits in two fits use metre-scale bind poses and 12 joints. Up to four byte weights per vertex sum to 255. Each outfit has separate geometry for a staff pass, rangefinder camera, canvas apron, backpack harness, satchel strap and guide vest. The baking tool fits the webbing to each final cut with ray casts, then bakes short-range ambient occlusion. Clothing colour and tangent-space relief occupy separate atlases. A hidden left sleeve insert keeps a ceramic wrist compatible with the same gestures and hand poses.
+
+[Wardrobe.h](../../Source/SeoulPlay/Wardrobe.h) decodes the SPW2 stream, with eight base records followed by six banks of accessories in matching order. [CastMotion.h](../../Source/SeoulPlay/CastMotion.h) places the feet, solves knee bend and counter-rotates the shoulders. The motion uses the existing game stride, with one footfall per half cycle.
+
 ## Verify
 
 ```sh
 g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/cast_test.cpp -o /tmp/cast_test
 /tmp/cast_test
+g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/wardrobe_test.cpp -o /tmp/wardrobe_test
+/tmp/wardrobe_test
 ```
 
 For a contact sheet on Linux, use the SDL headers and OpenGL library from the [desktop build](../../Desktop/README.md).
@@ -34,4 +44,4 @@ g++ -std=c++20 -O2 -ISource/SeoulPlay -I"$SDL_SDK/x86_64-w64-mingw32/include/SDL
 SDL_VIDEODRIVER=offscreen /tmp/sheet /tmp/cast.ppm 480 4 20 -1 9 10 11 12 26 34 47 48
 ```
 
-Arguments are output, tile width, columns, yaw in degrees, blend channel and one or more cast keys. Select −1 for rest, 0 for a blink, 1 for jaw opening, 2 for smiling, 3 for lip rounding and 4 for raising the brows. This uses the desktop renderer's portrait program in studio light.
+Arguments are output, tile width, columns, yaw in degrees, blend channel and one or more cast keys. Select −1 for rest, 0 for a blink, 1 for jaw opening, 2 for smiling, 3 for lip rounding and 4 for raising the brows. Use 5 for full length, 6 for an upper-body shot, 7–12 to inspect individual fitted accessories, 13–14 for a walk or sprint and 15–16 for the prosthesis. Repeat a key eight times to sample eight points of the gait. The tool uses the desktop renderer's actual shaders in studio light.

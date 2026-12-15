@@ -158,7 +158,7 @@ for (int index = radio        ? -3
         fixed.yaw = s.heading;
         fixed.seed = 0x1050e;
         fixed.clock = g.time;
-        fixed.gait = std::min(1., s.walkSpeed * .22);
+        fixed.gait = std::min(1., s.walkSpeed / 2.42);
         fixed.stride = s.stride;
         if (fitting)
         {
@@ -276,6 +276,12 @@ for (int index = radio        ? -3
             std::abs(delta.y * along.x - delta.x * along.y) < 1.35)
             continue;
     }
+    V jacket = self      ? (look[Mirror::Jacket] ? pigment(Mirror::Jacket) : coat[outfit])
+                              : witness ? wardrobe[district % 12]
+                              : train   ? wardrobe[(district + role * 4 + 1) % 12]
+                              : index < 0 && !radio ? (role == Shelter::Host ? wardrobe[4] : wardrobe[1])
+                                                    : wardrobe[(r.seed >> 7) % 12];
+    int weave = self && outfit == Workshop::Quilt ? (recycled ? 2 : 1) : 0;
     if (!shadow)
     {
         if (self)
@@ -286,12 +292,8 @@ for (int index = radio        ? -3
         }
         scene.set("portraitLight",
                   int((posing && (self || visitor)) || (hostFace && g.shelter.speaker == role)));
-        scene.set("weave", self && outfit == Workshop::Quilt ? (recycled ? 2 : 1) : 0);
-        scene.set("coatTint", self      ? (look[Mirror::Jacket] ? pigment(Mirror::Jacket) : coat[outfit])
-                              : witness ? wardrobe[district % 12]
-                              : train   ? wardrobe[(district + role * 4 + 1) % 12]
-                              : index < 0 && !radio ? (role == Shelter::Host ? wardrobe[4] : wardrobe[1])
-                                                    : wardrobe[(r.seed >> 7) % 12]);
+        scene.set("weave", weave);
+        scene.set("coatTint", jacket);
         scene.set("trimTint", wardrobe[(r.seed >> 12) % 12]);
     }
     bool slim = (r.seed & 1), rain = !posing && !radio && !gallery && !train && g.weather == 2;
@@ -312,11 +314,9 @@ for (int index = radio        ? -3
     {
         yaw = std::atan2(g.camera.eye.x - r.point.x, -g.camera.eye.y - r.point.y);
     }
-    auto root = Mat::model(r.point, r.h + .021 + .024 * r.gait * std::cos(r.stride * 2), yaw) *
-                Mat::axes({size, 0, 0}, {0, size, 0}, {0, 0, size});
     const int identity = Request::identity(r.seed);
     bool bot = identity == Request::courier;
-    bool client = (radio || (index >= 0 && !commuter)) && !bot && dist < 15.;
+    bool client = (radio || (index >= 0 && !commuter)) && !bot && dist < 28.;
     bool closeClient =
         radio || (client && ((g.request.phase == Request::Offer && g.request.speaker == r.seed) ||
                              (g.relay.modal() && g.relay.returning() && g.relay.giver.seed == r.seed)));
@@ -330,19 +330,38 @@ for (int index = radio        ? -3
         turnTime = radio ? g.fm.speech : g.relay.age;
         speaking = turnTime < 3.15 && (!radio || (g.fm.page != Airwave::Floor && g.fm.page != Airwave::Edit));
     }
-    bool detailed = !bot && (witness || self || client || hostFace || dist < 18.);
+    if (!shadow && index >= 0 && !g.camera.visible(at(r.point, r.h + 1.), 1.63))
+        continue;
+    bool detailed = !bot && (witness || self || client || hostFace || dist < 36.);
+    const unsigned person = witness ? unsigned(district)
+                        : hostFace ? SeoulCast::Shelter + (role == Shelter::Host ? 0u : 1u)
+                        : self ? SeoulCast::Player + look[Mirror::Cut]
+                        : SeoulCast::Client + identity;
+    const unsigned style = SeoulCast::outfitFor(person, self ? outfit : 0);
+    const double cadence = commuter ? 4.17 : index >= 0 ? 5.14 : greeted ? 4.35 : 2.85;
+    const double speed = self || visitor ? s.walkSpeed : 1.44;
+    auto walk = SeoulCast::Motion::sample(r.stride, r.gait, speed, cadence, size, r.clock,
+                                           style, seated ? (train ? .525 : .565) : 0.);
+    auto root = Mat::model(r.point, r.h + walk.height * size, yaw) *
+                Mat::axes({size, 0, 0}, {0, size, 0}, {0, 0, size});
+    const bool augmented = self ? look[Mirror::Arm] == 0 : identity == Request::technician;
+    Outfits::Matrices poseMatrices{};
+    int hiddenHands = augmented ? 4 : 0;
+    double grip[] = {.17 + .61 * walk.running, .17 + .61 * walk.running};
     auto joint = [&](std::string part, const Mat& parent, V origin, double angle, double swivel = 0.) {
         if (bot && part.starts_with("Body"))
             part = "Body";
         if (bot && part.starts_with("Head"))
             part = "Head";
-        if (bot || ((self ? look[Mirror::Arm] == 0 : identity == Request::technician) && part == "HandL"))
+        if (bot || (!detailed && augmented && part == "HandL"))
             part = "Bot" + part;
         auto name = "Local" + part;
         V pivot = models.at(name).pivot;
+        if (detailed && part.starts_with("Head"))
+            pivot.z = SeoulCast::headPivot.z;
         double c = std::cos(swivel), sn = std::sin(swivel);
         Mat m = parent * Mat::axes({c, sn, 0}, {-sn, c, 0}, Up, pivot - origin) * Mat::rotate(angle);
-        if (!detailed || !part.starts_with("Head"))
+        if (!detailed)
             draw(name, m);
         return m;
     };
@@ -352,7 +371,12 @@ for (int index = radio        ? -3
         joint((self || (witness && strolling)) ? "Shell"
               : slim                           ? "Body1"
                                                : "Body0",
-              root, {}, -.04 * r.gait + .012 * std::sin(r.clock * 2.5), .052 * r.gait * std::sin(r.stride));
+              root, {}, walk.lean, walk.twist);
+    if (detailed)
+    {
+        poseMatrices[0] = root;
+        poseMatrices[1] = Outfits::skinMatrix(torso, 1);
+    }
     double rhythm = 6.283185307 * (g.gig.open() ? g.gig.time : g.time) / Busking::beat;
     if (guitarist)
         draw("LocalGuitar",
@@ -413,19 +437,15 @@ for (int index = radio        ? -3
                      torso, waist,
                      guitarist  ? -.07 + .062 * std::cos(rhythm) - .17 * wave
                      : speaking ? .046 * std::sin(turnTime * 5.)
-                                : .024 * std::sin(r.clock * 3.),
+                                : walk.headPitch,
                      subject ? (self ? -.128 : .128)
                      : pair  ? r.glance
                      : witness && (g.visits.open() || g.studioConversation())
                          ? (district % 2 ? -.088 : .088) + .032 * std::sin(r.clock * 1.42)
                      : (talking || closeClient) ? 0.
-                                                : r.glance);
+                                                : r.glance - .6 * walk.twist);
     if (detailed)
     {
-        unsigned person = witness ? unsigned(district)
-                        : hostFace ? SeoulCast::Shelter + (role == Shelter::Host ? 0u : 1u)
-                        : self ? SeoulCast::Player + look[Mirror::Cut]
-                        : SeoulCast::Client + identity;
         bool pose = subject || g.album.page == Album::Lens;
         bool smile = pose || (radio && g.fm.page == Airwave::Encore) ||
                      (closeClient && g.relay.page == Relay::Result) || greeted || seated || visitor || pair;
@@ -445,19 +465,11 @@ for (int index = radio        ? -3
             draw("LocalSpecs", head);
         if (identity == 3 || identity == 5)
             draw("LocalPhones", head);
-        if (identity == 4)
-            draw("LocalApron", torso);
-        if (identity == 2 || identity == 7)
-            draw("LocalPass", torso);
-        if (identity == 1)
-            draw("LocalCamera", torso);
     }
     if (hostFace)
     {
         if (role == Shelter::Guest)
             draw("LocalSpecs", head);
-        else
-            draw("LocalPass", torso);
     }
     if (witness)
     {
@@ -469,29 +481,28 @@ for (int index = radio        ? -3
             draw("LocalPhones",head);
         if (district == 26 || district == 33)
             draw("LocalHelmet",head);
-        if (district == 12 || district == 16)
-            draw("LocalCamera",torso);
-        if (district == 15 || district == 18 || district == 21 || district == 27 || district == 32)
-            draw("LocalApron",torso);
-        if (district == 10 || district == 11 || district == 14 || district == 22 || district == 23 ||
-            district == 24 || district == 26 || district == 30 || district == 31)
-            draw("LocalPass",torso);
         if (district == Workshop::hiker && !strolling)
             draw("LocalGear1",torso);
     }
     for (std::string side : {"L", "R"})
     {
-        const double phase = r.stride + (side == "L" ? 0. : 3.14159265359);
-        double step = std::sin(phase) * r.gait, bend = std::max(.0, std::cos(phase)) * r.gait;
-        Mat hip = joint("Hip" + side, root, {}, seated ? 1.47 : .325 * step + .22 * bend);
-        Mat knee =
-            joint("Knee" + side, hip, models.at("LocalHip" + side).pivot, seated ? -1.47 : -.72 * bend - .025);
-        Mat boot = joint("Boot" + side, knee, models.at("LocalKnee" + side).pivot, -.31 * step + .37 * bend);
+        const int limb = side == "L" ? 0 : 1;
+        unsigned first = limb == 0 ? 2 : 7;
+        const auto& leg = walk.leg[limb];
+        Mat hip = joint("Hip" + side, root, {}, leg.hip);
+        Mat knee = joint("Knee" + side, hip, models.at("LocalHip" + side).pivot, leg.knee);
+        Mat boot = joint("Boot" + side, knee, models.at("LocalKnee" + side).pivot, leg.boot);
+        if (detailed)
+        {
+            poseMatrices[first] = Outfits::skinMatrix(hip, first);
+            poseMatrices[first+1] = Outfits::skinMatrix(knee, first+1);
+            poseMatrices[first+2] = Outfits::skinMatrix(boot, first+2);
+        }
         if (!shadow && !fitting && !radio && !gallery && !train && !seated && dist < 44.)
         {
             V axis = at(forward(yaw));
             V p{boot.v[3], boot.v[7], r.h + .025};
-            double lift = std::max(0., boot.v[11] - r.h - .13);
+            double lift = size * leg.clearance;
             contacts.push_back({p + axis * .056, axis, .73 * std::exp(-lift * 10.)});
         }
         if (subject && g.together.pose != Together::Smile &&
@@ -511,12 +522,15 @@ for (int index = radio        ? -3
             V elbow =
                 shoulder + axis * along +
                 (down - axis * axis.dot(down)).norm() * std::sqrt(std::max(0., .262 * .262 - along * along));
-            auto bone = [&](const std::string& part, V a, V b) {
+            auto bone = [&](unsigned jointId, V a, V b) {
                 auto z = (a - b).norm(), y = z.cross({1, 0, 0}).norm();
-                draw(part, root * Mat::axes(y.cross(z), y, z, a));
+                Mat m = root * Mat::axes(y.cross(z), y, z, a);
+                poseMatrices[jointId] = Outfits::skinMatrix(m, jointId);
+                return m;
             };
-            bone("LocalArm" + side, shoulder, elbow);
-            bone(prefix + "Sleeve", elbow, wrist);
+            bone(first+3, shoulder, elbow);
+            bone(first+4, elbow, wrist);
+            hiddenHands |= side == "L" ? 1 : 2;
             V normal = peace ? V{1, 0, 0} : V{0, sign, -.062};
             V thumb = peace ? V{0, sign, 0} : V{1, 0, 0};
             draw(prefix + (peace ? "Peace" : "Palm"),
@@ -536,12 +550,15 @@ for (int index = radio        ? -3
             V down = fret ? V{0, -.75, -1} : V{.7,1.9,-.18};
             V elbow = shoulder + axis * along + (down - axis * axis.dot(down)).norm() *
                        std::sqrt(std::max(0., .262*.262 - along*along));
-            auto bone = [&](std::string name, V a, V b) {
+            auto bone = [&](unsigned jointId, V a, V b) {
                 V z = (a-b).norm(), y = z.cross({1,0,0}).norm();
-                draw("Local" + name + side, torso * Mat::axes(y.cross(z),y,z,a));
+                Mat m = torso * Mat::axes(y.cross(z), y, z, a);
+                poseMatrices[jointId] = Outfits::skinMatrix(m, jointId);
+                return m;
             };
-            bone("Arm", shoulder, elbow);
-            bone("Hand", elbow, palm);
+            bone(first+3, shoulder, elbow);
+            bone(first+4, elbow, palm);
+            grip[limb] = fret ? .91 : .37;
             continue;
         }
         bool inside = role == Shelter::Guest && g.shelter.ending >= 2;
@@ -551,18 +568,38 @@ for (int index = radio        ? -3
         double swivel = (leftWave ? -1. : 1.) * lift * (.76 + .16 * std::sin(g.welcome.age * 17.));
         if (radio && !bot && side == "R" && speaking)
             lift = .46 * std::pow(std::sin(turnTime * .997), 2) * (.86 + .14 * std::cos(turnTime * 8.));
-        double rest = train && seated ? .095 : seated ? .26 : holding ? .14 : -.27 * step - .11;
+        double rest = train && seated ? .16 : seated ? .26 : holding ? .14 : walk.shoulder(limb);
         Mat arm = joint("Arm" + side, torso, waist, rest + (1.28 - rest) * lift, swivel);
         Mat hand = joint("Hand" + side, arm, models.at("LocalArm" + side).pivot,
-                         train && seated ? 1.09
+                         train && seated ? 1.24
                          : seated        ? 1.23
                          : holding       ? 1.77
-                                         : .22 + .15 * r.gait + lift * 1.64);
+                                         : walk.elbow(limb) + lift * 1.64,
+                         train && seated ? (limb ? -.336 : .336) : 0.);
+        if (detailed)
+        {
+            poseMatrices[first+3] = Outfits::skinMatrix(arm, first+3);
+            poseMatrices[first+4] = Outfits::skinMatrix(hand, first+4);
+        }
+        grip[limb] = holding ? 1. : seated ? .08 : grip[limb] * (1. - lift);
         if (holding)
         {
-            Mat grip = hand * Mat::rotate(-1.91, {.004, 0, -.312});
-            draw("LocalCanopy", grip * Mat::rotate(.14));
+            Mat handle = hand * Mat::rotate(-1.91, {.004, 0, -.312});
+            draw("LocalCanopy", handle * Mat::rotate(.14));
         }
+    }
+    if (detailed)
+    {
+        auto tone = self ? pigment(Mirror::Skin) : Portraits::linear(cast.art.cast[person].look.complexion);
+        using SeoulCast::Kit;
+        Kit gear = (witness || hostFace || client) ? SeoulCast::serviceFor(person) : Kit::None;
+        if (witness && strolling && district == Workshop::hiker)
+            gear = Kit::None;
+        if (self)
+            gear = carrying || outfit == Workshop::Quilt ? Kit::Sling
+                 : outfit == Workshop::Guide ? Kit::Guide : Kit::Pack;
+        clothes.draw(shader, style, poseMatrices, jacket, tone, weave, hiddenHands,
+                     !shadow && (dist<5.5 || closeUp || closeClient || subject || fitting), gear, grip[0], grip[1]);
     }
     if (self && !shadow)
         scene.set("avatar", 0);

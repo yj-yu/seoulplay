@@ -26,6 +26,8 @@ required = [
         for s in [
             "Plate",
             "Portrait",
+            "Cloth",
+            "ClothNormal",
             "gallery",
             "airwave",
             "rail",
@@ -63,6 +65,7 @@ with zipfile.ZipFile(opt.output, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as 
     for name in required:
         add(here / "data" / name, "Desktop/data/" + name)
     add(root / "Content/Seoul/Cast/Heads.bin", "Content/Seoul/Cast/Heads.bin")
+    add(root / "Content/Seoul/Cast/Wardrobe.bin", "Content/Seoul/Cast/Wardrobe.bin")
     for folder in [root / "Content/Seoul/Metro", here / "shaders"]:
         for file in sorted(folder.iterdir()):
             if file.suffix in {".bin", ".grid", ".json", ".vert", ".frag", ".glsl"}:

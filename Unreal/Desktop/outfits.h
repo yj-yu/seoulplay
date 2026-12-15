@@ -1,0 +1,78 @@
+#pragma once
+#include "gl.h"
+#include "CastMotion.h"
+
+// Keep the original joint transforms for gestures, instruments and props.
+// A single skinned draw interpolates the surface between those same pivots.
+struct Outfits
+{
+    using Matrices = std::array<Mat, SeoulCast::JointCount>;
+    Program cloth{"cloth"};
+    SeoulCast::Wardrobe art;
+    std::array<Geometry, SeoulCast::Sections> buffers;
+    GLuint fabric{}, relief{};
+    Outfits()
+    {
+        if (!art.load(bytes("Content/Seoul/Cast/Wardrobe.bin")))
+            throw std::runtime_error("Invalid wardrobe");
+        fabric = asset(1, "Cloth");
+        relief = asset(6, "ClothNormal");
+    }
+    ~Outfits()
+    {
+        glDeleteTextures(1, &fabric);
+        glDeleteTextures(1, &relief);
+    }
+    static Mat skinMatrix(Mat transform, unsigned bone)
+    {
+        auto p = SeoulCast::pivots[bone];
+        return transform * Mat::axes({1, 0, 0}, {0, 1, 0}, Up, {-p.x, -p.y, -p.z});
+    }
+    void upload(unsigned outfit)
+    {
+        using Vertex = SeoulCast::ClothVertex;
+        auto& geo = buffers[outfit];
+        const auto& src = art.sets[outfit];
+        geo.start();
+        BufferData(GL_ARRAY_BUFFER, src.vertices.size() * sizeof(Vertex), src.vertices.data(), GL_STATIC_DRAW);
+        geo.attrib(0, 3, offsetof(Vertex, p), sizeof(Vertex), GL_SHORT);
+        geo.attrib(1, 3, offsetof(Vertex, n), sizeof(Vertex), GL_SHORT);
+        geo.attrib(2, 2, offsetof(Vertex, u), sizeof(Vertex), GL_UNSIGNED_SHORT);
+        geo.attrib(3, 4, offsetof(Vertex, joints), sizeof(Vertex), GL_UNSIGNED_BYTE);
+        geo.attrib(4, 4, offsetof(Vertex, weights), sizeof(Vertex), GL_UNSIGNED_BYTE);
+        geo.attrib(5, 3, offsetof(Vertex, type), sizeof(Vertex), GL_UNSIGNED_BYTE);
+        std::vector<uint16_t> indices = src.detail;
+        indices.insert(indices.end(), src.street.begin(), src.street.end());
+        BindBuffer(GL_ELEMENT_ARRAY_BUFFER, geo.buffers[1]);
+        BufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(uint16_t), indices.data(), GL_STATIC_DRAW);
+    }
+    void draw(Program& current, unsigned outfit, const Matrices& pose, V pigment, V skin, int weave,
+              int hiddenHands, bool detailed, SeoulCast::Kit kit = SeoulCast::Kit::None, double left = .0,
+              double right = .0)
+    {
+        cloth.use();
+        cloth.set("pigment", pigment);
+        cloth.set("skinTone", skin);
+        cloth.set("weave", weave);
+        cloth.set("pattern", int(outfit / 2));
+        cloth.set("hiddenHands", hiddenHands);
+        cloth.set("leftGrip", left);
+        cloth.set("rightGrip", right);
+        static_assert(sizeof(Mat) == 16 * sizeof(float));
+        UniformMatrix4fv(cloth.loc("bones[0]"), GLsizei(pose.size()), GL_TRUE, pose.front().v);
+        auto submit = [&](unsigned id) {
+            auto& geo = buffers.at(id);
+            if (!geo.vao)
+                upload(id);
+            const auto& shape = art.sets[id];
+            BindVertexArray(geo.vao);
+            auto offset = detailed ? size_t(0) : shape.detail.size() * sizeof(uint16_t);
+            glDrawElements(GL_TRIANGLES, GLsizei((detailed ? shape.detail : shape.street).size()),
+                           GL_UNSIGNED_SHORT, reinterpret_cast<const void*>(offset));
+        };
+        submit(outfit);
+        if (kit != SeoulCast::Kit::None)
+            submit(SeoulCast::section(outfit, kit));
+        current.use();
+    }
+};

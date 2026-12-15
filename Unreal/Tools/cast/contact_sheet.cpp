@@ -1,6 +1,7 @@
 // Diagnostic turntable using the game's actual GL 3.3 meshes and shaders.
 // Usage: contact_sheet output.ppm tile_size columns azimuth_degrees expression id ...
 #include "../../Desktop/portrait.h"
+#include "../../Desktop/outfits.h"
 
 int main(int argc, char** argv)
 {
@@ -15,6 +16,7 @@ int main(int argc, char** argv)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     auto window = SDL_CreateWindow("Contact sheet", 0, 0, width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
     auto context = SDL_GL_CreateContext(window);
     if (!context)
@@ -22,6 +24,10 @@ int main(int argc, char** argv)
     initGL();
     {
         Portraits cast;
+        int channel = std::atoi(argv[5]);
+        bool body = channel >= 5;
+        bool moving = channel == 13 || channel == 14;
+        auto clothes = body ? std::make_unique<Outfits>() : nullptr;
         glClearColor(.25f, .27f, .28f, 1.f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glEnable(GL_DEPTH_TEST);
@@ -36,17 +42,61 @@ int main(int argc, char** argv)
         {
             glViewport(i % columns * tile, (rows - 1 - i / columns) * tile, tile, tile);
             unsigned id = unsigned(std::atoi(argv[i + 6]));
+            if (id < 9 || id > SeoulCast::Last || id == SeoulCast::Robot)
+                throw std::runtime_error("No human rig at this key");
             double turn = angle;
             Camera c;
             V dir{std::cos(turn), std::sin(turn), .022};
-            c.view(dir * 1.35 + V{0, 0, .032}, dir * (-1.), 1., 8.4);
+            if (body)
+                c.view(dir * 3.2 + V{0, 0, channel == 5 || moving ? .866 : 1.368}, dir * (-1.), 1.,
+                       channel == 5 || moving ? 3.28 : 7.0);
+            else
+                c.view(dir * 1.35 + V{0, 0, .032}, dir * (-1.), 1., 8.4);
+            if (channel == 15 || channel == 16)
+                c.view(dir * 1.12 + V{0, -.21, .923}, dir * (-1.), 1., 3.23);
             p.set("vp", c.vp);
             p.set("eye", c.eye);
             SeoulCast::Expression expr;
-            int channel = std::atoi(argv[5]);
             if (channel >= 0 && channel < 5)
                 expr.weight[channel] = 1.f;
-            cast.draw(p, Mat::axes(), id, expr, true, false, false, {}, {});
+            auto pivot = SeoulCast::headPivot;
+            auto head = body ? Mat::rotate(0., {pivot.x, pivot.y, pivot.z}) : Mat::axes();
+            auto asMat = [](const SeoulCast::Transform& a) {
+                auto pt = [](SeoulCast::Point x) { return V{x.x, x.y, x.z}; };
+                return Mat::axes(pt(a.axisX), pt(a.axisY), pt(a.axisZ), pt(a.offset));
+            };
+            auto motion =
+                SeoulCast::Motion::sample(6.2831853 * i / (argc - 6), 1., channel == 14 ? 6.6 : 1.45,
+                                          channel == 14 ? 2.85 : 5.14, 1., i * .13, SeoulCast::outfitFor(id));
+            auto sample = SeoulCast::pose(motion);
+            if (moving)
+                head = asMat(sample[1]) * head * Mat::rotate(motion.headPitch);
+            cast.draw(p, head, id, expr, true, false, false, {}, {});
+            if (body)
+            {
+                auto& w = clothes->cloth;
+                w.use();
+                w.set("vp", c.vp);
+                w.set("eye", c.eye);
+                w.set("sun", V{.534, .3, .791});
+                w.set("studio", 1);
+                w.set("fabric", 1);
+                w.set("relief", 6);
+                w.set("shadow", 2);
+                Outfits::Matrices pose;
+                pose.fill(Mat::axes());
+                if (moving)
+                    for (unsigned j = 0; j < pose.size(); ++j)
+                        pose[j] = asMat(sample[j]);
+                V tone = Portraits::linear(cast.art.cast[id].look.complexion);
+                constexpr V palette[] = {
+                    {.05, .078, .098}, {.16, .28, .22}, {.31, .073, .035}, {.11, .17, .24}};
+                clothes->draw(p, SeoulCast::outfitFor(id), pose, palette[i % 4], tone, 0,
+                              (channel >= 15 || id == SeoulCast::Client + 7) ? 4 : 0, true,
+                              channel > 6 && channel <= 12 ? SeoulCast::Kit(channel - 6)
+                                                           : SeoulCast::serviceFor(id),
+                              channel == 16 ? .95 : .17, .17);
+            }
         }
         std::vector<char> pixels(width * height * 3);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);

@@ -162,17 +162,7 @@ def residents(file):
     # Portrait rig. Independent wrists let both palms share one contact plane.
     for mechanical in (False, True):
         prefix = "Alloy" if mechanical else "Photo"
-        shell = (55, 67, 77, 6) if mechanical else textile
         ivory = (205, 212, 200, 6) if mechanical else skin
-        loft(shell, [(-.257, .045, .042, 0), (-.224, .057, .048, 0),
-                     (-.157, .064, .055, .003), (-.05, .069, .065, 0),
-                     (.016, .064, .058, 0), (.061, 0, 0, 0)], sides=18)
-        loft(ink, [(-.259, .043, .046, 0), (-.247, .049, .048, 0), (-.219, .054, .053, 0)])
-        if mechanical:
-            for z in (-.224, -.102, -.061):
-                loft(metal, [(z, .067, .063, 0), (z + .009, .068, .064, 0)])
-            loft((89, 218, 203, 13), [(-.245, .051, .05, 0), (-.24, .051, .05, 0)])
-        part(prefix + "Sleeve", (0, 0, 0))
         # Local +Z runs up the fingers and +X is the palm normal.
         for peace in (False, True):
             loft(ivory, [(-.047, .022, .03, 0), (0, .022, .033, 0), (.032, .024, .044, 0),
@@ -244,11 +234,6 @@ def residents(file):
     for s in (-1, 1):
         drum(leather, .04, .22, .014, .021, -.288, s*.146)
         drum(brass, .067, .106, .017, .024, -.302, s*.146)
-    for k in range(22):
-        t = k/21
-        capsule(leather, -.113, .152-.267*t, .46-.35*t, .035, .028, .031, 6)
-        capsule(leather, .12, .152-.295*t, .46-.45*t, .035, .029, .033, 6)
-    capsule(leather, .0, .15, .45, .138, .031, .022, 8)
     part("PostBag", (0, 0, .994))
     for j, tint in enumerate([(119, 211, 197, 13), (247, 195, 89, 13), (230, 148, 155, 13)]):
         y = (j-1)*.067
@@ -271,8 +256,6 @@ def residents(file):
         drum(indicator, .188, .2+.014*j, .005, .008, -.213, .029*(j-1))
     part("Meter", (0, 0, .994))
     for outfit in (1, 2, 3):
-        panel = (ink, spruce, storm, (125, 47, 38, 0))[outfit]
-        accent = (ink, orange, ivory, brass)[outfit]
         if outfit == 1:
             # Framed hiking pack with roll top and side canisters.
             drum(spruce, -.075, .475, .125, .191, -.212)
@@ -286,66 +269,20 @@ def residents(file):
                 capsule(ink, -.35, .113 * side, .341, .013, .019, .11)
                 drum(brass, .275, .34, .016, .026, -.357, .113 * side)
         if outfit == 2:
-            # Wrap-around survey vest, reflective piping and battery pouch.
-            loft(storm, [(-.11,.16,.217,-.012),(.105,.151,.206,.001),
-                         (.24,.174,.216,.009),(.37,.16,.221,.009),(.427,.141,.215,.009)], sides=20)
-            for z0, r, w in [(-.04,.165,.221), (.296,.178,.224)]:
-                loft(ivory, [(z0,r,w,0),(z0+.024,r,w,0)], sides=20)
+            # Back of the guide vest. Its harness and reflective strips follow the skinned body.
             drum(storm, .018, .216, .058, .152, -.163)
             drum(orange, .153, .192, .061, .15, -.163)
             for i in range(3):
                 capsule(ivory, -.225, -.04 + i * .04, .096, .007, .01, .018)
         if outfit == 3:
-            # Folded scarf and a small leather cross-body satchel.
-            loft(panel, [(.389,.15,.201,.002),(.42,.156,.213,.002),
-                         (.486,.139,.17,.003),(.509,.12,.145,.003)], sides=18)
-            drum(panel, .005, .245, .078, .189, -.168)
+            # Small leather cross-body satchel.
+            drum((125, 47, 38, 0), .005, .245, .078, .189, -.168)
             drum((169, 88, 51, 0), .112, .252, .085, .192, -.171)
             capsule(brass, -.255, 0, .144, .013, .026, .031)
-        for side in (-1, 1):
-            if outfit != 3:
-                capsule(panel, .131, side * .111, .298, .034, .035, .163)
-                drum(accent, .267, .305, .038, .037, .13, side * .111)
-                drum(panel, .014, .173, .046, .077, .144, side * .087)
-                drum(accent, .136, .151, .049, .077, .144, side * .087)
-            elif side == 1:
-                for i in range(32):
-                    t = i / 31
-                    capsule(panel, .137 - .024 * abs(t - .5), .27*t-.135, .42-.43*t,
-                            .014, .024, .019, 6)
         part("Gear" + str(outfit), (0, 0, .994))
     for i in range(4):
         capsule(brass, .155, -.026, .03+i*.086, .013, .015, .015)
     part("Buttons", (0, 0, .994))
-
-    for side in (-1, 1):
-        for i in range(18):
-            t = i/17
-            capsule(spruce, .145+.022*sin(t*3), (.12-.097*t)*side, .46-.252*t, .012, .012, .017, 6)
-    drum(ivory, .083, .216, .015, .093, .18)
-    drum(spruce, .177, .212, .016, .091, .184)
-    for i in range(3):
-        drum(storm, .105+.02*i, .112+.02*i, .006, .043, .198)
-    part("Pass", (0, 0, .994))
-
-    drum(ink, .02, .196, .061, .126, .197)
-    drum(metal, .165, .192, .065, .122, .198)
-    drum(ink, .182, .223, .031, .043, .205)
-    for x,r,c in [(.258,.071,metal),(.289,.067,ink),(.31,.049,storm),(.316,.033,(49,97,124,6))]:
-        capsule(c, x, 0, .096, .026, r, r, 16)
-    for side in (-1, 1):
-        capsule(ink,.158,.114*side,.308,.019,.009,.186)
-    part("Camera", (0, 0, .994))
-
-    leather = (135, 69, 38, 0)
-    loft(leather, [(-.29,.174,.214,.011),(-.06,.166,.207,.012),
-                   (.15,.162,.165,.021),(.33,.106,.121,.09),(.34,0,0,.09)], sides=18)
-    for side in (-1, 1):
-        capsule(leather, .17,.089*side,.379,.016,.018,.108)
-        capsule(brass,.178,.088*side,.306,.014,.014,.014)
-    drum(rosewood, -.174,.032,.019,.131,.177)
-    drum(ivory,.022,.032,.021,.131,.177)
-    part("Apron", (0, 0, .994))
 
     drum(graphite, -.14, .50, .102, .136)
     drum(ceramic, .12, .422, .158, .202)
