@@ -1,5 +1,6 @@
 #pragma once
 #include "city.h"
+#include "portrait.h"
 struct Renderer
 {
     Program interior{"room"}, city{"city"}, scene{"actor"}, sky{"sky"}, depth{"shadow", false};
@@ -8,6 +9,7 @@ struct Renderer
         Geometry geo;
         V pivot;
     };
+    Portraits cast;
     std::map<std::string, Model> models;
     GLuint sunmap = 0, frame = 0, color = 0, z = 0, blank = 0;
     // Four geometry samples per output pixel. Keep post and the interface
@@ -135,7 +137,24 @@ struct Renderer
             glDrawArrays(GL_TRIANGLES, 0, geo.count);
         };
         auto locals = [&]() {
+            // Borrow the wall texture unit during this batch only. The GL 3.3
+            // minimum of 16 texture units is also sufficient for the full city.
+            ActiveTexture(GL_TEXTURE0);
+            GLint wall = 0;
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &wall);
+            bind(0, cast.atlas);
+            if (!shadow)
+            {
+                auto& portrait = cast.program;
+                prepare(portrait, g);
+                lightStreet(portrait);
+                portrait.set("atlas", 0);
+                portrait.set("studio", g.workshop.open ? 1 : g.fm.inside() ? 2 :
+                             g.rail.inside() || g.show.inside() ? 3 : 0);
+                shader.use();
+            }
 #include "locals.inl"
+            bind(0, GLuint(wall));
         };
         if (g.fm.inside() || g.rail.inside() || g.show.inside())
         {

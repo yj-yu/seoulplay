@@ -150,19 +150,11 @@ void main(){
             color+=vec3(.115,.101,.092)*edge;
         }
     }
-    // The shared eye mesh has its own local origin at pupil height.
-    // Warm limbal ring, upper-lid occlusion and a second reflected soft light.
-    if(code==20){
-        vec2 p=vec2(abs(localPoint.y)-.037,localPoint.z);
-        float radius=length(p)*116.;
-        float detail=sin(atan(p.y,p.x)*39.+radius*3.);
-        float iris=smoothstep(.47,.64,radius)*(1.-smoothstep(.79,1.,radius));
-        vec3 brown=vec3(.018,.009,.008)+vec3(.117,.053,.012)*iris*(.84+.16*detail);
-        vec3 white=vec3(.84,.72,.64)*(1.-.47*smoothstep(.009,.022,abs(p.x)));
-        color=mix(brown,white,smoothstep(.98,1.12,radius));
-        color*=1.-.65*smoothstep(-.002,.007,p.y);
-        color*=weather==3?vec3(.66,.73,.9):vec3(.96,.94,.92);
-        color+=.26*exp(-dot(p+vec2(.003,.003),p+vec2(.003,.003))*410000.);
+    if(code==21){
+        float metal=pow(1.-clamp(dot(v,n),0.,1.),4.);
+        float spec=pow(max(0.,dot(normalize(v+sun),n)),64.)*lit;
+        color=base*(vec3(.37,.42,.5)+key*diffuse*lit*.63);
+        color+=min(env,vec3(1.3))*(.057+.32*metal)+.29*spec;
     }
     if(portraitLight!=0){
         vec3 soft=normalize(v+.5*vec3(.5,-.28,.9));

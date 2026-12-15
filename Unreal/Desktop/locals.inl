@@ -330,6 +330,7 @@ for (int index = radio        ? -3
         turnTime = radio ? g.fm.speech : g.relay.age;
         speaking = turnTime < 3.15 && (!radio || (g.fm.page != Airwave::Floor && g.fm.page != Airwave::Edit));
     }
+    bool detailed = !bot && (witness || self || client || hostFace || dist < 18.);
     auto joint = [&](std::string part, const Mat& parent, V origin, double angle, double swivel = 0.) {
         if (bot && part.starts_with("Body"))
             part = "Body";
@@ -341,7 +342,8 @@ for (int index = radio        ? -3
         V pivot = models.at(name).pivot;
         double c = std::cos(swivel), sn = std::sin(swivel);
         Mat m = parent * Mat::axes({c, sn, 0}, {-sn, c, 0}, Up, pivot - origin) * Mat::rotate(angle);
-        draw(name, m);
+        if (!detailed || !part.starts_with("Head"))
+            draw(name, m);
         return m;
     };
     V waist = models.at("LocalBody0").pivot;
@@ -407,13 +409,7 @@ for (int index = radio        ? -3
         wave = std::clamp(std::min(t, .94 - t) * 4.2, 0., 1.);
     }
     bool subject = posing && (self || visitor);
-    Mat head = joint(witness        ? "Face" + std::to_string(district)
-                     : hostFace     ? (role == Shelter::Host ? "Shelter0" : "Shelter1")
-                     : client       ? "Client" + std::to_string(identity)
-                     : self         ? "Player" + std::to_string(look[Mirror::Cut])
-                     : slim         ? "Head1"
-                     : (r.seed & 4) ? "Head2"
-                                    : "Head0",
+    Mat head = joint(slim ? "Head1" : (r.seed & 4) ? "Head2" : "Head0",
                      torso, waist,
                      guitarist  ? -.07 + .062 * std::cos(rhythm) - .17 * wave
                      : speaking ? .046 * std::sin(turnTime * 5.)
@@ -424,6 +420,25 @@ for (int index = radio        ? -3
                          ? (district % 2 ? -.088 : .088) + .032 * std::sin(r.clock * 1.42)
                      : (talking || closeClient) ? 0.
                                                 : r.glance);
+    if (detailed)
+    {
+        unsigned person = witness ? unsigned(district)
+                        : hostFace ? SeoulCast::Shelter + (role == Shelter::Host ? 0u : 1u)
+                        : self ? SeoulCast::Player + look[Mirror::Cut]
+                        : SeoulCast::Client + identity;
+        bool pose = subject || g.album.page == Album::Lens;
+        bool smile = pose || (radio && g.fm.page == Airwave::Encore) ||
+                     (closeClient && g.relay.page == Relay::Result) || greeted || seated || visitor || pair;
+        double age = radio ? g.fm.age : closeClient ? g.relay.age : r.clock;
+        auto mood = SeoulCast::Expression::sample(age, r.seed, pose, smile, speaking ? turnTime : -1.);
+        cast.draw(shader, head, person, mood, dist < 5.5 || closeUp || closeClient || pose || fitting,
+                  shadow, self, pigment(Mirror::Skin), pigment(Mirror::Hair));
+        if (self && look[Mirror::Accessory])
+        {
+            constexpr const char* gear[] = {"", "LocalRound", "LocalLens", "LocalPhones"};
+            draw(gear[look[Mirror::Accessory]], head);
+        }
+    }
     if (client)
     {
         if (identity == 0 || identity == 2)
@@ -443,32 +458,6 @@ for (int index = radio        ? -3
             draw("LocalSpecs", head);
         else
             draw("LocalPass", torso);
-    }
-    if (witness || self || client || hostFace)
-    {
-        // Eyelids close briefly, except when posing for a photograph.
-        double phase = std::fmod(radio         ? g.fm.age
-                                 : closeClient ? g.relay.age
-                                               : r.clock,
-                                 3.8 + .1 * (district % 5));
-        double lid =
-            (subject || g.album.page == Album::Lens) ? 1. : std::clamp(std::abs(phase - 2.4) * 12., .085, 1.);
-        draw("LocalEyes", head * Mat::axes({1, 0, 0}, {0, 1, 0}, {0, 0, lid}, {0, 0, .039}));
-        bool smile = subject || (radio && g.fm.page == Airwave::Encore) ||
-                     (closeClient && g.relay.page == Relay::Result) || greeted || seated || visitor || pair ||
-                     g.album.page == Album::Lens;
-        draw(smile ? "LocalSmile1" : "LocalSmile0", head);
-        if (speaking)
-        {
-            double beat = std::sin(turnTime * 13.6 + .7 * std::sin(turnTime * 6.3));
-            double opening = .1 + .88 * beat * beat * std::min(1., (3.15 - turnTime) * 5.);
-            draw("LocalSpeaking", head * Mat::axes({1, 0, 0}, {0, 1, 0}, {0, 0, opening}, {0, 0, -.031}));
-        }
-        if (self && look[Mirror::Accessory])
-        {
-            constexpr const char* gear[] = {"", "LocalRound", "LocalLens", "LocalPhones"};
-            draw(gear[look[Mirror::Accessory]], head);
-        }
     }
     if (witness)
     {

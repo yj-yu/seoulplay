@@ -20,6 +20,8 @@ def save(im, name):
     (out / (name + ".raw")).write_bytes(struct.pack("<II", *im.size) + im.tobytes())
 
 
+save(Image.open(here.parent / "Art/Cast/Portrait.png").convert("RGBA"), "Portrait")
+
 for key in ("SeoulWall", "SeoulOffice", "Plate", "SeoulMap"):
     save(Image.open(here.parent / "Art" / (key + ".png")).convert("RGBA"), key)
 save(Image.open(here.parents[1] / "assets/asphalt_02_Diffuse.jpg").convert("RGBA"), "asphalt")

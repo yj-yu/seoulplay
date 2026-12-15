@@ -1,0 +1,201 @@
+"""Offline art bake. Input archives are optional for players and UE packaging."""
+
+import argparse
+import struct
+
+import numpy as np
+from groom import brow_patch, fit_brows, hair, shorten_lashes
+from materials import (
+    ALTERNATE,
+    BROW,
+    CUTS,
+    ENAMEL,
+    EYE,
+    HAIR,
+    INNER,
+    LASH,
+    NECK,
+    ROOT,
+    SKIN,
+    bake_materials,
+    texcoords,
+)
+from profiles import DYES, PEOPLE, SKINS, sculpt
+from source import Archive, Attachment
+from topology import Patch, normals
+from visibility import occlusion
+
+# Keep this layout in sync with Cast.h.
+ACTIONS = 5
+POS = 50000.0
+MOTION = 6400.0
+REF = 47
+
+
+def actions(a):
+    def pair(name):
+        return a.target(name + "Left") + a.target(name + "Right")
+
+    # Shape bases, not canned frame sequences. The runtime blends the five
+    # channels throughout conversation, idle movement and portrait photography.
+    return [
+        0.88 * pair("eyeBlink"),
+        0.305 * a.target("jawOpen") + 0.49 * pair("mouthLowerDown") + 0.32 * pair("mouthUpperUp"),
+        0.52 * pair("mouthSmile") + 0.20 * pair("cheekSquint") + 0.12 * pair("mouthDimple"),
+        0.58 * a.target("mouthPucker") + 0.22 * a.target("mouthFunnel"),
+        0.84 * a.target("browInnerUp") + 0.55 * pair("browOuterUp") + 0.13 * pair("eyeWide"),
+    ]
+
+
+def rig(a, cage, look):
+    # Anatomical eye anchors are more reliable than bounding boxes on each
+    # hairstyle. Put the bridge and the ear hooks under the old wardrobe.
+    eye = (cage[a.group("helper-r-eye")].mean(0) + cage[a.group("helper-l-eye")].mean(0)) * 0.5
+    scale = 0.1145 - 0.0095 * look.masculine + 0.0028 * look.age
+
+    def convert(points):
+        return (points - eye)[:, [2, 0, 1]] * scale + (0.075, 0.0, 0.035)
+
+    return convert
+
+
+def skin_patch(a):
+    quads = np.array(a.groups["body"])
+    quads = quads[(a.base[quads[:, :, 0], 1] > 5.90).all(1)]
+    uv = a.uv[quads[:, :, 1]].mean(1)
+    kind = np.where(
+        uv[:, 0] < 0.55, np.where(uv[:, 1] > 0.86, NECK, INNER), np.where(uv[:, 1] < 0.14, INNER, SKIN)
+    )
+    return Patch(quads, a.uv, kind, subdivide=True)
+
+
+def accessory(a, path, mat, high=False, index=0):
+    part = Attachment(a, path)
+    q = part.quads
+    if mat == EYE:
+        # Drop the transparent overlay. The runtime shades the corneal film
+        # and its reflection on the eye itself, including when the gaze shifts.
+        uv = part.uv[q[:, :, 1]].mean(1)
+        q = q[(uv[:, 0] < 0.82) | (uv[:, 1] > 0.18)]
+    if mat == ENAMEL:
+        # Only the anterior surfaces can be seen during speech.
+        pos = part.fit(a.base)
+        q = q[pos[q[:, :, 0], 2].mean(1) > 1.21]
+    patch = Patch(q, part.uv, mat, high, mat not in (ENAMEL, LASH))
+    patch.slot = index
+    return patch, shorten_lashes(a, part) if mat == LASH else part.fit
+
+
+def assemble(group, members, convert, pieces, poses, shapes):
+    attrs, motions, surfaces, coarse = [], [], [], []
+    coords = {i: [] for i in members}
+    n = 0
+    skin = pieces[0][0]
+    for piece, fit in pieces:
+        count = len(piece.kind)
+        fields = np.zeros(count, dtype=[("st", "<u2", 2), ("weld", "<u2"), ("kind", "u1"), ("ao", "u1")])
+        for mat in np.unique(piece.kind):
+            mask = piece.kind == mat
+            st = texcoords(mat, piece.coords[mask], getattr(piece, "slot", 0))
+            fields["st"][mask] = np.rint(st * 65535)
+        fields["kind"] = piece.kind
+        fields["weld"] = piece.weld + n
+        fields["ao"] = 255
+
+        def project(i, shape, which=-1, piece=piece, fit=fit):
+            if BROW in piece.kind:
+                face = convert[i](skin.points(shape))
+                return fit_brows(piece, skin, face, PEOPLE[i], which == 4)
+            return convert[i](piece.points(fit(shape)))
+
+        for i, shape in members.items():
+            points = project(i, shape)
+            if group:
+                points = hair(points, group - 1)
+            coords[i].append(points[piece.source])
+        if not group:
+            base = members[REF]
+            p = project(REF, base)
+            norm = normals(p, piece.tri)
+            deltas = np.zeros((count, ACTIONS, 6), dtype="i1")
+            for j, delta in enumerate(poses):
+                to = project(REF, base + delta, j)
+                move = (to - p) * MOTION
+                dnormal = (normals(to, piece.tri) - norm) * 63
+                packed = np.column_stack([move, dnormal])[piece.source]
+                deltas[:, j] = np.rint(packed).clip(-127, 127)
+            motions.append(deltas)
+        attrs.append(fields)
+        surfaces.append(piece.near + n)
+        coarse.append(piece.far + n)
+        n += count
+
+    assert n < 65536
+    near = np.vstack(surfaces).astype("<u2")
+    street = np.vstack(coarse).astype("<u2")
+    print(f"  Group {group}: {len(members)} shapes, {n} vertices, {len(near)} / {len(street)} triangles")
+    yield struct.pack("<5I", group, n, near.size, street.size, len(members))
+    attributes = np.concatenate(attrs)
+    yield attributes.tobytes()
+    if motions:
+        yield np.concatenate(motions).tobytes()
+    yield near.tobytes()
+    yield street.tobytes()
+    for i, arrays in coords.items():
+        profile = PEOPLE[i]
+        p = np.rint(np.vstack(arrays) * POS)
+        assert np.isfinite(p).all() and np.abs(p).max() <= 32767
+        yield struct.pack(
+            "<IBBBBII",
+            i,
+            profile.material,
+            profile.brow,
+            profile.cut,
+            0,
+            SKINS[profile.skin],
+            DYES[profile.dye],
+        )
+        yield p.astype("<i2").tobytes()
+        per_vertex = np.full(len(p), 255, "u1")
+        binding = shapes.setdefault(i, [None] * 4)
+        slot = int(group != 0)
+        binding[slot] = (p / POS, near, attributes)
+        binding[slot + 2] = per_vertex
+        yield per_vertex
+
+
+def bake(archive, rays):
+    members = {i: sculpt(archive, look) for i, look in PEOPLE.items()}
+    rigging = {i: rig(archive, shape, PEOPLE[i]) for i, shape in members.items()}
+    poses = actions(archive)
+    shapes = {}
+    chunks = [struct.pack("<4sI", b"SPH2", 1 + len(CUTS))]
+    parts = [
+        (skin_patch(archive), lambda p: p),
+        accessory(archive, "eyes/high-poly", EYE, high=True),
+        brow_patch(),
+        accessory(archive, "eyelashes/eyelashes01", LASH, high=True),
+        accessory(archive, "teeth/teeth_base", ENAMEL),
+    ]
+    chunks.extend(assemble(0, members, rigging, parts, poses, shapes))
+    for i, name in enumerate(CUTS):
+        style = ALTERNATE[i][0] if i in ALTERNATE else name
+        hair = accessory(archive, "hair/" + style, HAIR, high=True, index=i)
+        styles = {k: p for k, p in members.items() if PEOPLE[k].cut == i}
+        assert styles
+        chunks.extend(assemble(1 + i, styles, rigging, [hair], [], shapes))
+    if rays:
+        occlusion(shapes, rays)
+    (ROOT / "Content/Seoul/Cast/Heads.bin").write_bytes(b"".join(chunks))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", help="Folder containing the original CC0 ZIP files")
+    parser.add_argument("--mesh-only", action="store_true")
+    parser.add_argument("--rays", type=int, default=96, help="0 for a geometry preview")
+    opts = parser.parse_args()
+    source = Archive(opts.folder)
+    if not opts.mesh_only:
+        bake_materials(source)
+    bake(source, opts.rays)

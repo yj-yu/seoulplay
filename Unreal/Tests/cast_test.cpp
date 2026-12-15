@@ -1,0 +1,105 @@
+// Binary art, rig and animation regression tests. No GL or Unreal installation required.
+#include "CastGeometry.h"
+#include <cassert>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <set>
+
+using namespace SeoulCast;
+
+float squared(Point v)
+{
+    return v.x * v.x + v.y * v.y + v.z * v.z;
+}
+
+int main()
+{
+    std::ifstream file("Content/Seoul/Cast/Heads.bin", std::ios::binary);
+    assert(file.good());
+    std::vector<uint8_t> raw(std::istreambuf_iterator<char>(file), {});
+    Art art;
+    assert(art.load(raw));
+    // Test corrupted counts, broken welds, truncation and an extra object.
+    // A failed hot load must keep the previous good cast intact.
+    for (size_t end : std::array<size_t, 5>{0, 7, 27, raw.size() / 2, raw.size() - 1})
+        assert(!art.load(std::span(raw).first(end)));
+    for (int offset : {0, 4, 12, 16, 24, 32, 34})
+    {
+        auto copy = raw;
+        std::fill_n(copy.begin() + offset, 2, uint8_t(255));
+        assert(!art.load(copy));
+    }
+    raw.push_back(0);
+    assert(!art.load(raw));
+    assert(art.head.detail.size() > art.head.street.size() * 2);
+    assert(art.head.poses.size() == art.head.corners.size());
+    std::set<unsigned> styles;
+    unsigned heads = 0;
+    for (unsigned i = 9; i <= Last; ++i)
+    {
+        const auto& actor = art.cast[i];
+        if (i == Robot)
+        {
+            assert(actor.head.empty() && actor.hair.empty());
+            continue;
+        }
+        assert(actor.look.id == i);
+        styles.insert(actor.look.cut);
+        auto skin = art.head.vertices(actor);
+        auto hair = art.styles[actor.look.cut].vertices(actor);
+        assert(!hair.empty() && !skin.empty());
+        std::array<int, 8> material{};
+        for (const auto* mesh : {&skin, &hair})
+        {
+            for (const auto& v : *mesh)
+            {
+                assert(v.kind >= 0 && v.kind < 8);
+                assert(squared(v.p) < .36f && std::abs(squared(v.normal) - 1.f) < .001f);
+                assert(v.u >= 0 && v.u <= 1 && v.v >= 0 && v.v <= 1);
+                assert(v.ambient > .1 && v.ambient <= 1);
+                ++material[int(v.kind)];
+            }
+        }
+        for (int count : material)
+            assert(count > 0);
+        assert(*std::min_element(actor.faceAO.begin(), actor.faceAO.end()) < 174);
+        for (unsigned j = 0; j < ActionCount; ++j)
+        {
+            Expression e;
+            e.weight[j] = 1;
+            unsigned moved = 0;
+            for (size_t p = 0; p < skin.size(); ++p)
+            {
+                Vertex v = e.apply(skin[p], art.head.poses[p]);
+                float d = squared(v.p - skin[p].p);
+                assert(std::abs(squared(v.normal) - 1.f) < .001f && d < .001f);
+                if (d > 1.e-8f)
+                    ++moved;
+            }
+            assert(moved > 50);
+        }
+        ++heads;
+    }
+    assert(styles.size() == StyleCount && heads == Faces);
+    int blinks = 0;
+    float peak = 0.f;
+    for (int i = 0; i < 1200; ++i)
+    {
+        double time = i / 120.;
+        auto e = Expression::sample(time, 39, false, false, time);
+        auto pose = Expression::sample(time, 39, true, true);
+        assert(pose.weight[Expression::Blink] == 0 && pose.weight[Expression::Smile] > .5f);
+        assert(pose.gazeX == 0 && pose.gazeY == 0);
+        for (float w : e.weight)
+            assert(w >= 0 && w <= 1);
+        if (time > 3.15)
+            assert(e.weight[Expression::Open] == 0 && e.weight[Expression::Round] == 0);
+        peak = std::max(peak, e.weight[Expression::Open]);
+        blinks += e.weight[Expression::Blink] > .82;
+    }
+    assert(peak > .75f && blinks > 4 && blinks < 64);
+    std::cout << "Verified " << heads << " heads, " << styles.size()
+              << " cuts, visibility, UVs, five blend channels, speech, blink timing, posing and rejected "
+                 "damaged packs\n";
+}

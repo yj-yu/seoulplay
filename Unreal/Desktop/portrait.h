@@ -1,0 +1,113 @@
+#pragma once
+#include "gl.h"
+#include "CastGeometry.h"
+
+// Geometry is uploaded on the first sighting of a person. Blend streams and
+// detail/street index buffers are shared by every face with the same topology.
+struct Portraits
+{
+    Program program{"portrait"};
+    SeoulCast::Art art;
+    struct Mesh
+    {
+        Geometry face, hair;
+    };
+    std::array<Mesh, SeoulCast::Last + 1> meshes;
+    GLuint atlas{}, motion{};
+    GLuint indices[SeoulCast::StyleCount + 1][2]{};
+
+    Portraits()
+    {
+        if (!art.load(bytes("Content/Seoul/Cast/Heads.bin")))
+            throw std::runtime_error("Invalid cast geometry");
+        atlas = asset(0, "Portrait");
+        GenBuffers(1, &motion);
+        BindBuffer(GL_ARRAY_BUFFER, motion);
+        BufferData(GL_ARRAY_BUFFER, art.head.poses.size() * sizeof(SeoulCast::Blend), art.head.poses.data(),
+                   GL_STATIC_DRAW);
+    }
+    ~Portraits()
+    {
+        glDeleteTextures(1, &atlas);
+        DeleteBuffers(1, &motion);
+        for (auto& pair : indices)
+            DeleteBuffers(2, pair);
+    }
+
+    static V linear(unsigned color)
+    {
+        auto channel = [&](int shift) { return std::pow(((color >> shift) & 255) / 255., 2.2); };
+        return {channel(16), channel(8), channel(0)};
+    }
+
+    void submit(Geometry& batch, const SeoulCast::Actor& actor, unsigned group, bool high)
+    {
+        const auto& surface = group ? art.styles[group - 1] : art.head;
+        if (!batch.vao)
+        {
+            using Vertex = SeoulCast::Vertex;
+            auto data = surface.vertices(actor);
+            batch.start();
+            BufferData(GL_ARRAY_BUFFER, data.size() * sizeof(Vertex), data.data(), GL_STATIC_DRAW);
+            batch.attrib(0, 3, offsetof(Vertex, p), sizeof(Vertex));
+            batch.attrib(1, 2, offsetof(Vertex, u), sizeof(Vertex));
+            batch.attrib(2, 3, offsetof(Vertex, normal), sizeof(Vertex));
+            batch.attrib(3, 2, offsetof(Vertex, kind), sizeof(Vertex));
+            if (!group)
+            {
+                BindBuffer(GL_ARRAY_BUFFER, motion);
+                for (unsigned j = 0; j < SeoulCast::ActionCount; ++j)
+                {
+                    batch.attrib(4 + j, 3, j * 6, sizeof(SeoulCast::Blend), GL_BYTE);
+                    batch.attrib(9 + j, 3, j * 6 + 3, sizeof(SeoulCast::Blend), GL_BYTE);
+                }
+            }
+        }
+        BindVertexArray(batch.vao);
+        auto& buffer = indices[group][high ? 1 : 0];
+        const auto& list = high ? surface.detail : surface.street;
+        if (!buffer)
+        {
+            GenBuffers(1, &buffer);
+            BindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffer);
+            BufferData(GL_ELEMENT_ARRAY_BUFFER, list.size() * sizeof(uint16_t), list.data(), GL_STATIC_DRAW);
+        }
+        else
+            BindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffer);
+        glDrawElements(GL_TRIANGLES, GLsizei(list.size()), GL_UNSIGNED_SHORT, nullptr);
+    }
+
+    void draw(Program& current, const Mat& model, unsigned id, const SeoulCast::Expression& e, bool high,
+              bool shadow, bool self, V tone, V dye)
+    {
+        auto& actor = art.cast.at(id);
+        auto& mesh = meshes[id];
+        if (shadow)
+        {
+            current.set("model", model);
+            current.set("trees", 0);
+            current.set("cutout", 1);
+        }
+        else
+        {
+            program.use();
+            program.set("model", model);
+            program.set("identity", double(id));
+            program.set("ageMap", double(actor.look.skin % 3));
+            program.set("tone", self ? tone : linear(actor.look.complexion));
+            program.set("dye", self ? dye : linear(actor.look.pigment));
+            program.set("action", V{e.weight[0], e.weight[1], e.weight[2]});
+            program.set("detail", V{e.weight[3], e.weight[4], actor.look.skin >= 3 ? 1. : 0.});
+            Uniform2f(program.loc("gaze"), e.gazeX, e.gazeY);
+        }
+        submit(mesh.face, actor, 0, high && !shadow);
+        submit(mesh.hair, actor, actor.look.cut + 1, high && !shadow);
+        if (shadow)
+        {
+            current.set("trees", 10);
+            current.set("cutout", 0);
+        }
+        else
+            current.use();
+    }
+};

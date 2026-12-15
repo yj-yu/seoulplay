@@ -4,7 +4,6 @@ from itertools import pairwise
 from math import cos, hypot, sin, tau
 
 from cats import cats
-from faces import portraits
 from keepsakes import build as player_accessories
 from relay import build as build_relay
 
@@ -102,8 +101,6 @@ def residents(file):
             capsule(ink, -.162, 0, .162, .095, .154, .249)
             capsule((66, 73, 81, 0), -.226, 0, .094, .043, .13, .13)
         part("Body" + str(slim), (0, 0, .994))
-
-    portraits(loft, capsule, part)
 
     for style in (0, 1, 2):
         loft(skin, [(-.095, 0, 0, .05), (-.08, .053, .052, .047), (-.02, .089, .078, .024),
@@ -320,29 +317,6 @@ def residents(file):
     for i in range(4):
         capsule(brass, .155, -.026, .03+i*.086, .013, .015, .015)
     part("Buttons", (0, 0, .994))
-
-    # Portrait details share the head/torso joints in conversation and on the street.
-    for side in (-1, 1):
-        for i in range(24):
-            a = tau*i/24
-            capsule(ink, .132, .039*side+.035*cos(a), .04+.026*sin(a), .003, .0055, .0045, 5)
-        capsule(ink, .069, .078*side, .047, .067, .004, .004)
-    capsule(brass, .131, 0, .047, .004, .014, .004)
-    part("Specs", (.039, 0, 1.552))
-
-    for i in range(25):
-        a = tau*i/48
-        capsule(ink, .004, .134*cos(a), .048+.193*sin(a), .022, .014, .017)
-    for side in (-1, 1):
-        capsule(storm, .008, .131*side, .03, .06, .035, .071)
-        capsule(orange, .008, .162*side, .03, .042, .009, .05)
-    part("Phones", (.039, 0, 1.552))
-
-    amber = (238, 163, 42, 0)
-    loft(amber, [(.105,.15,.132,.004),(.116,.155,.139,.004),(.133,.132,.121,.004),
-                 (.198,.126,.118,.004),(.243,.065,.063,.004),(.245,0,0,.004)], sides=20)
-    drum(ivory, .144, .163, .134, .125)
-    part("Helmet", (.039, 0, 1.552))
 
     for side in (-1, 1):
         for i in range(18):

@@ -318,7 +318,7 @@ inline GLuint texture(int slot, int w, int h, GLint internal, const void* data =
             glTexParameteri(GL_TEXTURE_2D, target, GL_CLAMP_TO_EDGE);
     return id;
 }
-inline void asset(int slot, std::string name, bool grey = false)
+inline GLuint asset(int slot, std::string name, bool grey = false)
 {
     auto buf = bytes("Desktop/data/" + name + ".raw");
     uint32_t dim[2];
@@ -327,7 +327,8 @@ inline void asset(int slot, std::string name, bool grey = false)
     std::memcpy(dim, buf.data(), 8);
     if (dim[0] > 8192 || dim[1] > 8192 || buf.size() != 8 + dim[0] * dim[1] * (grey ? 1 : 4))
         throw std::runtime_error(name);
-    texture(slot, dim[0], dim[1], grey ? GL_R8 : GL_RGBA8, buf.data() + 8);
+    GLuint id = texture(slot, dim[0], dim[1], grey ? GL_R8 : GL_RGBA8, buf.data() + 8);
     if (!grey && SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic"))
         glTexParameterf(GL_TEXTURE_2D, 0x84FE, 4);
+    return id;
 }

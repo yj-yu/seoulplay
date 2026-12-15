@@ -1,6 +1,7 @@
 """Player accessories. Distances are in metres relative to the parent joint."""
 
 import struct
+import headgear
 from math import cos, sin, tau
 
 
@@ -33,26 +34,7 @@ def build(loft, capsule, drum, part, data):
                 for a, b in ((0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)):
                     data.extend(vertex(i + a, j + b))
 
-    # Open frames keep the gaze legible in shadow and during blinks.
-    for rectangular in (False, True):
-        color = copper if rectangular else ink
-        for k in (-1, 1):
-            ring(
-                0.136,
-                0.043 * k,
-                0.039,
-                0.035,
-                0.024 if rectangular else 0.03,
-                0.0026,
-                color,
-                0.64 if rectangular else 1.0,
-            )
-            capsule(iron, 0.067, 0.084 * k, 0.048, 0.078, 0.003, 0.003)
-            capsule(copper, 0.096, 0.086 * k, 0.048, 0.024, 0.005, 0.006)
-            capsule(ice, 0.098, 0.091 * k, 0.048, 0.013, 0.001, 0.002)
-            capsule(color, 0.136, 0.079 * k, 0.047, 0.006, 0.009, 0.004)
-        capsule(color, 0.136, 0, 0.046, 0.003, 0.013, 0.003)
-        part("Lens" if rectangular else "Round", (0.039, 0, 1.552))
+    headgear.build(loft, capsule, ring, part, data)
 
     # Rucksack with webbing, rolled top, pockets, zip pulls, and the thin
     # retroreflective line used to read the silhouette at night.
