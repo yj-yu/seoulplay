@@ -580,7 +580,10 @@ for (int index = source ? -7 : firstLocal;
         if (delivery.duration)
             mood.speak(delivery);
         else if (index >= 0 && !interview)
+        {
             mood.attend(.26 * r.glance, -.008 - walk.headPitch);
+            mood.focus(dist / size, r.glance);
+        }
         if (interview)
         {
             auto local = [&](int col) { return V{head.v[col], head.v[col + 4], head.v[col + 8]}; };
@@ -589,6 +592,7 @@ for (int index = source ? -7 : firstLocal;
             double horizontal = std::atan2(toEye.dot(local(1)), depth);
             double vertical = std::atan2(toEye.dot(local(2)), depth);
             mood.attend(.57 * horizontal, vertical + .007);
+            mood.focus(std::sqrt(toEye.dot(toEye)) / size, horizontal);
         }
         SeoulCast::bindCollar(mood, neckPitch, neckYaw, tilt);
         cast.draw(shader, head, person, mood, (!shadow || portraitDepth) &&

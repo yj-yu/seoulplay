@@ -471,7 +471,7 @@ struct Expression
         Press
     };
     std::array<float, ActionCount> weight{};
-    float gazeX{}, gazeY{};
+    float gazeX{}, gazeY{}, convergence{.0037f};
     float tongueTip{}, tongueBack{};
     HairMotion hair;
     // Head basis in upper-body space. Its transpose cancels the
@@ -494,6 +494,15 @@ struct Expression
         gazeX -= float(.197 * std::sin(h));
         gazeY += float(.215 * std::sin(v));
         weight[Blink] += (1.f - weight[Blink]) * float(std::clamp(.024 - v * .63, 0., .158));
+    }
+
+    // An observer a few steps away needs less vergence than a listener
+    // just across the table. Use eye separation in the unscaled head
+    // frame. The yaw projection keeps the gaze stable on oblique shots.
+    void focus(double distance, double yaw)
+    {
+        const double span = .0315 * std::max(0., std::cos(yaw));
+        convergence = float(.197 * std::sin(std::atan2(span, std::max(.61, distance))));
     }
 
     static Expression sample(double time, unsigned seed, bool posing, bool smiling, double speech = -1.)
@@ -561,7 +570,7 @@ struct Expression
         // 60/54 mm Jacobian so a horizontal look does not part the eyes
         // vertically. Neutral convergence is about 0.22 mm per eye.
         const float s = side > 0 ? 1.f : -1.f;
-        const float x = gazeX + s * .0037f;
+        const float x = gazeX + s * convergence;
         const float y = gazeY + s * .0038f;
         constexpr float unit = 760.f / 4096.f / (1.f + .13f * .13f);
         return {(x + s * .13f * y) * unit, (y - s * .13f * x) * unit};

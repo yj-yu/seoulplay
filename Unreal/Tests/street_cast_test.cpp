@@ -404,8 +404,28 @@ static void checkHelmet(const Library& lib, unsigned id)
     }
 }
 
+void checkFocus()
+{
+    Expression nearView, farView;
+    nearView.focus(.84, .08);
+    farView.focus(7., .08);
+    for (float side : {-1.f, 1.f})
+    {
+        const auto a = nearView.eyeShift(side), b = farView.eyeShift(side);
+        assert(side * (a[0] - b[0]) > .0011f);
+        // Back-project both mirrored UV islands. The vertical offset
+        // stays fixed when changing the convergence distance.
+        assert(std::abs(a[1] - b[1] + side * .13f * (a[0] - b[0])) < 1.e-7f);
+        auto ray = std::asin(nearView.convergence / .197f);
+        assert(std::abs(.84 * std::tan(ray) - .0315 * std::cos(.08)) < 1.e-6);
+    }
+    nearView.focus(0., 0.);
+    assert(std::isfinite(nearView.convergence) && nearView.convergence < .011f);
+}
+
 int main()
 {
+    checkFocus();
     Library lib;
     assert(lib.heads.load(readFile("Cast/Heads.bin")));
     assert(lib.clothes.load(readFile("Cast/Wardrobe.bin")));
@@ -487,6 +507,7 @@ int main()
                     assert(index >= 0 && size_t(index) < panel.vertices.size());
                 total[detail] += panel.vertices.size();
                 size_t moved = 0;
+                size_t refracted[2]{};
                 panel.animate(Layer(j), lib.heads.head, bones, face, .7f, [&](size_t id, const Sample& v) {
                     auto& vertex = panel.vertices[id];
                     if (j <= unsigned(Layer::Fringe))
@@ -498,6 +519,19 @@ int main()
                         auto error = expected.p - v.p;
                         assert(dot(error, error) < 1.e-14f);
                     }
+                    if (j == unsigned(Layer::Eyes))
+                    {
+                        bool ocular = vertex.base.kind == float(Eye);
+                        assert(ocular == (vertex.color.value < 38));
+                        if (ocular)
+                        {
+                            const auto pivot = vertex.base;
+                            assert(dot(pivot.p - v.p, pivot.p - v.p) < 1.e-10f);
+                            auto normal = opticalNormal(pivot, pivot);
+                            if (dot(normal - v.normal, normal - v.normal) > 1.e-6f)
+                                ++refracted[pivot.p.y > 0];
+                        }
+                    }
                     assert(std::abs(dot(v.normal, v.normal) - 1.f) < .002f);
                     assert(std::abs(dot(v.tangent, v.tangent) - 1.f) < .002f);
                     assert(std::abs(dot(v.normal, v.tangent)) < .002f);
@@ -506,6 +540,8 @@ int main()
                     if (dot(vertex.base.p - v.p, vertex.base.p - v.p) > 1.e-10f)
                         ++moved;
                 });
+                if (j == unsigned(Layer::Eyes))
+                    assert(refracted[0] > 12 && refracted[1] > 12);
                 if (j == unsigned(Layer::Skin) || j == unsigned(Layer::Cloth) ||
                     (key == Robot && j == unsigned(Layer::Solid)))
                     assert(moved > 100);

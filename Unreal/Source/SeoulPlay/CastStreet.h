@@ -42,7 +42,10 @@ struct Appearance
         const auto upper = motion();
         bindCollar(face, upper.headPitch, glance - .6 * upper.twist, upper.counterRoll);
         if (nearPlayer || token >= SidewalkKey)
+        {
             face.attend(.26 * glance, -.008 - upper.headPitch);
+            face.focus(distance / std::max(.1, scale), glance);
+        }
         return face;
     }
     // Close cameras get the subdivided surface, ambient movement uses the

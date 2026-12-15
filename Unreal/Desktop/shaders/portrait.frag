@@ -212,63 +212,86 @@ void main(){
         float dielectric=max(lipid.r,max(lipid.g,lipid.b));
         tissue=(1.-.59*mouth)*(1.-smoothstep(.019,.104,dielectric))*(1.-.64*margin);
     }else if(kind==EYE){
-        // The iris lives behind the cornea. Use a convex optical surface
-        // for the broad window reflection and a small, moving catchlight.
-        vec2 center=(L.y>0.?vec2(.295,.704):vec2(.704,.296));
-        vec2 surface=(irisRest*4096.-vec2(4.,2788.))/760.-center;
-        vec2 p=surface+(U-irisRest)*(4096./760.);
+        // A 12 mm globe under a tighter corneal cap. The original UVs
+        // stay attached to the lids, the other pair follows the gaze.
         float s=L.y>0.?1.:-1.;
-        vec2 offset=mix(surface,p,.16);
-        vec2 curved=vec2(offset.x-.134*s*offset.y,-offset.y-.134*s*offset.x);
-        vec2 bend=curved*vec2(5.78,5.16);
-        vec3 lens=vec3(sqrt(max(.035,1.-dot(bend,bend))),bend);
+        vec2 center=s>0.?vec2(.295,.704):vec2(.704,.296);
+        vec2 rest=(irisRest*4096.-vec2(4.,2788.))/760.-center;
+        vec2 shift=(U-irisRest)*(4096./760.);
+        mat2 orient=mat2(1.,-.13*s,-.13*s,-1.);
+        vec2 position=orient*(rest+shift)*vec2(1.,.914);
+        vec2 axis=-orient*shift*5.0;
+        float r=length(position);
+        float aa=min(.021,.41*length(fwidth(position)));
+        vec2 bend=position*mix(7.15,5.05,smoothstep(.044,.193,r))+axis;
+        // Ease the cap into the sphere outside the limbus.
+        vec3 lens=vec3(sqrt(max(.066,1.-dot(bend,bend))),bend);
         vec3 cornea=normalize(mat3(model)*lens);
         vec3 reflected=reflect(-v,cornea);
-        float radius=length(p), aa=min(.019,.38*length(fwidth(p)));
-        float lid=.31+.69*smoothstep(-.070,.054,surface.y);
-        lid*=1.-.28*smoothstep(.038,.115,surface.y);
-        lid*=1.-.49*smoothstep(.22,.92,action.x);
-        float iris=1.-smoothstep(.091-aa,.113+aa,radius);
-        float pupilSize=night?.056:sunset?.045:.04;
-        float pupil=1.-smoothstep(pupilSize-.004-aa,pupilSize+.004+aa,radius);
-        float ring=(1.-pupil)*(1.-smoothstep(.083,.101,radius));
+        vec3 localEye=normalize(v*mat3(model));
+        // Apparent displacement through the fluid in front of the iris.
+        // Keep the pupil behind the same convex interface in both eyes.
+        vec2 p=position-.019*(localEye.yz-axis)*(1.-smoothstep(.019,.18,r));
+        float radius=length(p);
+        float hue=hash(vec2(identity,6.94));
+        float irisSize=.108+.004*hash(vec2(identity,18.));
+        float iris=1.-smoothstep(irisSize-.004-aa,irisSize+.004+aa,radius);
+        float pupilSize=(night?.059:rain?.052:sunset?.048:indoor?.045:.039)+.004*(hue-.5);
+        float pupil=1.-smoothstep(pupilSize-.003-aa,pupilSize+.003+aa,radius);
+        float ring=(1.-pupil)*(1.-smoothstep(irisSize-.02-aa,irisSize-.006+aa,radius));
+        float irisWidth=clamp((radius-pupilSize)/max(.01,irisSize-pupilSize),0.,1.);
         vec2 azimuth=p/max(radius,.00005);
-        float ray=noise(azimuth*24.+radius*63.);
-        float fibre=noise(azimuth*73.+radius*14.);
-        float honey=hash(vec2(identity,6.94));
-        vec3 hazel=mix(vec3(.041,.021,.012),vec3(.106,.045,.016),honey);
-        vec3 pigment=base*vec3(.32,.42,.56)+hazel*(.26+.65*ray+.38*fibre)*ring;
-        pigment=mix(pigment,vec3(.0018,.0011,.0014),pupil);
-        float margin=smoothstep(.107,.214,abs(surface.x));
-        float redness=smoothstep(.71,.89,noise(surface*vec2(31.,83.)+identity));
-        vec3 sclera=base*vec3(.80,.724,.696)*(.28+.72*ambient);
-        sclera*=mix(vec3(1.),vec3(.62,.36,.36),margin*(.7+.28*redness));
-        base=mix(sclera,pigment,iris);
-        vec3 windowDir=normalize(.92*view+.43*side+vec3(0.,0.,.41));
-        vec3 halfKey=normalize(v+windowDir);
-        vec3 difference=cornea-halfKey;
-        vec2 frame=vec2(dot(difference,side*inversesqrt(max(.00001,dot(side,side)))),difference.z);
-        // Soft sky opening above the iris, split by the window mullion.
-        // A smaller highlight rides inside it as the gaze changes.
-        vec2 porch=frame+vec2(-.023,-.014);
-        float span=max(abs(porch.x)*.66,abs(porch.y));
-        float pane=1.-smoothstep(.052-aa*3.,.105+aa*3.,span);
-        pane*=.31+.69*smoothstep(.0,.024,abs(porch.x+.029));
-        float spec=1.-smoothstep(.011-aa,.044+aa*5.,length(frame));
-        spec=(spec*1.68+pane*.28)*smoothstep(-.097,-.044,surface.y);
-        float caustic=ring*smoothstep(-.03,.066,p.y);
-        base+=caustic*vec3(.069,.034,.016)*(.26+.74*ray);
-        float secondary=pow(max(0.,dot(cornea,normalize(v+view-.39*side+vec3(0.,0.,.16)))),955.);
-        float rim=pow(1.-clamp(dot(cornea,v),.0,1.),4.);
-        vec3 lit=base*(.44+.61*irradiance)*lid;
-        vec4 streetImage=indoor?vec4(0.):textureLod(environment,reflected,.9);
-        vec3 window=mix(vec3(.032,.031,.031),ambientSky,smoothstep(.05,.44,reflected.z));
-        vec3 film=clamp(window*(1.-streetImage.a)+streetImage.rgb,0.,1.7);
-        float gleam=patch2(surface-vec2(.029,-.018),vec2(.008,.010));
-        float horizon=smoothstep(-.044,.127,reflected.z);
-        color=lit+film*(.014+.075*rim+.061*horizon);
-        color+=warm*(.59+.41*shadowKey)*(1.23*spec+.19*secondary)*(1.-action.x);
-        color+=vec3(.84,.90,.97)*(.082*gleam+.024*ring*horizon)*(1.-action.x);
+        float spokes=noise(azimuth*22.+irisWidth*2.26+identity);
+        float fineRay=noise(azimuth*81.+irisWidth*3.+identity*.76);
+        float detailFade=1.-smoothstep(.003,.013,aa);
+        float fibre=.535+.94*spokes+detailFade*(.71*fineRay-.392);
+        float collarette=1.-smoothstep(.04,.21,abs(irisWidth-.34+.22*spokes));
+        vec3 umber=mix(vec3(.032,.014,.008),vec3(.088,.037,.019),hue);
+        float caustic=smoothstep(-.025,.065,-p.y-.31*p.x);
+        vec3 pigment=base*vec3(.23,.26,.31);
+        pigment+=umber*(fibre+.27*collarette+.64*caustic)*ring;
+        pigment+=vec3(.012,.006,.004)*(1.-ring);
+        pigment=mix(pigment,vec3(.0019,.00125,.0014),pupil);
+        // The sclera is shaded under the upper lid. Its colour returns
+        // gradually where the iris has rotated away from the socket.
+        float corner=smoothstep(.095,.209,abs(rest.x));
+        float vessel=noise(rest*vec2(32.,81.)+identity);
+        float vein=1.-smoothstep(.006,.074,abs(vessel-.51));
+        vec3 sclera=mix(vec3(.39,.345,.304),base*vec3(.812,.771,.742),.438);
+        sclera*=vec3(.95,.97,1.)*(.36+.64*ambient);
+        sclera*=mix(vec3(.977,.97,.978),vec3(.254,.139,.134),corner*(.91+.26*vein*detailFade));
+        float upper=.27+.73*smoothstep(-.065,.046,rest.y);
+        float lower=1.-.21*smoothstep(.048,.146,rest.y);
+        float lid=upper*lower*(1.-.62*smoothstep(.19,.9,action.x));
+        vec3 lit=mix(sclera,pigment,iris)*(.52+.594*irradiance)*lid;
+        // Sample the same street that reflects in glass and wet asphalt.
+        vec4 streetImage=indoor?vec4(0.):textureLod(environment,reflected,1.06);
+        float horizon=smoothstep(-.08,.22,reflected.z);
+        vec3 window=mix(vec3(.048,.034,.022),ambientSky*1.15,horizon);
+        vec3 film=clamp(window*(1.-streetImage.a)+streetImage.rgb,0.,1.65);
+        float fresnel=.021+.42*pow(1.-clamp(dot(cornea,v),.0,1.),4.);
+        float filmMask=(1.-smoothstep(.18,.26,r))*(1.-action.x);
+        color=lit+film*filmMask*(fresnel+.063*horizon);
+        // Broaden an unresolved reflection and preserve its energy. A
+        // secondary pinpoint sits on the shaded side of the wet cornea.
+        vec3 east=normalize(side+vec3(.0001,0.,0.));
+        vec3 high=cross(east,view);
+        vec3 windowDir=normalize(view+.265*east+.302*high);
+        vec3 difference=cornea-normalize(v+windowDir);
+        vec2 frame=vec2(dot(difference,east),dot(difference,high));
+        float pixel=min(.21,aa*6.9);
+        vec2 delta=vec2(.054,.041);
+        vec2 size=sqrt(delta*delta+pixel*pixel);
+        float pin=patch2(frame,size)*delta.x*delta.y/(size.x*size.y);
+        vec2 edge2=abs(frame+vec2(.028,-.043));
+        float pane=1.-smoothstep(.086-pixel,.123+pixel,max(edge2.x*.75,edge2.y));
+        pane*=.29+.71*smoothstep(.013,.031+pixel,abs(frame.x+.066));
+        vec3 other=cornea-normalize(v+view-.59*east+.11*high);
+        float spread2=.00093+pixel*pixel;
+        float second=exp(-dot(other,other)/spread2)*(.00093/spread2);
+        float opening=smoothstep(-.1,-.052,rest.y)*(1.-.84*corner);
+        vec3 reflectedLight=warm*(.76+.24*shadowKey)*(2.48*pin+.19*pane)+vec3(.47,.631,.768)*second;
+        color+=filmMask*opening*reflectedLight;
     }else if(kind==TEAR){
         // A convex meniscus follows the actual rim as the eye closes.
         float t=clamp((U.x*4096.-2100.)/64.,0.,1.);

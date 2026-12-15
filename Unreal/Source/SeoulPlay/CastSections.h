@@ -127,6 +127,30 @@ inline Point orthogonal(Point n, Point x)
         x = std::abs(n.z) > .92f ? Point{0, 1, 0}.cross(n) : Point{0, 0, 1}.cross(n);
     return x.unit();
 }
+// See portrait.frag. The ocular map is a pair of mirrored islands,
+// tilted in opposite directions. Rotate the specular cap with the iris
+// and leave lid contact on the original mesh.
+inline Point opticalNormal(const Vertex& rest, const Vertex& moved)
+{
+    const bool right = rest.p.y > 0.f;
+    const float a = right ? .13f : -.13f;
+    const float u = (moved.u * 4096.f - 4.f) / 760.f - (right ? .295f : .704f);
+    const float v = (moved.v * 4096.f - 2788.f) / 760.f - (right ? .704f : .296f);
+    const float x = u - a * v, y = -.914f * (v + a * u);
+    const float radius = std::sqrt(x * x + y * y);
+    if (radius >= .204f || moved.normal.x < .01f)
+        return moved.normal;
+    const float du = (rest.u - moved.u) * (4096.f / 760.f), dv = (rest.v - moved.v) * (4096.f / 760.f);
+    const float shape = 7.15f - 2.1f * float(Motion::ease((radius - .044f) / .149f));
+    float by = x * shape + 5.f * (du - a * dv);
+    float bz = y * shape - 5.f * (dv + a * du);
+    Point cap{std::sqrt(std::max(.066f, 1.f - by * by - bz * bz)), by, bz};
+    const float blend = float(Motion::ease((radius - .113f) / .091f));
+    cap = cap.unit() * (1.f - blend);
+    cap += moved.normal * blend;
+    return cap.unit();
+}
+
 struct Panel
 {
     unsigned cut{};
@@ -201,6 +225,8 @@ struct Panel
             {
                 const auto* lid = blink.empty() ? nullptr : &blink[node.source];
                 auto pos = expression.apply(v, head.poses[node.source], lid);
+                if (int(v.kind) == Eye)
+                    pos.normal = opticalNormal(v, pos);
                 out = {pos.p, pos.normal, orthogonal(pos.normal, node.tangent), pos.u, pos.v};
             }
             else if (layer == Layer::Hair)
@@ -361,7 +387,13 @@ struct Mesh
                 rough = .275f;
             }
             else if (kind == Eye)
-                color = {.865f, .787f, .742f};
+            {
+                // Eyes share a draw with the wet lower rim and mouth.
+                // Only the corneal surface has roughness below .15.
+                float melanin = float((shape.id * 5317u) % 23u) / 22.f;
+                color = {.91f, .866f, .824f};
+                rough = .099f + .039f * melanin;
+            }
             return Node{v, {}, Color::from(color * v.ambient, rough), i};
         };
         append(vertices.size(), close ? surface.detail : surface.street, pick, node);

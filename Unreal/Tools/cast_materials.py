@@ -96,10 +96,13 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
             wire(b, n, pin="B")
             return n
 
-        def surface(code, texture, tint):
+        def surface(code, texture, tint, uv=None):
             n = node(ue.MaterialExpressionCustom, -630, 60)
             fields = []
-            for field in ("SurfaceMap", "CastTint", "Amount"):
+            names = ["SurfaceMap", "CastTint", "Amount"]
+            if uv is not None:
+                names.append("Chart")
+            for field in names:
                 pin = ue.CustomInput()
                 pin.set_editor_property("input_name", field)
                 fields.append(pin)
@@ -111,6 +114,8 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
             wire(texture, n, pin="SurfaceMap")
             wire(tint, n, pin="CastTint")
             wire(tint, n, "A", "Amount")
+            if uv is not None:
+                wire(uv, n, pin="Chart")
             return n
 
         paint = node(ue.MaterialExpressionVertexColor, -1330, 340)
@@ -128,6 +133,41 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                     else "return CastTint.rgb * (.82 + .44 * SurfaceMap.r);",
                     albedo,
                     paint,
+                )
+            elif label == "Eyes":
+                # The mouth, tear line and teeth use the unmodified chart.
+                # UV0 receives the per-eye shift for this pose from C++.
+                uv = node(ue.MaterialExpressionTextureCoordinate, -1340, 1040)
+                base = surface(
+                    """
+                    if(Amount>=.15) return SurfaceMap.rgb*CastTint.rgb;
+                    float2 p = (Chart*4096.0 - float2(4.0,2788.0))/760.0;
+                    bool flip = p.x<.5;
+                    p -= flip ? float2(.295,.704) : float2(.704,.296);
+                    float slope = flip?.13:-.13;
+                    p = float2(p.x-slope*p.y,-.914*(p.y+slope*p.x));
+                    float r = length(p);
+                    float aa=min(.022,.41*length(fwidth(p)));
+                    float hue=saturate((Amount-.099)/.039);
+                    float radius=.108+.004*hue;
+                    float pupil=1-smoothstep(.039-aa,.045+aa,r);
+                    float outer=1-smoothstep(radius-.004-aa,radius+.004+aa,r);
+                    float ring=1-smoothstep(radius-.020-aa,radius-.005+aa,r);
+                    float2 direction=p/max(.0001,r);
+                    float ray=sin(53*direction.x+43*direction.y+25*r)
+                             *cos(128*direction.y-36*r);
+                    float strand=ray*(1.0-smoothstep(.003,.013,aa));
+                    float3 honey=lerp(float3(.033,.015,.01),float3(.088,.039,.019),hue);
+                    float caustic=smoothstep(-.025,.065,-p.y-.31*p.x);
+                    float3 iris=SurfaceMap.rgb*.21+honey*ring*(1.07+.34*strand+.63*caustic);
+                    iris=lerp(iris+.009*(1-ring),float3(.003,.002,.002),pupil);
+                    float3 sclera=lerp(float3(.42,.38,.36),SurfaceMap.rgb,.39);
+                    sclera*=1.-float3(.33,.55,.51)*smoothstep(.1,.21,abs(p.x));
+                    return lerp(sclera,iris,outer)*CastTint.rgb;
+                    """,
+                    albedo,
+                    paint,
+                    uv,
                 )
             else:
                 base = multiply(albedo, paint, -820, 60)
@@ -199,7 +239,7 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 wire(paint, prop.MP_ROUGHNESS, "A")
             spec = {
                 "Skin": 0.36,
-                "Eyes": 0.61,
+                "Eyes": 0.39,
                 "Cloth": 0.28,
                 "Hair": 0.42,
                 "Fringe": 0.18,
