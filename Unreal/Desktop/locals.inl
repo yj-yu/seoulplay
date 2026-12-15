@@ -541,19 +541,19 @@ for (int index = source ? -7 : firstLocal;
                   .038 * step(1.14 * beat + .95) - .26 * ease;
         nod = -.038 - .15 * ease + .018 * step(1.49 * beat + .06);
     }
-    Mat head = joint(slim ? "Head1" : (r.seed & 4) ? "Head2" : "Head0",
-                     torso, waist,
-                     interview || scanning ? nod
-                     : guitarist  ? -.07 + .062 * std::cos(rhythm) - .17 * wave
-                     : speaking ? .046 * std::sin(turnTime * 5.)
-                                : walk.headPitch,
-                     interview || scanning ? gazeYaw
-                     : subject ? (self ? -.128 : .128)
-                     : pair  ? r.glance
-                     : witness && (g.visits.open() || g.studioConversation())
-                         ? (district % 2 ? -.088 : .088) + .032 * std::sin(r.clock * 1.42)
-                     : (talking || closeClient) ? 0.
-                                                : r.glance - .6 * walk.twist);
+    const double neckPitch = interview || scanning ? nod
+                            : guitarist  ? -.07 + .062 * std::cos(rhythm) - .17 * wave
+                            : speaking   ? .046 * std::sin(turnTime * 5.)
+                                         : walk.headPitch;
+    const double neckYaw = interview || scanning ? gazeYaw
+                          : subject ? (self ? -.128 : .128)
+                          : pair ? r.glance
+                          : witness && (g.visits.open() || g.studioConversation())
+                              ? (district % 2 ? -.088 : .088) + .032 * std::sin(r.clock * 1.42)
+                          : (talking || closeClient) ? 0.
+                                                     : r.glance - .6 * walk.twist;
+    Mat head = joint(slim ? "Head1" : (r.seed & 4) ? "Head2" : "Head0", torso, waist,
+                     neckPitch, neckYaw, interview ? tilt : 0.);
     if (detailed)
     {
         bool pose = subject || g.album.page == Album::Lens;
@@ -570,8 +570,6 @@ for (int index = source ? -7 : firstLocal;
             mood.attend(.26 * r.glance, -.008 - walk.headPitch);
         if (interview)
         {
-            double c = std::cos(tilt), sn = std::sin(tilt);
-            head = head * Mat::axes({1, 0, 0}, {0, c, sn}, {0, -sn, c});
             auto local = [&](int col) { return V{head.v[col], head.v[col + 4], head.v[col + 8]}; };
             V toEye = g.camera.eye - local(3) - local(0) * .075 - local(2) * .035;
             double depth = std::max(.06, toEye.dot(local(0)));
@@ -579,6 +577,7 @@ for (int index = source ? -7 : firstLocal;
             double vertical = std::atan2(toEye.dot(local(2)), depth);
             mood.attend(.57 * horizontal, vertical + .007);
         }
+        SeoulCast::bindCollar(mood, neckPitch, neckYaw, interview ? tilt : 0.);
         cast.draw(shader, head, person, mood, (!shadow || portraitDepth) &&
                   (dist < 5.5 || closeUp || closeClient || pose || fitting),
                   shadow, self, pigment(Mirror::Skin), pigment(Mirror::Hair));

@@ -204,6 +204,11 @@ inline Transform turn(Point pivot, double pitch, double yaw = 0., double roll = 
     t.offset = pivot - t.dir(pivot);
     return t;
 }
+inline void bindCollar(Expression& face, double pitch, double yaw, double roll = 0.)
+{
+    const auto head = turn({}, pitch, yaw, roll);
+    face.collar = {head.axisX, head.axisY, head.axisZ};
+}
 inline Transform compose(const Transform& a, const Transform& b)
 {
     return {a.dir(b.axisX), a.dir(b.axisY), a.dir(b.axisZ), a.apply(b.offset)};

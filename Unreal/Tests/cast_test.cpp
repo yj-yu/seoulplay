@@ -1,5 +1,5 @@
 // Binary art, rig and animation regression tests. No GL or Unreal installation required.
-#include "CastGeometry.h"
+#include "CastMotion.h"
 #include "CastFeatures.h"
 #include <cassert>
 #include <fstream>
@@ -143,6 +143,51 @@ static void speechRig(const Surface& mesh, const std::vector<Vertex>& skin)
     assert(fixed > 3000 && lower > 3000 && front > 7 && rear > 30);
 }
 
+// The rigid head and the deforming jacket use separate transforms.
+// Probe the lower lip of the neck inside the knit lining during a
+// three-axis turn, and check that the jaw stays on the head.
+static void neckline(const Surface& head, const std::vector<Vertex>& skin)
+{
+    assert(head.neck.size() == skin.size());
+    for (double yaw : {-.95, .27, .84})
+    {
+        const double pitch = .16 * yaw, roll = -.13 * yaw;
+        const auto basis = turn({}, pitch, yaw, roll);
+        Expression face;
+        bindCollar(face, pitch, yaw, roll);
+        unsigned fixed = 0, pinned = 0, bending = 0;
+        for (size_t j = 0; j < skin.size(); ++j)
+        {
+            const auto& v = skin[j];
+            if (v.kind != float(Neck))
+            {
+                assert(v.collar == 0.f);
+                continue;
+            }
+            const auto sample = face.apply(v, head.poses[j]);
+            assert(v.collar >= 0 && v.collar <= 1);
+            assert(std::abs(squared(sample.normal) - 1.f) < .001f);
+            if (v.collar == 0)
+            {
+                ++fixed;
+                assert(squared(sample.p - v.p) < 1e-13f);
+            }
+            else if (v.collar == 1)
+            {
+                ++pinned;
+                const auto local = basis.dir(sample.p);
+                assert(squared(local - v.p) < 1.e-12f);
+                const float x = local.x + headPivot.x - .004f;
+                assert(std::abs(local.z + headPivot.z - 1.416f) < .0001f);
+                assert(x * x / (.048f * .048f) + local.y * local.y / (.059f * .059f) < 1);
+            }
+            else
+                ++bending;
+        }
+        assert(fixed >= 90 && pinned >= 90 && bending >= 400);
+    }
+}
+
 int main()
 {
     std::ifstream file("Content/Seoul/Cast/Heads.bin", std::ios::binary);
@@ -218,6 +263,7 @@ int main()
         auto skin = art.head.vertices(actor);
         auto hair = art.styles[actor.look.cut].vertices(actor);
         assert(!hair.empty() && !skin.empty());
+        neckline(art.head, skin);
         lids(art.head, actor, skin);
         speechRig(art.head, skin);
         std::array<int, MaterialCount> material{};

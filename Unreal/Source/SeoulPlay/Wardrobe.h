@@ -129,7 +129,6 @@ constexpr std::array<Point, JointCount> pivots = {{{},
                                                    {-.007f, .092f, .099f},
                                                    {.01f, .211f, 1.39f},
                                                    {.006f, .216f, 1.128f}}};
-constexpr Point headPivot{.039f, 0, 1.582f};
 
 // A stable silhouette per contact. Include the selected cut for the player,
 // as the original five cuts also select a different facial sculpt.

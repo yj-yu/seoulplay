@@ -408,7 +408,9 @@ def encode(fit, style, a, rays):
             sleeve=streetwear.prosthesis(fit.slim, 1 if extra else style),
         )
     ]
-    shell = streetwear.Shell(p, detail[kind[detail[:, 0]] == CLOTH])
+    # Webbing must pass over stitched labels as well as the base coat.
+    surface = kind[detail[:, 0]]
+    shell = streetwear.Shell(p, detail[(surface == CLOTH) | (surface == streetwear.PRINT)])
     for kit in range(1, streetwear.VEST + 1):
         gear = streetwear.Gear(shell).finish(kit)
         records.append(pack(key + kit * FITS, *gear, rays, occluder=(p, detail)))

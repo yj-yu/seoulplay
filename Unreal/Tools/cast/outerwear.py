@@ -109,7 +109,16 @@ def uv(name, u, v):
     else:
         x, y = SLOTS.index(name) * 512, 3584
         w, h = 512, 512
-    return np.stack([x + 4 + u * (w - 8), y + 4 + (1 - v) * (h - 8)], -1) / 4096.0
+    return (
+        np.stack(
+            [
+                x + 4 + (1 - u if isinstance(name, int) else u) * (w - 8),
+                y + 4 + (1 - v) * (h - 8),
+            ],
+            -1,
+        )
+        / 4096.0
+    )
 
 
 def ease(x):
@@ -387,23 +396,79 @@ class Tailor(Gear):
         return p, u, v
 
     def fastening(self):
-        u, v = lattice(8, 64)
-        a, b = 0.039, 0.935
-        x = self.torso(0.5 + 0.0091 * (u - 0.5), a + (b - a) * v, 0.009)
+        # The tape bends over the chest into the stand. Sample both
+        # surfaces on the centre line, in the same frame as the slider.
+        b = 0.932
+        u, v = lattice(10, 88)
+        x = self.torso(
+            np.full_like(v, 0.5),
+            0.039 + (b - 0.039) * v,
+            0.010 if self.cut == DOWN else 0.013,
+        )
+        _, h = lattice(10, 22)
+        up = self.stand(np.full_like(h, 0.5), 0.039 + 0.742 * h)
+        up[..., 0] += 0.007
+        x = np.concatenate([x[:-1], up], axis=0)
+        x[..., 0] = gaussian_filter(x[..., 0], (1.31, 0), mode="nearest")
+        x[..., 2] = gaussian_filter(x[..., 2], (1.05, 0), mode="nearest")
+        u, v = lattice(10, len(x) - 1)
+        x[..., 0] += 0.0021 * np.sin(u * np.pi)
+        x[..., 1] += 0.015 * (u - 0.5)
         self.sheet(x, u, v, "tape", 0.0, kind=HARDWARE)
-        for j in [-1, 1]:
-            x = self.torso(0.5 + j * (0.0038 + u * 0.0037), a + (b - a) * v, 0.0125)
-            self.sheet(x, u, v, "nylon", 0.86, outward=[1, 0, 0])
-        # Pull tab and the cord keeper are hanging off the slider.
-        tip = self.torso(np.array(0.5), np.array(0.898), 0.013)
+        for side in (-1, 1):
+            p = x[:, 5:6].copy()
+            p = np.broadcast_to(p, u.shape + (3,)).copy()
+            p[..., 1] += side * (0.0048 + u * 0.010)
+            p[..., 0] += (
+                0.0006 + 0.0017 * np.sin(np.pi * u) - 0.010 * ease((u - 0.74) * 4.0)
+            )
+            self.sheet(p, u, v, "nylon", 0.72, outward=[1, 0, 0])
+            # Narrow topstitched seam down the placket.
+            q = p[:, :3].copy()
+            q[..., 0] += 0.00041
+            self.sheet(q, u[:, :3], v[:, :3], "rib", 0.36, outward=[1, 0, 0])
+        self.slider(x[-6, 5])
+
+    def slider(self, tip):
+        # Small die-cast slider over a waterproof zip. Hardware is
+        # attached to the same pose weights as the centre placket.
+        def block(offset, size, name, bevel=0.0014):
+            start = self.start
+            self.block(tip + offset, size, name, bevel)
+            self.weights.append(np.tile(np.eye(12)[1], (self.start - start, 1)))
+            self.cover.append(np.zeros(self.start - start))
+
+        block([0.0044, 0.0, 0.0], [0.009, 0.017, 0.023], "carbon", 0.0017)
+        block([0.0098, 0.0, 0.0], [0.0045, 0.013, 0.018], "anodized")
+        block([0.0121, 0.0, 0.002], [0.006, 0.005, 0.011], "steel")
+        # Open pull, curved corners and a dipped textured tongue.
+        phi = np.linspace(0.0, TAU, 25)
+        loop = np.stack(
+            [
+                0.015 - 0.0028 * np.cos(phi),
+                0.0058 * np.sin(phi),
+                -0.007 + 0.0083 * np.cos(phi),
+            ],
+            -1,
+        )
+        self.path(tip + loop, 0.00144, "anodized")
         path = np.array(
             [
-                tip + (0.008 + 0.009 * np.sin(t * np.pi), 0.003 * t, -0.044 * t)
-                for t in np.linspace(0, 1, 7)
+                [0.0146, 0.0, -0.014],
+                [0.0165, 0.0, -0.019],
+                [0.019, 0.001, -0.023],
+                [0.0205, 0.002, -0.027],
+                [0.021, 0.002, -0.030],
             ]
         )
-        self.path(path, 0.0048, "steel")
-        self.path(path[2:], 0.0062, "carbon")
+        self.path(tip + path, 0.00262, "edge")
+        block([0.021, 0.002, -0.039], [0.0058, 0.012, 0.027], "carbon")
+        block(
+            [0.0214, 0.002, -0.048],
+            [0.0062, 0.0125, 0.0051],
+            "signal" if self.cut == WIND else "brass",
+        )
+        block([0.0243, 0.002, -0.038], [0.0018, 0.004, 0.009], "anodized", 0.0004)
 
     def hood(self):
         # A folded, lined hood resting against the back and shoulders.
@@ -437,21 +502,143 @@ class Tailor(Gear):
         u, v = lattice(64, 2)
         self.sheet(bridge[:3] + [0.0, 0.0, 0.002], u, v, "rib", 0.81, repeat=True)
 
+    def yoke(self):
+        # The yoke crosses the chest and wraps over the sleeve. Probe
+        # both shells so it bridges their join without following every
+        # crease of the armhole underneath.
+        from scipy.ndimage import grey_closing
+
+        shell = streetwear.Shell(np.vstack(self.point), np.vstack(self.near))
+        u, v = lattice(50, 52)
+        cuff = self.cut == DOWN
+        y = (0.251 if self.slim else 0.266) * u
+        slope = ease((u - 0.32) * 1.38)
+        seam = (
+            0.396
+            + 0.142 * np.sin(np.pi * u)
+            - 0.702 * slope
+            + 0.16 * ease((u - 0.76) * 5.0)
+        )
+        back = np.pi - 0.33 + 0.45 * slope
+        angle = seam + (back - seam) * v
+        axis = np.stack([np.cos(angle), angle * 0, np.sin(angle)], -1)
+        for sign in (-1, 1):
+            origin = np.stack([y * 0, sign * y, y * 0 + 1.292], -1)
+            sample = shell.surface(origin, axis)
+            bridge = gaussian_filter(grey_closing(sample, size=(3, 11)), (1.67, 3.85))
+            radius = 0.5 * (bridge + sample + np.hypot(bridge - sample, 0.006))
+            fade = ease((1.0 - u) * 4.1)
+            radius = sample + (radius - sample) * fade
+            tension = ease((u - 0.39) * 4.0) * ease((0.98 - u) * 4.0)
+            bias = 1.0 - 0.81 * ease(np.sin(angle))
+            radius += tension * bias * (0.005 if cuff else 0.009)
+            edge = np.minimum(np.minimum(v, 1.0 - v), 1.0 - u)
+            wrinkle = np.sin(19.0 * u + 8 * v + sign) + np.sin(
+                8.0 * u - 19 * v + 3 * sign
+            )
+            radius += 0.0037 + 0.00105 * wrinkle * np.sin(np.pi * u)
+            radius -= (0.0055 + np.maximum(0, bridge - sample)) * (
+                1.0 - ease(edge * 27.0)
+            )
+            radius -= 0.0078 * (1.0 - ease((1.0 - u) * 6.5))
+            # Bury the centre under the collar. The outer seam turns
+            # back into the broad cloth at the side and on the chest.
+            radius -= (
+                0.012
+                * ease((0.417 - u) * 7.0)
+                * ease((radius * np.sin(angle) - 0.143) * 50.0)
+            )
+            p = origin + axis * radius[..., None]
+
+            def attach(cloth, u, v, swatch, dye, sign=sign):
+                self.sheet(cloth, u, v, swatch, dye, outward=[0, 0, 1])
+                binder = ease((abs(cloth[..., 1]) - 0.088) / 0.139)[..., None]
+                w = (
+                    torso_weights(cloth) * (1 - binder)
+                    + arm_weights(cloth, sign) * binder
+                )
+                self.weights[-1] = w.reshape(-1, 12)
+
+            attach(
+                p,
+                u,
+                v,
+                "nylon",
+                (0.943 if cuff else 0.958) + 0.04 * ease((u - 0.59) * 2.88),
+            )
+            # Folded seam with a narrow shaded lip.
+            a, b = lattice(50, 4)
+            line = p[1] + b[..., None] * 0.47 * (p[2] - p[1])
+            lift = 0.0007 + 0.0015 * np.sin(b * np.pi)
+            q = line + axis[1] * lift[..., None]
+            attach(q, a, b, "rib", 0.54)
+            edge = q[2:] + 0.00056 * axis[1]
+            attach(edge, a[2:], b[2:], "nylon", 0.80)
+
+    def stand(self, u, v):
+        # Travel up the outside, over the rolled lip, then down the
+        # lining. The body weld follows its own crumpled shoulder contour.
+        down = self.cut == DOWN
+        knit = self.cut == KNIT
+        theta = (u - 0.5) * TAU
+        c, s = np.cos(theta), np.sin(theta)
+        base = (
+            (0.967 if knit else 0.958)
+            - 0.026 * c
+            + 0.012 * (1.0 - c**2)
+            + 0.006 * np.cos(3 * theta)
+        )
+        start = self.torso(u, base)
+        front = 1.463 if knit else 1.482 if down else 1.476
+        top = (
+            front
+            + (0.007 if knit else 0.016) * (1.0 - c)
+            + 0.0023 * np.sin(3 * theta + self.phase)
+        )
+        fold = np.sin(8 * theta + 3.0 * v + self.phase) + 0.44 * np.cos(
+            13 * theta - 1.48 * v
+        )
+        waviness = (0.00083 if knit else 0.0023) * fold
+        hem = 1.0 - ease((v - 0.795) * 6.0)
+        cross = 0.005 if knit else 0.009 if not down else 0.016
+        lift = ease((v - 0.14) * 1.59)
+        r = (0.060 if knit else 0.065) + cross * hem + waviness
+        y = (0.060 if knit else 0.064) + cross * hem + waviness
+        loft = np.sin(np.pi * np.clip(v / 0.75, 0.0, 1.0))
+        r += (0.014 if down else 0.007) * loft
+        y += (0.013 if down else 0.006) * loft
+        x0 = 0.009 + 0.006 * c
+        # The top curls inward by a few millimetres then drops away.
+        height = np.minimum(v / 0.795, 1.0)
+        z = start[..., 2] * (1.0 - height) + top * height + 0.0017 * fold * lift
+        z += 0.0022 * np.sin(np.pi * ease((v - 0.751) / 0.11))
+        z -= (0.035 if not knit else 0.018) * ease((v - 0.823) * 5.75)
+        q = np.stack([x0 + r * c, y * s, z], axis=-1)
+        # Sink the seam allowance under the yoke.
+        lower = start.copy()
+        outset = -0.005 + 0.011 * ease(v * 13.0)
+        lower[..., 0] += outset * c
+        lower[..., 1] += outset * s
+        lower[..., 2] = z
+        k = ease((v - 0.075) / 0.628)
+        return lower + (q - lower) * k[..., None]
+
     def collar(self):
-        u, v = lattice(64, 14)
-        c, s = np.cos(u * TAU), np.sin(u * TAU)
-        zlo = 1.385 if self.cut != KNIT else 1.424
-        zhi = {DOWN: 1.505, WIND: 1.488, KNIT: 1.478}[self.cut]
-        b = (1.0 - ease(v * 2.9)) * 0.025
-        fold = 1.0 - ease((v - 0.76) * 4.5)
-        a = 0.059 + 0.037 * fold + b + 0.003 * np.cos(8 * TAU * u + 8.0 * v)
-        if self.cut == KNIT:
-            a -= 0.016 * fold
-        if self.cut == DOWN:
-            a += 0.024 * np.sin(v * np.pi) * np.sqrt(0.5 - 0.49 * c)
-        z = zlo + v * (zhi - zlo) - (0.003 if self.cut == KNIT else 0.018) * c
-        p = np.stack([c * a, s * (a + 0.005), z], -1)
-        self.sheet(p, u, v, "nylon" if self.cut == DOWN else "rib", 0.83, repeat=True)
+        u, v = lattice(80, 32)
+        p = self.stand(u, v)
+        cotton = self.cut == KNIT
+        dye = 0.82 - 0.58 * ease((v - 0.813) * 12.0)
+        self.sheet(p, u, v, "rib" if cotton else "nylon", dye, repeat=True)
+        # Rolled outer edge, with a narrow dark seam under it.
+        for start, depth, tone in [(0.716, 0.020, 0.28), (0.75, 0.079, 0.81)]:
+            u, v = lattice(80, 4)
+            a = (u - 0.5) * TAU
+            q = self.stand(u, start + depth * v)
+            lift = 0.00076 + 0.00084 * np.sin(v * np.pi)
+            q[..., 0] += lift * np.cos(a)
+            q[..., 1] += lift * np.sin(a)
+            q[..., 2] += lift * (0.6 if tone > 0.5 else 0.0)
+            self.sheet(q, u, v, "rib", tone, repeat=True)
 
     def pocket(self):
         u, v = lattice(32, 14)
@@ -476,9 +663,16 @@ class Tailor(Gear):
 
     def make(self):
         u, v = lattice(64, 72 if self.cut == DOWN else 52)
-        self.sheet(self.torso(u, v), u, v, self.thread, repeat=True)
+        dye = (
+            1.0 - 0.43 * ease((v - 0.61) * 39.0) * ease((0.747 - v) * 38.0)
+            if self.cut == WIND
+            else 1.0
+        )
+        self.sheet(self.torso(u, v), u, v, self.thread, dye, repeat=True)
         self.bottom()
         self.sleeves()
+        if self.cut in (DOWN, WIND):
+            self.yoke()
         if self.cut == HOOD:
             self.hood()
             self.pocket()
@@ -489,12 +683,8 @@ class Tailor(Gear):
         if self.cut == WIND:
             u, v = lattice(64, 16)
             lower = 0.608 - 0.049 * np.sin(u * TAU) ** 2
-            for lo, hi, swatch, shade in [
-                (lower, lower + 0.018, "reflect", 0.0),
-                (lower + 0.018, 0.91, "plain", 0.32),
-            ]:
-                p = self.torso(u, lo + (hi - lo) * v, 0.008)
-                self.sheet(p, u, v, swatch, shade, repeat=True)
+            p = self.torso(u, lower + 0.018 * v, 0.0052)
+            self.sheet(p, u, v, "reflect", 0.0, repeat=True)
             for side in [-1, 1]:
                 u, v = lattice(16, 12)
                 p = self.torso(
@@ -531,9 +721,9 @@ class Tailor(Gear):
                 seam = 0.164 - 0.078 * v + 0.0048 * u
                 p = self.torso(0.5 + side * seam, 0.622 + v * 0.308, 0.0035)
                 self.sheet(p, u, v, "rib", 0.70, outward=[1, 0, 0])
-        center = 0.575 if self.cut != KNIT else 0.565
+        center = 0.548 if self.cut == WIND else 0.55
         p, u, v = self.front(
-            0.65, 0.684, 0.029, 12, 4, center, 0.024 if self.cut == WIND else 0.013
+            0.686, 0.717, 0.023, 12, 4, center, 0.0083 if self.cut == WIND else 0.0045
         )
         self.sheet(p, u, v, self.cut, 0.0, kind=PRINT)
         p = np.vstack(self.point)

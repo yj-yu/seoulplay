@@ -1,7 +1,8 @@
 #version 330
 layout(location=0)in vec3 pos;
 layout(location=1)in vec2 uv;
-layout(location=3)in vec2 material;
+layout(location=3)in vec3 material;
+uniform mat4 neck;
 layout(location=4)in vec3 blink;
 layout(location=5)in vec3 jaw;
 layout(location=6)in vec3 smile;
@@ -28,6 +29,7 @@ void main(){
             opening-=(opening+.116)*dot(tongue,vec2(tip,arch));
         }
         p+=(blink*action.x+jaw*opening+smile*action.z+roundLips*detail.x+brows*detail.y+press*pressLips)/6400.;
+        if(material.z>0.)p=mix(p,p*mat3(neck),material.z);
     }
     gl_Position=light*vec4(mat3(model)*p+(model[3].xyz-origin),1.);
 }

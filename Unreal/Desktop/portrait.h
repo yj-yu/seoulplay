@@ -88,7 +88,7 @@ struct Portraits
             batch.attrib(0, 3, offsetof(Vertex, p), sizeof(Vertex));
             batch.attrib(1, 2, offsetof(Vertex, u), sizeof(Vertex));
             batch.attrib(2, 3, offsetof(Vertex, normal), sizeof(Vertex));
-            batch.attrib(3, 2, offsetof(Vertex, kind), sizeof(Vertex));
+            batch.attrib(3, 3, offsetof(Vertex, kind), sizeof(Vertex));
             if (group)
             {
                 // The same attribute slots used for poses on the face can
@@ -203,10 +203,11 @@ struct Portraits
         active.set("pressLips", e.weight[SeoulCast::Expression::Press]);
         Uniform2f(active.loc("tongue"), e.tongueTip, e.tongueBack);
         active.set("detail", V{e.weight[3], e.weight[4], actor.look.skin >= 3 ? 1. : 0.});
+        auto point = [](SeoulCast::Point p) { return V{p.x, p.y, p.z}; };
+        active.set("neck", Mat::axes(point(e.collar[0]), point(e.collar[1]), point(e.collar[2])));
         if (shadow)
             active.set("posed", 1);
         submit(mesh.face, actor, 0, high, shadow);
-        auto point = [](SeoulCast::Point p) { return V{p.x, p.y, p.z}; };
         active.set("ends", point(e.hair.ends));
         active.set("part", point(e.hair.part));
         active.set("flutter", point(e.hair.flutter));

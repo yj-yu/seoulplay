@@ -36,8 +36,10 @@ struct Appearance
         auto face = Expression::sample(clock, seed, false, nearPlayer && distance < 3.7);
         face.hair = HairMotion::sample(clock, seed, stride, amount, speed, token == Hero ? 2.85 : 5.14,
                                        look.canopy != 0);
+        const auto upper = motion();
+        bindCollar(face, upper.headPitch, glance - .6 * upper.twist);
         if (nearPlayer || token >= SidewalkKey)
-            face.attend(.26 * glance, -.008 - motion().headPitch);
+            face.attend(.26 * glance, -.008 - upper.headPitch);
         return face;
     }
     // Close cameras get the subdivided surface, ambient movement uses the

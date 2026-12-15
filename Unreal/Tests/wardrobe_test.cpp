@@ -131,7 +131,9 @@ int main()
                     // Maker marks occupy four non-overlapping strips in
                     // the atlas, next to the six dyeable swatches.
                     const unsigned row = (i - Tailored) / 2;
-                    int badge = 0, cuffs[2]{};
+                    int badge = 0, cuffs[2]{}, fastener = 0;
+                    const ClothVertex* left = nullptr;
+                    const ClothVertex* right = nullptr;
                     for (uint16_t j : *indices)
                     {
                         const auto& v = outfit.vertices[j];
@@ -139,7 +141,17 @@ int main()
                         {
                             assert((v.v - 57344u) / 2048 == row);
                             assert(!v.dye && v.position().x > .05f);
+                            if (!left || left->u > v.u)
+                                left = &v;
+                            if (!right || right->u < v.u)
+                                right = &v;
                             ++badge;
+                        }
+                        auto p = v.position();
+                        if (v.type == 5 && p.z > 1.448f && std::abs(p.y) < .017f && p.x > .056f)
+                        {
+                            assert(v.weights[0] == 255 && v.joints[0] == 1);
+                            ++fastener;
                         }
                         if (v.type == 0 && v.dye && v.position().z < .92f && v.position().z > .85f)
                         {
@@ -150,6 +162,11 @@ int main()
                         }
                     }
                     assert(badge >= 60 && cuffs[0] > 40 && cuffs[1] > 40);
+                    // The camera looks down -X. Positive Y is the wearer's
+                    // right, so Korean text must increase towards -Y.
+                    assert(left && right && left->position().y > right->position().y + .02f);
+                    if (row == 1 || row == 2)
+                        assert(fastener > 50);
                 }
             }
             measureSoles(i, outfit);

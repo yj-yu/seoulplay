@@ -60,6 +60,7 @@ struct Point
         return length > 1.e-22f ? *this * (1.f / std::sqrt(length)) : Point{1, 0, 0};
     }
 };
+constexpr Point headPivot{.039f, 0, 1.582f};
 struct Delta
 {
     int8_t move[3], slope[3];
@@ -91,7 +92,7 @@ struct Vertex
 {
     Point p, normal;
     float u{}, v{};
-    float kind{}, ambient{};
+    float kind{}, ambient{}, collar{};
 };
 // Area-weighted texture axes. Share the accumulation between the UE
 // sections and the desktop renderer. The latter needs both axes for a
@@ -142,6 +143,81 @@ struct Surface
     std::vector<Blend> poses;
     std::vector<uint16_t> detail, street;
 
+    // The upper loop is welded to the face. The lower loop used to
+    // stop at the cut edge of the source mesh, above some of the collars.
+    // Diffuse the two constraints through the actual triangles once at
+    // load time. Both render LODs and all head shapes share the weights.
+    std::vector<float> neck;
+    void bindNeck()
+    {
+        neck.assign(corners.size(), 0.f);
+        std::vector<uint16_t> border(corners.size());
+        std::vector<uint8_t> fixed(corners.size());
+        for (auto c : corners)
+            if (c.kind == Skin)
+                fixed[c.weld] = 1;
+        std::vector<std::array<uint16_t, 3>> strip;
+        for (size_t j = 0; j < detail.size(); j += 3)
+        {
+            if (corners[detail[j]].kind != Neck)
+                continue;
+            std::array<uint16_t, 3> tri{};
+            for (int k = 0; k < 3; ++k)
+                tri[k] = corners[detail[j + k]].weld;
+            // Each interior edge occurs twice and cancels. An open rim
+            // leaves the two neighbours on the boundary.
+            for (int k = 0; k < 3; ++k)
+                border[tri[k]] ^= tri[(k + 1) % 3] ^ tri[(k + 2) % 3];
+            strip.push_back(tri);
+        }
+        std::vector<uint16_t> interior;
+        std::vector<float> sum(corners.size()), count(corners.size());
+        for (auto tri : strip)
+            for (auto i : tri)
+            {
+                if (fixed[i])
+                    continue;
+                if (border[i])
+                {
+                    neck[i] = 1.f;
+                    fixed[i] = 1;
+                    continue;
+                }
+                if (count[i] == 0.f)
+                {
+                    interior.push_back(i);
+                    neck[i] = .5f;
+                }
+                count[i] += 2.f;
+            }
+        for (int pass = 0; pass < 72; ++pass)
+        {
+            for (auto i : interior)
+                sum[i] = 0.f;
+            for (auto tri : strip)
+            {
+                const auto a = tri[0], b = tri[1], c = tri[2];
+                sum[a] += neck[b] + neck[c];
+                sum[b] += neck[c] + neck[a];
+                sum[c] += neck[a] + neck[b];
+            }
+            for (auto i : interior)
+                neck[i] = sum[i] / count[i];
+        }
+    }
+
+    static void fitNeck(Vertex& v, float u)
+    {
+        // Tuck the lower edge inside the rib-knit lining. The jaw stays
+        // rigid and the throat gradually transfers to the shoulder frame.
+        const float x = v.p.x + .028f, y = v.p.y;
+        float r = std::max(.001f, std::sqrt(x * x + y * y));
+        Point rim{.035f * x / r + .003f - headPivot.x, .042f * y / r, 1.416f - headPivot.z};
+        v.p += (rim - v.p) * (u * u);
+        v.collar = u * u * (3.f - 2.f * u);
+        v.ambient *= 1.f - .47f * u * u;
+    }
+
     // Normals are area weighted across UV and material seams. Each actor
     // only needs its own packed position stream in the distribution.
     std::vector<Vertex> vertices(const Actor& actor) const
@@ -167,6 +243,8 @@ struct Surface
             }
             if (attr.kind == Neck)
             {
+                if (!neck.empty())
+                    fitNeck(v, neck[attr.weld]);
                 v.u += (actor.look.skin % 3) * (500.f / 4096.f);
                 v.v += (actor.look.skin / 3) * (176.f / 4096.f);
             }
@@ -310,6 +388,7 @@ struct Art
                 next.cast[id].look.id = id;
             }
         }
+        next.head.bindNeck();
         *this = std::move(next);
         return true;
     }
@@ -395,6 +474,16 @@ struct Expression
     float gazeX{}, gazeY{};
     float tongueTip{}, tongueBack{};
     HairMotion hair;
+    // Head basis in upper-body space. Its transpose cancels the
+    // head turn at the sternum, including the roll of a listening pose.
+    std::array<Point, 3> collar{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+    Point counter(Point p, float blend) const
+    {
+        auto project = [&](Point a) { return a.x * p.x + a.y * p.y + a.z * p.z; };
+        Point target{project(collar[0]), project(collar[1]), project(collar[2])};
+        p += (target - p) * blend;
+        return p;
+    }
     // The eye atlas spans 60 mm horizontally and 54 mm vertically per
     // UV unit. Rotate the iris over a 12 mm eyeball, countering head
     // motion until the target moves outside a comfortable visual field.
@@ -501,6 +590,11 @@ struct Expression
             const float w = j == Open && v.kind == float(Tongue) ? tongueOpen(neutral.p.x) : weight[j];
             v.p += point(d.move) * (MotionScale * w);
             v.normal += point(d.slope) * (w / 63.f);
+        }
+        if (v.collar > 0)
+        {
+            v.p = counter(v.p, v.collar);
+            v.normal = counter(v.normal, v.collar);
         }
         v.normal = v.normal.unit();
         if (v.kind == float(Eye))
