@@ -1953,8 +1953,21 @@ int main(int argc, char** argv)
                     press(policy == 1 ? SDLK_1 : SDLK_2);
                 funds += Frequency::reward;
                 assert(f.page == Frequency::Result && f.policy(id) == policy && g.dispatch.balance == funds);
-                if (id == 18)
-                    snap("frequencyResult");
+                assert(f.touchdown() == 0.);
+                double phase = f.rotor(g.expressionTime), previous = f.touchdown();
+                for (int n = 0; n < 135; ++n)
+                {
+                    g.tick({}, 0, 1. / 60.);
+                    assert(f.touchdown() >= previous && f.touchdown() <= 1.);
+                    assert(f.rotor(g.expressionTime) >= phase - .00001);
+                    previous = f.touchdown();
+                    phase = f.rotor(g.expressionTime);
+                }
+                assert(f.touchdown() == (policy == 2 ? 1. : 0.));
+                g.tick({}, 0, .05);
+                assert((std::abs(f.rotor(g.expressionTime) - phase) < 1.e-6) == (policy == 2));
+                if (id == 18 || id == 19)
+                    snap(id == 18 ? "frequencyResult" : "frequencyLanded");
                 press(SDLK_1);
                 assert(!f.decide(1) && g.dispatch.balance == funds && f.policy(id) == policy);
                 press(SDLK_RETURN);
@@ -3154,6 +3167,18 @@ int main(int argc, char** argv)
                 {
                     offer(kind);
                     assert(g.request.kind == kind);
+                    assert(Performance::line(g)[0] == g.request.note().line);
+                    for (double ratio : {4. / 3., 16. / 9., 21. / 9.})
+                    {
+                        g.aim(ratio);
+                        auto delta = at(relay.giver.point, relay.giver.h + 1.615 * Encounters::scale(relay.giver.seed))
+                                     - g.camera.eye;
+                        auto depth = delta.dot(g.camera.front);
+                        assert(depth > .7 && depth < 2.15);
+                        auto x = delta.dot(g.camera.across) * g.camera.scale / (depth * ratio);
+                        auto y = delta.dot(g.camera.up) * g.camera.scale / depth;
+                        assert(std::abs(x) < .39 && y > -.1 && y < .57);
+                    }
                     button(SDL_CONTROLLER_BUTTON_X);
                     assert(relay.page == Relay::Outbound && !g.paused);
                     if (kind == 2)
@@ -3178,6 +3203,8 @@ int main(int argc, char** argv)
                         press(SDLK_e);
                     }
                     assert(relay.page == Relay::Result && relay.known(kind) && relay.returning() == manual);
+                    auto delivered = Performance::line(g);
+                    assert(manual ? delivered[0] == relay.reply() : delivered[0].empty());
                     if (kind == 2)
                         snap(manual ? "relayPaper" : "relayAI");
                     const auto expected = cash + (kind + 1) * Relay::fee(manual);

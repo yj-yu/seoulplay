@@ -4,7 +4,7 @@ Each vertex carries a linear tint and a scalar attribute. See CastSections.h
 for the meaning of that fourth channel on each material.
 """
 
-LABELS = ("Skin", "Eyes", "Fringe", "Hair", "Frames", "Glass", "Cloth", "Solid", "Gear")
+LABELS = ("Skin", "Eyes", "Fringe", "Hair", "Frames", "Glass", "Signal", "Cloth", "Solid", "Gear")
 
 
 def import_cast(ue, tools, assets, edit, package, get_texture):
@@ -43,6 +43,8 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
         model = (
             ue.MaterialShadingModel.MSM_PREINTEGRATED_SKIN
             if label == "Skin"
+            else ue.MaterialShadingModel.MSM_UNLIT
+            if label == "Signal"
             else ue.MaterialShadingModel.MSM_DEFAULT_LIT
         )
         mat.set_editor_property("shading_model", model)
@@ -147,19 +149,22 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
 
         if glass:
             wire(value(0.07, 930), prop.MP_OPACITY)
-        wire(base, prop.MP_BASE_COLOR)
-        if label == "Cloth":
-            wire(value(0.69, 500), prop.MP_ROUGHNESS)
+        if label == "Signal":
+            wire(multiply(paint, value(1.9, 500), -320, 0), prop.MP_EMISSIVE_COLOR)
         else:
-            wire(paint, prop.MP_ROUGHNESS, "A")
-        spec = {
-            "Skin": 0.36,
-            "Eyes": 0.61,
-            "Cloth": 0.28,
-            "Hair": 0.39,
-            "Fringe": 0.18,
-        }.get(label, 0.48)
-        wire(value(spec, 760), prop.MP_SPECULAR)
+            wire(base, prop.MP_BASE_COLOR)
+            if label == "Cloth":
+                wire(value(0.69, 500), prop.MP_ROUGHNESS)
+            else:
+                wire(paint, prop.MP_ROUGHNESS, "A")
+            spec = {
+                "Skin": 0.36,
+                "Eyes": 0.61,
+                "Cloth": 0.28,
+                "Hair": 0.39,
+                "Fringe": 0.18,
+            }.get(label, 0.48)
+            wire(value(spec, 760), prop.MP_SPECULAR)
         edit.layout_material_expressions(mat)
         edit.recompile_material(mat)
         assets.save_loaded_asset(mat, False)

@@ -398,10 +398,14 @@ struct Renderer
             double z = g.city.world.elevation(p) + .015;
             auto body = Mat::model(p, z, yaw);
             draw("LocalRelay", body);
-            double blink = std::clamp(std::abs(std::fmod(r.age, 3.8) - 2.5) * 12., .07, 1.);
+            if (!shadow)
+            {
+                scene.set("serviceMode", r.page == Relay::Decide ? 1 : r.page == Relay::Result ? 2
+                                                                : r.page == Relay::Returning ? 3 : 0);
+                scene.set("serviceClock", r.age);
+            }
             auto head = body * Mat::rotate(.079 + .046 * std::sin(r.age * 2.1), {0, 0, 1.052});
             draw("LocalRelayHead", head);
-            draw("LocalRelayEyes", head * Mat::axes({1, 0, 0}, {0, 1, 0}, Up * blink));
             if (r.page == Relay::Decide)
             {
                 double feed = std::clamp(r.age * 2., 0., 1.);
@@ -446,19 +450,28 @@ struct Renderer
             bool parked = !survey && policy == 2;
             Pos facing = survey ? g.freq.approach() : Welcome::axis(district);
             double t = g.expressionTime;
-            double z = g.city.world.elevation(p) + (parked ? .207 : 1.23 + .038 * std::sin(t * 3.));
+            double down = parked ? 1. : g.freq.touchdown();
+            double ground = g.city.world.elevation(p);
+            double z = ground + .207 + (1. - down) * (1.023 + .038 * std::sin(t * 3.));
             if ((p - s.walker).length() < 170)
             {
                 double yaw = std::atan2(facing.x, facing.y);
-                Mat root = Mat::model(p, z, yaw + (parked ? 0 : .11 * std::sin(1.78 * t)),
-                                      parked ? -.015 : .035 * std::cos(t * 3.));
+                Mat root = Mat::model(p, z, yaw + (1. - down) * .11 * std::sin(1.78 * t),
+                                      (1. - down) * .035 * std::cos(t * 3.));
+                if (!shadow)
+                {
+                    contacts.push_back({at(p, ground + .019), at(facing) * (2.16 - .61 * down),
+                                        .29 + 1.27 * down});
+                    scene.set("serviceMode", survey ? g.freq.policy(g.freq.site) : policy);
+                    scene.set("serviceClock", t);
+                }
                 draw("LocalMoa", root);
                 for (int sign : {-1, 1})
                 {
-                    double theta = parked ? 0 : 51 * t * sign;
+                    double theta = parked ? 0 : g.freq.rotor(t) * sign;
                     double a = std::cos(theta), b = std::sin(theta);
                     draw("LocalMoaFan",
-                         root * Mat::axes({a, b, 0}, {-b, a, 0}, Up, {-.04, sign * .337, -.063}));
+                         root * Mat::axes({a, b, 0}, {-b, a, 0}, Up, {-.036, sign * .354, -.063}));
                 }
             }
         }
@@ -893,6 +906,8 @@ struct Renderer
                         : lens.open()                 ? lens.film
                         : g.album.page == Album::Lens ? g.album.film
                                                       : 0);
+        if (g.freq.closeup())
+            focus = 1.92;
         sky.set("focus", focus);
         sky.set("background", 9);
         sky.set("front", cam.front);

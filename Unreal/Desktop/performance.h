@@ -8,6 +8,10 @@ namespace Performance
 // replies, controls and archive labels all stay out of the performance.
 inline SeoulCast::Speech::Text line(const Game& g)
 {
+    if (g.request.phase == Request::Offer && !g.relay.ledger)
+        return {g.request.note().line};
+    if (g.relay.page == Relay::Result && g.relay.returning())
+        return {g.relay.reply()};
     if (g.appeal.open())
     {
         if (g.appeal.page == Appeal::Verdict)

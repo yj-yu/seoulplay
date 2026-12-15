@@ -1457,6 +1457,8 @@ struct Game
         if (mirror.open || !paused || shelter.open() || visits.open() || studioConversation() ||
             freq.closeup() || friendWalk.pair() || bonds.scene())
             expressionTime += dt;
+        if (freq.page == Frequency::Result)
+            freq.resultAge += dt;
         if (shelter.open() || visits.open() || studioConversation())
             interviewAge += dt;
         else
@@ -1720,7 +1722,9 @@ struct Game
         {
             Pos target = freq.robot(), away = freq.approach();
             double z = city.world.elevation(target);
-            camera.view(at(target + away * 1.96, z + 1.41), at(away * (-1.), -.215), aspect, 3.05);
+            double down = freq.touchdown();
+            camera.view(at(target + away * 1.96, z + 1.41 - .82 * down), at(away * (-1.), -.215 - .10 * down),
+                        aspect, 3.05);
             return;
         }
         if (fm.inside())
@@ -1913,11 +1917,15 @@ struct Game
                         distance = i - .2;
                         break;
                     }
-            double z = city.world.elevation(target);
-            double size = Encounters::scale(relay.giver.seed);
-            camera.view(at(target + away * distance, z + (reply ? 1.60 * size : 1.12)),
-                        at(away * (-1.), reply ? -.125 : -.269), aspect,
-                        reply ? std::min(3.4, distance * 1.58) / size : 2.36);
+            if (reply)
+            {
+                bool robot = relay.kind == Request::courier;
+                conversation(target, away, Encounters::scale(relay.giver.seed), std::min(1.79, distance),
+                             relay.kind + 3, robot ? 1.488 : 1.496, robot ? 2.28 : 2.56);
+            }
+            else
+                camera.view(at(target + away * distance, city.world.elevation(target) + 1.12),
+                            at(away * (-1.), -.269), aspect, 2.36);
             return;
         }
         if (shelter.open() && shelter.speaker != Shelter::Book)
@@ -1934,11 +1942,9 @@ struct Game
                     break;
                 }
             double scale = Encounters::scale(Shelter::seeds[shelter.speaker]);
-            if (shelter.speaker == Shelter::Robot)
-                camera.view(at(target + away * distance, city.world.elevation(target) + 1.60 * scale),
-                            at(away * -1., -.105), aspect, std::min(3.2, distance * 1.60) / scale);
-            else
-                conversation(target, away, scale, std::min(1.80, distance), shelter.speaker + 3, 1.495, 2.56);
+            bool robot = shelter.speaker == Shelter::Robot;
+            conversation(target, away, scale, std::min(1.80, distance), shelter.speaker + 3,
+                         robot ? 1.479 : 1.495, robot ? 2.25 : 2.56);
             return;
         }
         if (shelter.open() || visits.open() || studioConversation())

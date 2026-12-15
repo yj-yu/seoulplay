@@ -2101,7 +2101,7 @@ struct Session
             g.hide = true;
         }
         if (site >= DistrictStart &&
-            (mode == "signal" || mode == "moa" || mode == "moaResult" || mode == "brief"))
+            (mode == "signal" || mode == "moa" || mode == "moaResult" || mode == "moaSend" || mode == "brief"))
         {
             g.onFoot();
             g.fastTravel(site);
@@ -2121,8 +2121,8 @@ struct Session
                 g.startWalk(f.robot() + away * (mode == "signal" ? 9. : 2.), std::atan2(-away.x, -away.y));
                 if (mode != "signal")
                     key(SDLK_e);
-                if (mode == "moaResult")
-                    key(SDLK_2);
+                if (mode == "moaResult" || mode == "moaSend")
+                    key(mode == "moaResult" ? SDLK_2 : SDLK_1);
             }
         }
         if (site >= DistrictStart &&
@@ -2369,6 +2369,14 @@ struct Session
             }
             g.view = 2;
             g.hide = true;
+        }
+        if (mode == "maru")
+        {
+            g.onFoot();
+            g.startWalk(g.shelter.point(Shelter::Robot) + forward(2.3) * 2., 2.3 - 3.14159265);
+            key(SDLK_e);
+            if (g.shelter.speaker != Shelter::Robot)
+                throw std::runtime_error("Shelter attendant unavailable");
         }
         if (mode == "plaza" || mode == "shelter")
         {

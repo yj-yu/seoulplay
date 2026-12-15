@@ -6,6 +6,7 @@ from math import cos, hypot, sin, tau
 from cats import cats
 from keepsakes import build as player_accessories
 from relay import build as build_relay
+from service_robot import build as service_robot, recorder
 
 
 def residents(file):
@@ -209,9 +210,7 @@ def residents(file):
     part("Guitar", (0, 0, .994))
 
     # Duri courier. Service covers, recessed optics and a sealed cargo pod.
-    ceramic = (218, 216, 198, 0)
     orange = (226, 135, 43, 0)
-    graphite = (59, 70, 78, 6)
     indicator = (127, 223, 216, 13)
     def drum(color, low, high, rx, ry, x=0, y=0):
         bevel = min(.024, (high-low)*.24)
@@ -284,43 +283,7 @@ def residents(file):
         capsule(brass, .155, -.026, .03+i*.086, .013, .015, .015)
     part("Buttons", (0, 0, .994))
 
-    drum(graphite, -.14, .50, .102, .136)
-    drum(ceramic, .12, .422, .158, .202)
-    drum(orange,.19,.22,.16,.204)
-    drum(ink,-.14,.02,.127,.166)
-    drum(graphite,-.12,.39,.155,.225,-.26)
-    drum(orange,.31,.40,.158,.229,-.26)
-    drum(sole,.235,.27,.158,.229,-.26)
-    for i in range(4):
-        capsule(ink,.157,0,.26+.023*i,.005,.071,.007)
-    part("BotBody",(0,0,.994))
-    drum(graphite,-.115,.12,.136,.143)
-    drum(ceramic,.078,.17,.15,.157)
-    drum(ceramic,-.124,-.063,.13,.145)
-    capsule(ink,.1,0,.012,.068,.146,.084,16)
-    for side in [-1,1]:
-        capsule(indicator,.164,side*.048,.02,.007,.011,.026)
-        capsule(orange,0,side*.142,.007,.053,.019,.063)
-    part("BotHead",(.039,0,1.552))
-    for sign,side in [(-1,"L"),(1,"R")]:
-        for name,height,span in [("Hip",.946,.432),("Knee",.514,.415),("Arm",1.39,.262),("Hand",1.128,.245)]:
-            leg = name in ("Hip","Knee")
-            radius = .07 if leg else .054
-            capsule(graphite,0,0,0,radius,radius*1.16,radius)
-            drum(metal,-span,0,radius*.59,radius*.59)
-            drum(ceramic,-span+.048,-.045,radius,radius*.91)
-            drum(orange,-span+.06,-span+.085,radius+.002,radius)
-            drum(ink,-span+.095,-span+.108,radius+.002,radius)
-            if name=="Hand":
-                drum(graphite,-.317,-.24,.043,.034)
-                for k in range(4):
-                    capsule(metal,.033-.021*k,0,-.338,.009,.012,.04)
-                capsule(ink,.045,-.02*sign,-.309,.014,.015,.034)
-            part("Bot"+name+side, ((.012 if name=="Knee" else 0) if leg else .01,
-                                   (.092 if leg else .216)*sign,height))
-        drum(graphite,-.095,.03,.133,.069,.044)
-        drum(ink,-.096,-.07,.136,.07,.044)
-        part("BotBoot"+side,(-.007,.092*sign,.099))
+    service_robot(data, part)
 
     # Local origin is the grip. Shallow domed canopy and a contrasting trim.
     loft(metal, [(-.13, .011, .011, 0), (.86, .008, .008, 0)], sides=6)
@@ -329,42 +292,5 @@ def residents(file):
                                 (.806, .309, .309, 0), (.84, .055, .055, 0), (.847, 0, 0, 0)], sides=16)
     part("Canopy", (0, 0, 0))
 
-    # MOA field recorder, 92 cm across. Floating mic mounts, rubber seals,
-    # circular prop guards and a separate pair of rotors around each local hub.
-    shell = (238, 230, 201, 14)
-    safety = (242, 93, 28, 14)
-    glass = (19, 41, 52, 5)
-    loft(shell, [(-.185,0,0,0), (-.174,.132,.146,0), (-.11,.201,.222,0),
-                 (.03,.224,.24,0), (.128,.197,.218,0), (.182,.131,.166,0),
-                 (.191,0,0,0)], sides=32)
-    drum(safety,-.172,-.118,.199,.22)
-    drum(graphite,-.194,-.166,.145,.164)
-    drum(ink,-.202,-.188,.108,.118)
-    capsule(graphite,.144,0,.023,.105,.224,.141,32)
-    capsule(glass,.166,0,.026,.09,.209,.123,32)
-    drum(ink,.182,.207,.091,.097)
-    drum(safety,.204,.224,.071,.078)
-    drum(metal,.218,.32,.009,.009,-.032)
-    capsule(indicator,-.032,0,.32,.018,.018,.018)
-    for i in range(9):
-        capsule(ink,.198,(i-4)*.016,-.142,.007,.004,.012,6)
-    for side in (-1,1):
-        capsule(indicator,.251,side*.067,.032,.01,.018,.05,12)
-        capsule(sole,.249,side*.101,-.011,.005,.011,.004)
-        capsule(safety,.009,side*.233,.071,.083,.034,.091,16)
-        drum(graphite,.092,.204,.016,.016,.009,side*.234)
-        capsule(ink,.009,side*.234,.201,.037,.036,.051,12)
-        for i in range(4):
-            capsule(metal,.042,side*.234,.179+.012*i,.003,.018,.002)
-        capsule(graphite,-.04,side*.235,-.072,.05,.093,.018)
-        y = side*.337
-        loft(shell, [(-.09,.114,.114,0), (-.09,.124,.124,0), (-.041,.124,.124,0),
-                     (-.041,.114,.114,0), (-.09,.114,.114,0)], -.04, y, 24)
-        loft(safety,[(-.084,.125,.125,0),(-.071,.125,.125,0)],-.04,y,24)
-        drum(graphite,-.1,-.041,.035,.035,-.04,y)
-        drum(indicator,-.047,-.039,.019,.019,-.04,y)
-    part("Moa", (0, 0, 0))
-    capsule(graphite,0,0,0,.109,.018,.004)
-    capsule(graphite,0,0,0,.018,.109,.004)
-    part("MoaFan", (0, 0, 0))
+    recorder(data, part)
     build_relay(data, part, drum, capsule)

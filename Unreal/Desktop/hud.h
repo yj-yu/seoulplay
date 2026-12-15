@@ -2243,34 +2243,36 @@ struct HUD
         if (r.modal())
         {
             bool result = r.page == Relay::Result;
-            double x = mid - 481, y = height - (result ? 216 : 283);
-            box(x, y, 962, height - y - 28, panel, 9);
-            box(x + 6, y, 950, 3, honey);
-            text(result ? note.from : "이음 08    /    골목이음 협동조합", x + 32, y + 22, 20, mint);
-            text(print("%s    /    %d · 8", note.title, std::popcount(r.done)), x + 930, y + 22, 18, honey,
-                 1);
-            text(result ? r.reply() : r.story().question, x + 32, y + 69, 21, white);
+            double x = mid - 452, y = height - (result ? 173 : 238);
+            dialogueShade(y);
+            box(x, y + 5, 3, 21, dialogueGold);
+            subtitle(result ? note.from : "이음 08    /    골목이음 협동조합", x + 15, y, 22, dialogueGold);
+            subtitle(print("%s    /    %d · 8", note.title, std::popcount(r.done)), x + 904, y + 4, 17,
+                     dialogueFog, 1.);
+            subtitle(result ? r.reply() : r.story().question, x, y + 43, 22);
             if (result)
             {
+                box(x, y + 90, 904, 1, 0xdde9ef56);
                 text(print("%s    +%d원", r.returning() ? "종이표 회신" : "AI 자동 접수",
                            Relay::fee(r.returning())),
-                     x + 32, y + 130, 19, honey);
-                text("SPACE / X    방송실 초대", x + 481, y + 130, 18, mint, .5);
-                text("ENTER / A    마치기", x + 930, y + 130, 18, white, 1);
+                     x, y + 109, 19, dialogueGold);
+                text("SPACE / X    방송실 초대", mid, y + 109, 18, mint, .5);
+                text("ENTER / A    마치기", x + 904, y + 109, 18, white, 1);
             }
             else
             {
                 for (int i : {0, 1})
                 {
-                    double l = x + 32 + 456 * i;
-                    box(l, y + 118, 442, 74, 0x193138ff, 5);
-                    text(i ? "2 / X    종이표를 직접 돌려주기" : "1 / A    AI에 접수 맡기기", l + 17, y + 127,
-                         19, mint);
+                    double l = x + 458 * i;
+                    box(l, y + 93, 446, 74, 0x101a24bc);
+                    box(l, y + 93, 446, 1, 0xdde9ef56);
+                    subtitle(i ? "2 / X    종이표를 직접 돌려주기" : "1 / A    AI에 접수 맡기기",
+                             l + 17, y + 102, 19, dialogueGold);
                     text(i ? "의뢰인에게 돌아가면 7,500원" : "기록 전송 후 바로 정산   ·   5,000원", l + 17,
-                         y + 160, 16, white);
+                         y + 135, 16, white);
                 }
-                text("선택은 한 번만 할 수 있어요.", x + 32, y + 213, 16, muted);
-                text("ESC / B    나중에", x + 930, y + 213, 16, white, 1);
+                text("선택은 한 번만 할 수 있어요.", x, y + 187, 16, dialogueFog);
+                text("ESC / B    나중에", x + 904, y + 187, 16, white, 1);
             }
             return;
         }
@@ -3367,48 +3369,44 @@ struct HUD
         auto& f = g.freq;
         int id = f.site;
         auto& tape = Frequency::tapes[id - DistrictStart];
-        double mid = width * .5, x = mid - 464, y = height - 280;
-        box(x, y, 928, 246, 0x07151ffa, 6);
-        box(x + 6, y, 928, 3, amber);
-        text(print("골목의 주파수    /    %s    /    %s", names[id], Encounters::story(id).name), x + 32,
-             y + 21, 17, amber);
-        text(print("소리이음 협동조합     %02d / 25", std::popcount(f.done)), x + 897, y + 21, 17, muted, 1);
-        text(tape.title, x + 32, y + 55, 27);
+        double x = width * .5 - 452, y = height - (f.page == Frequency::Choice ? 243. : 223.);
+        dialogueShade(y);
+        box(x, y + 5, 3, 21, dialogueGold);
+        subtitle(print("골목의 주파수    /    %s    /    %s", names[id], Encounters::story(id).name),
+                 x + 15, y, 19, dialogueGold);
+        subtitle(print("소리이음 협동조합     %02d / 25", std::popcount(f.done)), x + 904, y + 1, 17,
+                 dialogueFog, 1.);
+        subtitle(tape.title, x, y + 35, 24);
         if (f.page == Frequency::Brief)
         {
-            text("골목에서 녹음하던 모아가 멈췄어요. 신호를 따라가서 녹음 좀 확인해 줄래요?", x + 32, y + 102,
-                 20);
-            text("화살표가 가리키는 표식을 차례로 지나세요. 신호가 가까울수록 소리가 빨라집니다.", x + 32,
-                 y + 144, 17, muted);
-            text("ENTER / A    걸어서 찾기", x + 32, y + 198, 19, lime);
-            text("ESC / B    다음에", x + 895, y + 198, 17, muted, 1);
+            subtitle("골목에서 녹음하던 모아가 멈췄어요. 신호를 따라가서 녹음 좀 확인해 줄래요?",
+                     x, y + 80, 20);
+            subtitle("화살표가 가리키는 표식을 차례로 지나세요. 신호가 가까울수록 소리가 빨라집니다.",
+                     x, y + 119, 17, dialogueFog);
+            text("ENTER / A    걸어서 찾기", x, y + 169, 19, lime);
+            text("ESC / B    다음에", x + 904, y + 169, 17, dialogueFog, 1);
         }
         else if (f.page == Frequency::Choice)
         {
-            text("ESC / B    돌아가기", x + 897, y + 64, 16, muted, 1);
-            text(tape.recording, x + 32, y + 98, 22);
-            text("AI가 이상 징후를 찾으려면 주변 목소리도 보관합니다. 결정은 저장됩니다.", x + 32, y + 138,
-                 17, muted);
-            for (int i : {0, 1})
-            {
-                double left = x + 32 + i * 445;
-                box(left, y + 177, 419, 48, 0x183442ff, 3);
-                text(i ? "2 / X" : "1 / A", left + 19, y + 189, 18, i ? amber : cyan);
-                text(i ? "현장에서 녹음 삭제" : "조합 AI에 원본 전송", left + 106, y + 188, 19);
-            }
+            subtitle("ESC / B    돌아가기", x + 904, y + 42, 16, dialogueFog, 1);
+            subtitle(tape.recording, x, y + 77, 22);
+            subtitle("AI가 이상 징후를 찾으려면 주변 목소리도 보관합니다. 결정은 저장됩니다.",
+                     x, y + 118, 17, dialogueFog);
+            response(x, y + 165, 445, "1 / A", "조합 AI에 원본 전송");
+            response(x + 459, y + 165, 445, "2 / X", "현장에서 녹음 삭제");
         }
         else
         {
             int policy = f.policy(id);
-            text(policy == 1 ? tape.sent : tape.erased, x + 32, y + 103, 20);
-            text(policy == 1 ? "원본 전송    /    모아 비행 재개" : "현장 삭제    /    모아 운행 정지",
-                 x + 32, y + 152, 18, cyan);
+            subtitle(policy == 1 ? tape.sent : tape.erased, x, y + 80, 20);
+            subtitle(policy == 1 ? "원본 전송    /    모아 비행 재개" : "현장 삭제    /    모아 운행 정지",
+                     x, y + 122, 18, dialogueFog);
             if (f.page == Frequency::Result)
-                text("의뢰비    +6,000 원", x + 895, y + 152, 18, amber, 1);
-            text(policy == 1 ? "공방 거울    /    작은 모아" : "공방 거울    /    빈 릴", x + 895, y + 198,
-                 17, amber, 1);
+                text("의뢰비    +6,000 원", x + 904, y + 122, 18, dialogueGold, 1);
+            text(policy == 1 ? "공방 거울    /    작은 모아" : "공방 거울    /    빈 릴", x + 904, y + 169,
+                 17, dialogueGold, 1);
             text(f.page == Frequency::Result ? "ENTER / A    계속 걷기" : "ENTER / A    대화로 돌아가기",
-                 x + 32, y + 198, 18, lime);
+                 x, y + 169, 18, lime);
         }
     }
     void bondView(const Game& g)
@@ -4080,32 +4078,32 @@ struct HUD
                 flush();
                 return;
             }
-            double x = width * .5 - 477, y = height - 286;
-            box(x, y, 954, 252, 0x09171ff6, 9);
-            box(x + 5, y, 944, 3, amber);
-            text(r.note().from, x + 29, y + 22, 20, cyan);
-            text(print("골목이음   /   %d · 8", std::popcount(task.done)), x + 921, y + 22, 17, amber, 1);
-            text(r.note().line, x + 29, y + 63, 21, white);
-            text(task.known(r.kind) ? task.reply()
-                 : task.length      ? "걸어서 이음 08에 맡기면 기록을 보낼지 직접 정할 수 있어요."
-                                    : "이 자리에서는 걸어서 갈 수 있는 접수처가 없어요.",
-                 x + 29, y + 103, 17, muted);
+            double x = width * .5 - 452, y = height - 236;
+            dialogueShade(y);
+            box(x, y + 5, 3, 21, dialogueGold);
+            subtitle(r.note().from, x + 15, y, 22, dialogueGold);
+            subtitle(print("%s    /    골목이음   %d · 8", r.note().title, std::popcount(task.done)),
+                     x + 904, y + 4, 17, dialogueFog, 1.);
+            subtitle(r.note().line, x, y + 42);
+            subtitle(task.known(r.kind) ? task.reply()
+                     : task.length      ? "걸어서 이음 08에 맡기면 기록을 보낼지 직접 정할 수 있어요."
+                                        : "이 자리에서는 걸어서 갈 수 있는 접수처가 없어요.",
+                     x, y + 80, 17, dialogueFog);
+            auto option = [&](double l, std::string_view label, std::string_view details, U tint) {
+                box(l, y + 124, 375, 76, 0x101a24bc);
+                box(l, y + 124, 375, 1, 0xdde9ef56);
+                subtitle(label, l + 16, y + 134, 19, tint);
+                text(details, l + 16, y + 167, 16, white);
+            };
             if (task.length)
-            {
-                box(x + 29, y + 152, 374, 77, 0x173636ff, 6);
-                text("SPACE / X    도보 접수", x + 45, y + 162, 20, lime);
-                text(print("%.0f m   ·   시간 제한 없음   ·   5,000~7,500원", task.length), x + 45, y + 197,
-                     15, white);
-            }
+                option(x, "SPACE / X    도보 접수",
+                       print("%.0f m   ·   시간 제한 없음   ·   5,000~7,500원", task.length), lime);
             if (r.preview.live())
-            {
-                box(x + 417, y + 152, 373, 77, 0x20323fff, 6);
-                text(print("ENTER / A    차량   ·   %s", names[r.site]), x + 433, y + 162, 19, cyan);
-                text(print("%s    %.0f초    %d원", kilometres(r.preview.left).c_str(), r.budget, r.pay),
-                     x + 433, y + 197, 16, white);
-            }
-            text("TAB / Y  장부", x + 921, y + 164, 16, amber, 1);
-            text("ESC / B  거절", x + 921, y + 198, 16, white, 1);
+                option(x + 389, print("ENTER / A    차량   ·   %s", names[r.site]),
+                       print("%s    %.0f초    %d원", kilometres(r.preview.left).c_str(), r.budget, r.pay),
+                       dialogueFog);
+            text("TAB / Y  장부", x + 904, y + 136, 17, dialogueGold, 1);
+            text("ESC / B  거절", x + 904, y + 172, 17, white, 1);
             flush();
             return;
         }

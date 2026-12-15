@@ -1,6 +1,6 @@
 in vec3 P,N,C,localPoint;
 in vec2 U;
-uniform int catType,griddle;
+uniform int catType,griddle,attendant;
 flat in int code;
 uniform vec3 paint,coatTint,trimTint,skinTint,hairTint;
 uniform int avatar,portraitLight;
@@ -11,6 +11,70 @@ uniform samplerCube environment;
 uniform sampler2D plate;
 uniform sampler2DShadow shadow;
 out vec4 frag;
+uniform float serviceClock;
+uniform int serviceMode;
+
+float meterLine(vec2 p,vec2 a,vec2 b){
+    vec2 d=b-a;
+    return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
+}
+
+float segment08(vec2 p){
+    vec2 tube=max(abs(p)-vec2(.11,.245),vec2(0.));
+    return abs(length(tube)-.123);
+}
+
+// Drive the displays from the same state that feeds the dialogue, so the
+// preview, consent, upload and local erasure all survive a camera change.
+vec3 displayPanel(vec2 uv,bool recorder){
+    vec2 p=uv*vec2(-2.,1.);
+    float aa=clamp(length(fwidth(p))*.55,.002,.07);
+    vec3 ink=vec3(.004,.013,.019);
+    vec3 mint=vec3(.29,.88,.77), orange=vec3(1.,.46,.11);
+    if(recorder){
+        float cell=round(p.x*11.);
+        float t=cell*1.604+serviceClock*5.9;
+        float m=.5+.27*sin(t)+.23*sin(cell*.72-serviceClock*3.6);
+        float h=.023+(.43*m+.09)*(.78+.22*cos(cell*.47));
+        if(serviceMode==2)h=.012;
+        float bar=length(vec2(p.x-cell/11.,max(0.,abs(p.y)-h)));
+        float line=(1.-smoothstep(.017-aa,.017+aa,bar))*step(abs(cell),15.);
+        float dotRec=length(p-vec2(-1.3,.57));
+        ink+=(serviceMode==2?vec3(.15):mix(mint,orange,.8*smoothstep(.65,1.,m)))*line;
+        ink+=(serviceMode==2?vec3(.12):serviceMode==1?mint:orange)*
+            (1.-smoothstep(.044-aa,.044+aa,dotRec));
+        if(serviceMode==2){
+            vec2 s=p-vec2(0.,.34);
+            float off=meterLine(vec2(abs(s.x),s.y),vec2(.0,.0),vec2(.145,.145));
+            off=min(off,meterLine(vec2(abs(s.x),s.y),vec2(.0,.0),vec2(.145,-.145)));
+            ink+=orange*(1.-smoothstep(.033-aa,.033+aa,off));
+        }else{
+            float x=serviceMode==1?1.4:2.8*fract(.31*serviceClock)-1.4;
+            ink+=mix(vec3(.09),mint,1.-step(x,p.x))*(1.-smoothstep(.012-aa,.012+aa,
+                    meterLine(p,vec2(-1.39,-.58),vec2(1.39,-.58))));
+        }
+    }else{
+        float num=min(segment08(p+vec2(1.18,0.)),segment08(p+vec2(.54,0.)));
+        num=min(num,meterLine(p,vec2(-.75,0.),vec2(-.33,0.)));
+        ink+=mint*(1.-smoothstep(.047-aa,.047+aa,num));
+        vec2 q=p-vec2(.83,0.);
+        float ring=abs(length(q)-.49);
+        ink+=vec3(.06,.16,.18)*(1.-smoothstep(.018-aa,.018+aa,ring));
+        if(serviceMode>=2){
+            float mark=min(meterLine(q,vec2(-.24,0.),vec2(-.061,-.16)),
+                           meterLine(q,vec2(-.061,-.16),vec2(.223,.166)));
+            ink+=mint*(1.-smoothstep(.047-aa,.047+aa,mark));
+        }else{
+            q.y+=.064*sin(serviceClock*3.7);
+            float chevron=meterLine(vec2(abs(q.x),q.y),vec2(.0,-.17),vec2(.227,.058));
+            chevron=min(chevron,meterLine(q,vec2(0.,-.129),vec2(0.,.213)));
+            ink+=(serviceMode==1?orange:mint)*(1.-smoothstep(.043-aa,.043+aa,chevron));
+        }
+    }
+    float matrix=mix(.89,1.,smoothstep(.02,.09,aa));
+    return ink*(matrix+.10*cos(p.y*242.)*(1.-smoothstep(.009,.021,aa)));
+}
+
 void main(){
     if(ghost==1 && mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.)==0.)discard;
     vec3 n=normalize(N),v=normalize(eye-P);
@@ -37,9 +101,10 @@ void main(){
     float lit=any(greaterThan(abs(q.xy-.5),vec2(.499)))?.65:texture(shadow,q-vec3(0,0,.00007));
     if(contactCount>1)lit*=castVisibility(1,P-eye,n);
     vec3 r=reflect(-v,n),env=sky(r);
-    vec4 reflection=textureLod(environment,r,code==5?.6:code==1?1.1:2.6);
+    vec4 reflection=textureLod(environment,r,code==5||(code>=28&&code<=31)?.6:code==1?1.1:2.6);
     env=env*(1.-clamp(reflection.a,0.,1.))+reflection.rgb;
     vec3 base=code==1?paint:pow(C,vec3(2.2))*clothTone;
+    if(code==27 && attendant==1)base=vec3(.019,.27,.30);
     if(code==22){
         // Clear anti-reflective coating over a slight convex surface.
         // Premultiplied radiance leaves the lit eyes and brow readable.
@@ -204,7 +269,7 @@ void main(){
         color=base*(vec3(.37,.42,.5)+key*diffuse*lit*.63);
         color+=min(env,vec3(1.3))*(.057+.32*metal)+.29*spec;
     }
-    if(code==23 || code==26){
+    if(code==23 || code==26 || code==27){
         // Moulded PC shell, with a fine pebbled finish and polished edges.
         vec2 st=vec2(localPoint.y+.47*localPoint.x,localPoint.z-.67*localPoint.x);
         float sand=noise(st*685.);
@@ -216,9 +281,41 @@ void main(){
         float scuff=1.-(.17*fleck+.06*sand);
         float tape=float(code==26);
         color=color*scuff+base*(.029*wear+.18*tape);
+        if(contactCount>0){
+            float occ=castVisibility(0,P-eye,n);
+            color*=.55+.45*occ;
+        }
         vec3 specular=clamp(env,0.,1.46)*(.046+.19*grazing+.03*wet);
         color+=scuff*(specular+key*direct*lit*(.68+.54*wet));
         color+=vec3(.076,.075,.066)*smoothstep(.57,.72,r.z);
+    }
+    if(code==30 || code==31){
+        float edge=pow(1.-clamp(dot(n,v),0.,1.),4.);
+        color=displayPanel(U,code==31)+clamp(env,0.,1.87)*(.041+.34*edge);
+        color+=vec3(.036,.047,.059)*smoothstep(.14,.87,U.y);
+    }
+    if(code==28 || code==29){
+        // Hard-coated smoked polycarbonate and a separately bevelled
+        // convex optic. Recess the iris behind the cover using parallax.
+        float fresnel=pow(1.-clamp(dot(n,v),0.,1.),4.);
+        vec3 rays=clamp(env,0.,2.15);
+        float line=smoothstep(.04,.08,r.z)-smoothstep(.14,.21,r.z);
+        float direct=pow(max(.0,dot(n,normalize(v+sun))),266.)*lit;
+        color=base*(.64+.27*key*diffuse*lit);
+        if(code==29){
+            vec2 pupil=U+.22*vec2(dot(v,model[1].xyz),dot(v,model[2].xyz));
+            float h=length(pupil);
+            float iris=(smoothstep(.35,.44,h)-smoothstep(.84,.91,h));
+            float ring=smoothstep(.67,.70,h)-smoothstep(.73,.77,h);
+            float radial=cos(h*68.);
+            color=vec3(.002,.004,.007)+base*((.78+.39*radial)*iris+.89*ring);
+            float pearl=length(U+vec2(.31,-.39));
+            color+=vec3(.69,.75,.82)*(1.-smoothstep(.06,.16,pearl));
+            color+=vec3(.07,.16,.21)*smoothstep(.54,.96,-U.y);
+            line*=.27;
+            rays*=.44;
+        }
+        color+=(.079+.53*fresnel)*rays+vec3(.05,.072,.088)*line+key*direct*.84;
     }
     if(code==24){
         color*=.86;

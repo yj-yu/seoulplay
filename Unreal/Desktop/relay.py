@@ -1,16 +1,18 @@
 """I-eum pavement locker, receipt and messenger pouch in local metres."""
-from hotteok import build_cart
 
 import struct
 from math import cos, sin, tau
+
+from hotteok import build_cart
+from service_robot import Housing, X, Y, Z, alloy, case, edge, titanium
 
 
 def build(data, part, drum, capsule):
     ink = (24, 33, 42, 0)
     rubber = (36, 43, 50, 0)
-    ivory = (227, 218, 191, 0)
-    steel = (93, 107, 108, 6)
-    orange = (215, 89, 33, 0)
+    ivory = (227, 218, 191, 23)
+    steel = (93, 107, 108, 21)
+    orange = (215, 89, 33, 23)
     brass = (241, 164, 61, 0)
     glow = (147, 232, 206, 13)
     teal = (21, 101, 100, 0)
@@ -75,26 +77,59 @@ def build(data, part, drum, capsule):
             panel(ink, -0.213 + 0.032 * k, s * 0.312, 0.46, 0.012, 0.009, 0.082, 0.004)
         panel(brass, 0.143, s * 0.314, 0.516, 0.128, 0.008, 0.093)
         panel(teal, 0.145, s * 0.319, 0.52, 0.069, 0.007, 0.04)
-    drum(steel, 0.77, 0.922, 0.097, 0.097)
-    drum(ink, 0.807, 0.844, 0.105, 0.105)
-    part("Relay", origin)
-    # Separately animated display housing, blink lights and dispatch beacon.
-    panel(ivory, 0, 0, 0, 0.37, 0.546, 0.332, 0.082)
-    panel(ink, 0.164, 0, 0, 0.083, 0.481, 0.264, 0.04)
-    panel((19, 45, 52, 0), 0.206, 0, 0, 0.012, 0.44, 0.22)
-    panel(teal, 0, 0, 0.163, 0.23, 0.427, 0.018)
+    # Tactile reader, bumper inserts, rubber bellows and receipt tray.
+    m = Housing(data)
     for sign in (-1, 1):
-        capsule(orange, 0, sign * 0.27, 0, 0.082, 0.019, 0.084, 20)
-        capsule(steel, 0, sign * 0.284, 0, 0.032, 0.009, 0.032, 16)
-    drum(ink, 0.155, 0.21, 0.036, 0.036, -0.098, 0.148)
-    capsule((254, 166, 51, 13), -0.098, 0.148, 0.207, 0.027, 0.027, 0.038)
+        m.panel((0.379, sign * 0.285, 0.738), (0.008, 0.015, 0.028), 0.006, titanium)
+        m.disk((0.389, sign * 0.285, 0.739), X, 0.005, 0.011, edge)
+        m.panel((0.403, sign * 0.201, 0.49), (0.014, 0.023, 0.103), 0.014, alloy)
+        m.panel((0.414, sign * 0.201, 0.49), (0.007, 0.017, 0.097), 0.009, rubber)
+        for k in range(3):
+            m.panel((0.42, sign * 0.201, 0.52 + 0.019 * k), (0.004, 0.011, 0.003), 0.002, edge, 2)
+    m.panel((0.418, 0, 0.525), (0.018, 0.157, 0.008), 0.006, alloy)
+    m.disk((0, 0, 0.847), Z, 0.076, 0.094, steel, 32)
+    for k in range(5):
+        m.disk((0, 0, 0.792 + 0.022 * k), Z, 0.008, 0.11, rubber, 32)
+    part("Relay", origin)
+
+    # I-eum 08 swivels a single laminated display towards the visitor.
+    m.molded(
+        origin,
+        X,
+        [
+            (-0.184, 0, 0),
+            (-0.181, 0.189, 0.091),
+            (-0.151, 0.247, 0.136),
+            (-0.104, 0.264, 0.155),
+            (0.089, 0.272, 0.16),
+            (0.123, 0.266, 0.153),
+            (0.162, 0.241, 0.131),
+            (0.17, 0, 0),
+        ],
+        case,
+        48,
+        0.52,
+    )
+    m.display((0.211, 0, 0.006), 0.217, 0.113, 30)
+    for sign in (-1, 1):
+        for i, (r, tone) in enumerate(
+            ((0.096, titanium), (0.083, steel), (0.067, orange), (0.039, alloy), (0.014, edge))
+        ):
+            m.disk((0, sign * (0.264 + 0.007 * i), 0), Y, 0.008, r, tone, 24)
+        for i in range(4):
+            m.panel((0.156, sign * (0.183 + 0.012 * i), -0.119), (0.011, 0.003, 0.014), 0.003, rubber, 2)
+    m.panel((0, 0, 0.158), (0.082, 0.166, 0.011), 0.009, titanium, 2)
+    m.panel((0.012, 0, 0.169), (0.066, 0.162, 0.006), 0.005, teal, 2)
+    m.panel((0.074, 0, 0.167), (0.006, 0.096, 0.004), 0.004, glow, 2)
+    m.disk((-0.047, -0.171, 0.164), Z, 0.023, 0.038, titanium)
+    m.disk((-0.047, -0.171, 0.191), Z, 0.009, 0.03, (241, 142, 48, 13))
+    m.disk((-0.047, -0.171, 0.202), Z, 0.005, 0.03, edge)
     part("RelayHead", origin)
-    for side in (-1, 1):
-        capsule(glow, 0.217, side * 0.091, 0, 0.008, 0.019, 0.057, 16)
-    part("RelayEyes", origin)
     # Two ticket stubs wait in the printer throat.
     panel(ivory, 0.433, 0, 0, 0.078, 0.198, 0.006)
     panel(teal, 0.455, 0, 0.004, 0.009, 0.182, 0.003)
+    for i in range(15):
+        m.panel((0.445, 0.010 * (i - 7), 0.004), (0.006, 0.0025 if i % 3 else 0.0035, 0.0008), 0.0005, ink, 1)
     part("RelaySlip", origin)
     # Worn on top of the regular backpack, with the slip facing out.
     panel(orange, 0, 0, 0, 0.061, 0.274, 0.182, 0.023)

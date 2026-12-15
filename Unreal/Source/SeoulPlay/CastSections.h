@@ -95,6 +95,7 @@ enum class Layer : unsigned
     Hair,
     Frames,
     Glass,
+    Signal,
     Cloth,
     Solid,
     Gear,
@@ -108,6 +109,7 @@ struct Node
     Color color;
     uint16_t source{};
     bool flip{};
+    uint8_t joint{};
     // For body sections use a stable pointer into the shared read-only library.
     const ClothVertex* cloth{};
 };
@@ -208,9 +210,10 @@ struct Panel
             }
             else if (layer == Layer::Solid)
             {
-                out.p = bones[1].apply(v.p);
-                out.normal = bones[1].dir(v.normal);
-                out.tangent = bones[1].dir(node.tangent);
+                const auto& rigid = bones[node.joint];
+                out.p = rigid.apply(v.p);
+                out.normal = rigid.dir(v.normal);
+                out.tangent = rigid.dir(node.tangent);
             }
             emit(i, out);
         }
@@ -373,54 +376,78 @@ struct Mesh
             }
             if (c.type >= 4)
                 alpha = c.type == 6 ? .19f : c.type == 4 ? .69f : c.type == 7 ? .5f : .36f;
-            return Node{v, {}, Color::from(tint * v.ambient, alpha), i, false, &c};
+            return Node{v, {}, Color::from(tint * v.ambient, alpha), i, false, 0, &c};
         };
         append(outfit.vertices.size(), close ? outfit.detail : outfit.street, pick, node);
     }
 
-    void prop(const Equipment& props, Prop item)
+    // Zero is a rigid part of the head component. Positive indices bind
+    // to the shared body palette, in metres from the supplied pivot.
+    void prop(const Equipment& props, Prop item, uint8_t joint = 0, unsigned enamel = 0)
     {
         if (item == Prop::None)
             return;
         auto& part = props.items[unsigned(item)];
-        const bool bag = item >= Prop::Backpack;
         auto pick = [&](uint16_t i) {
             if (part.vertices[i].finish == 22)
                 return Layer::Glass;
-            return bag ? Layer::Solid : Layer::Frames;
+            if (!joint && part.vertices[i].finish == 13)
+                return Layer::Signal;
+            return joint ? Layer::Solid : Layer::Frames;
         };
         auto node = [&](uint16_t i) {
             const auto& a = part.vertices[i];
             auto pt = [](Packed p) { return Point{float(p.x), float(p.y), float(p.z)}; };
             Point p = pt(a.p) * (1.f / 32000.f), n = pt(a.n).unit();
-            if (bag)
-                p += pivots[1];
+            if (joint)
+                p += pivots[joint];
             if (dot(n, n) < .2f)
                 n = {0, 0, 1};
             Point albedo{linear(a.red), linear(a.green), linear(a.blue)};
-            float roughness = a.finish == 22                    ? .055f
-                              : a.finish == 23                  ? .38f
-                              : a.finish == 6 || a.finish == 21 ? .29f
-                              : a.finish == 24                  ? .78f
-                                                                : .60f;
-            return Node{{p, n, 0, 0, 0, 1.f}, {}, Color::from(albedo, roughness), i};
+            if (a.finish == 27)
+                albedo = rgb(enamel);
+            float roughness = a.finish == 22                     ? .055f
+                              : a.finish == 28 || a.finish == 29 ? .12f
+                              : a.finish == 23 || a.finish == 27 ? .38f
+                              : a.finish == 6 || a.finish == 21  ? .29f
+                              : a.finish == 24                   ? .78f
+                                                                 : .60f;
+            return Node{{p, n, 0, 0, 0, 1.f}, {}, Color::from(albedo, roughness), i, false, joint};
         };
         append(part.vertices.size(), part.indices, pick, node);
+    }
+
+    void machine(const Equipment& props, Look look)
+    {
+        bool courier = look.kit == Kit::Pack;
+        prop(props, Prop::BotHead, 0, look.color);
+        prop(props, Prop::BotBody, 1, look.color);
+        prop(props, courier ? Prop::BotID07 : Prop::BotID03, 1);
+        if (courier)
+            prop(props, Prop::BotCargo, 1, look.color);
+        static_assert(unsigned(Prop::BotHandR) - unsigned(Prop::BotHipL) + 1 == JointCount - 2);
+        for (uint8_t i = 2; i < JointCount; ++i)
+            prop(props, Prop(unsigned(Prop::BotHipL) + i - 2), i, look.color);
     }
 
     // Keep lib alive for the lifetime of this mesh.
     void build(const Library& lib, Look look, bool close)
     {
         *this = Mesh{};
-        const auto& actor = lib.heads.cast[look.person];
-        head(lib.heads.head, actor, close);
-        head(lib.heads.styles[actor.look.cut], actor, close);
-        prop(lib.gear, headgear(look.person));
-        body(lib.clothes.sets[look.outfit], look, actor.look, close);
-        if (look.kit != Kit::None)
-            body(lib.clothes.sets[section(look.outfit, look.kit)], look, actor.look, close);
-        if (look.kit == Kit::Pack)
-            prop(lib.gear, look.person == 29 ? Prop::HikingPack : Prop::Backpack);
+        if (look.person == Robot)
+            machine(lib.gear, look);
+        else
+        {
+            const auto& actor = lib.heads.cast[look.person];
+            head(lib.heads.head, actor, close);
+            head(lib.heads.styles[actor.look.cut], actor, close);
+            prop(lib.gear, headgear(look.person));
+            body(lib.clothes.sets[look.outfit], look, actor.look, close);
+            if (look.kit != Kit::None)
+                body(lib.clothes.sets[section(look.outfit, look.kit)], look, actor.look, close);
+            if (look.kit == Kit::Pack)
+                prop(lib.gear, look.person == 29 ? Prop::HikingPack : Prop::Backpack, 1);
+        }
         for (auto& panel : panels)
             panel.tangents();
     }

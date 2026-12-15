@@ -140,6 +140,24 @@ struct Frequency
     int site = -1;
     size_t leg = 0;
     unsigned done = 0, shared = 0;
+    // Transient only. An erased recording stops the machine on screen.
+    double resultAge = 0;
+    double touchdown() const
+    {
+        if (page != Result || policy(site) != 2)
+            return 0.;
+        double t = std::clamp(resultAge / 1.56, 0., 1.);
+        return t * t * (3. - 2. * t);
+    }
+    double rotor(double clock) const
+    {
+        if (page != Result || policy(site) != 2)
+            return clock * 51.;
+        // Integrate speed so the fan coasts to rest after touchdown.
+        double t = std::clamp((resultAge - 1.12) / .88, 0., 1.);
+        return 51. * (clock - resultAge + std::min(1.12, resultAge) +
+                      .88 * (t - t * t * t * (1. - .5 * t)));
+    }
     static constexpr int reward = 6000;
     int policy(int id) const
     {
@@ -198,6 +216,7 @@ struct Frequency
         if (option == 1)
             shared |= bit;
         page = Result;
+        resultAge = 0;
         return reward;
     }
 };

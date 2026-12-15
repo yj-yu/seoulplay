@@ -15,6 +15,21 @@ enum class Prop : unsigned
     SlimHelmet,
     Backpack,
     HikingPack,
+    BotHead,
+    BotBody,
+    BotID03,
+    BotID07,
+    BotCargo,
+    BotHipL,
+    BotKneeL,
+    BotBootL,
+    BotArmL,
+    BotHandL,
+    BotHipR,
+    BotKneeR,
+    BotBootR,
+    BotArmR,
+    BotHandR,
     None
 };
 

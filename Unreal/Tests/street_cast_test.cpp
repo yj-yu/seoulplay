@@ -20,11 +20,17 @@ static void checkPopulation()
     Street street;
     AfterRain::Run run;
     run.car = {10000, 10000};
-    size_t actors = 0;
-    for (unsigned i = 0; i < std::size(Locations::spots); ++i)
+    size_t actors = 0, couriers = 0;
+    for (unsigned i = 0; i <= std::size(Locations::spots); ++i)
     {
         Metro::Surface world;
-        auto spot = Locations::spots[i];
+        bool shelter = i == std::size(Locations::spots);
+        auto spot = Locations::spots[shelter ? 0 : i];
+        if (shelter)
+        {
+            spot.arrival = {4391., -7553.};
+            spot.resident = {4389., -7552.};
+        }
         run.walker = spot.arrival;
         auto key = Metro::tileOf(run.walker);
         for (int x = -1; x <= 1; ++x)
@@ -46,7 +52,7 @@ static void checkPopulation()
             for (const auto& v : street.visible)
             {
                 assert(seen.insert(v.token).second);
-                assert(v.look.person >= 9 && v.look.person <= Last && v.look.person != Robot);
+                assert(v.look.person >= 9 && v.look.person <= Last);
                 assert(std::isfinite(v.base) && std::isfinite(v.yaw));
                 assert(v.distance <= 55.);
                 if (v.token == Hero)
@@ -55,9 +61,16 @@ static void checkPopulation()
                 {
                     assert(v.distance >= .65);
                     ++actors;
+                    if (v.look.person == Robot)
+                    {
+                        assert(v.look.kit == Kit::Pack && v.look.color == 0xdc652d);
+                        ++couriers;
+                    }
                 }
-                if (v.token == i + 9)
+                if (v.token == (shelter ? Robot : i + 9))
                 {
+                    if (shelter)
+                        assert(v.look.person == Robot && v.look.kit == Kit::None && v.look.color == 0x289095);
                     assert((v.point - spot.resident).length() < .001);
                     contact = true;
                 }
@@ -70,7 +83,7 @@ static void checkPopulation()
             assert(v.token != Hero);
         run.driving = false;
     }
-    assert(actors > 100);
+    assert(actors > 100 && couriers > 0);
     std::cout << "All 25 district placements, streamed cast, car entry, first-person suppression passed.\n";
 }
 
@@ -109,13 +122,28 @@ int main()
     std::array<unsigned, Count> layers{};
     for (unsigned key = 9; key <= Last; ++key)
     {
-        if (key == Robot)
-            continue;
         auto look = costume(key, key);
         for (int detail : {0, 1})
         {
             Mesh mesh;
             mesh.build(lib, look, detail != 0);
+            if (key == Robot)
+            {
+                assert(mesh.panels[unsigned(Layer::Skin)].vertices.empty());
+                assert(!mesh.panels[unsigned(Layer::Signal)].vertices.empty());
+                auto& rigid = mesh.panels[unsigned(Layer::Solid)].vertices;
+                std::set<unsigned> joints;
+                for (const auto& node : rigid)
+                    joints.insert(node.joint);
+                assert(joints.size() == JointCount - 1 && !joints.count(0));
+                // Cargo latch is the furthest point behind the torso.
+                auto cargo = [](const Node& n) { return n.base.p.x < -.385f; };
+                assert(std::any_of(rigid.begin(), rigid.end(), cargo));
+                Mesh attendant;
+                attendant.build(lib, {Robot, outfitFor(Robot), 0x289095, Kit::None, false}, detail != 0);
+                const auto& lighter = attendant.panels[unsigned(Layer::Solid)].vertices;
+                assert(std::none_of(lighter.begin(), lighter.end(), cargo));
+            }
             const bool fitted = headgear(key) <= Prop::Lens;
             const auto& lenses = mesh.panels[unsigned(Layer::Glass)];
             assert(!lenses.faces.empty() == fitted);
@@ -149,7 +177,8 @@ int main()
                     if (dot(vertex.base.p - v.p, vertex.base.p - v.p) > 1.e-10f)
                         ++moved;
                 });
-                if (j == unsigned(Layer::Skin) || j == unsigned(Layer::Cloth))
+                if (j == unsigned(Layer::Skin) || j == unsigned(Layer::Cloth) ||
+                    (key == Robot && j == unsigned(Layer::Solid)))
                     assert(moved > 100);
                 if (j == unsigned(Layer::Hair))
                     assert(moved == 0);
@@ -159,7 +188,7 @@ int main()
     for (auto n : layers)
         assert(n > 0);
     assert(total[0] * 2 < total[1]);
-    std::cout << "39 UE-ready surface sets. Vertices before/after street compaction " << total[1] << "/"
+    std::cout << "39 people and two service robots. Vertices before/after street compaction " << total[1] << "/"
               << total[0] << "\n";
     checkPopulation();
 }

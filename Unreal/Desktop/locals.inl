@@ -314,10 +314,17 @@ for (int index = radio        ? -3
     if (index >= 0 && !commuter && (g.request.phase == Request::Offer || g.relay.modal()) &&
         r.seed == g.relay.giver.seed)
     {
-        yaw = std::atan2(g.camera.eye.x - r.point.x, -g.camera.eye.y - r.point.y);
+        auto away = g.relay.origin - r.point;
+        if (away.length() < .01)
+            away = g.relay.giver.axis;
+        yaw = std::atan2(away.x, away.y);
     }
     const int identity = Request::identity(r.seed);
     bool bot = identity == Request::courier;
+    bool attendant = bot && !train && !gallery && !radio && index == -2;
+    bool scanning = bot && (attendant ? g.shelter.speaker == Shelter::Robot
+                                      : (g.request.phase == Request::Offer || (g.relay.modal() && g.relay.returning())) &&
+                                            r.seed == g.relay.giver.seed);
     bool client = (radio || (index >= 0 && !commuter)) && !bot && dist < 28.;
     bool closeClient =
         radio || (client && ((g.request.phase == Request::Offer && g.request.speaker == r.seed) ||
@@ -334,6 +341,8 @@ for (int index = radio        ? -3
     }
     if (!shadow && index >= 0 && !g.camera.visible(at(r.point, r.h + 1.), 1.63))
         continue;
+    if (attendant && !shadow)
+        scene.set("attendant", 1);
     bool detailed = !bot && (witness || self || client || hostFace || dist < 36.);
     const unsigned person = witness ? unsigned(district)
                         : hostFace ? SeoulCast::Shelter + (role == Shelter::Host ? 0u : 1u)
@@ -378,6 +387,12 @@ for (int index = radio        ? -3
     {
         poseMatrices[0] = root;
         poseMatrices[1] = Outfits::skinMatrix(torso, 1);
+    }
+    if (bot)
+    {
+        draw(attendant ? "LocalBotID03" : "LocalBotID07", torso);
+        if (!attendant)
+            draw("LocalBotCargo", torso);
     }
     double rhythm = 6.283185307 * (g.gig.open() ? g.gig.time : g.time) / Busking::beat;
     if (guitarist)
@@ -439,7 +454,8 @@ for (int index = radio        ? -3
     bool subject = posing && (self || visitor);
     bool interview = !bot && !pair && !subject && !strolling && !seated && !guitarist &&
                      ((witness && (g.visits.open() || g.studioConversation())) ||
-                      (hostFace && g.shelter.open() && g.shelter.speaker == role));
+                      (hostFace && g.shelter.open() && g.shelter.speaker == role) ||
+                      (closeClient && !radio));
     // The head turns before the shoulders settle. Settle an inch to one
     // side of the lens and keep the eyes on the listener through the nod.
     double gazeYaw = 0, nod = 0, tilt = 0;
@@ -448,7 +464,7 @@ for (int index = radio        ? -3
     {
         double aim = std::atan2(g.camera.eye.x - r.point.x, -g.camera.eye.y - r.point.y);
         double toLens = std::remainder(aim - yaw, 6.28318530718);
-        double beat = g.interviewAge;
+        double beat = closeClient ? g.relay.age : g.interviewAge;
         delivery = SeoulCast::Speech::sample(Performance::line(g), beat, r.seed);
         double side = person % 2 ? -.014 : .014;
         double ease = std::exp(-beat * 2.4);
@@ -459,13 +475,25 @@ for (int index = radio        ? -3
         gazeYaw -= .026 * delivery.glance;
         tilt = side * 2.7 + .018 * std::sin(r.clock * 1.037 + .33);
     }
+    if (scanning)
+    {
+        // Reacquire the listener after reading the badge. Short holds
+        // between movements make a scan distinct from a human head turn.
+        double beat = attendant ? g.interviewAge : g.relay.age;
+        double ease = std::exp(-beat * 3.4);
+        auto step = [](double x) { return std::clamp(4. * std::sin(x), -1., 1.); };
+        double aim = std::atan2(g.camera.eye.x - r.point.x, -g.camera.eye.y - r.point.y);
+        gazeYaw = .43 * std::remainder(aim - yaw, 6.28318530718) - walk.twist +
+                  .038 * step(1.14 * beat + .95) - .26 * ease;
+        nod = -.038 - .15 * ease + .018 * step(1.49 * beat + .06);
+    }
     Mat head = joint(slim ? "Head1" : (r.seed & 4) ? "Head2" : "Head0",
                      torso, waist,
-                     interview ? nod
+                     interview || scanning ? nod
                      : guitarist  ? -.07 + .062 * std::cos(rhythm) - .17 * wave
                      : speaking ? .046 * std::sin(turnTime * 5.)
                                 : walk.headPitch,
-                     interview ? gazeYaw
+                     interview || scanning ? gazeYaw
                      : subject ? (self ? -.128 : .128)
                      : pair  ? r.glance
                      : witness && (g.visits.open() || g.studioConversation())
@@ -648,6 +676,8 @@ for (int index = radio        ? -3
                      (!shadow || portraitDepth) && (dist < 5.5 || closeUp || closeClient || subject || fitting),
                      gear, grip[0], grip[1]);
     }
+    if (attendant && !shadow)
+        scene.set("attendant", 0);
     if (self && !shadow)
         scene.set("avatar", 0);
     if ((subject || hostFace) && !shadow)

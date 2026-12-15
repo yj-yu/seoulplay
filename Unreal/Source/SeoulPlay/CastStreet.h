@@ -45,6 +45,8 @@ inline Look costume(unsigned person, unsigned color)
 {
     constexpr unsigned palette[] = {0x374351, 0xa75038, 0x1c2337, 0xbd9e76, 0x558a71, 0x35566e,
                                     0xc09445, 0xc6c5be, 0x675045, 0x684c63, 0x9b4f50, 0x243239};
+    if (person == Robot)
+        return {person, outfitFor(person), 0xdc652d, Kit::Pack, false};
     const bool player = person >= Player && person < Client;
     return {person, outfitFor(person), palette[color % std::size(palette)],
             player ? Kit::Pack : serviceFor(person), player || person == 18 || person == Client + 7};
@@ -79,8 +81,14 @@ struct Street
                 return;
             const double dir = std::remainder(std::atan2(delta.x, delta.y) - yaw, 6.28318530718);
             double glance = std::clamp(dir, -.74, .74) * std::clamp((8. - dist) * .23, 0., 1.);
-            visible.push_back({person, costume(person, person == Shelter ? 4 : person), position, z,
-                               Locations::scale(seed), yaw, glance, dist, clock + person, 0., 0., 0., seed});
+            auto look = costume(person, person == Shelter ? 4 : person);
+            if (person == Robot)
+            {
+                look.color = 0x289095;
+                look.kit = Kit::None;
+            }
+            visible.push_back({person, look, position, z, Locations::scale(seed), yaw, glance, dist,
+                               clock + person, 0., 0., 0., seed});
         };
         for (int i = Metro::DistrictStart; i < Metro::SiteCount; ++i)
         {
@@ -89,6 +97,7 @@ struct Street
             add(i, Locations::seed(i), spot.resident, std::atan2(dir.x, dir.y));
         }
         add(Shelter, 0x32583u, {4411.3, -7567.2}, 3.14159265);
+        add(Robot, 0x2170cu, {4389., -7552.}, 2.3);
         add(Shelter + 1, 0x11904u, {4425., -7551.}, -2.5);
         size_t fixed = visible.size();
         for (const auto& r : foot.people)
@@ -105,11 +114,7 @@ struct Street
             if (blocked)
                 continue;
             unsigned key = Client + (r.seed >> 1) % 8;
-            if (key == Robot)
-                key = Player + (r.seed >> 5) % 5;
             auto look = costume(key, r.seed >> 7);
-            if (key < Client)
-                look.kit = Kit::None;
             visible.push_back({SidewalkKey + r.seed, look, r.point, r.h, Locations::scale(r.seed), r.yaw,
                                r.glance, d, r.clock, r.stride, r.gait, 1.06 + .06 * (r.seed % 11), r.seed});
         }

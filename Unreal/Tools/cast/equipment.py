@@ -1,4 +1,4 @@
-"""Write only the headgear and bags needed in the Unreal street scene."""
+"""Write the headgear, bags and service robot hardware needed in the Unreal street scene."""
 
 import struct
 import sys
@@ -21,6 +21,21 @@ NAMES = (
     "SlimHelmet",
     "CityPack",
     "Gear1",
+    "BotHead",
+    "BotBody",
+    "BotID03",
+    "BotID07",
+    "BotCargo",
+    "BotHipL",
+    "BotKneeL",
+    "BotBootL",
+    "BotArmL",
+    "BotHandL",
+    "BotHipR",
+    "BotKneeR",
+    "BotBootR",
+    "BotArmR",
+    "BotHandR",
 )
 
 
@@ -59,6 +74,14 @@ def bake():
         lengths = np.linalg.norm(normals, axis=1, keepdims=True)
         reduced["n"] = np.rint(normals * 32767 / np.maximum(lengths, 1e-7))
         reduced["rgba"] = points["rgba"]
+        # Sample the colour of the lens barrel at the concentric rings.
+        # Unreal lights this surface with real reflections. The portable
+        # desktop shader evaluates the iris per pixel with parallax.
+        lenses = points["rgba"][:, 3] == 29
+        if np.any(lenses):
+            radius = np.linalg.norm(points["tex"][lenses], axis=1)
+            albedo = np.where(radius[:, None] < 0.38, [10, 15, 22], [28, 62, 79])
+            reduced["rgba"][lenses, :3] = albedo
         unique, index = np.unique(reduced, return_inverse=True)
         assert len(unique) < 65535
         tri = index.reshape(-1, 3)
