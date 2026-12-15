@@ -2,6 +2,7 @@
 #include "city.h"
 #include "portrait.h"
 #include "outfits.h"
+#include "subject_light.h"
 struct Renderer
 {
     Program interior{"room"}, city{"city"}, scene{"actor"}, sky{"sky"}, depth{"shadow", false};
@@ -10,6 +11,7 @@ struct Renderer
         Geometry geo;
         V pivot;
     };
+    SubjectLight subjectLight;
     Portraits cast;
     Outfits clothes;
     std::map<std::string, Model> models;
@@ -157,8 +159,29 @@ struct Renderer
         shader.set("time", g.time);
         shader.set("shadow", 2);
     }
-    void actors(const Game& g, bool shadow)
+    void actorShadows(const Game& g)
     {
+        subjectLight.plan(g, sun);
+        if (!subjectLight.count)
+            return;
+        subjectLight.create(maxTexture);
+        BindFramebuffer(GL_FRAMEBUFFER, subjectLight.frame);
+        validate();
+        glClear(GL_DEPTH_BUFFER_BIT);
+        depth.use();
+        depth.set("origin", g.camera.eye);
+        int size = subjectLight.tile;
+        for (int i = 0; i < subjectLight.count; ++i)
+        {
+            glViewport(size * i, 0, size, size);
+            depth.set("light", subjectLight.map[i]);
+            actors(g, true, i);
+        }
+        depth.set("origin", V{});
+    }
+    void actors(const Game& g, bool shadow, int tile = -1)
+    {
+        bool portraitDepth = tile >= 0;
         auto& s = g.sim;
         Program& shader = shadow ? depth : scene;
         if (!shadow)
@@ -176,7 +199,7 @@ struct Renderer
         };
         auto locals = [&]() {
             // Borrow city samplers for the duration of the batch only.
-            constexpr int slots[] = {0, 1, 6, 9};
+            constexpr int slots[] = {0, 1, 6, 9, SubjectLight::Unit};
             GLint previous[std::size(slots)]{};
             for (size_t i = 0; i < std::size(slots); ++i)
             {
@@ -190,12 +213,16 @@ struct Renderer
             int studio = g.workshop.open ? 1 : g.fm.inside() ? 2 : g.rail.inside() || g.show.inside() ? 3 : 0;
             if (!shadow)
             {
+                if (subjectLight.count)
+                    bind(SubjectLight::Unit, subjectLight.atlas);
+                subjectLight.apply(scene, false);
                 auto& portrait = cast.program;
                 prepare(portrait, g);
                 lightStreet(portrait);
                 portrait.set("atlas", 0);
                 portrait.set("pores", 9);
                 portrait.set("studio", studio);
+                subjectLight.apply(portrait, false);
             }
             auto& cloth = clothes.cloth;
             prepare(cloth, g);
@@ -203,12 +230,22 @@ struct Renderer
             cloth.set("fabric", 1);
             cloth.set("relief", 6);
             cloth.set("studio", studio);
-            cloth.set("casting", int(shadow));
+            cloth.set("casting", portraitDepth ? 2 : int(shadow));
+            if (portraitDepth)
+                cloth.set("light", subjectLight.map[tile]);
+            subjectLight.apply(cloth, shadow);
             shader.use();
 #include "locals.inl"
+            if (!shadow)
+                scene.set("contactCount", 0);
             for (size_t i = 0; i < std::size(slots); ++i)
                 bind(slots[i], GLuint(previous[i]));
         };
+        if (portraitDepth)
+        {
+            locals();
+            return;
+        }
         if (g.fm.inside() || g.rail.inside() || g.show.inside())
         {
             if (!shadow)
@@ -630,6 +667,7 @@ struct Renderer
             findLamps(g);
             reflectCity(g);
         }
+        actorShadows(g);
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         glViewport(0, 0, w, h);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);

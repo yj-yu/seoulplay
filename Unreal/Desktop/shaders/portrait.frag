@@ -65,7 +65,10 @@ void main(){
     vec3 back=night?vec3(.94,.46,.208):sunset?vec3(1.05,.54,.29):vec3(.51,.67,.85);
     vec3 q=(light*vec4(P+.046*n,1.)).xyz*.5+.5;
     float visibility=indoor||any(greaterThan(abs(q.xy-.5),vec2(.498)))?0.:texture(shadow,q-vec3(0,0,.00007));
-    vec3 direct=visibility*lightColor;
+    float shadowKey=castVisibility(0,relative,n);
+    float shadowSun=castVisibility(1,relative,n);
+    vec3 direct=visibility*lightColor*shadowSun;
+    if(contactCount>0)soft=contactKey;
     if (indoor){
         ambientSky=vec3(.215,.26,.33);
         warm=studio==2?vec3(1.14,.78,.54):vec3(1.05,.89,.76);
@@ -73,7 +76,9 @@ void main(){
     // Eye-level bounce from the light pavement. Diffuse skin wraps around
     // the terminator, while the oily layer has its own, narrower highlight.
     float fill=night?.55:sunset?.78:indoor?.92:rain?.82:.754;
+    fill*=.335+.665*shadowKey;
     vec3 skyLight=ambientSky*(.71+.41*n.z)+vec3(.048,.028,.017)*max(0.,-n.z);
+    skyLight*=.916+.084*shadowKey;
     float key=max(0.,dot(n,soft)), daylight=max(0.,dot(n,sun));
     float contour=max(0.,dot(n,kicker));
     vec3 irradiance=skyLight+direct*daylight+warm*fill*key+.46*back*contour;
@@ -95,8 +100,8 @@ void main(){
         float old=step(1.5,ageMap);
         vec3 chart=mix(vec3(.74,.45,.32),vec3(.64,.38,.26),detail.z);
         chart=mix(chart,mix(vec3(.67,.36,.22),vec3(.56,.248,.12),detail.z),old);
-        base=base*tone/chart*vec3(.76,.798,.86);
-        base*=mix(vec3(1.),vec3(1.10,.81,.82),cheek*.83);
+        base=base*tone/chart*vec3(.696,.772,.86);
+        base*=mix(vec3(1.),vec3(1.089,.79,.844),cheek*.73);
         base*=mix(vec3(1.),vec3(.98,.61,.66),mouth*(1.-.56*detail.z));
         // Pigmentation is fixed to the head, including in the dressing room.
         float freckles=noise(L.yz*483.+L.x*339.+identity);
@@ -107,6 +112,16 @@ void main(){
         float stubble=beard*max(chin,moustache)*(.17+.29*pore);
         base*=1.+pore*.095-.30*dots-stubble;
         base*=mix(vec3(1.),vec3(.79,.56,.47),.24*ageMap*dots);
+        // The thinnest skin is below the lid and over the temples. Small
+        // variations here matter at conversational distances.
+        float tear=patch2(face-vec2(.031,.027),vec2(.018,.0042))*front;
+        float temple=patch2(face-vec2(.06,.039),vec2(.009,.023))*front;
+        float hollow=patch2(face-vec2(.036,.020),vec2(.023,.008))*front;
+        float fleck=smoothstep(.63,.947,noise(L.yz*1156.+identity+L.x*413.));
+        base*=mix(vec3(1.),vec3(.77,.695,.738),hollow*(.51+.11*ageMap));
+        base*=mix(vec3(1.),vec3(1.074,1.09,1.12),tear*.81);
+        base*=mix(vec3(1.),vec3(.82,.95,1.),temple*.36);
+        base*=mix(vec3(1.),vec3(.63,.52,.43),fleck*fine*(.33*cheek+.17*front));
         float occlusion=ambient*(1.-.24*socket)*(1.-.29*under)*(1.-.18*fringe);
         float ear=smoothstep(.058,.075,face.x)*(1.-smoothstep(.043,.078,abs(L.x)));
         float knuckle=patch2(face-vec2(.018,.055),vec2(.027,.008))*front;
@@ -116,13 +131,13 @@ void main(){
         vec3 diffuse=skyLight+warm*fill*skinWrap(dot(nd,soft))+direct*skinWrap(dot(nd,sun));
         diffuse+=back*.50*skinWrap(dot(nd,kicker));
         diffuse+=vec3(.16,.043,.012)*ear*(.6+.4*max(.0,-dot(nd,sun)));
-        float oil=.5*bridge+.33*knuckle+.69*mouth;
+        float oil=.54*bridge+.37*knuckle+.77*mouth+.46*tear;
         float rough=clamp(.443+.105*pore-.11*oil+.051*(1.-fine)-.048*float(rain),.29,.6);
         vec3 shine=warm*fill*gloss(nn,v,soft,rough)+direct*gloss(nn,v,sun,rough);
         shine+=back*gloss(nn,v,kicker,rough+.055);
         vec3 broad=warm*fill*gloss(n,v,soft,.65)+direct*gloss(n,v,sun,.64);
         vec3 fuzz=back*pow(edge,1.3)*(.071+.06*contour)*(.33+.67*max(n.z,0.));
-        vec3 lipid=shine*(.43+.26*oil+.19*float(rain))+.66*broad;
+        vec3 lipid=shine*(.56+.33*oil+.19*float(rain))+.69*broad;
         color=base*diffuse*occlusion+(lipid+fuzz)*(occlusion*occlusion);
     }else if(kind==EYE){
         // The iris lives behind the cornea. Use a convex optical surface
@@ -143,12 +158,20 @@ void main(){
         vec3 sclera=base*vec3(.866,.81,.798)*(.38+.62*ambient);
         base=mix(sclera,pigment,iris);
         vec3 windowDir=normalize(.78*view+.54*side+vec3(0.,0.,.46));
-        float spec=pow(max(0.,dot(cornea,normalize(v+windowDir))),465.);
+        float spec=pow(max(0.,dot(cornea,normalize(v+windowDir))),327.);
+        // A second catchlight from the long shop awning. It stays on the
+        // optical surface while the iris turns underneath it.
+        vec2 optical=p-vec2(.026,-.013);
+        float pane=patch2(optical,vec2(.015,.0067))*iris;
+        float dew=patch2(p+vec2(.026,-.004),vec2(.006,.0091))*iris;
+        float caustic=ring*smoothstep(-.03,.064,p.y);
+        base+=caustic*vec3(.069,.044,.018)*(.43+.75*ray);
         float secondary=pow(max(0.,dot(cornea,normalize(v+view-.39*side+vec3(0.,0.,.16)))),1090.);
         float window=smoothstep(.04,.26,reflected.z)*(1.-smoothstep(.55,.78,reflected.z));
         float rim=pow(1.-clamp(dot(n,v),.0,1.),4.);
         vec3 lit=base*(.51+.68*irradiance)*lid;
-        color=lit+vec3(.049,.066,.097)*window+warm*(1.62*spec+.57*secondary)+rim*.045;
+        color=lit+vec3(.043,.061,.078)*window+warm*(.56+.44*shadowKey)*(1.13*spec+.31*secondary);
+        color+=vec3(.54,.79,.93)*(.66*pane+.36*dew)+rim*.045;
     }else if(kind==HAIR||kind==BROW||kind==LASH){
         float ao=ambient*(.6+.4*smoothstep(-.089,.14,L.z));
         float luminance=swatch.r;
@@ -170,14 +193,15 @@ void main(){
             spec+=back*pow(contour,2.)*(.045+.053*lobe)*(.39+luminance);
             vec3 bounce=skyLight+direct*max(0.,dot(nh,sun))+warm*fill*max(0.,dot(nh,soft));
             float silk=pow(1.-clamp(dot(v,nh),0.,1.),3.);
-            color=ao*(base*(bounce*.79+.15)+spec*(.30+.70*key)+.06*silk*smoothstep(.015,.16,L.z));
+            color=ao*(base*(bounce*.79+.15)+spec*(.30+.70*key*shadowKey)+.06*silk*smoothstep(.015,.16,L.z));
             if(U.y>.963&&U.x<.52){
                 // Thin, partly covered locks transmit more light than the base mass.
                 float transmission=.067*(1.-alpha)+.059*contour;
                 color+=transmission*back*(.48+.35*fine)*luminance;
             }
         }else{
-            base=kind==LASH?vec3(.055,.031,.025):mix(dye,vec3(.034,.019,.014),.79);
+            base=kind==LASH?vec3(.047,.026,.019):mix(dye,vec3(.048,.029,.022),.79);
+            if(kind==LASH)base+=detail.z*vec3(.058,.034,.022);
             color=mix(tone*.57,base,pow(alpha,kind==BROW?.88:.55))*(.25+.75*irradiance)*ambient;
         }
     }else{

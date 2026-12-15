@@ -284,3 +284,52 @@ def groom_cards(points, cut, seed):
         comb.hairline(points)
     comb.halo(points)
     return comb.mesh()
+
+
+def eyebrows(index):
+    """Comb two independent brows, changing the growth direction at the arch."""
+    from PIL import ImageDraw
+    from scipy.ndimage import gaussian_filter
+
+    rng = np.random.default_rng(804 + 7 * index)
+    rand = rng.uniform
+    width = 1504
+    # Height of arch, length of tail, maximum width, direction and density.
+    arch, drop, thick, turn, dense = [
+        (0.038, 0.046, 0.055, 0.62, 570),
+        (0.027, 0.046, 0.088, 0.51, 842),
+        (0.020, 0.026, 0.058, 0.48, 628),
+        (0.052, 0.046, 0.073, 0.66, 731),
+    ][index]
+    canvas = Image.new("L", (width, width))
+    draw = ImageDraw.Draw(canvas)
+    for side, y in enumerate([0.36, 0.66]):
+        peak = turn + rand(-0.025, 0.025)
+
+        def stroke(t, offset, peak=peak, side=side, y=y):
+            # Cubic bends soften the tail and leave the inner brow wispy.
+            x = 0.061 + 0.88 * t
+            ht = arch * np.sin(np.pi * (t * 0.50 / peak) ** 0.935)
+            ht -= drop * max(0.0, (t - peak) / (1.0 - peak)) ** 1.7
+            ht *= 0.87 if side == 1 else 1.0
+            taper = (1.0 - np.clip(t, 0, 1) ** 1.65) ** 0.75
+            return (x if not side else 1.0 - x) * width, (y - ht + offset * thick * taper) * width
+
+        for _ in range(dense):
+            at = rand(0.0, 0.935)
+            strand = rand(0.041, 0.186) * min(1.0, (1.0 - at) * 5.0)
+            row = np.clip(0.21 * rng.normal(), -0.55, 0.55)
+            slope = rand(-0.22, 0.03) - 0.37 * np.exp(-8.0 * at) - 0.37 * row
+            shade = int(rand(89, 226))
+            prev = stroke(at, row)
+            for j in range(1, 7):
+                t = j / 6.0
+                pos = stroke(min(1.0, at + t * strand), row + t * slope - 0.105 * np.sin(t * np.pi))
+                draw.line([prev, pos], shade, width=3 if j < 4 else (2 if j < 6 else 1))
+                prev = pos
+    alpha = np.asarray(canvas, float)
+    density = gaussian_filter(alpha, 5.0)
+    coverage = np.minimum(250.0, 0.84 * alpha + 0.61 * density)
+    alpha = Image.fromarray(coverage.astype("u1"))
+    value = Image.fromarray((74.0 + density * 0.41).astype("u1"))
+    return Image.merge("RGBA", (value, value, value, alpha))

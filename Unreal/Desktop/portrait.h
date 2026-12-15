@@ -98,12 +98,17 @@ struct Portraits
             program.set("ageMap", double(actor.look.skin % 3));
             program.set("tone", self ? tone : linear(actor.look.complexion));
             program.set("dye", self ? dye : linear(actor.look.pigment));
-            program.set("action", V{e.weight[0], e.weight[1], e.weight[2]});
-            program.set("detail", V{e.weight[3], e.weight[4], actor.look.skin >= 3 ? 1. : 0.});
             Uniform2f(program.loc("gaze"), e.gazeX, e.gazeY);
         }
-        submit(mesh.face, actor, 0, high && !shadow);
-        submit(mesh.hair, actor, actor.look.cut + 1, high && !shadow);
+        auto& active = shadow ? current : program;
+        active.set("action", V{e.weight[0], e.weight[1], e.weight[2]});
+        active.set("detail", V{e.weight[3], e.weight[4], actor.look.skin >= 3 ? 1. : 0.});
+        if (shadow)
+            active.set("posed", 1);
+        submit(mesh.face, actor, 0, high);
+        if (shadow)
+            active.set("posed", 0);
+        submit(mesh.hair, actor, actor.look.cut + 1, high);
         if (shadow)
         {
             current.set("trees", 10);

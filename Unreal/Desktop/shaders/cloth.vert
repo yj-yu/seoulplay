@@ -34,5 +34,5 @@ void main(){
         rest.x-=curl*t*U.y*.019;
     }
     relative=mat3(m)*rest+(m[3].xyz-eye);
-    gl_Position=casting==1?light*m*vec4(rest,1.):vp*vec4(relative,1.);
+    gl_Position=casting==1?light*m*vec4(rest,1.):(casting==2?light:vp)*vec4(relative,1.);
 }

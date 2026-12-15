@@ -16,6 +16,7 @@ void main(){
     if(dot(n,v)<0.)n=-n;
     vec3 q=(light*vec4(P+.12*n,1.)).xyz*.5+.5;
     float lit=any(greaterThan(abs(q.xy-.5),vec2(.499)))?.65:texture(shadow,q-vec3(0,0,.00007));
+    if(contactCount>1)lit*=castVisibility(1,P-eye,n);
     vec3 r=reflect(-v,n),env=sky(r);
     vec4 reflection=textureLod(environment,r,code==5?.6:code==1?1.1:2.6);
     env=env*(1.-clamp(reflection.a,0.,1.))+reflection.rgb;
@@ -172,6 +173,11 @@ void main(){
     if(code==18){
         float rim=pow(1.-abs(dot(v,n)),3.);
         color+=base*.16+vec3(.14,.12,.082)*rim;
+    }
+    if(contactCount>0){
+        float hit=castVisibility(0,P-eye,n);
+        color*=.63+.37*hit;
+        color+=base*hit*(.16*max(0.,dot(contactKey,n)));
     }
     float spec=pow(max(.0,dot(r,sun)),370.);
     float gloss=code==5?.81:code==1?.48:code==6?.56:code>=8?.005:.018;

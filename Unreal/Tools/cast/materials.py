@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from strands import fibres
+from strands import eyebrows, fibres
 
 ROOT = Path(__file__).resolve().parents[2]
 SIZE = 4096
@@ -25,7 +25,6 @@ ALTERNATE = {
     5: ("toigo_inverted_bob_with_bangs", "BlackHair.png"),
     6: ("rehmanpolanski_hair_bun_brown", "Hair_bun_brown.png"),
 }
-BROWS = ["001", "002", "005", "008"]
 # Face UV island in the hm08 atlas. Leave the tongue, eye sockets and neck
 # on their own surfaces, with a constant tint and geometry-based occlusion.
 FACE = (1308, 368, 2040, 1748)
@@ -79,32 +78,18 @@ def bake_materials(archive):
             face.putalpha(255)
             tex.paste(face, (CELL[0] * i + 2, CELL[1] * j + 6))
 
-    def tile(mat, name, dx=0, dy=0):
+    def tile(mat, src, dx=0, dy=0):
         x, y, width = RECT[mat]
-        src = load(name)
-        if mat == BROW:
-            # Different original UV layouts. Align each pair by the centre
-            # of mass of its strands so all four share one wrap mesh.
-            pair = Image.new("RGBA", src.size)
-            alpha = np.asarray(src.getchannel("A"), float)
-            lines = np.flatnonzero((alpha > 64).any(axis=1))
-            i = np.argmax(np.diff(lines))
-            split = (lines[i] + lines[i + 1]) // 2
-            for lo, hi, mid in [(0, split, 0.36), (split, 512, 0.66)]:
-                center = np.average(np.arange(lo, hi), weights=alpha[lo:hi].sum(1))
-                move = round(mid * 512 - center)
-                pair.alpha_composite(src.crop((0, lo, 512, hi)), (0, lo + move))
-            src = pair
         tex.paste(
             src.resize((width - 8, width - 8), Image.Resampling.LANCZOS),
             (x + 4 + dx * width, y + 4 + dy * width),
         )
 
-    tile(EYE, "eyes/materials/brown_eye.png")
-    tile(ENAMEL, "teeth/teeth_base/teeth.png")
-    tile(LASH, "eyelashes/eyelashes01/eyelashes01.png")
-    for i, name in enumerate(BROWS):
-        tile(BROW, f"eyebrows/eyebrow{name}/eyebrow{name}.png", i % 2, i // 2)
+    tile(EYE, load("eyes/materials/brown_eye.png"))
+    tile(ENAMEL, load("teeth/teeth_base/teeth.png"))
+    tile(LASH, load("eyelashes/eyelashes01/eyelashes01.png"))
+    for i in range(4):
+        tile(BROW, eyebrows(i), i % 2, i // 2)
 
     # Normalize pigment independently of the cut. Keep the fibre density and
     # highlights as a scalar, allowing the player to re-dye all eight grooms.

@@ -24,7 +24,7 @@ void main(){
     if(kind==2 && (hiddenHands & (handSide<0.?1:2))!=0)discard;
     if(kind==0 && (hiddenHands & 4)!=0 && forearm>.60 && rest.z<1.044)discard;
     if(kind==8 && (hiddenHands & 4)==0)discard;
-    if(casting==1){frag=vec4(1.);return;}
+    if(casting!=0){frag=vec4(1.);return;}
     vec3 pos=relative+eye;
     vec3 v=normalize(-relative);
     vec3 n=normalize(N);
@@ -102,6 +102,11 @@ void main(){
     vec3 soft=normalize(v+(inside?vec3(.69,.45,.64):vec3(.56,-.31,.63)));
     vec3 key=late?vec3(.41,.36,.32):gold?vec3(.69,.46,.35):vec3(.63,.587,.56);
     if(inside)key=studio==2?vec3(.91,.62,.43):vec3(.77,.65,.56);
+    if(contactCount>0)soft=contactKey;
+    float shadowKey=castVisibility(0,relative,n);
+    key*=.27+.73*shadowKey;
+    skyLight*=.86+.14*shadowKey;
+    lit*=castVisibility(1,relative,n);
     float diffuse=max(0.,dot(n,soft));
     float sheen=pow(1.-clamp(abs(dot(n,v)),0.,1.),3.);
     float grazing=pow(max(0.,dot(n,normalize(v+soft))),mix(93.,15.,rough));

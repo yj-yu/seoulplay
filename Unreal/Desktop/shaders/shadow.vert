@@ -1,5 +1,20 @@
 #version 330
-layout(location=1)in vec2 uv;out vec2 U;
 layout(location=0)in vec3 pos;
+layout(location=1)in vec2 uv;
+layout(location=4)in vec3 blink;
+layout(location=5)in vec3 jaw;
+layout(location=6)in vec3 smile;
+layout(location=7)in vec3 roundLips;
+layout(location=8)in vec3 brows;
+out vec2 U;
 uniform mat4 light,model;
-void main(){U=uv;gl_Position=light*model*vec4(pos,1.);}
+uniform int posed;
+uniform vec3 origin,action,detail;
+void main(){
+    U=uv;
+    vec3 p=pos;
+    if(posed!=0){
+        p+=(blink*action.x+jaw*action.y+smile*action.z+roundLips*detail.x+brows*detail.y)/6400.;
+    }
+    gl_Position=light*vec4(mat3(model)*p+(model[3].xyz-origin),1.);
+}

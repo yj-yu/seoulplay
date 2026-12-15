@@ -66,3 +66,50 @@ vec3 sky(vec3 d){
  float veil=(1.-cloud*.78)*(night?.15:wet?.08:dusk?1.47:.83);
  return base+tint*veil*(.48*pow(mu,7.)+.9*pow(mu,45.)+4.*pow(mu,630.)+26.*smoothstep(.99989,.99996,mu));
 }
+
+// Local soft shadows across a face or a fold. The wide city map still
+// decides whether a facade blocks the sun. One texel here spans 1-4 mm.
+// Do the division by eight only at the depth comparison (a 4 m half span).
+uniform vec3 contactKey;
+uniform mat4 contactLight[2];
+uniform sampler2D contactMap;
+uniform float contactRadius;
+uniform int contactCount;
+
+float castVisibility(int layer,vec3 relativePos,vec3 n){
+    if(layer>=contactCount)return 1.;
+    float texels=float(textureSize(contactMap,0).y);
+    float mm=2.*contactRadius/texels;
+    vec3 l=layer==0?contactKey:sun;
+    float side=1.-abs(dot(n,l));
+    vec3 biased=relativePos+n*(mm*(.71+.48*side)+.00041);
+    vec3 q=(contactLight[layer]*vec4(biased,1.)).xyz*.5+.5;
+    float bounds=max(max(abs(q.x-.5),abs(q.y-.5)),abs(q.z-.5));
+    if(bounds>.478)return 1.;
+    vec2 coord=vec2((q.x+float(layer))*.5,q.y);
+    vec2 scale=vec2(.5,1.)/texels;
+    // Average separation from the occluder controls penumbra width.
+    float sum=0.,weight=.01;
+    for(int i=0;i<7;i++){
+        float a=2.399963*float(i);
+        vec2 xy=vec2(cos(a),sin(a))*sqrt(float(i))*(layer==0?1.57:.84);
+        float delta=8.*(q.z-textureLod(contactMap,coord+scale*xy,0.).x);
+        float hit=smoothstep(.0,mm*1.4,delta);
+        sum+=hit*clamp(delta,.0,.15);
+        weight+=hit;
+    }
+    if(weight<.011)return 1.;
+    float penumbra=layer==0?.18:.057;
+    float radius=clamp(.98+penumbra*(sum/weight)/mm,1.,layer==0?9.:5.);
+    float filtered=0.;
+    for(int j=0;j<18;j++){
+        float t=(float(j)+.5)/18.;
+        float a=2.399963*float(j);
+        float r=radius*sqrt(t);
+        vec2 xy=vec2(cos(a),sin(a))*r;
+        float delta=8.*(q.z-textureLod(contactMap,coord+scale*xy,0.).x);
+        float bias=mm*(.38+r*side*.83);
+        filtered+=smoothstep(bias,bias+.00094+mm*1.5,delta);
+    }
+    return 1.-filtered*(1.-smoothstep(.36,.478,bounds))/18.;
+}

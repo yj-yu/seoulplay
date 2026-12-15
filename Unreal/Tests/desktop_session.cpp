@@ -3,6 +3,7 @@
 #include "../Desktop/main.cpp"
 #undef main
 #include <cassert>
+#include <tuple>
 int main(int argc, char** argv)
 {
     assert(argc == 2);
@@ -674,6 +675,23 @@ int main(int argc, char** argv)
                 // A constant UV on a narrow seam must not poison a whole
                 // block of pixels when the defocused mip chain is made.
                 auto& r = app.renderer;
+                auto& local = r.subjectLight;
+                assert(local.frame && local.tile && local.count == (g.weather < 2 ? 2 : 1));
+                BindFramebuffer(GL_FRAMEBUFFER, local.frame);
+                std::vector<float> depthMap(size_t(local.tile) * local.tile);
+                for (int layer = 0; layer < local.count; ++layer)
+                {
+                    glReadPixels(layer * local.tile, 0, local.tile, local.tile, GL_DEPTH_COMPONENT,
+                                 GL_FLOAT, depthMap.data());
+                    assert(glGetError() == GL_NO_ERROR);
+                    size_t filled = 0;
+                    for (auto d : depthMap)
+                    {
+                        assert(d >= 0 && d <= 1);
+                        filled += d < 1;
+                    }
+                    assert(filled > depthMap.size() / 100 && filled < depthMap.size());
+                }
                 for (auto [target, width, height] :
                      {std::tuple{r.frame, r.w, r.h}, std::tuple{r.lensFrame, r.farWidth, r.farHeight}})
                 {

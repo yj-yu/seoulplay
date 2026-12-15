@@ -148,7 +148,7 @@ for (int index = radio        ? -3
     }
     else if (self)
     {
-        if (s.driving || (!posing && !shadow &&
+        if (s.driving || (!posing && (!shadow || portraitDepth) &&
                           (g.home.open() || g.shelter.open() || g.visits.open() || g.studioConversation() ||
                            g.request.phase == Request::Offer || g.relay.modal() ||
                            (g.lens.open() || (!fitting && !g.flying && g.view == 2)))))
@@ -248,6 +248,8 @@ for (int index = radio        ? -3
     const auto& r = index < 0 ? fixed : commuter ? g.crossing[index - residents] : g.street.people[index];
     if (index >= 0 && local >= DistrictStart && !train && !gallery && !radio && g.walkingFree() &&
         Hotteok::contains(local, r.point))
+        continue;
+    if (portraitDepth && !subjectLight.includes(at(r.point, r.h + 1.)))
         continue;
     V offset = at(r.point, r.h) - g.camera.eye;
     double dist = std::sqrt(offset.dot(offset));
@@ -480,9 +482,10 @@ for (int index = radio        ? -3
             double depth = std::max(.06, toEye.dot(local(0)));
             double horizontal = std::atan2(toEye.dot(local(1)), depth);
             double vertical = std::atan2(toEye.dot(local(2)), depth);
-            mood.attend(.84 * horizontal, vertical + .007);
+            mood.attend(.57 * horizontal, vertical + .007);
         }
-        cast.draw(shader, head, person, mood, dist < 5.5 || closeUp || closeClient || pose || fitting,
+        cast.draw(shader, head, person, mood, (!shadow || portraitDepth) &&
+                  (dist < 5.5 || closeUp || closeClient || pose || fitting),
                   shadow, self, pigment(Mirror::Skin), pigment(Mirror::Hair));
         if (self && look[Mirror::Accessory])
         {
@@ -630,7 +633,8 @@ for (int index = radio        ? -3
             gear = carrying || outfit == Workshop::Quilt ? Kit::Sling
                  : outfit == Workshop::Guide ? Kit::Guide : Kit::Pack;
         clothes.draw(shader, style, poseMatrices, jacket, tone, weave, hiddenHands,
-                     !shadow && (dist<5.5 || closeUp || closeClient || subject || fitting), gear, grip[0], grip[1]);
+                     (!shadow || portraitDepth) && (dist < 5.5 || closeUp || closeClient || subject || fitting),
+                     gear, grip[0], grip[1]);
     }
     if (self && !shadow)
         scene.set("avatar", 0);
