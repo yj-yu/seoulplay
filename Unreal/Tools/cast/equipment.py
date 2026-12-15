@@ -37,6 +37,8 @@ NAMES = (
     "BotArmR",
     "BotHandR",
     "Canopy",
+    "MarketBag",
+    "Case",
 )
 
 

@@ -31,6 +31,8 @@ enum class Prop : unsigned
     BotArmR,
     BotHandR,
     Canopy,
+    MarketBag,
+    Case,
     None
 };
 
@@ -38,19 +40,29 @@ constexpr Prop headgear(unsigned key)
 {
     switch (key)
     {
+    case 52:
+    case 59:
+    case 71:
     case 9:
     case 30:
     case Client + 2:
         return Prop::Specs;
+    case 54:
+    case 62:
     case 13:
     case 16:
     case 32:
     case Client:
         return Prop::Round;
+    case 53:
+    case 64:
     case 11:
     case 23:
     case Shelter + 1:
         return Prop::Lens;
+    case 50:
+    case 57:
+    case 70:
     case 19:
     case 28:
     case Client + 3:

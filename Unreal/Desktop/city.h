@@ -22,6 +22,7 @@
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "boulevard.h"
+#include "FootTraffic.h"
 #include "airwave.h"
 #include "hotteok.h"
 #include "appeal.h"
@@ -176,6 +177,7 @@ struct Game
     double fovKick = 0, lean = 0;
     Flow flow;
     Sidewalk street;
+    SeoulCast::FootTraffic footTraffic;
     std::vector<Sidewalk::Resident> crossing;
     Request request;
     Relay relay;
@@ -1260,18 +1262,20 @@ struct Game
                 }
         }
         crossingCrowd(crossing, flow, city.world, sim.player());
-        if (!sampling)
-            return;
-        for (const auto& spot : Encounters::spots)
+        if (sampling)
         {
-            if ((spot.resident - sim.player()).length() > 145)
-                continue;
-            std::erase_if(street.people, [&](const auto& actor) {
-                auto delta = spot.resident - actor.start;
-                double along = std::clamp(Flow::dot(delta, actor.axis), 0., double(actor.steps));
-                return (delta - actor.axis * along).length() < 2.6;
-            });
+            for (const auto& spot : Encounters::spots)
+            {
+                if ((spot.resident - sim.player()).length() > 145)
+                    continue;
+                std::erase_if(street.people, [&](const auto& actor) {
+                    auto delta = spot.resident - actor.start;
+                    double along = std::clamp(Flow::dot(delta, actor.axis), 0., double(actor.steps));
+                    return (delta - actor.axis * along).length() < 2.6;
+                });
+            }
         }
+        footTraffic.tick(street, city.world, sim, dt, sampling);
     }
     void onFoot()
     {
@@ -1381,6 +1385,7 @@ struct Game
             throw std::runtime_error("Rival unavailable");
         ghost.start(save.parent_path(), race);
         street = {};
+        footTraffic = {};
         updateStreet(0);
         look = sim.yaw;
         if (!race.active)

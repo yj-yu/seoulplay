@@ -10,10 +10,45 @@ struct Motion
     struct Leg
     {
         double hip{}, knee{}, boot{}, swing{}, clearance{};
-        double reach{}, ankle{}, pitch{};
+        double reach{}, ankle{}, pitch{}, ground{}, bank{}, grade{};
     };
     Leg leg[2];
     double height{}, lean{}, twist{}, headPitch{}, breath{}, move{}, running{};
+
+    // Per-person upper body accents are additive. They never change the
+    // contact solver, stride length or timing of the existing footstep events.
+    double armBias[2]{}, bendBias[2]{}, spread[2]{};
+    void commute(unsigned seed, double clock, double stride, bool tote)
+    {
+        double phase = (seed % 81) * .53;
+        double tempo = .81 + (seed % 13) * .033;
+        double breathShift = std::sin(clock * tempo + phase);
+        double carry = std::sin(stride - .48);
+        double weight = (1. - move) * breathShift;
+        double frame = ((seed >> 8) % 13) / 12.;
+        lean += -.059 * frame + .019 * weight;
+        twist += .061 * weight + (.43 - frame) * .034;
+        headPitch += .014 + .028 * breathShift - .043 * frame;
+        for (int i = 0; i < 2; ++i)
+        {
+            double side = i ? 1. : -1.;
+            double curve = std::sin(.88 * clock + phase + .51 * i);
+            double range = .21 * ((seed >> (i * 4)) % 8) / 7. - .06;
+            armBias[i] = range * leg[i].swing + side * weight * .06 - curve * .047;
+            bendBias[i] = .055 + .078 * curve + .145 * frame;
+            spread[i] = side * (.043 + .026 * frame + .018 * weight);
+        }
+        if (tote)
+        {
+            // Left arm abducts to clear the leg and the bag follows the
+            // shoulder with a smaller, delayed swing. Lead with the free arm.
+            armBias[0] += -.056 - shoulder(0) - .15 * move * carry + .019 * weight;
+            bendBias[0] += .141 - elbow(0) - .023 * std::sin(stride - .91) * move;
+            spread[0] = -.193 + .012 * std::sin(stride) * move;
+            twist *= .67;
+            lean += .012;
+        }
+    }
 
     static double ease(double x)
     {
@@ -44,6 +79,31 @@ struct Motion
         l.hip = aim + u - std::atan2(.012, .432);
         l.knee = aim - v - std::atan2(-.019, .415) - l.hip;
         l.boot = l.pitch - l.hip - l.knee;
+    }
+
+    struct SolePlane
+    {
+        double floor{}, forward{}, across{};
+    };
+    using Support = std::array<SolePlane, 2>;
+    void plant(const Support& surfaces)
+    {
+        // Offset each ankle in its own support plane. Solve both knees
+        // once more, retaining the same along-track point for a planted foot.
+        height += .5 * (surfaces[0].floor + surfaces[1].floor);
+        for (int i = 0; i < 2; ++i)
+        {
+            const auto& surface = surfaces[i];
+            Leg& l = leg[i];
+            l.ground = surface.floor;
+            l.grade = std::atan(surface.forward);
+            l.bank = std::atan(surface.across);
+            l.pitch += l.grade;
+            l.ankle += l.ground + (l.ankle - l.clearance) * (1. / (std::cos(l.grade) * std::cos(l.bank)) - 1.);
+            height = std::min(height, l.ankle + std::sqrt(.8465 * .8465 - l.reach * l.reach) - .946);
+        }
+        for (auto& l : leg)
+            solve(l, .946 + height);
     }
 
     static Motion sample(double stride, double amount, double speed, double radiansPerMetre, double scale,
@@ -118,15 +178,29 @@ struct Motion
         m.headPitch = .024 * std::sin(clock * 2.03) - m.lean * .76;
         return m;
     }
-    double shoulder(int side) const { return -.124 - .275 * running - (.31 + .34 * running) * leg[side].swing; }
-    double elbow(int side) const { return .215 + .227 * move + running * (.72 - .146 * leg[side].swing); }
+    double shoulder(int side) const
+    {
+        return -.124 - .275 * running - (.31 + .34 * running) * leg[side].swing + armBias[side];
+    }
+    double elbow(int side) const
+    {
+        return .215 + .227 * move + running * (.72 - .146 * leg[side].swing) + bendBias[side];
+    }
 };
 
-inline Transform turn(Point pivot, double pitch, double yaw = 0.)
+inline Transform turn(Point pivot, double pitch, double yaw = 0., double roll = 0.)
 {
     float c = float(std::cos(yaw)), s = float(std::sin(yaw)), u = float(std::cos(pitch)),
           v = float(std::sin(pitch));
     Transform t{{c * u, s * u, v}, {-s, c, 0}, {-c * v, -s * v, u}, pivot};
+    if (roll)
+    {
+        float a = float(std::cos(roll)), b = float(std::sin(roll));
+        Point y = t.axisY, z = t.axisZ;
+        t.axisY = y * a;
+        t.axisY += z * b;
+        t.axisZ = z * a - y * b;
+    }
     t.offset = pivot - t.dir(pivot);
     return t;
 }
@@ -157,6 +231,22 @@ inline Transform grip()
 }
 } // namespace Rainwear
 
+namespace Market
+{
+constexpr bool carrying(unsigned key)
+{
+    return key == 51 || key == 58 || key == 61 || key == 67 || key == 71;
+}
+constexpr bool paper(unsigned key) { return key == 61 || key == 67; }
+// Handle between the curled fingers and thumb, in left forearm coordinates.
+inline Transform grip(bool slim)
+{
+    auto t = turn({}, -.056, .072, .193);
+    t.offset = {-.003f, slim ? .033f : .025f, slim ? -.336f : -.332f};
+    return t;
+}
+} // namespace Market
+
 inline Palette pose(const Motion& motion, bool umbrella = false)
 {
     Palette out;
@@ -168,9 +258,10 @@ inline Palette pose(const Motion& motion, bool umbrella = false)
         int j = 2 + 5 * i;
         out[j] = compose(out[0], turn(pivots[j], l.hip));
         out[j + 1] = compose(out[j], turn(pivots[j + 1], l.knee));
-        out[j + 2] = compose(out[j + 1], turn(pivots[j + 2], l.boot));
+        out[j + 2] = compose(out[j + 1], turn(pivots[j + 2], l.boot, 0., l.bank));
         bool hold = umbrella && i == 1;
-        out[j + 3] = compose(out[1], turn(pivots[j + 3], hold ? Rainwear::Shoulder : motion.shoulder(i)));
+        out[j + 3] = compose(out[1], turn(pivots[j + 3], hold ? Rainwear::Shoulder : motion.shoulder(i),
+                                          0., hold ? 0. : motion.spread[i]));
         out[j + 4] = compose(out[j + 3], turn(pivots[j + 4], hold ? Rainwear::Elbow : motion.elbow(i)));
     }
     return out;

@@ -2625,6 +2625,43 @@ struct Session
             g.courier();
         if (mode == "walk")
             g.sim.interact();
+        if (mode == "commute" || mode == "market" || mode == "case")
+        {
+            // Inspect a real walking route with the unmodified first-person
+            // lens. Only the camera is positioned. Never move an NPC for QA.
+            double best = 1.e9;
+            for (const auto& pass : g.footTraffic.paths)
+            {
+                using namespace SeoulCast;
+                bool vendor = Market::carrying(pass.person);
+                if (mode != "commute" && (!vendor || (mode == "case") != Market::paper(pass.person)))
+                    continue;
+                const auto& r = pass.walker;
+                double rank = (r.point - g.sim.car).length() + (r.gait < .5 ? 49. : 0.);
+                if (rank >= best)
+                    continue;
+                double angle = r.yaw - (mode == "commute" ? .43 : .87);
+                auto ahead = forward(angle);
+                double dist = mode == "commute" ? 4.62 : 3.05;
+                auto eye = r.point + ahead * dist;
+                bool clear = true;
+                for (double t = .1; t <= dist; t += .27)
+                    clear &= g.city.world.clear(r.point + ahead * t, .23, true);
+                if (!clear || std::abs(g.city.world.elevation(eye) - r.h) > .56)
+                    continue;
+                best = rank;
+                g.sim.driving = false;
+                g.sim.walker = eye;
+                g.sim.walkerZ = g.sim.map.height(eye);
+                g.hold = 99;
+                g.look = angle + 3.14159265;
+                g.pitch = mode == "commute" ? .264 : .36;
+                g.view = 2;
+                g.hide = true;
+            }
+            if (best == 1.e9)
+                throw std::runtime_error("No matching pedestrian in view");
+        }
         if (mode == "street" || mode == "talk" || mode == "robot" || mode == "tech")
         {
             // Reproducible on-foot close-up by the nearest occupied pavement.
@@ -2723,7 +2760,8 @@ struct Session
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
                 bool stationary = every == 1 || mode == "wave" || mode == "welcome" || mode == "orbit" ||
-                                  mode == "street" || mode == "crossing" || mode == "avenue" ||
+                                  mode == "street" || mode == "commute" || mode == "market" || mode == "case" ||
+                                  mode == "crossing" || mode == "avenue" ||
                                   mode == "garden" || mode == "gallery" || mode == "notice";
                 g.tick({stationary ? 0. : gas, turn, g.look, mode == "boost",
                         mode == "slide" && frame >= 52 && frame < 71},

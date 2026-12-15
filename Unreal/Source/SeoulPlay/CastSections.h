@@ -130,7 +130,7 @@ inline Point orthogonal(Point n, Point x)
 struct Panel
 {
     unsigned cut{};
-    bool holding{};
+    bool holding{}, carrying{};
     std::vector<Node> vertices;
     std::vector<int32_t> faces;
     void tangents()
@@ -163,7 +163,7 @@ struct Panel
                 if (c.type == 2)
                 {
                     const float t = std::clamp((v.u * 4.14f - 1.f) / 3.f, 0.f, 1.f);
-                    const float grip = holding && v.p.y > 0.f ? 1.f : curl;
+                    const float grip = (v.p.y > 0.f ? holding : carrying) ? 1.f : curl;
                     position.y -= (v.p.y < 0 ? -1.f : 1.f) * grip * t * (.037f - .032f * v.v);
                     position.z += grip * t * t * (.051f - .060f * v.v);
                     position.x -= grip * t * v.v * .019f;
@@ -404,7 +404,9 @@ struct Mesh
         if (item == Prop::None)
             return;
         auto& part = props.items[unsigned(item)];
-        const Transform mount = item == Prop::Canopy ? Rainwear::grip() : Transform{};
+        const bool hand = item == Prop::MarketBag || item == Prop::Case;
+        const Transform mount = item == Prop::Canopy ? Rainwear::grip()
+                                : hand ? Market::grip(enamel != 0) : Transform{};
         auto pick = [&](uint16_t i) {
             if (part.vertices[i].finish == 22)
                 return Layer::Glass;
@@ -416,7 +418,7 @@ struct Mesh
             const auto& a = part.vertices[i];
             auto pt = [](Packed p) { return Point{float(p.x), float(p.y), float(p.z)}; };
             Point p = pt(a.p) * (1.f / 32000.f), n = pt(a.n).unit();
-            if (item == Prop::Canopy)
+            if (item == Prop::Canopy || hand)
             {
                 p = mount.apply(p);
                 n = mount.dir(n);
@@ -474,6 +476,11 @@ struct Mesh
                 body(lib.clothes.sets[section(look.outfit, look.kit)], look, actor.look, close);
             if (look.kit == Kit::Pack)
                 prop(lib.gear, look.person == 29 ? Prop::HikingPack : Prop::Backpack, 1);
+            if (Market::carrying(look.person))
+            {
+                panels[unsigned(Layer::Solid)].carrying = true;
+                prop(lib.gear, Market::paper(look.person) ? Prop::Case : Prop::MarketBag, 6, look.outfit & 1u);
+            }
             if (look.canopy)
             {
                 panels[unsigned(Layer::Solid)].holding = true;

@@ -265,8 +265,10 @@ struct Signal
         return phase < 13.5 ? 2 : phase < 16.5 ? 1 : 0;
     }
 };
+#include "Pavement.inl"
 struct Tile
 {
+    Pavement paving;
     Key key;
     float east = 0, south = 0;
     std::array<float, 2601> height{};
@@ -804,6 +806,18 @@ struct Surface : AfterRain::Surface
                 if (auto t = find({i, j}))
                     fn(*t, float(p.x - t->east), float(-p.y - t->south));
     }
+    // Visual foot planting only. Stay on the caller's level at bridges.
+    double foothold(Pos p, double floor) const
+    {
+        const auto* t = find(tileOf(p));
+        if (!t)
+            return floor;
+        double terrain = t->sample(float(p.x - t->east), float(-p.y - t->south));
+        double high = std::abs(floor - terrain) < .30 ? terrain : floor;
+        nearby(p, 28., [&](const Tile& tile, float x, float z) { tile.paving.support(x, z, floor, high); });
+        return high;
+    }
+
     struct Floor
     {
         double h = 0;

@@ -26,6 +26,7 @@ constexpr Kit serviceFor(unsigned person)
 {
     switch (person)
     {
+    case 64:
     case 12:
     case 16:
     case Client + 1:
@@ -37,6 +38,10 @@ constexpr Kit serviceFor(unsigned person)
     case 32:
     case Client + 4:
         return Kit::Apron;
+    case 50:
+    case 56:
+    case 59:
+    case 66:
     case 10:
     case 11:
     case 14:
@@ -50,11 +55,30 @@ constexpr Kit serviceFor(unsigned person)
     case Client + 7:
     case Shelter:
         return Kit::Pass;
+    case 49:
+    case 55:
+    case 62:
+    case 68:
+    case 72:
     case 29:
         return Kit::Pack;
+    case 51:
+    case 54:
+    case 60:
+    case 63:
+    case 70:
+        return Kit::Sling;
     default:
         return Kit::None;
     }
+}
+constexpr unsigned streetColor(unsigned seed)
+{
+    // Charcoal coats and stone, denim, olive and rust accents.
+    constexpr unsigned palette[] = {0x393940, 0x273542, 0x444e46, 0xbdada1, 0x557578, 0x394e70,
+                                    0xa77547, 0xb4babb, 0x6a5044, 0x604756, 0x883944, 0x202730,
+                                    0x53647b, 0x28272f, 0x565f5b, 0x666871, 0x905134, 0x353942};
+    return palette[(seed >> 9) % std::size(palette)];
 }
 constexpr unsigned JointCount = 12;
 constexpr std::array<Point, JointCount> pivots = {{{},
@@ -76,7 +100,9 @@ constexpr Point headPivot{.039f, 0, 1.582f};
 constexpr unsigned outfitFor(unsigned person, int equipped = 0)
 {
     constexpr unsigned byKey[] = {0, 3, 6, 1, 2, 4, 5, 7, 4, 2, 1, 2, 3, 5, 0, 7, 1, 2, 5, 1,
-                                  4, 3, 6, 5, 2, 0, 1, 1, 1, 0, 4, 1, 7, 0, 4, 3, 0, 3, 3, 2};
+                                  4, 3, 6, 5, 2, 0, 1, 1, 1, 0, 4, 1, 7, 0, 4, 3, 0, 3, 3, 2,
+                                  0, 7, 3, 6, 4, 5, 2, 1, 4, 5, 6, 1,
+                                  2, 3, 7, 0, 5, 6, 1, 0, 2, 3, 7, 5};
     static_assert(std::size(byKey) == Last - 8);
     if (person < 9 || person > Last)
         return 0;

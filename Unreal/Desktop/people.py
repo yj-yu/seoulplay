@@ -4,6 +4,7 @@ from itertools import pairwise
 from math import cos, hypot, sin, tau
 
 from cats import cats
+from marketbag import build as marketbag
 from keepsakes import build as player_accessories
 from rainwear import build as rainwear
 from relay import build as build_relay
@@ -287,5 +288,6 @@ def residents(file):
     service_robot(data, part)
 
     rainwear(data, part)
+    marketbag(data, part)
     recorder(data, part)
     build_relay(data, part, drum, capsule)

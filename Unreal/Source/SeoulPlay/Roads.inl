@@ -346,8 +346,11 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
     auto band = [&](Mesh& mesh, float lo, float hi, float l, float r, float rise, uint32_t color) {
         if (hi - lo < .002f || r - l < .002f)
             return;
-        mesh.quad(sampleStrip(lo, l, rise), sampleStrip(hi, l, rise), sampleStrip(hi, r, rise),
-                  sampleStrip(lo, r, rise), color, (hi - lo) / 6.f, (r - l) / 6.f);
+        auto p = sampleStrip(lo, l, rise), q = sampleStrip(hi, l, rise);
+        auto u = sampleStrip(hi, r, rise), v = sampleStrip(lo, r, rise);
+        mesh.quad(p, q, u, v, color, (hi - lo) / 6.f, (r - l) / 6.f);
+        if (r - l > .22f && rise > .02f)
+            paving.add(p, q, u, v);
     };
     auto& asphalt = meshes[Asphalt];
     auto& solid = meshes[Solid];
@@ -363,6 +366,8 @@ void street(const Strip& s, Point axis, Point left, Point right, const std::vect
         asphalt.add(sampleStrip(d + .035f, lo), color, u + d / 6, v);
         asphalt.add(sampleStrip(d + .035f, hi), color, u + d / 6, v - width);
         asphalt.add(sampleStrip(-.035f, hi), color, u, v - width);
+        const auto& points = asphalt.vertices;
+        paving.add(points[k].p, points[k+1].p, points[k+2].p, points[k+3].p);
         asphalt.tri(k, k + 1, k + 2);
         asphalt.tri(k, k + 2, k + 3);
     }

@@ -2,7 +2,11 @@
 
 The inputs for a game build are the three binaries in `Content/Seoul/Cast/` and four texture atlases in `Art/Cast/`. Building the game does not download anything. The desktop build unpacks the 4096² colour and normal maps into Desktop/data. Head positions are relative to the neck joint, in metres with X forward, Y right and Z up. See [CastGeometry.h](../../Source/SeoulPlay/CastGeometry.h) for decoding, validation, smooth seams and the CPU reference for animated positions and normals.
 
-The cast has 25 district contacts, seven street contacts, two shelter residents and five player variants. Duri and Maru retain their mechanical rigs. The player can still override the hair and skin colours independently. The visual keys are independent of the save format.
+The cast has 25 district contacts, seven street contacts, two shelter residents, five player variants and 24 commuters (keys 49–72). Duri and Maru retain their mechanical rigs. The player can still override the hair and skin colours independently. The visual keys are independent of the save format.
+
+[FootTraffic.h](../../Source/SeoulPlay/FootTraffic.h) adds visual pedestrian tracks along pavements. They do not create quest participants. [Pavement.inl](../../Source/SeoulPlay/Pavement.inl) indexes the rendered pavement surfaces and [CastFooting.h](../../Source/SeoulPlay/CastFooting.h) fits each sole to the local slope. The equipment bake includes shopping bags and laptop cases from [marketbag.py](../../Desktop/marketbag.py). Rebuild the Desktop vehicle bundle as well after editing the props.
+
+For a street-level inspection, run the desktop executable with `--capture out 24 2 1 1536 marketHQ 3`. The `commute`, `market` and `case` camera modes look for a matching track in the current district.
 
 ## Rebuild the art
 

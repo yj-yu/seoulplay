@@ -24,6 +24,8 @@ class Look:
     fullness: float
     chin: float
     asymmetry: float
+    # Optional weights for the additional CC0 macro target sets.
+    extra: tuple[str, float] | None = None
 
     @property
     def material(self):
@@ -75,13 +77,39 @@ PEOPLE = {
     46: Look("연우", 0.22, 0.21, 2, 0, 1, "oval", -0.09, 0.19, -0.03, 0.06, 0.12, 0, 0.31, -0.13, 0.16, -0.11),
     47: Look("소라", 0.02, 0.12, 1, 1, 5, "oval", -0.20, 0.08, 0.15, -0.08, 0.16, 2, 0.36, 0.025, 0.16, 0.14),
     48: Look("재호", 0.97, 0.42, 2, 3, 3, "square", 0.17, 0.12, -0.09, 0.18, -0.16, 1, 0.51, -0.38, 0.21, -0.22),
+    # Commuters are distinct from named contacts and never occupy a save slot.
+    # Three groups of eight with deliberately different silhouettes and ages.
+    49: Look("시우", 0.92, 0.20, 3, 0, 0, "square", 0.25, 0.42, -0.14, 0.12, 0.05, 1, 0.26, -0.15, 0.41, 0.14),
+    50: Look("수아", 0.08, 0.03, 4, 5, 7, "invertedtriangular", -0.21, -0.14, 0.25, -0.11, 0.27, 3, 0.45, -0.22, 0.15, -0.13),
+    51: Look("유민", 0.25, 0.41, 1, 1, 1, "round", 0.09, 0.29, 0.05, 0.15, -0.09, 0, 0.12, 0.51, -0.14, 0.17),
+    52: Look("기준", 0.99, 0.78, 2, 4, 3, "diamond", -0.14, 0.17, -0.18, 0.34, -0.23, 2, 0.58, -0.37, 0.35, -0.11),
+    53: Look("하진", 0.76, 0.06, 0, 6, 2, "oval", -0.29, 0.10, 0.14, -0.17, 0.14, 1, 0.33, 0.03, 0.24, -0.06),
+    54: Look("루시", 0.05, 0.34, 4, 7, 4, "diamond", -0.29, 0.19, 0.07, -0.10, 0.17, 0, 0.35, -0.18, -0.08, 0.15, ("caucasian", .74)),
+    55: Look("재은", 0.86, 0.52, 3, 1, 6, "rectangular", 0.21, 0.13, -0.08, 0.15, -0.15, 1, 0.41, -0.25, 0.31, 0.17),
+    56: Look("연경", 0.08, 0.24, 1, 0, 5, "round", -0.18, 0.26, 0.21, -0.17, 0.16, 3, 0.04, 0.39, 0.07, -0.09),
+    57: Look("정국", 0.83, 0.24, 5, 0, 3, "oval", 0.14, 0.14, 0.09, 0.19, 0.12, 0, 0.07, -0.22, 0.05, 0.17, ("african", .86)),
+    58: Look("보영", 0.04, 0.64, 0, 3, 6, "triangular", 0.13, 0.34, -0.17, 0.20, -0.11, 2, 0.01, 0.46, 0.03, 0.21),
+    59: Look("영진", 0.88, 0.34, 4, 1, 2, "rectangular", 0.12, 0.13, -0.22, -0.12, 0.03, 1, 0.61, -0.34, 0.28, -0.18),
+    60: Look("세영", 0.07, 0.07, 3, 8, 4, "diamond", -0.23, 0.24, 0.17, -0.03, 0.17, 3, 0.41, 0.06, 0.16, 0.16),
+    61: Look("우빈", 0.99, 0.86, 1, 4, 0, "round", 0.46, 0.13, -0.21, 0.22, -0.24, 2, 0.24, 0.52, 0.20, -0.17),
+    62: Look("어진", 0.33, 0.15, 0, 0, 1, "oval", -0.13, 0.18, -0.04, -0.15, -0.06, 0, 0.30, -0.14, 0.31, -0.08),
+    63: Look("지선", 0.06, 0.43, 4, 5, 5, "oval", -0.24, -0.13, -0.01, 0.03, 0.27, 3, 0.39, -0.08, -0.04, 0.14),
+    64: Look("태오", 0.81, 0.26, 1, 1, 7, "triangular", 0.14, 0.21, -0.06, 0.15, -0.04, 1, 0.44, 0.16, 0.19, -0.22),
+    65: Look("나봄", 0.02, 0.06, 3, 0, 6, "oval", -0.15, 0.33, 0.19, 0.04, 0.18, 1, 0.24, -0.14, 0.06, 0.15, ("african", .52)),
+    66: Look("호준", 0.86, 0.41, 1, 2, 1, "square", 0.33, 0.19, -0.02, 0.26, -0.04, 1, 0.46, 0.36, 0.04, -0.20),
+    67: Look("보람", 0.14, 0.62, 4, 3, 2, "round", 0.12, 0.36, -0.11, 0.03, 0.11, 2, -0.02, 0.38, -0.18, -0.15),
+    68: Look("산", 0.93, 0.08, 6, 0, 0, "invertedtriangular", -0.24, 0.29, 0.18, -0.04, 0.15, 0, 0.13, -0.16, 0.23, 0.13, ("african", .47)),
+    69: Look("로빈", 0.91, 0.45, 4, 7, 3, "rectangular", 0.22, 0.09, 0.15, 0.01, -0.21, 2, 0.31, -0.28, 0.22, 0.16, ("caucasian", .72)),
+    70: Look("예림", 0.09, 0.29, 1, 8, 7, "diamond", -0.18, 0.12, 0.05, -0.16, 0.21, 3, 0.36, -0.14, 0.01, -0.21),
+    71: Look("경숙", 0.16, 0.89, 3, 4, 4, "triangular", 0.15, 0.21, -0.08, 0.19, -0.15, 0, 0.22, 0.29, 0.13, 0.11),
+    72: Look("로아", 0.17, 0.06, 0, 6, 5, "oval", -0.31, 0.11, 0.16, -0.13, 0.08, 2, 0.06, 0.12, 0.24, 0.13),
 }
 
 # fmt: on
 
 # sRGB reference swatches, in the same domain as Mirror::pigments.
-SKINS = (0xFFCEB1, 0xEEAC8C, 0xCD8C6A)
-DYES = (0x231F23, 0x392629, 0x6C3627, 0x524D49, 0xAAA699)
+SKINS = (0xFFCEB1, 0xEEAC8C, 0xCD8C6A, 0xDC9C78, 0xF1B499, 0x8B4C31, 0xB77048)
+DYES = (0x231F23, 0x392629, 0x6C3627, 0x524D49, 0xAAA699, 0x493027, 0x514654, 0x976847, 0x532A32)
 
 
 def sculpt(archive, look):
@@ -89,7 +117,11 @@ def sculpt(archive, look):
     for sex, weight in (("female", 1 - look.masculine), ("male", look.masculine)):
         for age, proportion in (("young", 1 - look.age), ("old", look.age)):
             if weight * proportion:
-                p += weight * proportion * archive.morph(sex, age)
+                basis = archive.morph(sex, age)
+                if look.extra:
+                    target, mix = look.extra
+                    basis = basis + mix * (archive.morph(sex, age, target) - basis)
+                p += weight * proportion * basis
 
     def shape(name, value, ends=("decr", "incr")):
         target = name + "-" + ends[int(value > 0)]

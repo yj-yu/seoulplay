@@ -4,6 +4,7 @@
 #include "performance.h"
 #include "outfits.h"
 #include "CastAccessories.h"
+#include "CastFooting.h"
 #include "subject_light.h"
 #include "rainfield.h"
 struct Renderer

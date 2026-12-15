@@ -20,7 +20,8 @@ static void checkPopulation()
     Street street;
     AfterRain::Run run;
     run.car = {10000, 10000};
-    size_t actors = 0, couriers = 0;
+    size_t actors = 0, couriers = 0, extras = 0, visits = 0, routes = 0;
+    std::set<unsigned> commuters;
     for (unsigned i = 0; i <= std::size(Locations::spots); ++i)
     {
         Metro::Surface world;
@@ -48,6 +49,49 @@ static void checkPopulation()
         {
             const bool raining = j % 4 >= 2;
             street.tick(world, run, 1. / 30., j % 2 == 0, raining);
+            if (j == 0)
+            {
+                // Survey 25 districts and the Gangnam shelter. Check geometry
+                // between height keys too. A refresh must preserve the walkers.
+                auto& ambient = street.traffic;
+                routes += ambient.paths.size();
+                visits += !ambient.paths.empty();
+                std::set<unsigned> seeds;
+                assert(ambient.paths.size() <= FootTraffic::limit);
+                for (const auto& path : ambient.paths)
+                {
+                    const auto& a = path.walker;
+                    assert(seeds.insert(a.seed).second && a.steps >= 6 && a.steps <= 16);
+                    assert(path.person >= Commuter && path.person <= Last);
+                    commuters.insert(path.person);
+                    for (int i = 0; i <= a.steps * 2; ++i)
+                    {
+                        auto pos = a.start + a.axis * (i * .5);
+                        auto ground = world.floorAt(pos);
+                        assert(!ground.road && !ground.water && world.clear(pos, .49, true));
+                        if (!(i % 2))
+                            assert(std::abs(ground.h - a.height[i / 2]) < .001);
+                        for (auto& r : street.foot.people)
+                            assert(FootTraffic::gap(r, pos) > 1.12);
+                        for (auto& other : ambient.paths)
+                            if (other.owner != path.owner)
+                            {
+                                assert(FootTraffic::gap(other.walker, pos) > 1.12);
+                                if ((a.center() - other.walker.center()).length() < 67.)
+                                    assert(path.person != other.person);
+                            }
+                    }
+                }
+                auto before = ambient.paths;
+                ambient.survey(street.foot, world);
+                assert(before.size() == ambient.paths.size());
+                for (size_t k = 0; k < before.size(); ++k)
+                {
+                    assert(before[k].owner == ambient.paths[k].owner);
+                    assert(before[k].person == ambient.paths[k].person);
+                    assert(before[k].walker.clock == ambient.paths[k].walker.clock);
+                }
+            }
             bool contact = false, player = false;
             std::set<uint64_t> seen;
             for (const auto& v : street.visible)
@@ -65,6 +109,11 @@ static void checkPopulation()
                 {
                     assert(v.distance >= .65);
                     ++actors;
+                    if (v.token >= CommuterKey)
+                    {
+                        ++extras;
+                        assert(v.look.person >= Commuter && v.look.color == streetColor(v.seed));
+                    }
                     if (v.look.person == Robot)
                     {
                         assert(v.look.kit == Kit::Pack && v.look.color == 0xdc652d);
@@ -87,7 +136,9 @@ static void checkPopulation()
             assert(v.token != Hero);
         run.driving = false;
     }
-    assert(actors > 100 && couriers > 0);
+    std::cout << visits << " locations, " << routes << " additional paths, " << commuters.size()
+              << " distinct commuters, " << extras << " visible frame samples." << std::endl;
+    assert(actors > 100 && couriers > 0 && extras > 40 && visits >= 20 && commuters.size() == CommuterCount);
     std::cout << "All 25 district placements, streamed cast, car entry, first-person suppression passed.\n";
 }
 
@@ -138,6 +189,103 @@ void checkUmbrella(const Library& lib)
     wet.canopy = 0;
     mesh.build(lib, wet, true);
     assert(!mesh.panels[unsigned(Layer::Solid)].holding);
+}
+
+static void checkFooting()
+{
+    Metro::Surface world;
+    auto flat = std::make_shared<Metro::Tile>();
+    auto adjacent = std::make_shared<Metro::Tile>();
+    world.tiles[{0, 0}] = flat;
+    world.tiles[{1, 0}] = adjacent;
+    adjacent->east = 500.f;
+    // A pedestrian-only wedge that crosses a tile edge, with a deck above.
+    // Yaw zero faces north (negative terrain Z). Check both legs independently.
+    flat->paving.add({499, 1, .1f}, {501, 1, .2f}, {501, 3, .1f}, {499, 3, 0.f});
+    flat->paving.add({499, 1, 4.f}, {501, 1, 4.f}, {501, 3, 4.f}, {499, 3, 4.f});
+    assert(std::abs(world.foothold({500.5, -2.5}, 0.) - .10) < 1.e-5);
+    assert(std::abs(world.foothold({500.5, -2.5}, 4.) - 4.) < 1.e-5);
+    assert(world.foothold({499., -.8}, 0.) == 0.);
+    assert(world.foothold({500.5, -2.5}, 2.) == 2.);
+    // The survey and vehicle physics retain the original floor elevation.
+    assert(world.elevation({500., -2.}) == 0.);
+    for (int i = 0; i < 40; ++i)
+    {
+        double scale = i % 2 ? .93 : 1.05;
+        auto walk = Motion::sample(.16 * i, 1., 1.44, 5.14, scale, .16 * i, 3);
+        auto panels = footing(world, walk, {500., -2.}, 0., 0., scale, 1.);
+        walk.plant(panels);
+        auto rig = pose(walk);
+        for (int side = 0; side < 2; ++side)
+        {
+            int boot = 4 + 5 * side;
+            auto strike = rig[boot].apply(pivots[boot]);
+            auto& l = walk.leg[side];
+            double rise = .1 / scale + .05 * (l.reach + pivots[boot].y);
+            assert(std::abs(l.ground - rise) < .00002);
+            assert(std::abs(l.grade - std::atan(.05)) < .00004);
+            assert(std::abs(l.bank - std::atan(.05)) < .00006);
+            assert(std::abs(strike.x - l.reach) < .000002 && std::abs(strike.z - l.ankle) < .000002);
+        }
+    }
+}
+
+void checkCarry(const Library& lib)
+{
+    for (unsigned key = Commuter; key <= Last; ++key)
+    {
+        if (!Market::carrying(key))
+            continue;
+        auto look = costume(key, 3);
+        look.canopy = Rainwear::dye(key);
+        Mesh person;
+        person.build(lib, look, true);
+        auto& solid = person.panels[unsigned(Layer::Solid)];
+        assert(solid.carrying && solid.holding);
+        auto& cloth = person.panels[unsigned(Layer::Cloth)];
+        for (int frame = 0; frame < 22; ++frame)
+        {
+            double phase = frame * 6.28318530718 / 22.;
+            auto walk = Motion::sample(phase, 1., 1.44, 5.14, 1., phase, look.outfit);
+            auto plain = pose(walk, true);
+            walk.commute(key, phase, phase, true);
+            auto bones = pose(walk, true);
+            assert(bones[4].offset.z == plain[4].offset.z && bones[9].offset.x == plain[9].offset.x);
+            auto mount = Market::grip(look.outfit & 1u);
+            Point at = pivots[6];
+            at += mount.offset;
+            Point pos = bones[6].apply(at);
+            float bagEdge = -10, legEdge = 10;
+            size_t fingers = 0;
+            solid.animate(Layer::Solid, lib.heads.head, bones, {}, .17f, [&](size_t i, const Sample& v) {
+                const auto& p = solid.vertices[i];
+                if (!p.cloth && p.joint == 6)
+                {
+                    if (v.p.z < .69f)
+                        bagEdge = std::max(bagEdge, v.p.y);
+                    assert(v.p.z > .18f);
+                }
+                if (p.cloth && p.cloth->type == 2)
+                {
+                    auto d = v.p - pos;
+                    // Resolve radial distance to the cylindrical handle,
+                    // which extends across all four fingers.
+                    auto axis = bones[6].dir(mount.axisX);
+                    d = d - axis * std::clamp(dot(d, axis), -.046f, .046f);
+                    if (dot(d, d) < .015f * .015f)
+                        ++fingers;
+                }
+            });
+            cloth.animate(Layer::Cloth, lib.heads.head, bones, {}, .17f, [&](size_t, const Sample& v) {
+                if (v.p.z < .70f)
+                    legEdge = std::min(legEdge, v.p.y);
+            });
+            if (fingers < 3 || bagEdge + .006f >= legEdge)
+                std::cerr << key << " frame " << frame << " fingers " << fingers << " gap "
+                          << legEdge - bagEdge << std::endl;
+            assert(bagEdge > -.50f && bagEdge + .006f < legEdge && fingers >= 3);
+        }
+    }
 }
 
 int main()
@@ -245,8 +393,10 @@ int main()
     for (auto n : layers)
         assert(n > 0);
     assert(total[0] * 2 < total[1]);
-    std::cout << "39 people and two service robots. Vertices before/after street compaction " << total[1] << "/"
+    std::cout << Faces << " people and two service robots. Vertices before/after street compaction " << total[1] << "/"
               << total[0] << "\n";
     checkUmbrella(lib);
+    checkCarry(lib);
+    checkFooting();
     checkPopulation();
 }

@@ -14,9 +14,11 @@
 namespace SeoulCast
 {
 constexpr unsigned ActionCount = 6;
-constexpr unsigned Last = 48;
+constexpr unsigned Commuter = 49;
+constexpr unsigned CommuterCount = 24;
+constexpr unsigned Last = Commuter + CommuterCount - 1;
 constexpr unsigned StyleCount = 8;
-constexpr unsigned Faces = 39;
+constexpr unsigned Faces = Last - 9; // Keys start at nine, with a mechanical actor at 45.
 constexpr unsigned Robot = 45;
 constexpr unsigned Player = 34;
 constexpr unsigned Client = 39;
