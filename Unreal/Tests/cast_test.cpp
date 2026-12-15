@@ -92,6 +92,26 @@ int main()
             if (j == Expression::Open)
                 assert(tongue > 50);
         }
+        const auto& cut = art.styles[actor.look.cut];
+        auto axes = TextureAxes::gather(hair.size(), cut.detail,
+                                         [&](uint16_t j) -> const Vertex& { return hair[j]; });
+        auto motion = HairMotion::sample(1.42, i, .85, 1., 6.6, 2.85);
+        size_t roots = 0;
+        for (size_t j = 0; j < hair.size(); ++j)
+        {
+            auto v = hair[j];
+            assert(std::isfinite(squared(axes[j].across)) && std::isfinite(squared(axes[j].along)));
+            if (v.u * 4096.f > 2220.f && v.v * 4096.f > 940.f && v.v * 4096.f < 1026.f)
+            {
+                assert(v.p.z > -.032f && v.p.z < .198f);
+                ++roots;
+            }
+            auto d = motion.apply(v.p, actor.look.cut) - v.p;
+            assert(squared(d) < .036f * .036f);
+            if (v.p.z >= .109f || !HairMotion::loose(actor.look.cut))
+                assert(squared(d) == 0.f);
+        }
+        assert(actor.look.cut == 5 ? roots == 0 : roots > 1000);
         ++heads;
     }
     assert(styles.size() == StyleCount && heads == Faces);
@@ -101,6 +121,14 @@ int main()
     {
         double time = i / 120.;
         auto e = Expression::sample(time, 39, false, false, time);
+        double speed = 7. * i / 1200.;
+        auto sway = HairMotion::sample(time, 47, time * speed, 1., speed, 2.85);
+        auto wrap = HairMotion::sample(time, 47, time * speed + 6.28318530718, 1., speed, 2.85);
+        auto crown = Point{.008f, .042f, .142f};
+        auto tip = Point{.004f, -.088f, -.188f};
+        assert(squared(sway.apply(crown, 5) - crown) == 0.);
+        assert(squared(sway.apply(tip, 5) - wrap.apply(tip, 5)) < 1.e-10f);
+        assert(squared(sway.apply(tip, 5) - tip) < .036f * .036f);
         auto pose = Expression::sample(time, 39, true, true);
         assert(pose.weight[Expression::Blink] == 0 && pose.weight[Expression::Smile] > .5f);
         assert(pose.gazeX == 0 && pose.gazeY == 0);

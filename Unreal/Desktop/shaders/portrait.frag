@@ -1,4 +1,4 @@
-in vec3 P,N,L,relative;
+in vec3 P,N,L,relative,hairAcross,hairAlong;
 in vec2 U,irisRest;
 in float ambient;
 flat in int kind;
@@ -255,32 +255,57 @@ void main(){
         float luminance=swatch.r;
         float alpha=swatch.a;
         if(kind==HAIR){
-            // A soft, broad anisotropic band follows the UV flow of the cards.
-            vec3 dx=dFdx(relative),dy=dFdy(relative);
-            vec3 flow=dx*dFdy(U.x)-dy*dFdx(U.x);
+            vec2 texel=U*4096.;
+            bool root=texel.x>2220.&&texel.y>940.&&texel.y<1026.;
+            bool lock=U.y>.963&&U.x<.52;
+            // Resolve an unoriented strand axis in UV space. The fitted
+            // cards are already aligned with V. The broad sheets carry
+            // the smoothed double-angle field in the spare GB channels.
+            vec2 field=(lock||root)?vec2(1.,0.):(swatch.gb*2.-1.);
+            float coherence=min(1.,length(field));
+            float angle=.5*atan(field.y,field.x+.0001);
+            vec2 across=vec2(cos(angle),sin(angle));
+            vec3 flow=hairAlong*across.x-hairAcross*across.y;
             vec3 tangent=flow*inversesqrt(max(dot(flow,flow),1.e-20));
             vec3 scalp=normalize(mat3(model)*vec3((L.x+.006)*.94,L.y*1.13,(L.z-.036)*.78));
-            vec3 nh=normalize(mix(n,scalp,.63));
-            float h=dot(tangent,normalize(v+soft));
-            float lobe=exp(-19.*h*h)+.26*exp(-76.*(h-.24)*(h-.24));
-            float strand=noise(vec2(dot(L,vec3(117.,1367.,179.)),L.z*97.));
-            float strands=.24+2.54*luminance*luminance;
-            base=dye*strands*(1.+fine*.29*(strand-.5));
-            float band=exp(-29.*pow(abs(nh.z-.23),2.));
-            vec3 spec=warm*(.033*lobe+.071*band+.014*pow(key,10.))*luminance;
-            spec+=back*pow(contour,2.)*(.045+.053*lobe)*(.39+luminance);
+            vec3 macro=normalize(mix(n,scalp,.62));
+            vec3 nh=normalize(macro*max(.48,relief.z)+hairAcross*relief.x-hairAlong*relief.y);
+            float grain=noise(vec2(dot(L,vec3(117.,1367.,179.)),L.z*97.));
+            float silver=smoothstep(.105,.35,dye.r);
+            float bright=mix(luminance,smoothstep(.22,.91,luminance),.42*silver);
+            float depth=.184+2.4*bright*bright;
+            float undercoat=mix(.64,1.,smoothstep(.42,.96,ambient));
+            base=dye*depth*undercoat*(1.+fine*.34*(grain-.5));
             vec3 bounce=skyLight+direct*max(0.,dot(nh,sun))+warm*fill*max(0.,dot(nh,soft));
             float silk=pow(1.-clamp(dot(v,nh),0.,1.),3.);
-            color=ao*(base*(bounce*.79+.15)+spec*(.30+.70*key*shadowKey)+.06*silk*smoothstep(.015,.16,L.z));
-            if(U.y>.963&&U.x<.52){
-                // Thin, partly covered locks transmit more light than the base mass.
-                float transmission=.067*(1.-alpha)+.059*contour;
+            vec3 keyHalf=normalize(v+soft);
+            float split=dot(tangent,keyHalf);
+            float offset=.115+dot(nh,keyHalf)*.034;
+            float primary=exp(-33.*split*split);
+            float secondary=exp(-78.*pow(abs(abs(split)-offset),2.));
+            float sheen=(.27+.68*luminance)*(.51+.49*coherence);
+            vec3 broad=warm*(.042*primary+.019*secondary+.009*pow(key,10.));
+            float solar=dot(tangent,normalize(v+sun));
+            vec3 highlight=direct*exp(-84.*solar*solar)*(.038+.043*bright)*daylight;
+            vec3 spec=(broad*(.18+.82*key*shadowKey)+highlight)*sheen;
+            float rim=pow(contour,2.)*(.039+.065*primary)*(.34+luminance);
+            color=ao*(base*(bounce*.82+.18)+spec+back*rim+.038*silk*smoothstep(.015,.16,L.z));
+            if(root){
+                // A few short, differently pigmented fibres bridge the
+                // exposed scalp and the denser brushed-back hair.
+                float t=clamp((texel.y-944.)/80.,0.,1.);
+                float weight=smoothstep(.09,.58,t)*(.39+.61*alpha);
+                vec3 skin=tone*(.52+.06*shadowKey)*(.31+.62*irradiance);
+                color=mix(skin,color*(.79+.21*t),.22+.78*weight);
+            }else if(lock){
+                float transmission=.058*(1.-alpha)+.051*contour;
                 color+=transmission*back*(.48+.35*fine)*luminance;
             }
         }else{
-            base=kind==LASH?vec3(.047,.026,.019):mix(dye,vec3(.048,.029,.022),.79);
+            base=kind==LASH?vec3(.047,.026,.019):mix(dye,vec3(.042,.027,.019),.89);
             if(kind==LASH)base+=detail.z*vec3(.058,.034,.022);
-            color=mix(tone*.57,base,pow(alpha,kind==BROW?.88:.55))*(.25+.75*irradiance)*ambient;
+            float density=kind==BROW?pow(alpha,.76)*(.86+.14*swatch.r):pow(alpha,.55);
+            color=mix(tone*.68,base,density)*(.25+.75*irradiance)*ambient;
         }
     }else if(kind==TEETH){
         // The lip opening limits illumination. Keep both corners of the

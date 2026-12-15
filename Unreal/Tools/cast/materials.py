@@ -22,7 +22,16 @@ INNER = 5
 HAIR = 6
 NECK = 7
 TONGUE = 8
-CUTS = ["short01", "short02", "short03", "short04", "bob01", "bob02", "ponytail01", "long01"]
+CUTS = [
+    "short01",
+    "short02",
+    "short03",
+    "short04",
+    "bob01",
+    "bob02",
+    "ponytail01",
+    "long01",
+]
 ALTERNATE = {
     5: ("toigo_inverted_bob_with_bangs", "BlackHair.png"),
     6: ("rehmanpolanski_hair_bun_brown", "Hair_bun_brown.png"),
@@ -50,7 +59,10 @@ def texcoords(material, uv, index=0):
         uv = uv * 2048 - COLLAR[:2] + (4, 3560)
         uv += np.array((500, 176)) * (index % 3, index // 3)
     elif material == HAIR:
-        uv = np.clip(uv, 0, 1) * 928 + (2216 + 944 * (index % 2), 8 + 1024 * (index // 2))
+        uv = np.clip(uv, 0, 1) * 928 + (
+            2216 + 944 * (index % 2),
+            8 + 1024 * (index // 2),
+        )
     elif material in RECT:
         x, y, width = RECT[material]
         uv = uv * (width - 8) + (x + 4, y + 4)
@@ -64,6 +76,29 @@ def texcoords(material, uv, index=0):
         raise ValueError(f"Unmapped surface {material}")
     assert (uv >= 0).all() and (uv <= SIZE).all()
     return uv / SIZE
+
+
+def hair_sheet(i):
+    return 2216 + 944 * (i % 2), 8 + 1024 * (i // 2)
+
+
+def hair_pigment(value, mask):
+    """R stores pigment. GB encode the double angle of the local gradient.
+
+    Smoothing the structure tensor over a few fibres gives a stable axis at
+    crossed wisps and avoids 180 degree interpolation seams in the mip chain.
+    """
+    from scipy.ndimage import gaussian_filter
+
+    lum = np.asarray(value, dtype="f") / 255.0
+    covered = np.asarray(mask, dtype="f") / 255.0
+    y, x = np.gradient(gaussian_filter(lum, 0.73))
+    xx, yy, xy = [gaussian_filter(q * covered, 5.1) for q in (x * x, y * y, x * y)]
+    angle = np.stack([xx - yy, 2.0 * xy], axis=-1)
+    angle /= (xx + yy + 2.0e-5)[:, :, None]
+    # Quantize the smooth directions separately from the fibre luminance.
+    gb = np.rint(127.5 + angle * 126.0).astype("u1")
+    return Image.fromarray(np.dstack([value, gb, mask]))
 
 
 def bake_materials(archive):
@@ -96,7 +131,7 @@ def bake_materials(archive):
     tile(EYE, load("eyes/materials/brown_eye.png"))
     tile(ENAMEL, load("teeth/teeth_base/teeth.png"))
     tile(TONGUE, load("tongue/tongue01/tongue01_diffuse.png"))
-    tex.paste((255,255,255,255), (2064,2932,2200,3068))
+    tex.paste((255, 255, 255, 255), (2064, 2932, 2200, 3068))
     tile(LASH, load("eyelashes/eyelashes01/eyelashes01.png"))
     for i in range(4):
         tile(BROW, eyebrows(i), i % 2, i // 2)
@@ -111,8 +146,7 @@ def bake_materials(archive):
         p5, p50, p95 = np.percentile(lum[raw[:, :, 3] > 160], [5, 50, 95])
         fibre = 139 + (lum - p50) * 127 / (p95 - p5)
         value = Image.fromarray(fibre.clip(37, 246).astype("u1"))
-        shade = Image.merge("RGBA", (value, value, value, src.getchannel("A")))
-        tex.paste(shade, (2216 + 944 * (i % 2), 8 + 1024 * (i // 2)))
+        tex.paste(hair_pigment(value, src.getchannel("A")), hair_sheet(i))
 
     fibres(tex)
     tex.save(ROOT / "Art/Cast/Portrait.png", compress_level=6)

@@ -25,6 +25,7 @@ struct Appearance
     {
         bool nearPlayer = token > Hero && token < SidewalkKey && distance < 5.5;
         auto face = Expression::sample(clock, seed, false, nearPlayer && distance < 3.7);
+        face.hair = HairMotion::sample(clock, seed, stride, amount, speed, token == Hero ? 2.85 : 5.14);
         if (nearPlayer)
             face.attend(.26 * glance, -.008 - motion().headPitch);
         return face;

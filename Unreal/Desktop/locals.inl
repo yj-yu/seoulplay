@@ -508,6 +508,8 @@ for (int index = radio        ? -3
         double age = radio ? g.fm.age : closeClient ? g.relay.age : r.clock;
         auto mood = SeoulCast::Expression::sample(age, r.seed, pose, smile,
                                                     speaking && !delivery.duration ? turnTime : -1.);
+        mood.hair = SeoulCast::HairMotion::sample(age, r.seed, r.stride, r.gait, speed, cadence, rain,
+                                                  interview ? nod : walk.headPitch, tilt);
         if (delivery.duration)
             mood.speak(delivery);
         if (interview)

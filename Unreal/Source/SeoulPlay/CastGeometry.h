@@ -84,6 +84,40 @@ struct Vertex
     float u{}, v{};
     float kind{}, ambient{};
 };
+// Area-weighted texture axes. Share the accumulation between the UE
+// sections and the desktop renderer. The latter needs both axes for a
+// continuous anisotropic lobe across each curved strip of hair.
+struct TextureAxes
+{
+    Point across{}, along{};
+
+    template <class Index, class Get>
+    static std::vector<TextureAxes> gather(size_t count, const std::vector<Index>& faces, Get vertex)
+    {
+        std::vector<TextureAxes> result(count);
+        for (size_t i = 0; i < faces.size(); i += 3)
+        {
+            const Vertex& a = vertex(faces[i]);
+            const Vertex& b = vertex(faces[i + 1]);
+            const Vertex& c = vertex(faces[i + 2]);
+            float s = b.u - a.u, t = b.v - a.v, q = c.u - a.u, r = c.v - a.v;
+            float det = s * r - t * q;
+            if (std::abs(det) < 1.e-12f)
+                continue;
+            Point one = b.p - a.p, two = c.p - a.p;
+            float sign = det < 0 ? -1.f : 1.f;
+            Point x = (one * r - two * t) * sign, y = (two * s - one * q) * sign;
+            for (size_t j = i; j < i + 3; ++j)
+            {
+                auto& axes = result[faces[j]];
+                axes.across += x;
+                axes.along += y;
+            }
+        }
+        return result;
+    }
+};
+
 struct Actor
 {
     Shape look;
@@ -230,6 +264,69 @@ struct Art
     }
 };
 
+// Secondary motion is evaluated from the same clock and stride as the gait.
+// Use the steady-state response of a damped oscillator to base acceleration.
+// It can be evaluated out of order for the light, photo, replay and colour
+// passes, without integrating twice or carrying velocity through a teleport.
+struct HairMotion
+{
+    Point ends{}, part{}, flutter{};
+
+    static bool loose(unsigned cut) { return cut != 0 && cut != 3 && cut != 6; }
+
+    static Point bind(Point p, unsigned cut)
+    {
+        if (!loose(cut))
+            return {};
+        auto ease = [](float t) {
+            t = std::clamp(t, 0.f, 1.f);
+            return t * t * (3.f - 2.f * t);
+        };
+        // The fringe moves a few millimetres. Only the free skirt of a
+        // long cut or bob can swing past the ear. Anchor the crown.
+        bool longCut = cut == 4 || cut == 5 || cut == 7;
+        float len = longCut ? ease((.038f - p.z) / .196f) : 0.f;
+        float front = ease((p.x - .038f) / .062f) * ease((.109f - p.z) / .063f);
+        float w = len * (1.f + (cut == 7 ? .32f : 0.f));
+        return {w, front * (1.f - len), w * std::clamp(p.y / .074f, -1.f, 1.f)};
+    }
+
+    Point apply(Point p, unsigned cut) const
+    {
+        auto w = bind(p, cut);
+        p += ends * w.x;
+        p += part * w.y;
+        p += flutter * w.z;
+        return p;
+    }
+
+    static HairMotion sample(double clock, unsigned seed, double stride, double gait, double speed,
+                             double cadence, bool damp = false, double nod = 0., double tilt = 0.)
+    {
+        double omega = std::clamp(speed * cadence, 0., 26.);
+        double move = std::clamp(gait, 0., 1.);
+        auto response = [&](double ratio, double phase) {
+            double a = 1. - ratio * ratio;
+            double b = (damp ? 1.16 : .88) * ratio;
+            return move * ratio * ratio * (a * std::sin(phase) - b * std::cos(phase)) / (a * a + b * b);
+        };
+        double wind = std::sin(1.63 * clock + .23 * (seed % 29)) + .37 * std::sin(3.1 * clock);
+        double side = response(omega / 8.8, stride), hop = response(omega / 5.1, 2. * stride);
+        double fast = response(omega / 14., stride);
+        double lean = std::clamp(tilt, -.12, .12), pitch = std::clamp(nod, -.13, .13);
+        double k = damp ? .62 : 1.;
+        auto mm = [k](double x, double y, double z) {
+            return Point{float(k * .001 * x), float(k * .001 * y), float(k * .001 * z)};
+        };
+        return {mm(-4. * move + 3.6 * hop + 1.6 * wind + 40. * pitch,
+                   11. * side + 3.8 * wind - 78. * lean, 3.2 * hop + 1.3 * side * side),
+                mm(1.2 * hop + .56 * wind + 13. * pitch, 2.85 * fast + 1.15 * wind - 19. * lean,
+                   1.1 * hop + .46 * wind),
+                mm(3.8 * side - 1.3 * wind, 1.7 * hop + .84 * wind, .84 * side + .51 * wind)};
+    }
+};
+
+
 // Rendering clocks only. A blink closes faster than it opens. Two independent
 // rhythms give a short syllable, a longer vowel and occasional lip rounding.
 struct Expression
@@ -245,6 +342,7 @@ struct Expression
     };
     std::array<float, ActionCount> weight{};
     float gazeX{}, gazeY{};
+    HairMotion hair;
     // The eye atlas spans 60 mm horizontally and 54 mm vertically per
     // UV unit. Rotate the iris over a 12 mm eyeball, countering head
     // motion until the target moves outside a comfortable visual field.

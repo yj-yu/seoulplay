@@ -130,6 +130,24 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 wire(subsurface, prop.MP_SUBSURFACE_COLOR)
                 wire(value(0.73, 1140), prop.MP_OPACITY)
             if label == "Hair":
+                wire(sample("SkinNormal", True), prop.MP_NORMAL)
+                # Atlas GB stores the gradient as a double angle. Recover
+                # the sRGB pair before decoding. Grayscale swatches are the
+                # explicitly combed ribbons whose fibres already follow V.
+                strand = surface(
+                    """
+                    float2 encoded = SurfaceMap.gb;
+                    float2 high = 1.055 * pow(max(encoded, 1e-6), 1.0/2.4) - .055;
+                    float2 srgb = lerp(12.92*encoded, high, step(.0031308, encoded));
+                    float2 axis = srgb * 2.0 - 1.0;
+                    bool ribbon = all(abs(SurfaceMap.rg - SurfaceMap.gb) < .004);
+                    float a = ribbon ? 0.0 : .5 * atan2(axis.y, axis.x + .0001);
+                    return float3(-sin(a),cos(a),0.);
+                """,
+                    albedo,
+                    paint,
+                )
+                wire(strand, prop.MP_TANGENT)
                 wire(value(0.42, 880), prop.MP_ANISOTROPY)
         elif label == "Cloth":
             base = surface(

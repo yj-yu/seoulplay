@@ -194,7 +194,10 @@ struct FSeoulCastRenderer
             for (unsigned I = 0; I < Count; ++I)
             {
                 const bool IsBody = I >= BodyStart;
-                if (!First && !(IsBody ? UpdateBody : UpdateFace && I <= unsigned(FLayer::Fringe)))
+                const bool AnimatedHead = I <= unsigned(FLayer::Fringe) ||
+                                          (I == unsigned(FLayer::Hair) &&
+                                           SeoulCast::HairMotion::loose(Mesh->panels[I].cut));
+                if (!First && !(IsBody ? UpdateBody : UpdateFace && AnimatedHead))
                     continue;
                 const int32 Index = int32(IsBody ? I - BodyStart : I);
                 Buffers[I].Write(Mesh->panels[I], FLayer(I), Lib, Bones, Face,

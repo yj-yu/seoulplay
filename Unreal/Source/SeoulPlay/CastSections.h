@@ -128,34 +128,18 @@ inline Point orthogonal(Point n, Point x)
 }
 struct Panel
 {
+    unsigned cut{};
     std::vector<Node> vertices;
     std::vector<int32_t> faces;
     void tangents()
     {
-        std::vector<Point> second(vertices.size());
-        for (size_t i = 0; i < faces.size(); i += 3)
-        {
-            const auto& a = vertices[faces[i]].base;
-            const auto& b = vertices[faces[i + 1]].base;
-            const auto& c = vertices[faces[i + 2]].base;
-            float s = b.u - a.u, t = b.v - a.v, q = c.u - a.u, r = c.v - a.v;
-            float det = s * r - t * q;
-            if (std::abs(det) < 1.e-12f)
-                continue;
-            Point one = b.p - a.p, two = c.p - a.p;
-            float sign = det < 0 ? -1.f : 1.f;
-            Point x = (one * r - two * t) * sign, y = (two * s - one * q) * sign;
-            for (size_t j = i; j < i + 3; ++j)
-            {
-                vertices[faces[j]].tangent += x;
-                second[faces[j]] += y;
-            }
-        }
+        auto axes = TextureAxes::gather(vertices.size(), faces,
+                                        [&](int32_t i) -> const Vertex& { return vertices[i].base; });
         for (size_t i = 0; i < vertices.size(); ++i)
         {
             auto& v = vertices[i];
-            v.tangent = orthogonal(v.base.normal, v.tangent);
-            v.flip = dot(v.base.normal.cross(v.tangent), second[i]) < 0.f;
+            v.tangent = orthogonal(v.base.normal, axes[i].across);
+            v.flip = dot(v.base.normal.cross(v.tangent), axes[i].along) < 0.f;
         }
     }
 
@@ -209,6 +193,8 @@ struct Panel
                 auto pos = expression.apply(v, head.poses[node.source]);
                 out = {pos.p, pos.normal, orthogonal(pos.normal, node.tangent), pos.u, pos.v};
             }
+            else if (layer == Layer::Hair)
+                out.p = expression.hair.apply(v.p, cut);
             else if (layer == Layer::Solid)
             {
                 const auto& rigid = bones[node.joint];
@@ -468,6 +454,7 @@ struct Mesh
             const auto& actor = lib.heads.cast[look.person];
             head(lib.heads.head, actor, close);
             head(lib.heads.styles[actor.look.cut], actor, close);
+            panels[unsigned(Layer::Hair)].cut = actor.look.cut;
             prop(lib.gear, headgear(look.person));
             body(lib.clothes.sets[look.outfit], look, actor.look, close);
             if (look.kit != Kit::None)

@@ -55,7 +55,29 @@ struct Portraits
             batch.attrib(1, 2, offsetof(Vertex, u), sizeof(Vertex));
             batch.attrib(2, 3, offsetof(Vertex, normal), sizeof(Vertex));
             batch.attrib(3, 2, offsetof(Vertex, kind), sizeof(Vertex));
-            if (!group)
+            if (group)
+            {
+                // The same attribute slots used for poses on the face can
+                // carry the smooth UV directions and sway weights for hair.
+                // Shared index buffers leave the second mesh buffer free.
+                using Axes = SeoulCast::TextureAxes;
+                auto flow = Axes::gather(data.size(), surface.detail,
+                                         [&](uint16_t i) -> const Vertex& { return data[i]; });
+                struct Guide
+                {
+                    SeoulCast::Point across, along, bind;
+                };
+                std::vector<Guide> guides(data.size());
+                for (size_t i = 0; i < data.size(); ++i)
+                    guides[i] = {flow[i].across.unit(), flow[i].along.unit(),
+                                 SeoulCast::HairMotion::bind(data[i].p, actor.look.cut)};
+                BindBuffer(GL_ARRAY_BUFFER, batch.buffers[1]);
+                BufferData(GL_ARRAY_BUFFER, guides.size() * sizeof(Guide), guides.data(), GL_STATIC_DRAW);
+                batch.attrib(4, 3, offsetof(Guide, across), sizeof(Guide));
+                batch.attrib(5, 3, offsetof(Guide, along), sizeof(Guide));
+                batch.attrib(6, 3, offsetof(Guide, bind), sizeof(Guide));
+            }
+            else
             {
                 BindBuffer(GL_ARRAY_BUFFER, motion);
                 for (unsigned j = 0; j < SeoulCast::ActionCount; ++j)
@@ -116,11 +138,16 @@ struct Portraits
         if (shadow)
             active.set("posed", 1);
         submit(mesh.face, actor, 0, high);
+        auto point = [](SeoulCast::Point p) { return V{p.x, p.y, p.z}; };
+        active.set("ends", point(e.hair.ends));
+        active.set("part", point(e.hair.part));
+        active.set("flutter", point(e.hair.flutter));
         if (shadow)
-            active.set("posed", 0);
+            active.set("posed", 2);
         submit(mesh.hair, actor, actor.look.cut + 1, high);
         if (shadow)
         {
+            current.set("posed", 0);
             current.set("trees", 10);
             current.set("cutout", 0);
         }

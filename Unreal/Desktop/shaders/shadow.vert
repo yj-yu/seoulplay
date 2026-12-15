@@ -9,13 +9,16 @@ layout(location=8)in vec3 brows;
 layout(location=9)in vec3 press;
 out vec2 U;
 uniform float pressLips;
+uniform vec3 ends,part,flutter;
 uniform mat4 light,model;
 uniform int posed;
 uniform vec3 origin,action,detail;
 void main(){
     U=uv;
     vec3 p=pos;
-    if(posed!=0){
+    if(posed==2){
+        p+=ends*smile.x+part*smile.y+flutter*smile.z;
+    }else if(posed==1){
         p+=(blink*action.x+jaw*action.y+smile*action.z+roundLips*detail.x+brows*detail.y+press*pressLips)/6400.;
     }
     gl_Position=light*vec4(mat3(model)*p+(model[3].xyz-origin),1.);

@@ -6,6 +6,7 @@ the single flyaways and use every other point of the cubic for long shots.
 """
 
 import numpy as np
+import root_hairs
 from PIL import Image
 from scipy.ndimage import gaussian_filter1d
 
@@ -17,28 +18,30 @@ COUNT = 16
 
 def fibres(atlas):
     """Cover the last strip below the face islands with 16 locks of hair."""
+    root_hairs.fibres(atlas)
     rng = np.random.default_rng(203508)
     t = np.linspace(0.0, 1.0, TILE)[:, None]
     x = np.linspace(-1.0, 1.0, TILE)[None, :]
     for k in range(COUNT):
         dense = k < 8
-        n = rng.integers(70, 118) if dense else rng.integers(13, 39)
+        n = rng.integers(45, 79) if dense else rng.integers(9, 25)
         coverage = np.zeros((TILE, TILE))
         tone = coverage + 122
         gap = rng.uniform(-0.18, 0.18)
         for i in range(n):
             root = rng.uniform(-0.82, 0.82)
-            length = rng.uniform(0.72, 1.04) - abs(root) * rng.uniform(0.0, 0.35)
+            length = rng.uniform(0.73, 1.05) - abs(root) * rng.uniform(0.0, 0.28)
             if i % 5 == 0:
                 length = rng.uniform(0.92, 1.08)
             rise = np.sin(t * np.pi)
-            fan = root * (1 - 0.24 * t) + gap * (t - 0.5)
+            fan = root * (1 - 0.09 * t) + gap * (t - 0.5)
             fan += rise * (rng.uniform(-0.09, 0.09) + 0.08 * np.cos(10 * root + 2 * t))
-            radius = rng.uniform(0.017, 0.052) * (1.0 - 0.43 * t)
+            radius = rng.uniform(0.017, 0.043) * (1.0 - 0.37 * t)
             line = np.exp(-(((x - fan) / radius) ** 2))
-            line *= np.clip((length - t) * 15, 0, 1)
+            line *= np.clip((length - t) * 13, 0, 1)
+            line *= np.clip((t - rng.uniform(0.0, 0.19)) * 15, 0, 1)
             coverage += line * (1.9 if dense else 1.47)
-            light = rng.uniform(92, 204) * (1.0 + 0.09 * rise)
+            light = rng.uniform(79, 194) * (1.0 + 0.07 * rise)
             tone = tone * (1.0 - line) + light * line
         alpha = np.clip(coverage, 0, 1) * np.clip(np.minimum(t, 1 - t) * 21, 0, 1)
         alpha *= np.clip((0.966 - abs(x)) * 18.0, 0.0, 1.0)
@@ -76,7 +79,9 @@ class Comb:
         cross /= np.linalg.norm(cross, axis=1)[:, None].clip(1e-6)
         turn = (2 * t - 1) * twist
         cross = np.cos(turn) * cross + np.sin(turn) * np.cross(direction, cross)
-        half = width * (0.46 + 0.12 * np.sin(t * np.pi) - 0.40 * t**3)
+        half = width * (0.42 + 0.14 * np.sin(t * np.pi) - 0.21 * t**3)
+        if not fine:
+            half *= 0.48 + 0.52 * np.clip(t * 4, 0, 1)
         ribbon = np.stack([line + cross * half, line - cross * half], axis=1)
         self.locks.append(ribbon * self.scale * 0.001)
         idx = len(self.locks) - 1
@@ -92,6 +97,12 @@ class Comb:
         offset = np.asarray(self.swatches)[k] * TILE
         uv = np.stack([u, v / STEPS], axis=-1).reshape(-1, 2) * (TILE - 1) + ORIGIN + 0.5
         uv[:, 0] += offset.ravel()
+        root = np.asarray(self.swatches)[k] >= COUNT
+        tile = np.asarray(self.swatches)[k][root] - COUNT
+        local = np.stack([u[root], v[root] / STEPS], axis=-1)
+        patch = local * (root_hairs.TILE - 1) + root_hairs.ORIGIN_UV + 0.5
+        patch[:, 0] += tile * root_hairs.TILE[0]
+        uv[root.ravel()] = patch
 
         def faces(grid):
             a, b = grid[:, :-1, 0], grid[:, :-1, 1]
@@ -105,38 +116,59 @@ class Comb:
         # the part and reconnect slightly at their ends. The inner rows cast
         # a broken shadow instead of a continuous horizontal bar.
         r = self.rng.uniform
-        shift = {16: -16, 21: 10, 28: -5, 35: 8, 47: -12}[seed]
-        short = {16: -1, 21: 6, 28: 3, 35: 1, 47: 0}[seed]
-        for layer, count in enumerate((22, 24, 64)):
+        # Part, exposed brow, spread, sweep and tilt. The upper guide
+        # continues over the crown so each lock has a buried root even
+        # at grazing angles. The outer passes separate into finer ends.
+        shift, short, gap, drift, tilt = {
+            16: (-19.0, 4.0, 16.0, 10.0, 0.106),
+            21: (16.0, 10.0, 8.0, -7.0, -0.077),
+            28: (-4.0, 3.0, 13.0, 1.0, 0.011),
+            35: (11.0, 1.0, 6.0, -7.0, -0.067),
+            47: (-10.0, -2.0, 8.0, 9.0, -0.054),
+        }[seed]
+        for layer, count in enumerate((21, 38, 108)):
             for j in range(count):
-                y = (2 * (j + r(0.0, 0.8)) / (count - 1) - 1.0) * 60
-                side = np.tanh((y - shift) / 10.0)
-                part = np.exp(-(((y - shift) / 9.0) ** 2))
-                tip = y + side * (part * 5.8 + r(-1.4, 2.8))
+                y = ((j + r(0.07, 0.92)) / count - 0.5) * 136.0
+                side = np.tanh((y - shift) / 7.0)
+                part = np.exp(-(((y - shift) / (gap + 5.0)) ** 2))
+                tip = y + side * part * gap + drift * 0.58 + r(-2.1, 2.1)
+                if layer == 2:
+                    tip -= 0.54 * side * part * gap
                 low = (
-                    52
+                    53.0
                     + short
-                    + 8.0 * part
-                    - 20.0 * (abs(y) / 60) ** 5
-                    + 2.6 * np.cos(y * 0.32)
-                    + r(-1, 4)
+                    + 10.1 * part
+                    + tilt * tip
+                    - 26.0 * (abs(y) / 67.0) ** 5
+                    + 1.8 * np.sin(0.16 * y)
+                    + 1.1 * np.cos(0.40 * y + 2.1)
+                    + r(-0.8, 2.0)
                 )
                 if layer == 0:
-                    low += 5
+                    low += 6.0
                 elif layer == 2:
-                    low += r(-5, 3)
-                spring = (y - shift) * 0.32 + shift
-
-                def wrap(h):
-                    return h * h / 185.0
-
-                start = (r(48, 67), spring, r(123, 138))
-                curl = -side * r(2, 8) + 5.5 * np.cos(y * 0.082)
-                p = (109 - wrap(y * 0.6), 0.74 * y + shift * 0.26 + curl, 121)
-                q = (115 - wrap(tip), tip + curl, low + r(10, 21))
-                end = (r(97, 102) - wrap(tip), tip, low)
-                width = (r(14, 21), r(6, 13), r(1.1, 3.6))[layer]
-                self.add([start, p, q, end], width, layer == 2, r(-0.2, 4) + layer, twist=r(-0.49, 0.49))
+                    low += r(-10.0, 2.0)
+                rise = (y - shift) * 0.41 + shift
+                if layer == 2:
+                    rise += r(-7.0, 5.0)
+                curl = -side * r(2.1, 6.6) + 4.1 * np.cos(y * 0.1) - drift * 0.82
+                # Narrow the outer arc towards the temples. The largest
+                # section is above the brow, just outside the solid mass.
+                lift = r(-1.0, 1.6) + 0.59 * layer
+                start = (r(6.0, 21.0), rise * 0.64, r(144.0, 154.0) - 0.002 * rise**2)
+                p = (
+                    104.0 - (y * 0.62) ** 2 / 145.0,
+                    rise + curl,
+                    168.0 - 0.0039 * y**2 + r(-3.0, 3.0),
+                )
+                q = (
+                    132.0 - tip**2 / 145.0,
+                    tip + curl,
+                    94.0 + short * 0.76 - 0.0016 * y * y + r(-3.0, 4.0),
+                )
+                end = (r(98.0, 102.0) - tip**2 / 200.0, tip, low)
+                width = (r(13.0, 19.0), r(6.3, 11.1), r(1.2, 3.6))[layer]
+                self.add([start, p, q, end], width, layer == 2, lift, twist=r(-0.30, 0.30))
 
         # Connect the brow line to the cheek-length side panels.
         for side in (-1, 1):
@@ -192,18 +224,25 @@ class Comb:
     def sides(self):
         r = self.rng.uniform
         for side in (-1, 1):
-            for j in range(16 if self.cut == 6 else 57):
-                thin = j >= 23 or self.cut == 6
-                a = (j % 23 + r(-0.3, 0.4)) / 23
-                x = 82 - 154 * a
-                k = np.sqrt(1.0 - (x / 111) ** 2)
+            for j in range({5: 114, 6: 16, 7: 72}[self.cut]):
+                guides = 46 if self.cut == 5 else 23
+                thin = j >= guides or self.cut == 6
+                a = (j % guides + r(-0.30, 0.40)) / guides
                 if self.cut == 5:
-                    low = -140 + a * 73 + r(-10, 8)
-                    end = (x + 14 + r(-6, 5), side * (k * 95 - 13), low)
-                    c = (x - 1, side * (k * 111 + r(-2, 7)), low + 51)
-                    b = (x + 4, side * k * 122, 95)
-                    root = (x * 0.54, side * 56, 111)
+                    x = 79.0 - 162.0 * a
+                    k = np.sqrt(1.0 - (x / 116.0) ** 2)
+                    low = -146.0 + a * 76.0 - 15.0 * np.sin(a * np.pi) + r(-12.0, 7.0)
+                    end = (
+                        x + 16 + r(-7.0, 6.0),
+                        side * (k * 109.0 - 15.0 + r(-3.0, 4.0)),
+                        low,
+                    )
+                    c = (x - 4.0, side * (k * 132.0 + r(-4.0, 7.0)), low + 54.0)
+                    b = (x + 10.0, side * k * 130.0, 153.0)
+                    root = (x * 0.49, side * r(6.0, 19.0), 150.0 + r(-6.0, 4.0))
                 elif self.cut == 7:
+                    x = 82 - 154 * a
+                    k = np.sqrt(1.0 - (x / 111) ** 2)
                     low = r(-198, -76) - 95 * a
                     end = (x - 30 + r(-17, 10), side * k * r(90, 128), low)
                     c = (x + r(-4, 12), side * k * 105, low + 101)
@@ -219,27 +258,11 @@ class Comb:
                     root = (x * 0.74, side * 55, 93)
                 self.add(
                     [root, b, c, end],
-                    r(1.45, 3.9) if thin else r(8, 17),
+                    r(1.45, 3.9) if thin else r(6.0, 13.0),
                     thin,
                     r(-1, 5.2),
                     twist=r(-0.66, 0.66),
                 )
-
-    def hairline(self, points):
-        # Fine baby hairs leave an irregular transition at the temples and
-        # parting. Follow the closest edge of this person's own hairline.
-        r = self.rng.uniform
-        x, y, z = (points * 1000.0 / self.scale).T
-        for yp in np.linspace(-40, 40, 51):
-            use = (x > 42) & (z > 82)
-            idx = np.argmin(np.where(use, z + 3.1 * abs(y - yp), 1.0e4))
-            q = np.array([x[idx], y[idx], z[idx]])
-            sign = np.sign(yp + 8)
-            root = q + [-9, sign * r(1, 7), r(6, 12)]
-            mid = q + [3, sign * r(1, 6), r(0, 9)]
-            down = q + [1, sign * r(-4, 4), -r(2, 6)]
-            tip = q + [-1, sign * r(-5, 4), -r(2, 4)]
-            self.add([root, mid, down, tip], r(1.23, 2.1), True, r(-0.6, 1.1))
 
     def halo(self, points):
         # Lift loose arcs off the actual crown instead of scattering a noise
@@ -261,7 +284,10 @@ class Comb:
         else:
             theta = az - r(0.01, 0.37, (len(az), 1)) * u
             phi = el - r(0.09, 0.51, (len(az), 1)) * u
-        q = np.stack([np.cos(phi) * np.cos(theta), np.cos(phi) * np.sin(theta), np.sin(phi)], axis=-1)
+        q = np.stack(
+            [np.cos(phi) * np.cos(theta), np.cos(phi) * np.sin(theta), np.sin(phi)],
+            axis=-1,
+        )
         distance, index = tree.query(q, k=6)
         weights = np.exp(-np.minimum(40.0, 16.0 * distance))
         depth = (length[index] * weights).sum(2) / weights.sum(2)
@@ -272,7 +298,8 @@ class Comb:
             self.add(path, r(1.3, 3.0), True, r(-0.9, 4.2), twist=r(-1, 1))
 
 
-def groom_cards(points, cut, seed):
+def groom_cards(hair, cut, seed, head, alpha):
+    points = hair[0]
     comb = Comb(cut, seed, points)
     if cut == 5:
         comb.bangs(seed)
@@ -280,9 +307,8 @@ def groom_cards(points, cut, seed):
         comb.sweep()
     if cut in (5, 6, 7):
         comb.sides()
-    if cut in (0, 6):
-        comb.hairline(points)
     comb.halo(points)
+    root_hairs.hairline(comb, head, hair, alpha)
     return comb.mesh()
 
 
@@ -309,27 +335,35 @@ def eyebrows(index):
         def stroke(t, offset, peak=peak, side=side, y=y):
             # Cubic bends soften the tail and leave the inner brow wispy.
             x = 0.061 + 0.88 * t
-            ht = arch * np.sin(np.pi * (t * 0.50 / peak) ** 0.935)
+            ht = arch * np.sin(np.pi * np.sign(t) * (abs(t) * 0.50 / peak) ** 0.935)
             ht -= drop * max(0.0, (t - peak) / (1.0 - peak)) ** 1.7
             ht *= 0.87 if side == 1 else 1.0
             taper = (1.0 - np.clip(t, 0, 1) ** 1.65) ** 0.75
             return (x if not side else 1.0 - x) * width, (y - ht + offset * thick * taper) * width
 
         for _ in range(dense):
-            at = rand(0.0, 0.935)
+            at = np.clip(rand(-0.048, 0.948) + 0.025 * rng.normal(), -0.05, 0.981)
+            if at < 0.03 and rand(0.0, 1.0) < 0.70:
+                continue
             strand = rand(0.041, 0.186) * min(1.0, (1.0 - at) * 5.0)
-            row = np.clip(0.21 * rng.normal(), -0.55, 0.55)
+            row = np.clip(0.237 * rng.normal(), -0.62, 0.62)
             slope = rand(-0.22, 0.03) - 0.37 * np.exp(-8.0 * at) - 0.37 * row
-            shade = int(rand(89, 226))
+            shade = int(
+                rand(76, 225)
+                * np.interp(at, [-0.05, 0.09, 0.35, 0.88, 0.96], [0.57, 0.89, 1.0, 0.89, 0.63])
+            )
             prev = stroke(at, row)
             for j in range(1, 7):
                 t = j / 6.0
-                pos = stroke(min(1.0, at + t * strand), row + t * slope - 0.105 * np.sin(t * np.pi))
+                pos = stroke(
+                    min(1.0, at + t * strand),
+                    row + t * slope - 0.105 * np.sin(t * np.pi),
+                )
                 draw.line([prev, pos], shade, width=3 if j < 4 else (2 if j < 6 else 1))
                 prev = pos
     alpha = np.asarray(canvas, float)
     density = gaussian_filter(alpha, 5.0)
-    coverage = np.minimum(250.0, 0.84 * alpha + 0.61 * density)
+    coverage = np.minimum(252.0, 0.99 * alpha + 0.40 * density)
     alpha = Image.fromarray(coverage.astype("u1"))
     value = Image.fromarray((74.0 + density * 0.41).astype("u1"))
     return Image.merge("RGBA", (value, value, value, alpha))

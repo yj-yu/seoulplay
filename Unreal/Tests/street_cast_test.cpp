@@ -156,6 +156,7 @@ int main()
             auto bones = pose(Motion::sample(.85, 1., 6.6, 2.85, 1., 1., look.outfit));
             Expression face = Expression::sample(1.42, key, false, true, .41);
             face.weight[Expression::Blink] = .9f;
+            face.hair = HairMotion::sample(1.42, key, .85, 1., 6.6, 2.85);
             for (unsigned j = 0; j < Count; ++j)
             {
                 auto& panel = mesh.panels[j];
@@ -181,7 +182,10 @@ int main()
                     (key == Robot && j == unsigned(Layer::Solid)))
                     assert(moved > 100);
                 if (j == unsigned(Layer::Hair))
-                    assert(moved == 0);
+                {
+                    assert(panel.cut == lib.heads.cast[key].look.cut);
+                    assert(HairMotion::loose(panel.cut) ? moved > 15 : moved == 0);
+                }
             }
         }
     }

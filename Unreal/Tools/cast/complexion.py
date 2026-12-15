@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 from dermis import REGION, folds
-from materials import CELL, FACE, ROOT, SIZE
+from materials import CELL, CUTS, FACE, ROOT, SIZE, hair_sheet
 from PIL import Image
 from scipy.ndimage import gaussian_filter
 
@@ -38,6 +38,19 @@ def surface_lobes(face, age, row, rng):
     return Image.fromarray(np.rint((n * 0.5 + 0.5) * 255.0).clip(0, 255).astype("u1"))
 
 
+def hair_normals(tile):
+    """Soft cylindrical ridges, including the grain of the finer fibres."""
+    color = np.asarray(tile.getchannel("R"), dtype=np.float32) / 255.0
+    cover = np.asarray(tile.getchannel("A"), dtype=np.float32) / 255.0
+    fine = gaussian_filter(color, 0.55)
+    broad = gaussian_filter(color, 2.7)
+    height = (fine * 1.6 + broad * 2.2) * np.clip(cover * 2.4, 0.0, 1.0)
+    y, x = np.gradient(height)
+    n = np.stack([-x, y, np.ones_like(y)], axis=2)
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    return Image.fromarray(np.rint((n * 0.5 + 0.5) * 255.0).astype("u1"))
+
+
 def bake(art: Path):
     rng = np.random.default_rng(203504)
     surface = Image.new("RGB", (SIZE, SIZE), (128, 128, 255))
@@ -48,6 +61,10 @@ def bake(art: Path):
                 y = row * CELL[1] + 6
                 region = source.crop((x, y, x + FACE[2] - FACE[0], y + FACE[3] - FACE[1]))
                 surface.paste(surface_lobes(region, age, row, rng), (x, y))
+        for cut in range(len(CUTS)):
+            x, y = hair_sheet(cut)
+            tile = source.crop((x, y, x + 928, y + 928))
+            surface.paste(hair_normals(tile), (x, y))
     surface.save(art / "SkinNormal.png", compress_level=7)
 
 

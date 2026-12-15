@@ -25,7 +25,7 @@ int main(int argc, char** argv)
     {
         Portraits cast;
         int channel = std::atoi(argv[5]);
-        bool body = channel >= 5 && channel != 17;
+        bool body = channel >= 5 && channel != 17 && channel != 18;
         bool moving = channel == 13 || channel == 14;
         auto clothes = body ? std::make_unique<Outfits>() : nullptr;
         glClearColor(.25f, .27f, .28f, 1.f);
@@ -68,9 +68,12 @@ int main(int argc, char** argv)
                 auto pt = [](SeoulCast::Point x) { return V{x.x, x.y, x.z}; };
                 return Mat::axes(pt(a.axisX), pt(a.axisY), pt(a.axisZ), pt(a.offset));
             };
-            auto motion =
-                SeoulCast::Motion::sample(6.2831853 * i / (argc - 6), 1., channel == 14 ? 6.6 : 1.45,
-                                          channel == 14 ? 2.85 : 5.14, 1., i * .13, SeoulCast::outfitFor(id));
+            double stride = 6.2831853 * i / (argc - 6);
+            double speed = channel == 14 ? 6.6 : 1.45, cadence = channel == 14 ? 2.85 : 5.14;
+            auto motion = SeoulCast::Motion::sample(stride, 1., speed, cadence, 1., i * .13,
+                                                     SeoulCast::outfitFor(id));
+            if (moving || channel == 18)
+                expr.hair = SeoulCast::HairMotion::sample(i * .13, id, stride, 1., speed, cadence);
             auto sample = SeoulCast::pose(motion);
             if (moving)
                 head = asMat(sample[1]) * head * Mat::rotate(motion.headPitch);

@@ -21,13 +21,14 @@ from materials import (
     bake_materials,
     texcoords,
 )
+from PIL import Image
 from profiles import DYES, PEOPLE, SKINS, sculpt
 from source import Archive, Attachment
 from strands import groom_cards
 from topology import Patch, normals
 from visibility import occlusion
 
-# Keep this layout in sync with Cast.h.
+# Keep this layout in sync with CastGeometry.h.
 ACTIONS = 6
 POS = 50000.0
 MOTION = 6400.0
@@ -71,7 +72,9 @@ def skin_patch(a):
     quads = quads[(a.base[quads[:, :, 0], 1] > 5.90).all(1)]
     uv = a.uv[quads[:, :, 1]].mean(1)
     kind = np.where(
-        uv[:, 0] < 0.55, np.where(uv[:, 1] > 0.86, NECK, INNER), np.where(uv[:, 1] < 0.14, INNER, SKIN)
+        uv[:, 0] < 0.55,
+        np.where(uv[:, 1] > 0.86, NECK, INNER),
+        np.where(uv[:, 1] < 0.14, INNER, SKIN),
     )
     return Patch(quads, a.uv, kind, subdivide=True)
 
@@ -101,14 +104,17 @@ def accessory(a, path, mat, high=False, index=0):
     return patch, shorten_lashes(a, part) if mat == LASH else part.fit
 
 
-def assemble(group, members, convert, pieces, poses, shapes):
+def assemble(group, members, convert, pieces, poses, shapes, alpha=None):
     attrs, motions, surfaces, coarse = [], [], [], []
     coords = {i: [] for i in members}
     n = 0
     skin = pieces[0][0]
     for piece, fit in pieces:
         count = len(piece.kind)
-        fields = np.zeros(count, dtype=[("st", "<u2", 2), ("weld", "<u2"), ("kind", "u1"), ("ao", "u1")])
+        fields = np.zeros(
+            count,
+            dtype=[("st", "<u2", 2), ("weld", "<u2"), ("kind", "u1"), ("ao", "u1")],
+        )
         for mat in np.unique(piece.kind):
             mask = piece.kind == mat
             st = texcoords(mat, piece.coords[mask], getattr(piece, "slot", 0))
@@ -149,7 +155,9 @@ def assemble(group, members, convert, pieces, poses, shapes):
         # Add the same card topology to every face using this cut. Keep
         # the fine wisps out of the street index buffers.
         for i, arrays in coords.items():
-            locks, uv, detail, street = groom_cards(arrays[0], group - 1, i)
+            locks, uv, detail, street = groom_cards(
+                (arrays[0], surfaces[0], attrs[0]), group - 1, i, shapes[i][0], alpha
+            )
             arrays.append(locks)
         fields = np.zeros(len(locks), dtype=attrs[0].dtype)
         fields["st"] = np.rint(uv * (65535.0 / 4096.0))
@@ -163,7 +171,9 @@ def assemble(group, members, convert, pieces, poses, shapes):
     assert n < 65536
     near = np.vstack(surfaces).astype("<u2")
     street = np.vstack(coarse).astype("<u2")
-    print(f"  Group {group}: {len(members)} shapes, {n} vertices, {len(near)} / {len(street)} triangles")
+    print(
+        f"  Group {group}: {len(members)} shapes, {n} vertices, {len(near)} / {len(street)} triangles"
+    )
     yield struct.pack("<5I", group, n, near.size, street.size, len(members))
     attributes = np.concatenate(attrs)
     yield attributes.tobytes()
@@ -209,12 +219,13 @@ def bake(archive, rays):
         accessory(archive, "tongue/tongue01", TONGUE, high=True),
     ]
     chunks.extend(assemble(0, members, rigging, parts, poses, shapes))
+    alpha = np.asarray(Image.open(ROOT / "Art/Cast/Portrait.png").getchannel("A"))
     for i, name in enumerate(CUTS):
         style = ALTERNATE[i][0] if i in ALTERNATE else name
         hair = accessory(archive, "hair/" + style, HAIR, high=True, index=i)
         styles = {k: p for k, p in members.items() if PEOPLE[k].cut == i}
         assert styles
-        chunks.extend(assemble(1 + i, styles, rigging, [hair], [], shapes))
+        chunks.extend(assemble(1 + i, styles, rigging, [hair], [], shapes, alpha))
     if rays:
         occlusion(shapes, rays)
     (ROOT / "Content/Seoul/Cast/Heads.bin").write_bytes(b"".join(chunks))

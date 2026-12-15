@@ -1,5 +1,6 @@
 #version 330
 uniform float pressLips;
+uniform vec3 ends,part,flutter;
 uniform mat4 vp,model;
 uniform vec3 eye,action,detail;
 uniform vec2 eyeA,eyeB;
@@ -19,7 +20,7 @@ layout(location=12)in vec3 smileN;
 layout(location=13)in vec3 lipsN;
 layout(location=14)in vec3 browN;
 layout(location=15)in vec3 pressN;
-out vec3 P,N,L,relative;
+out vec3 P,N,L,relative,hairAcross,hairAlong;
 out vec2 U,irisRest;
 out float ambient;
 flat out int kind;
@@ -28,7 +29,11 @@ void main(){
     ambient=material.y;
     vec3 move=blink*action.x+jaw*action.y+smile*action.z+roundLips*detail.x+brows*detail.y+press*pressLips;
     vec3 slope=lidN*action.x+jawN*action.y+smileN*action.z+lipsN*detail.x+browN*detail.y+pressN*pressLips;
-    L=pos+move/6400.;
+    // Hair uses slots 4-6 for the smoothed UV frame and guide weights.
+    bool hair=kind==6;
+    hairAcross=hair?mat3(model)*blink:vec3(0.);
+    hairAlong=hair?mat3(model)*jaw:vec3(0.);
+    L=pos+(hair?ends*smile.x+part*smile.y+flutter*smile.z:move/6400.);
     P=(model*vec4(L,1.)).xyz;
     N=mat3(model)*(normal+slope/63.);
     irisRest=tex;
