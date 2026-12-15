@@ -22,6 +22,8 @@ INNER = 5
 HAIR = 6
 NECK = 7
 TONGUE = 8
+TEAR = 9
+BRISTLE = 10
 CUTS = [
     "short01",
     "short02",
@@ -63,6 +65,10 @@ def texcoords(material, uv, index=0):
             2216 + 944 * (index % 2),
             8 + 1024 * (index // 2),
         )
+    elif material in (LASH, BRISTLE, TEAR):
+        # The new individual hairs and tear film are modelled in geometry.
+        # Keep them on the opaque neutral swatch, off the old SPH3 lash mask.
+        uv = 64.0 * uv + (2100.0, 2968.0)
     elif material in RECT:
         x, y, width = RECT[material]
         uv = uv * (width - 8) + (x + 4, y + 4)

@@ -315,6 +315,14 @@ def groom_cards(hair, cut, seed, head, alpha):
     return comb.mesh()
 
 
+BROW_GUIDES = [
+    (0.038, 0.046, 0.055, 0.62, 570),
+    (0.027, 0.046, 0.088, 0.51, 842),
+    (0.020, 0.026, 0.058, 0.48, 628),
+    (0.052, 0.046, 0.073, 0.66, 731),
+]
+
+
 def eyebrows(index):
     """Comb two independent brows, changing the growth direction at the arch."""
     from PIL import ImageDraw
@@ -324,12 +332,7 @@ def eyebrows(index):
     rand = rng.uniform
     width = 1504
     # Height of arch, length of tail, maximum width, direction and density.
-    arch, drop, thick, turn, dense = [
-        (0.038, 0.046, 0.055, 0.62, 570),
-        (0.027, 0.046, 0.088, 0.51, 842),
-        (0.020, 0.026, 0.058, 0.48, 628),
-        (0.052, 0.046, 0.073, 0.66, 731),
-    ][index]
+    arch, drop, thick, turn, dense = BROW_GUIDES[index]
     canvas = Image.new("L", (width, width))
     draw = ImageDraw.Draw(canvas)
     for side, y in enumerate([0.36, 0.66]):

@@ -130,6 +130,7 @@ inline Point orthogonal(Point n, Point x)
 struct Panel
 {
     unsigned cut{};
+    std::span<const Delta> blink;
     bool holding{}, carrying{};
     std::vector<Node> vertices;
     std::vector<int32_t> faces;
@@ -193,7 +194,8 @@ struct Panel
             }
             else if (layer <= Layer::Fringe)
             {
-                auto pos = expression.apply(v, head.poses[node.source]);
+                const auto* lid = blink.empty() ? nullptr : &blink[node.source];
+                auto pos = expression.apply(v, head.poses[node.source], lid);
                 out = {pos.p, pos.normal, orthogonal(pos.normal, node.tangent), pos.u, pos.v};
             }
             else if (layer == Layer::Hair)
@@ -251,11 +253,13 @@ struct Mesh
             case Neck:
                 return Layer::Skin;
             case Eye:
+            case Tear:
             case Mouth:
             case Tongue:
             case Teeth:
                 return Layer::Eyes;
             case Lash:
+            case Bristle:
             case Brow:
                 return Layer::Fringe;
             case Hair:
@@ -311,6 +315,20 @@ struct Mesh
             {
                 color = hair;
                 rough = .51f;
+            }
+            else if (kind == Tear)
+            {
+                color = {.31f, .118f, .088f};
+                rough = .18f;
+            }
+            else if (kind == Bristle || (kind == Lash && v.u > .5f))
+            {
+                const float tip = std::clamp((v.u * 4096.f - 2100.f) / 64.f, 0.f, 1.f);
+                color = kind == Lash ? Point{.02f, .013f, .01f} : hair * .17f;
+                if (kind == Bristle)
+                    color += Point{.027f, .018f, .012f};
+                color += skin * (.105f * tip + (v.v * 4096.f > 3000.f ? .14f : .0f));
+                rough = .62f;
             }
             else if (kind == Brow || kind == Lash)
             {
@@ -482,6 +500,8 @@ struct Mesh
             head(lib.heads.head, actor, close);
             head(lib.heads.styles[actor.look.cut], actor, close);
             panels[unsigned(Layer::Hair)].cut = actor.look.cut;
+            for (unsigned i = 0; i <= unsigned(Layer::Fringe); ++i)
+                panels[i].blink = actor.blink;
             prop(lib.gear, headgear(look.person));
             body(lib.clothes.sets[look.outfit], look, actor.look, close);
             if (look.kit != Kit::None)

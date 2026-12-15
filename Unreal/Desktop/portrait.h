@@ -14,12 +14,28 @@ struct Portraits
     };
     std::array<Mesh, SeoulCast::Last + 1> meshes;
     GLuint atlas{}, pores{}, motion{};
+    GLsizei fineIndices{};
     GLuint indices[SeoulCast::StyleCount + 1][2]{};
 
     Portraits()
     {
         if (!art.load(bytes("Content/Seoul/Cast/Heads.bin")))
             throw std::runtime_error("Invalid cast geometry");
+        // Thin fibres are blended after the skin and eyeballs. Keep one
+        // shared index buffer and use the last range only at close range.
+        std::vector<uint16_t> solid, fibres;
+        auto& detail = art.head.detail;
+        for (size_t i = 0; i < detail.size(); i += 3)
+        {
+            const auto kind = art.head.corners[detail[i]].kind;
+            auto& range = kind == SeoulCast::Bristle || kind == SeoulCast::Lash || kind == SeoulCast::Brow
+                              ? fibres
+                              : solid;
+            range.insert(range.end(), detail.data() + i, detail.data() + i + 3);
+        }
+        fineIndices = GLsizei(fibres.size());
+        solid.insert(solid.end(), fibres.begin(), fibres.end());
+        detail.swap(solid);
         atlas = asset(0, "Portrait");
         pores = asset(9, "SkinNormal");
         GenBuffers(1, &motion);
@@ -42,13 +58,31 @@ struct Portraits
         return {channel(16), channel(8), channel(0)};
     }
 
-    void submit(Geometry& batch, const SeoulCast::Actor& actor, unsigned group, bool high)
+    void submit(Geometry& batch, const SeoulCast::Actor& actor, unsigned group, bool high, bool shadow)
     {
         const auto& surface = group ? art.styles[group - 1] : art.head;
         if (!batch.vao)
         {
             using Vertex = SeoulCast::Vertex;
             auto data = surface.vertices(actor);
+            if (!group && !actor.blink.empty())
+            {
+                // Widen only the raster footprint. The neutral swatch V
+                // carries a signed transverse coordinate for coverage.
+                for (size_t i = 0; i + 1 < data.size(); ++i)
+                {
+                    auto& a = data[i];
+                    if (a.kind != float(SeoulCast::Bristle) && a.kind != float(SeoulCast::Lash))
+                        continue;
+                    auto& b = data[++i];
+                    auto across = (b.p - a.p) * .5f;
+                    const auto expand = across.unit() * .00033f - across;
+                    a.p = a.p - expand;
+                    b.p += expand;
+                    a.v -= 22.f / 4096.f;
+                    b.v += 22.f / 4096.f;
+                }
+            }
             batch.start();
             BufferData(GL_ARRAY_BUFFER, data.size() * sizeof(Vertex), data.data(), GL_STATIC_DRAW);
             batch.attrib(0, 3, offsetof(Vertex, p), sizeof(Vertex));
@@ -86,6 +120,16 @@ struct Portraits
                     batch.attrib(4 + SeoulCast::ActionCount + j, 3, j * 6 + 3, sizeof(SeoulCast::Blend),
                                  GL_BYTE);
                 }
+                if (!actor.blink.empty())
+                {
+                    using Lid = SeoulCast::Delta;
+                    constexpr auto slot = 4 + SeoulCast::Expression::Blink;
+                    BindBuffer(GL_ARRAY_BUFFER, batch.buffers[1]);
+                    BufferData(GL_ARRAY_BUFFER, actor.blink.size() * sizeof(Lid), actor.blink.data(),
+                               GL_STATIC_DRAW);
+                    batch.attrib(slot, 3, offsetof(Lid, move), sizeof(Lid), GL_BYTE);
+                    batch.attrib(slot + SeoulCast::ActionCount, 3, offsetof(Lid, slope), sizeof(Lid), GL_BYTE);
+                }
             }
         }
         BindVertexArray(batch.vao);
@@ -99,7 +143,27 @@ struct Portraits
         }
         else
             BindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffer);
-        glDrawElements(GL_TRIANGLES, GLsizei(list.size()), GL_UNSIGNED_SHORT, nullptr);
+        const GLsizei fibres = !group && high && !actor.blink.empty() ? fineIndices : 0;
+        GLsizei opaque = GLsizei(list.size()) - fibres;
+        glDrawElements(GL_TRIANGLES, opaque, GL_UNSIGNED_SHORT, nullptr);
+        if ((fibres || (high && group)) && !shadow)
+        {
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glDepthMask(GL_FALSE);
+            // Alpha stores the skin diffusion mask throughout the HDR pass.
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+            // A second pass on the cut catches the tips below the opaque
+            // coverage threshold against the already rendered scalp.
+            program.set("fringePass", group ? 2 : 1);
+            glDrawElements(GL_TRIANGLES, group ? opaque : fibres, GL_UNSIGNED_SHORT,
+                           group ? nullptr
+                                 : reinterpret_cast<const void*>(uintptr_t(opaque) * sizeof(uint16_t)));
+            program.set("fringePass", 0);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
+        }
     }
 
     void draw(Program& current, const Mat& model, unsigned id, const SeoulCast::Expression& e, bool high,
@@ -137,14 +201,14 @@ struct Portraits
         active.set("detail", V{e.weight[3], e.weight[4], actor.look.skin >= 3 ? 1. : 0.});
         if (shadow)
             active.set("posed", 1);
-        submit(mesh.face, actor, 0, high);
+        submit(mesh.face, actor, 0, high, shadow);
         auto point = [](SeoulCast::Point p) { return V{p.x, p.y, p.z}; };
         active.set("ends", point(e.hair.ends));
         active.set("part", point(e.hair.part));
         active.set("flutter", point(e.hair.flutter));
         if (shadow)
             active.set("posed", 2);
-        submit(mesh.hair, actor, actor.look.cut + 1, high);
+        submit(mesh.hair, actor, actor.look.cut + 1, high, shadow);
         if (shadow)
         {
             current.set("posed", 0);

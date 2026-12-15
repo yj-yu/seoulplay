@@ -1,7 +1,9 @@
 """Fit the brows, lash roots and hair guides to the finished facial surface."""
 
 import numpy as np
-from materials import BROW
+from eyelids import strips
+from materials import BRISTLE, BROW
+from strands import BROW_GUIDES
 from topology import Patch
 
 
@@ -38,53 +40,6 @@ def hair(points, cut):
         points[:, 2] += low * 0.49
         points[:, 0] -= np.minimum(low * 0.47, 0.085)
     return points
-
-
-def shorten_lashes(archive, lash):
-    # Four five-row strips. Root indices are the vertices on the margin of the
-    # eyelid. Scale the length of each strip along its own strand direction.
-    remap = np.arange(len(lash.indices))
-    scale = np.ones((len(remap), 1))
-    edges = set()
-    for face in lash.quads[:, :, 0]:
-        for a, b in zip(face, np.roll(face, -1)):
-            edges.add((a, b))
-            edges.add((b, a))
-    for side in ("l", "r"):
-        for layer in (1, 2):
-            ids = np.flatnonzero(
-                np.isin(lash.indices[:, 0], archive.group(f"helper-{side}-eyelashes-{layer}"))
-            )
-            # The two ends are corners connected by the shorter (four-edge)
-            # sides of the strip. Find the long edge closest to the eyeball.
-            joints = {i: {b for a, b in edges if a == i} for i in ids}
-            corners = [i for i in ids if len(joints[i]) == 2]
-            sides = []
-            for i in corners:
-                for j in sorted(joints[i]):
-                    path = [i, j]
-                    while path[-1] not in corners:
-                        follow = [k for k in joints[path[-1]] if k != path[-2] and len(joints[k]) < 4]
-                        if len(follow) != 1:
-                            raise ValueError("Unexpected lash grid")
-                        path.append(follow[0])
-                    if len(path) > 5:
-                        sides.append(path)
-            ref = lash.fit(archive.base)
-            root = min(sides, key=lambda q: ref[q, 2].mean())
-            visited = set(root)
-            row = root
-            for _ in range(4):
-                row = [next(k for k in joints[b] if k not in visited) for b in row]
-                visited.update(row)
-                remap[row] = root
-                scale[row] = 0.27 if layer == 1 else 0.56
-
-    def fit(p):
-        v = lash.fit(p)
-        return v[remap] + (v - v[remap]) * scale
-
-    return fit
 
 
 def brow_patch():
@@ -132,6 +87,10 @@ def fit_brows(piece, skin, skin_vertices, look, delta):
     side = np.where(piece.ids < len(piece.ids) // 2, -1.0, 1.0)
     h = 1.0 - v - np.where(side < 0, 0.36, 0.66)
     y = side * 0.034 - (u - 0.5) * 0.049
+    return on_brow(skin, skin_vertices, look, delta, y, h)
+
+
+def on_brow(skin, skin_vertices, look, delta, y, h):
     z = 0.051 - h * (0.083 + look.masculine * 0.011) + (0.23 - np.abs(y) * 6.0) * 0.004
     z += look.eyes * 0.007
     if delta:
@@ -143,3 +102,50 @@ def fit_brows(piece, skin, skin_vertices, look, delta):
     x = project(tri[use], np.column_stack((y, z)))
     assert np.isfinite(x).all(), look.name
     return np.column_stack([x + 0.00076, y, z])
+
+
+BROW_HAIRS = 117
+BENDS = 3
+
+
+def guard_patch():
+    q, uv, k = strips(BROW_HAIRS * 2, BENDS, BRISTLE, False)
+    return Patch(np.stack([q, q], axis=-1), uv, k, street=False), fit_guards
+
+
+def fit_guards(skin, face, look, raised):
+    # Follow the same growth pattern as the undercoat but let a few hairs
+    # break the silhouette at the bridge, arch and tail. Project the spline
+    # points individually so no strand cuts straight through the brow bone.
+    arch, drop, thick, turn, _ = BROW_GUIDES[look.brow]
+    result = []
+    for side in (-1, 1):
+        rng = np.random.default_rng(861 + look.brow * 19 + side)
+
+        def roll(lo, hi, rng=rng):
+            return rng.uniform(lo, hi, (BROW_HAIRS, 1))
+
+        peak = turn + side * look.asymmetry * 0.063
+        at = roll(-0.007, 0.94)
+        strand = roll(0.055, 0.16) * np.minimum(1.0, (1.0 - at) * 5.0)
+        row = np.clip(0.316 * rng.normal(size=at.shape), -0.70, 0.68)
+        slope = roll(-0.22, 0.043) - 0.42 * np.exp(-8.0 * at) - 0.39 * row
+        f = np.linspace(0.0, 1.0, BENDS + 1)[None, :]
+        t = np.minimum(1.0, at + f * strand)
+        h = arch * np.sin(np.pi * np.sign(t) * (abs(t) * 0.5 / peak) ** 0.935)
+        h -= drop * np.maximum(0.0, (t - peak) / (1.0 - peak)) ** 1.7
+        if side > 0:
+            h *= 0.87
+        offset = (row + f * slope - 0.102 * np.sin(f * np.pi)) * thick
+        taper = (1.0 - np.clip(t, 0, 1) ** 1.65) ** 0.75
+        level = offset * taper - h
+        y = side * (0.034 + (0.061 + 0.88 * t - 0.5) * 0.049)
+        p = on_brow(skin, face, look, raised, y.ravel(), level.ravel()).reshape(BROW_HAIRS, -1, 3)
+        p[:, :, 0] += 0.00023 * np.sin(f * np.pi) + 0.00063 * f - 0.00012
+        tangent = np.gradient(p, axis=1)
+        across = np.cross(tangent, [1.0, 0.0, 0.0])
+        across /= np.linalg.norm(across, axis=2, keepdims=True).clip(1.0e-8)
+        half = roll(0.000055, 0.000097) * (1.0 - 0.73 * f**1.42)
+        width = across * half[:, :, None]
+        result.append(np.stack((p - width, p + width), axis=2).reshape(-1, 3))
+    return np.vstack(result)

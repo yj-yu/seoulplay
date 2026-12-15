@@ -36,6 +36,8 @@ enum Material : uint8_t
     Hair,
     Neck,
     Tongue,
+    Tear,
+    Bristle,
     MaterialCount
 };
 struct Point
@@ -125,6 +127,9 @@ struct Actor
     Shape look;
     std::vector<Packed> head, hair;
     std::vector<uint8_t> faceAO, hairAO;
+    // The file stores only the affected eye loops. A contiguous channel
+    // is expanded once for the GPU and the UE vertex deformation path.
+    std::vector<Delta> blink;
 };
 struct Surface
 {
@@ -214,7 +219,8 @@ struct Art
     {
         Cursor c{bytes};
         uint32_t magic{}, groups{};
-        if (!c.take(magic) || magic != 0x33485053u || !c.take(groups) || groups != StyleCount + 1)
+        if (!c.take(magic) || (magic != 0x33485053u && magic != 0x34485053u) || !c.take(groups) ||
+            groups != StyleCount + 1)
             return false;
         Art next;
         for (unsigned group = 0; group < groups; ++group)
@@ -259,6 +265,26 @@ struct Art
         for (unsigned i = 9; i <= Last; ++i)
             if (i != Robot && next.cast[i].hair.empty())
                 return false;
+        if (magic == 0x34485053u)
+        {
+            uint32_t count{};
+            std::vector<uint16_t> indices;
+            if (!c.take(count) || !count || count > next.head.poses.size() || !c.read(indices, count))
+                return false;
+            for (size_t i = 0; i < count; ++i)
+                if (indices[i] >= next.head.poses.size() || (i && indices[i] <= indices[i - 1]))
+                    return false;
+            for (unsigned i = 9; i <= Last; ++i)
+            {
+                if (i == Robot)
+                    continue;
+                auto& lids = next.cast[i].blink;
+                lids.resize(next.head.poses.size());
+                for (uint16_t j : indices)
+                    if (!c.take(lids[j]))
+                        return false;
+            }
+        }
         if (!c.data.empty())
             return false;
         *this = std::move(next);
@@ -354,7 +380,7 @@ struct Expression
         const double v = std::clamp(pitch, -.185, .17);
         gazeX -= float(.197 * std::sin(h));
         gazeY += float(.215 * std::sin(v));
-        weight[Blink] += (1.f - weight[Blink]) * float(std::clamp(.045 - v * .72, 0., .19));
+        weight[Blink] += (1.f - weight[Blink]) * float(std::clamp(.024 - v * .63, 0., .158));
     }
 
     static Expression sample(double time, unsigned seed, bool posing, bool smiling, double speech = -1.)
@@ -367,7 +393,10 @@ struct Expression
         double t = time + offset;
         double cycle = 3.21 + .136 * (seed % 13);
         double phase = std::remainder(t + .13 * std::sin(.79 * t), cycle);
-        double lid = soften(1. - std::abs(phase) / (phase > 0 ? .142 : .084));
+        // The upper and lower rims meet briefly before opening. A held
+        // closure also reads as a blink at lower rendering frame rates.
+        double gap = std::max(0., std::abs(phase) - .013);
+        double lid = soften(1. - gap / (phase > 0 ? .136 : .075));
         double pulse = speech >= 0. ? soften(speech * 10.) * soften((3.15 - speech) * 6.) : 0.;
         // Let the jaw settle between groups of syllables. Give each speaker
         // their own tempo and allow a smile to precede a spoken response.
@@ -378,7 +407,7 @@ struct Expression
         double round = soften(.5 + .65 * std::cos(voice * 11.4)) * pause;
         double ease = .5 + .5 * std::sin(t * 1.32 + .14 * std::sin(t * 3.1));
         Expression e;
-        e.weight[Blink] = posing ? 0.f : float(lid + (1. - lid) * (.048 + .046 * ease));
+        e.weight[Blink] = posing ? 0.f : float(lid + (1. - lid) * (.021 + .032 * ease));
         e.weight[Open] = float(pulse * (.022 + .894 * vowel) * (.90 + .10 * std::sin(voice * 5.7)));
         e.weight[Smile] = smiling ? float(.63 + .13 * ease - .23 * pulse)
                                   : float(.035 + .104 * ease + pulse * .047 * (1. - round));
@@ -423,12 +452,12 @@ struct Expression
         return {(x + s * .13f * y) * unit, (y - s * .13f * x) * unit};
     }
 
-    Vertex apply(const Vertex& neutral, const Blend& shape) const
+    Vertex apply(const Vertex& neutral, const Blend& shape, const Delta* eyelid = nullptr) const
     {
         Vertex v = neutral;
         for (size_t j = 0; j < weight.size(); ++j)
         {
-            auto& d = shape[j];
+            auto& d = eyelid && j == Blink ? *eyelid : shape[j];
             auto point = [](const int8_t* x) { return Point{float(x[0]), float(x[1]), float(x[2])}; };
             v.p += point(d.move) * (MotionScale * weight[j]);
             v.normal += point(d.slope) * (weight[j] / 63.f);

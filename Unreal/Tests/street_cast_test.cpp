@@ -371,6 +371,15 @@ int main()
                 size_t moved = 0;
                 panel.animate(Layer(j), lib.heads.head, bones, face, .7f, [&](size_t id, const Sample& v) {
                     auto& vertex = panel.vertices[id];
+                    if (j <= unsigned(Layer::Fringe))
+                    {
+                        const auto& lids = lib.heads.cast[key].blink;
+                        assert(!lids.empty() && lids.data() == panel.blink.data());
+                        auto expected =
+                            face.apply(vertex.base, lib.heads.head.poses[vertex.source], &lids[vertex.source]);
+                        auto error = expected.p - v.p;
+                        assert(dot(error, error) < 1.e-14f);
+                    }
                     assert(std::abs(dot(v.normal, v.normal) - 1.f) < .002f);
                     assert(std::abs(dot(v.tangent, v.tangent) - 1.f) < .002f);
                     assert(std::abs(dot(v.normal, v.tangent)) < .002f);

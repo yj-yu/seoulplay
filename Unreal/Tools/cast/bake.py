@@ -3,10 +3,12 @@
 import argparse
 import struct
 
+import eyelids
 import numpy as np
-from groom import brow_patch, fit_brows, hair, shorten_lashes
+from groom import brow_patch, fit_brows, guard_patch, hair
 from materials import (
     ALTERNATE,
+    BRISTLE,
     BROW,
     CUTS,
     ENAMEL,
@@ -91,7 +93,7 @@ def accessory(a, path, mat, high=False, index=0):
         # Only the anterior surfaces can be seen during speech.
         pos = part.fit(a.base)
         q = q[pos[q[:, :, 0], 2].mean(1) > 1.21]
-    patch = Patch(q, part.uv, mat, high, mat not in (ENAMEL, LASH, TONGUE))
+    patch = Patch(q, part.uv, mat, high, mat not in (ENAMEL, TONGUE))
     if mat == ENAMEL:
         # Match the bite to the lip seam. The helper fits both dental
         # arches too high by roughly four mm on the sculpted characters.
@@ -101,7 +103,7 @@ def accessory(a, path, mat, high=False, index=0):
 
         return patch, teeth
     patch.slot = index
-    return patch, shorten_lashes(a, part) if mat == LASH else part.fit
+    return patch, part.fit
 
 
 def assemble(group, members, convert, pieces, poses, shapes, alpha=None):
@@ -124,6 +126,10 @@ def assemble(group, members, convert, pieces, poses, shapes, alpha=None):
         fields["ao"] = 255
 
         def project(i, shape, which=-1, piece=piece, fit=fit):
+            if LASH in piece.kind:
+                return fit(skin, convert[i](skin.points(shape)), PEOPLE[i], which == 0)
+            if BRISTLE in piece.kind:
+                return fit(skin, convert[i](skin.points(shape)), PEOPLE[i], which == 4)
             if BROW in piece.kind:
                 face = convert[i](skin.points(shape))
                 return fit_brows(piece, skin, face, PEOPLE[i], which == 4)
@@ -207,18 +213,29 @@ def assemble(group, members, convert, pieces, poses, shapes, alpha=None):
 def bake(archive, rays):
     members = {i: sculpt(archive, look) for i, look in PEOPLE.items()}
     rigging = {i: rig(archive, shape, PEOPLE[i]) for i, shape in members.items()}
+    skin = skin_patch(archive)
+    for key, cage in members.items():
+        eyelids.sculpt_rim(cage, rigging[key], skin, PEOPLE[key])
     poses = actions(archive)
     shapes = {}
-    chunks = [struct.pack("<4sI", b"SPH3", 1 + len(CUTS))]
+    chunks = [struct.pack("<4sI", b"SPH4", 1 + len(CUTS))]
     parts = [
-        (skin_patch(archive), lambda p: p),
+        (skin, lambda p: p),
         accessory(archive, "eyes/high-poly", EYE, high=True),
         brow_patch(),
-        accessory(archive, "eyelashes/eyelashes01", LASH, high=True),
+        eyelids.patch(),
+        guard_patch(),
         accessory(archive, "teeth/teeth_base", ENAMEL),
         accessory(archive, "tongue/tongue01", TONGUE, high=True),
     ]
     chunks.extend(assemble(0, members, rigging, parts, poses, shapes))
+    total = sum(len(q.kind) for q, _ in parts[:4])
+    channels = {}
+    for key, rest in members.items():
+        shut = eyelids.close(rest, poses[0], rigging[key])
+        channels[key] = eyelids.channel(
+            parts[0], parts[3], rest, shut, rigging[key], total, MOTION, PEOPLE[key]
+        )
     alpha = np.asarray(Image.open(ROOT / "Art/Cast/Portrait.png").getchannel("A"))
     for i, name in enumerate(CUTS):
         style = ALTERNATE[i][0] if i in ALTERNATE else name
@@ -226,6 +243,7 @@ def bake(archive, rays):
         styles = {k: p for k, p in members.items() if PEOPLE[k].cut == i}
         assert styles
         chunks.extend(assemble(1 + i, styles, rigging, [hair], [], shapes, alpha))
+    chunks.append(eyelids.pack(channels))
     if rays:
         occlusion(shapes, rays)
     (ROOT / "Content/Seoul/Cast/Heads.bin").write_bytes(b"".join(chunks))

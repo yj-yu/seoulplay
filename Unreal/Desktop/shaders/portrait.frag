@@ -7,10 +7,10 @@ uniform samplerCube environment;
 uniform mat4 model;
 uniform sampler2DShadow shadow;
 uniform vec3 tone,dye,detail,action,skinStyle,mark,sourceSkin;
-uniform int studio;
+uniform int studio,fringePass;
 uniform float identity,ageMap;
 out vec4 frag;
-const int SKIN=0,EYE=1,BROW=2,LASH=3,TEETH=4,MOUTH=5,HAIR=6,NECK=7,TONGUE=8;
+const int SKIN=0,EYE=1,BROW=2,LASH=3,TEETH=4,MOUTH=5,HAIR=6,NECK=7,TONGUE=8,TEAR=9,BRISTLE=10;
 
 float patch2(vec2 p,vec2 size){
     vec2 q=p/size;
@@ -46,7 +46,13 @@ vec3 skinWrap(float nl){
 }
 void main(){
     vec4 swatch=texture(atlas,U);
-    if((kind==HAIR||kind==BROW||kind==LASH) && swatch.a<(kind==HAIR?.36:.23))discard;
+    float coverage=1.;
+    if(kind==HAIR){
+        if(fringePass==2){
+            if(swatch.a>=.36||swatch.a<.042)discard;
+            coverage=smoothstep(.03,.46,swatch.a)*.84;
+        }else if(swatch.a<.36)discard;
+    }else if((kind==BROW||kind==LASH)&&swatch.a<(fringePass!=0?.018:.23))discard;
     vec3 v=normalize(-relative);
     vec3 n=normalize(N);
     if(dot(n,v)<0.)n=-n;
@@ -216,8 +222,10 @@ void main(){
         vec3 cornea=normalize(mat3(model)*lens);
         vec3 reflected=reflect(-v,cornea);
         float radius=length(p), aa=min(.019,.38*length(fwidth(p)));
-        float lid=.33+.67*smoothstep(-.073,.040,surface.y);
-        float iris=1.-smoothstep(.095-aa,.111+aa,radius);
+        float lid=.31+.69*smoothstep(-.070,.054,surface.y);
+        lid*=1.-.28*smoothstep(.038,.115,surface.y);
+        lid*=1.-.49*smoothstep(.22,.92,action.x);
+        float iris=1.-smoothstep(.091-aa,.113+aa,radius);
         float pupilSize=night?.056:sunset?.045:.04;
         float pupil=1.-smoothstep(pupilSize-.004-aa,pupilSize+.004+aa,radius);
         float ring=(1.-pupil)*(1.-smoothstep(.083,.101,radius));
@@ -228,7 +236,7 @@ void main(){
         vec3 hazel=mix(vec3(.041,.021,.012),vec3(.106,.045,.016),honey);
         vec3 pigment=base*vec3(.32,.42,.56)+hazel*(.26+.65*ray+.38*fibre)*ring;
         pigment=mix(pigment,vec3(.0018,.0011,.0014),pupil);
-        float margin=smoothstep(.136,.205,abs(surface.x));
+        float margin=smoothstep(.107,.214,abs(surface.x));
         float redness=smoothstep(.71,.89,noise(surface*vec2(31.,83.)+identity));
         vec3 sclera=base*vec3(.80,.724,.696)*(.28+.72*ambient);
         sclera*=mix(vec3(1.),vec3(.62,.36,.36),margin*(.7+.28*redness));
@@ -237,8 +245,14 @@ void main(){
         vec3 halfKey=normalize(v+windowDir);
         vec3 difference=cornea-halfKey;
         vec2 frame=vec2(dot(difference,side*inversesqrt(max(.00001,dot(side,side)))),difference.z);
-        float span=max(abs(frame.x)*.74,abs(frame.y));
-        float spec=1.-smoothstep(.033-aa*4.,.051+aa*4.,span);
+        // Soft sky opening above the iris, split by the window mullion.
+        // A smaller highlight rides inside it as the gaze changes.
+        vec2 porch=frame+vec2(-.023,-.014);
+        float span=max(abs(porch.x)*.66,abs(porch.y));
+        float pane=1.-smoothstep(.052-aa*3.,.105+aa*3.,span);
+        pane*=.31+.69*smoothstep(.0,.024,abs(porch.x+.029));
+        float spec=1.-smoothstep(.011-aa,.044+aa*5.,length(frame));
+        spec=(spec*1.68+pane*.28)*smoothstep(-.097,-.044,surface.y);
         float caustic=ring*smoothstep(-.03,.066,p.y);
         base+=caustic*vec3(.069,.034,.016)*(.26+.74*ray);
         float secondary=pow(max(0.,dot(cornea,normalize(v+view-.39*side+vec3(0.,0.,.16)))),955.);
@@ -247,10 +261,40 @@ void main(){
         vec4 streetImage=indoor?vec4(0.):textureLod(environment,reflected,.9);
         vec3 window=mix(vec3(.032,.031,.031),ambientSky,smoothstep(.05,.44,reflected.z));
         vec3 film=clamp(window*(1.-streetImage.a)+streetImage.rgb,0.,1.7);
-        float tear=patch2(vec2(surface.x,surface.y-.057),vec2(.133,.008));
-        float gleam=patch2(surface-vec2(.028,-.017),vec2(.007,.008));
-        color=lit+film*(.045+.113*rim)+warm*(.63+.37*shadowKey)*(1.56*spec+.21*secondary);
-        color+=vec3(.84,.90,.97)*(.079*tear+.14*gleam)*(1.-action.x);
+        float gleam=patch2(surface-vec2(.029,-.018),vec2(.008,.010));
+        float horizon=smoothstep(-.044,.127,reflected.z);
+        color=lit+film*(.014+.075*rim+.061*horizon);
+        color+=warm*(.59+.41*shadowKey)*(1.23*spec+.19*secondary)*(1.-action.x);
+        color+=vec3(.84,.90,.97)*(.082*gleam+.024*ring*horizon)*(1.-action.x);
+    }else if(kind==TEAR){
+        // A convex meniscus follows the actual rim as the eye closes.
+        float t=clamp((U.x*4096.-2100.)/64.,0.,1.);
+        float inner=1.-smoothstep(0.,.34,t);
+        vec3 moist=mix(vec3(.40,.17,.127),vec3(.532,.181,.175),inner);
+        float a=1.-smoothstep(.54,.99,action.x);
+        float streak=pow(max(0.,dot(n,normalize(soft+v))),26.);
+        float curl=pow(1.-abs(dot(v,n)),2.);
+        float roll=.45+.55*smoothstep(.05,.32,t)*(1.-smoothstep(.68,.94,t));
+        base=mix(moist*.69,tone*.56,.47);
+        vec3 scatter=warm*(.13+.12*shadowKey)+ambientSky*.63;
+        color=base*(scatter+.24*irradiance)*(.84+.16*a);
+        float pin=patch2(vec2(t-.69-.018*sin(L.y*314.),0.),vec2(.032,1.));
+        color+=a*roll*((.088+.09*curl)*ambientSky+warm*(.16*streak+.21*pin+.048)*shadowKey);
+    }else if(kind==BRISTLE||(kind==LASH&&U.x>.5)){
+        float tip=clamp((U.x*4096.-2100.)/64.,0.,1.);
+        float lightness=smoothstep(.01,.9,tip);
+        float down=step(3000.,U.y*4096.);
+        float spread=mix(.0,.22,down);
+        // Integrate a subpixel strand across the actual pixel footprint
+        // instead of sampling a single dark point along its centreline.
+        float axis=(U.y*4096.-2968.-down*64.)/22.;
+        float radius=(kind==BRISTLE?.29:.35-.085*down)*(1.-.83*pow(tip,1.38));
+        float dx=clamp(.52*fwidth(axis),.22,2.4);
+        coverage=clamp((min(axis+dx,radius)-max(axis-dx,-radius))/(2.*dx),0.,1.);
+        coverage*=1.-smoothstep(.64,1.,abs(axis))*.69;
+        base=kind==BRISTLE?mix(dye,vec3(.051,.032,.022),.81):vec3(.017,.010,.009)+.053*detail.z;
+        base=mix(base,tone*.7,spread+(.077+.058*down)*lightness);
+        color=base*(.41+.59*irradiance)*(.77+.23*lightness);
     }else if(kind==HAIR||kind==BROW||kind==LASH){
         float ao=ambient*(.6+.4*smoothstep(-.089,.14,L.z));
         float luminance=swatch.r;
@@ -307,6 +351,10 @@ void main(){
             if(kind==LASH)base+=detail.z*vec3(.058,.034,.022);
             float density=kind==BROW?pow(alpha,.76)*(.86+.14*swatch.r):pow(alpha,.55);
             color=mix(tone*.68,base,density)*(.25+.75*irradiance)*ambient;
+            if(fringePass!=0){
+                coverage=pow(alpha,.93)*.84;
+                color=base*(.26+.74*irradiance)*ambient;
+            }
         }
     }else if(kind==TEETH){
         // The lip opening limits illumination. Keep both corners of the
@@ -326,6 +374,6 @@ void main(){
     }else{
         color=vec3(.018,.003,.004)*(.5+.5*shadowKey);
     }
-    if((night||sunset)&&kind!=EYE&&kind!=MOUTH&&kind!=TEETH&&kind!=TONGUE)color+=.32*street(P,n,refl,base,.08);
-    frag=vec4(studio==1?pow(max(color,vec3(0.)),vec3(1./2.2)):color,studio==1?1.:1.+tissue);
+    if((night||sunset)&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW))color+=.32*street(P,n,refl,base,.08);
+    frag=vec4(studio==1?pow(max(color,vec3(0.)),vec3(1./2.2)):color,fringePass!=0?coverage:studio==1?1.:1.+tissue);
 }

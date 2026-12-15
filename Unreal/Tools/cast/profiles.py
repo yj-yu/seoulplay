@@ -105,6 +105,74 @@ PEOPLE = {
     72: Look("로아", 0.17, 0.06, 0, 6, 5, "oval", -0.31, 0.11, 0.16, -0.13, 0.08, 2, 0.06, 0.12, 0.24, 0.13),
 }
 
+# Percent of each sculpt. Keep lid shape independent of aperture and age.
+# Crease, crease angle, outer canthus, outer height, nasal bridge width,
+# rotation at the tip, nose length and Cupid's bow width.
+CONTOUR = {
+    PEOPLE[9]: (-27, -23,  27,  12,  13,  -7,  15, -21),
+    PEOPLE[10]: ( 29, -22, -44,  26,  43,  19, -13,  17),
+    PEOPLE[11]: (-32,  22, -15,  -9, -23,  13,  18,  -7),
+    PEOPLE[12]: ( 22,  26,  32,  22, -37,  26, -21,  11),
+    PEOPLE[13]: (-11,   8, -35, -22,  43, -12,  19, -16),
+    PEOPLE[14]: ( 38,  17,  27, -11, -16, -14,  29, -19),
+    PEOPLE[15]: ( 27,  -8, -48,  31, -22,   5,  17,  -9),
+    PEOPLE[16]: (-51, -17,  -5,  28,  22,  41, -22,  18),
+    PEOPLE[17]: ( 16,  31,  35,  17, -16,  -5,  15, -13),
+    PEOPLE[18]: (-19, -28, -14,  -4,  43,  14, -11,  29),
+    PEOPLE[19]: ( 34,   8,  29,  31, -48,  -6,  11,  -8),
+    PEOPLE[20]: ( 21, -16,  -7, -14,  17, -14,  24,  12),
+    PEOPLE[21]: (-29,   6, -41,  -8,  25,  34, -23, -15),
+    PEOPLE[22]: ( 43, -16,  32,  12, -27,  -8,   3,  26),
+    PEOPLE[23]: (-39, -28,  37,  30, -18,  24, -16,  23),
+    PEOPLE[24]: (  9,  37,  -7,   8, -17,  19,   8, -26),
+    PEOPLE[25]: (-19,  22, -31,  16,  14,  32,  -9, -22),
+    PEOPLE[26]: (-42, -13,  19, -15,  39,  12,  -5,  33),
+    PEOPLE[27]: ( 23,  -7,  -8,  31, -31,  26, -19,  11),
+    PEOPLE[28]: (-16, -23,  23,   7, -27,  -9,  29,   9),
+    PEOPLE[29]: ( 32, -12, -42,  -8,  38,  16,  -6,  13),
+    PEOPLE[30]: ( -7,  36, -31,  28,  -7,  32,  -8, -16),
+    PEOPLE[31]: ( 22, -35, -37,  -7,  26, -15,  25,  -7),
+    PEOPLE[32]: (-47,  24,  38,   3,  18,  19, -23,  22),
+    PEOPLE[33]: ( 28, -22, -29,  29, -15,   3,  18, -28),
+    PEOPLE[34]: (-28, -11,  21,  23, -26,   6,  11, -33),
+    PEOPLE[35]: ( 21,  22,  -7,  21,  21,  23, -13,  11),
+    PEOPLE[36]: ( -6,  19, -22,   7, -37,  -5,  17,  29),
+    PEOPLE[37]: (-34,  13,  32,  16, -16,  18, -17, -13),
+    PEOPLE[38]: (-16, -23,  -6,   1,  29,   9,  -3,  19),
+    PEOPLE[39]: ( 22,  14, -32,  11,   6,  -9,  24,  14),
+    PEOPLE[40]: (-43,   4,  29,  15, -23,  21, -15,  -5),
+    PEOPLE[41]: ( 14, -24, -17,  33,   7,  12, -12,  19),
+    PEOPLE[42]: ( -8,  35,  19,  -6, -12,  -9,   9, -16),
+    PEOPLE[43]: ( 32,  -5, -37, -13,  47,  11,  21,  31),
+    PEOPLE[44]: (-39, -28,  28,   9,  26,  -4,  27, -12),
+    PEOPLE[46]: ( 41,  18,  -7,  19, -26,  24, -11,  18),
+    PEOPLE[47]: ( 11, -13,  -9,  25, -15,  25, -11, -24),
+    PEOPLE[48]: (-31, -21,  22,   3,  12, -12,  27,  -9),
+    PEOPLE[49]: (-42,  19,  35, -12,  21,  13,  -6,   9),
+    PEOPLE[50]: ( 33,  16,   7,  25, -22,  -4,  17,  11),
+    PEOPLE[51]: ( -6, -29, -23,  11,  27,  26, -15,  24),
+    PEOPLE[52]: ( 16, -34, -16,   6,   6,  -5,  19,  11),
+    PEOPLE[53]: (-37,  12,  22,  19, -27, -11,  23,  -4),
+    PEOPLE[54]: ( 33,  31,  13,   5, -34,   8, -21,  -7),
+    PEOPLE[55]: (-19,  14,  -8,  -6,  26,  24,  -7,  21),
+    PEOPLE[56]: (-14, -35, -16,  26,  13,  27, -18, -22),
+    PEOPLE[57]: (  6,  27, -18,   4,  11,   4,   9,  33),
+    PEOPLE[58]: (-33, -28,  29, -11,  25,  18,  -9,  13),
+    PEOPLE[59]: ( 27, -31, -25,   9, -18, -14,  23, -16),
+    PEOPLE[60]: ( 19,  29,  36,  27,  19,   4,  -3,  21),
+    PEOPLE[61]: (-19, -24, -36, -12,  37,  15, -26,  19),
+    PEOPLE[62]: ( -7,  19,  33,   6, -37,  12,  18, -32),
+    PEOPLE[63]: ( 37,  25, -12,  21,   9,  -9,  17,  16),
+    PEOPLE[64]: (-27, -14, -26,   6,  27,   7,  -9, -16),
+    PEOPLE[65]: ( 21, -17,  -7,  16,  17,  23, -12, -21),
+    PEOPLE[66]: (-32,  12,  32, -16,  12, -12,  12,  33),
+    PEOPLE[67]: ( 18,  26, -25,  13,  28,  16, -26,  17),
+    PEOPLE[68]: (-27,  -9,  23,  18, -31,  25, -13,  11),
+    PEOPLE[69]: ( 36,  16, -16,   7, -14, -13,  24, -19),
+    PEOPLE[70]: (-26,  33,  19,   9, -13,  34, -21, -28),
+    PEOPLE[71]: ( 13, -29, -39,  13,  27,   4,   5,  18),
+    PEOPLE[72]: (-21, -12,  34,  11,  -4,  24, -14,  17),
+}
 # fmt: on
 
 # sRGB reference swatches, in the same domain as Mirror::pigments.
@@ -127,6 +195,15 @@ def sculpt(archive, look):
         target = name + "-" + ends[int(value > 0)]
         return archive.target(target) * abs(value)
 
+    crease, angle, tilt, height, ridge, tip, length, cupid = np.array(CONTOUR[look]) * 0.01
+    p += shape("nose-width1", ridge)
+    p += shape("nose-width2", ridge * 0.66 + look.cheek * 0.34)
+    p += shape("nose-width3", look.nose * 0.69 - ridge * 0.19)
+    p += shape("nose-point", tip, ("down", "up"))
+    p += shape("nose-scale-vert", length)
+    p += shape("nose-nostrils-width", look.nose * 0.97 + 0.14)
+    p += shape("nose-nostrils-angle", 0.52 * tip + 0.025, ("down", "up"))
+    p += shape("mouth-cupidsbow-width", cupid)
     p += 0.51 * archive.target("head-" + look.outline)
     p += shape("chin-width", look.jaw) + shape("chin-height", 0.38 * look.jaw)
     p += shape("nose-scale-horiz", look.nose) + shape("nose-point-width", 0.4 * look.nose)
@@ -153,13 +230,18 @@ def sculpt(archive, look):
         p += shape(side + "cheek-volume", 0.87 * look.fullness + a * 0.27)
         p += shape(side + "eye-bag", 0.05 + 0.39 * look.age + a * 0.15)
         p += shape(side + "eye-bag-height", 0.32 * look.age + a * 0.11)
-        p += shape(side + "eye-height1", 0.11 * look.eyes + a * 0.33)
+        p += shape(side + "eye-eyefold", crease + 0.18 * a, ("convex", "concave"))
+        p += shape(side + "eye-eyefold-angle", angle - 0.24 * a, ("down", "up"))
+        p += shape(side + "eye-epicanthus", 0.33 * crease - 0.04, ("in", "out"))
+        p += shape(side + "eye-corner1", tilt + 0.22 * a, ("down", "up"))
+        p += shape(side + "eye-height3", height + 0.11 * a)
+        p += shape(side + "eye-height1", 0.36 * look.eyes + a * 0.33 - 0.08)
         unit = "Left" if left else "Right"
         p += (0.089 + a * 0.38 - 0.024 * look.age) * archive.target("mouthSmile" + unit)
         p += (0.04 + a * 0.13) * archive.target("cheekSquint" + unit)
         p += (0.08 + a * 0.18) * archive.target("eyeSquint" + unit)
         p += shape(side + "eye-height2", look.eyes)
-        p += shape(side + "eye-corner2", 0.45 * look.cheek, ("down", "up"))
+        p += shape(side + "eye-corner2", 0.12 + 0.46 * look.cheek - 0.21 * tilt, ("down", "up"))
     # Keep the lips just in contact at rest. Preserve the philtrum and chin.
     p += 0.063 * archive.target("mouthClose")
     return p

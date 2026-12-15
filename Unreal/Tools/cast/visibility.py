@@ -5,7 +5,7 @@ lighting, specular, motion and long shadows are still evaluated per frame.
 """
 
 import numpy as np
-from materials import BROW, ENAMEL, EYE, LASH, NECK, ROOT, SKIN
+from materials import BRISTLE, BROW, ENAMEL, EYE, LASH, NECK, ROOT, SKIN, TEAR
 from PIL import Image
 from topology import normals
 
@@ -58,7 +58,7 @@ def contact(head, hair, atlas, count=64):
     occ = visibility(points, direction, blocked, ids, count)
     face = occ[fields["weld"]]
     face = np.where(kind == EYE, 0.91, face)
-    face = np.where(np.isin(kind, [BROW, LASH, ENAMEL]), 0.86, face)
+    face = np.where(np.isin(kind, [BROW, BRISTLE, LASH, TEAR, ENAMEL]), 0.86, face)
     return ((0.24 + 0.76 * face**1.31) * 255).round().astype("u1"), (
         (0.36 + 0.64 * occ[len(vertices) :]) * 255
     ).round().astype("u1")

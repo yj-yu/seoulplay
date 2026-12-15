@@ -14,6 +14,91 @@ float squared(Point v)
     return v.x * v.x + v.y * v.y + v.z * v.z;
 }
 
+// Orthographic visibility in a 108 x 25 mm strip across both eyes. Count
+// actual cornea samples ahead of the skin, ignoring makeup and fine strands
+// that would otherwise hide a gap in the closed seam.
+static std::array<unsigned, 2> aperture(const Surface& face, const std::vector<Vertex>& skin, float turn,
+                                        float pitch)
+{
+    constexpr int width = 540, height = 125;
+    struct Pixel
+    {
+        float depth;
+        bool iris;
+    };
+    std::vector<Pixel> buf(width * height);
+    auto project = [=](Point p) {
+        p.y = 5000.f * (p.y + turn * (p.x - .09f)) + .5f * width;
+        p.z = 5000.f * (p.z + pitch * (p.x - .09f) - .021f);
+        return p;
+    };
+    for (size_t i = 0; i < face.detail.size(); i += 3)
+    {
+        auto ia = face.detail[i];
+        auto kind = face.corners[ia].kind;
+        if (kind != Skin && kind != Eye && kind != Mouth)
+            continue;
+        auto a = project(skin[ia].p);
+        auto b = project(skin[face.detail[i + 1]].p);
+        auto c = project(skin[face.detail[i + 2]].p);
+        if (std::max({a.x, b.x, c.x}) < .053f)
+            continue;
+        int left = std::max(0, int(std::min({a.y, b.y, c.y})));
+        int right = std::min(width - 1, int(std::max({a.y, b.y, c.y})));
+        int low = std::max(0, int(std::min({a.z, b.z, c.z})));
+        int high = std::min(height - 1, int(std::max({a.z, b.z, c.z})));
+        auto u = b - a, v = c - a;
+        float area = u.y * v.z - u.z * v.y;
+        if (std::abs(area) < 1.e-8f)
+            continue;
+        for (int z = low; z <= high; ++z)
+            for (int y = left; y <= right; ++y)
+            {
+                float s = y + .5f - a.y, t = z + .5f - a.z;
+                float j = (s * v.z - t * v.y) / area, k = (t * u.y - s * u.z) / area;
+                if (j < -.0001f || k < -.0001f || j + k > 1.0001f)
+                    continue;
+                float x = a.x + j * u.x + k * v.x;
+                auto& hit = buf[z * width + y];
+                if (x > hit.depth)
+                    hit = {x, kind == Eye};
+            }
+    }
+    std::array<unsigned, 2> visible{};
+    for (int i = 0; i < width * height; ++i)
+        visible[i % width >= width / 2] += buf[i].iris;
+    return visible;
+}
+
+static void lids(const Surface& face, const Actor& actor, const std::vector<Vertex>& skin)
+{
+    assert(actor.blink.size() == skin.size());
+    auto half = skin, closed = skin;
+    Expression e;
+    for (size_t i = 0; i < skin.size(); ++i)
+    {
+        e.weight[Expression::Blink] = .5f;
+        half[i] = e.apply(skin[i], face.poses[i], &actor.blink[i]);
+        e.weight[Expression::Blink] = 1.f;
+        closed[i] = e.apply(skin[i], face.poses[i], &actor.blink[i]);
+        const auto kind = face.corners[i].kind;
+        if (kind != Skin && kind != Mouth && kind != Tear && kind != Lash)
+            assert(squared(closed[i].p - skin[i].p) == 0.f);
+    }
+    for (float turn : {-.38f, 0.f, .38f})
+    {
+        auto full = aperture(face, skin, turn, .12f * turn);
+        auto partial = aperture(face, half, turn, .12f * turn);
+        auto shut = aperture(face, closed, turn, .12f * turn);
+        for (int side = 0; side < 2; ++side)
+        {
+            assert(full[side] > 1600);
+            assert(partial[side] > .20f * full[side] && partial[side] < .71f * full[side]);
+            assert(shut[side] == 0);
+        }
+    }
+}
+
 int main()
 {
     std::ifstream file("Content/Seoul/Cast/Heads.bin", std::ios::binary);
@@ -31,12 +116,44 @@ int main()
         std::fill_n(copy.begin() + offset, 2, uint8_t(255));
         assert(!art.load(copy));
     }
+    // A SPH3 pack ends after the group payloads. Its shared blink
+    // channel must still work when no per-character stream follows.
+    auto bytes = [](const Surface& s) {
+        return 5 * sizeof(uint32_t) + s.corners.size() * sizeof(Corner) + s.poses.size() * sizeof(Blend) +
+               (s.detail.size() + s.street.size()) * sizeof(uint16_t);
+    };
+    size_t footer = 8 + bytes(art.head);
+    for (const auto& part : art.styles)
+        footer += bytes(part);
+    for (const auto& a : art.cast)
+        if (!a.head.empty())
+            footer += 2 * sizeof(Shape) + (a.head.size() + a.hair.size()) * (1 + sizeof(Packed));
+    assert(footer + 8 < raw.size() && raw[3] == '4');
+    {
+        Art legacy;
+        raw[3] = '3';
+        assert(legacy.load(std::span(raw).first(footer)));
+        assert(legacy.cast[Shelter].blink.empty());
+        raw[3] = '4';
+    }
+    for (auto byte : {footer, footer + 4, footer + 6})
+    {
+        auto broken = raw;
+        std::fill_n(broken.begin() + byte, 2, uint8_t(255));
+        assert(!art.load(broken));
+    }
+    auto duplicate = raw;
+    std::copy_n(raw.begin() + footer + 4, 2, duplicate.begin() + footer + 6);
+    assert(!art.load(duplicate));
     raw.push_back(0);
     assert(!art.load(raw));
     assert(art.head.detail.size() > art.head.street.size() * 2);
     assert(art.head.poses.size() == art.head.corners.size());
     for (auto index : art.head.street)
-        assert(art.head.corners[index].kind != Tongue);
+    {
+        auto kind = art.head.corners[index].kind;
+        assert(kind != Tongue && kind != Lash && kind != Tear && kind != Bristle);
+    }
     std::set<unsigned> styles;
     unsigned heads = 0;
     for (unsigned i = 9; i <= Last; ++i)
@@ -57,6 +174,7 @@ int main()
         auto skin = art.head.vertices(actor);
         auto hair = art.styles[actor.look.cut].vertices(actor);
         assert(!hair.empty() && !skin.empty());
+        lids(art.head, actor, skin);
         std::array<int, MaterialCount> material{};
         for (const auto* mesh : {&skin, &hair})
         {
@@ -79,7 +197,7 @@ int main()
             unsigned moved = 0, tongue = 0;
             for (size_t p = 0; p < skin.size(); ++p)
             {
-                Vertex v = e.apply(skin[p], art.head.poses[p]);
+                Vertex v = e.apply(skin[p], art.head.poses[p], &actor.blink[p]);
                 float d = squared(v.p - skin[p].p);
                 assert(std::abs(squared(v.normal) - 1.f) < .001f && d < .001f);
                 if (d > 1.e-8f)
@@ -160,6 +278,7 @@ int main()
     }
     assert(peak > .75f && blinks > 4 && blinks < 64);
     std::cout << "Verified " << heads << " heads, " << styles.size()
-              << " cuts, visibility, UVs, six blend channels, speech, blink timing, posing and rejected "
+              << " cuts, visibility, UVs, six blend channels, speech, three-view eyelid closure, blink timing, "
+                 "posing and rejected "
                  "damaged packs\n";
 }
