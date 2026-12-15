@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from strands import fibres
 
 ROOT = Path(__file__).resolve().parents[2]
 SIZE = 4096
@@ -118,4 +119,5 @@ def bake_materials(archive):
         shade = Image.merge("RGBA", (value, value, value, src.getchannel("A")))
         tex.paste(shade, (2216 + 944 * (i % 2), 8 + 1024 * (i // 2)))
 
+    fibres(tex)
     tex.save(ROOT / "Art/Cast/Portrait.png", compress_level=6)

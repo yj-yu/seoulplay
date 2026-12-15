@@ -91,6 +91,13 @@ int main()
         auto pose = Expression::sample(time, 39, true, true);
         assert(pose.weight[Expression::Blink] == 0 && pose.weight[Expression::Smile] > .5f);
         assert(pose.gazeX == 0 && pose.gazeY == 0);
+        auto glance = e;
+        glance.attend(.18, -.11);
+        assert(glance.gazeX < e.gazeX && glance.gazeY < e.gazeY);
+        assert(glance.weight[Expression::Blink] >= e.weight[Expression::Blink]);
+        auto extreme = e;
+        extreme.attend(-2., 1.57);
+        assert(std::abs(extreme.gazeX) < .1f && std::abs(extreme.gazeY) < .05f);
         for (float w : e.weight)
             assert(w >= 0 && w <= 1);
         if (time > 3.15)

@@ -25,6 +25,14 @@ def hair(points, cut):
         radius = np.hypot(points[:, 0], points[:, 1])
         extend = smooth(x, 0.048, 0.094) * (1.0 - smooth(z, 0.066, 0.116))
         points[:, :2] *= (1 + extend * np.maximum(0.0, 0.089 / radius.clip(0.001) - 1))[:, None]
+    if cut == 5:
+        # Lift the rigid edge behind the fine fringe. Relax the vertical
+        # curtains into the jaw and part the ends just above the collar.
+        edge = smooth(x, 0.048, 0.093) * smooth(z, 0.033, 0.051) * (1.0 - smooth(z, 0.053, 0.105))
+        points[:, 2] += edge * (0.022 + 0.009 * np.sin(43 * y + 2.1))
+        taper = 1.0 - smooth(z, -0.092, 0.064)
+        points[:, 1] += taper * (0.004 * np.sin(41 * z + 21 * x) + 0.071 * y)
+        points[:, 0] -= 0.012 * taper
     if cut == 7:
         low = np.clip(-z - 0.09, 0.0, None)
         points[:, 2] += low * 0.49

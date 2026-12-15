@@ -23,7 +23,11 @@ struct Appearance
     }
     Expression mood() const
     {
-        return Expression::sample(clock, seed, false, token > Hero && token < SidewalkKey && distance < 3.7);
+        bool nearPlayer = token > Hero && token < SidewalkKey && distance < 5.5;
+        auto face = Expression::sample(clock, seed, false, nearPlayer && distance < 3.7);
+        if (nearPlayer)
+            face.attend(.26 * glance, -.008 - motion().headPitch);
+        return face;
     }
     // Close cameras get the subdivided surface, ambient movement uses the
     // compact street mesh. Different entry and exit thresholds prevent churn.

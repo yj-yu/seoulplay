@@ -20,8 +20,7 @@ def save(im, name):
     (out / (name + ".raw")).write_bytes(struct.pack("<II", *im.size) + im.tobytes())
 
 
-save(Image.open(here.parent / "Art/Cast/Portrait.png").convert("RGBA"), "Portrait")
-for piece in ("Cloth", "ClothNormal"):
+for piece in ("Portrait", "SkinNormal", "Cloth", "ClothNormal"):
     save(Image.open(here.parent / "Art/Cast" / (piece + ".png")).convert("RGBA"), piece)
 
 for key in ("SeoulWall", "SeoulOffice", "Plate", "SeoulMap"):

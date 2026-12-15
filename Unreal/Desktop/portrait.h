@@ -13,7 +13,7 @@ struct Portraits
         Geometry face, hair;
     };
     std::array<Mesh, SeoulCast::Last + 1> meshes;
-    GLuint atlas{}, motion{};
+    GLuint atlas{}, pores{}, motion{};
     GLuint indices[SeoulCast::StyleCount + 1][2]{};
 
     Portraits()
@@ -21,6 +21,7 @@ struct Portraits
         if (!art.load(bytes("Content/Seoul/Cast/Heads.bin")))
             throw std::runtime_error("Invalid cast geometry");
         atlas = asset(0, "Portrait");
+        pores = asset(9, "SkinNormal");
         GenBuffers(1, &motion);
         BindBuffer(GL_ARRAY_BUFFER, motion);
         BufferData(GL_ARRAY_BUFFER, art.head.poses.size() * sizeof(SeoulCast::Blend), art.head.poses.data(),
@@ -29,6 +30,7 @@ struct Portraits
     ~Portraits()
     {
         glDeleteTextures(1, &atlas);
+        glDeleteTextures(1, &pores);
         DeleteBuffers(1, &motion);
         for (auto& pair : indices)
             DeleteBuffers(2, pair);

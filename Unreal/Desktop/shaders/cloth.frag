@@ -29,10 +29,14 @@ void main(){
     vec3 v=normalize(-relative);
     vec3 n=normalize(N);
     if(dot(v,n)<0.)n=-n;
-    // Uniform-colour metal chips have constant UVs. Avoid a singular
-    // anisotropic footprint when sampling those atlas swatches.
-    vec3 source=(kind==5||kind==8?textureLod(fabric,U,0.):texture(fabric,U)).rgb;
-    vec3 bump=texture(relief,U).rgb*2.-1.;
+    // Edges of straps, metal chips, lenses and individual ceramic plates
+    // can all point to one solid swatch. An anisotropic sample over an
+    // ellipse with zero area can yield NaN and pollute the lens mip chain.
+    vec2 du=dFdx(U),dv=dFdy(U);
+    float area=abs(du.x*dv.y-du.y*dv.x);
+    bool swatch=area<1.e-12;
+    vec3 source=(swatch?textureLod(fabric,U,0.):textureGrad(fabric,U,du,dv)).rgb;
+    vec3 bump=swatch?vec3(0.,0.,1.):textureGrad(relief,U,du,dv).rgb*2.-1.;
     float near=1.-smoothstep(.002,.006,length(fwidth(rest)));
     float rough=.71;
     float fuzz=1.;

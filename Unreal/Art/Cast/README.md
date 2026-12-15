@@ -15,7 +15,7 @@ Use Python 3.12, NumPy 2.3.5, SciPy 1.17.0, Pillow 13 and embreex 4.4.0.post1 fo
 | faceunits01.zip | [Mika Suominen, CC0 face units](https://files.makehumancommunity.org/functional/faceunits01.zip) |
 | hair01.zip | [Community hair CC0](https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip) |
 
-From the Unreal directory run `python3 Tools/cast/bake.py /path/to/archives`. The art bake shapes the face, fits the hair and eyebrow geometry, refines the surfaces, builds five blend channels and traces short contact shadows. The near and street meshes share vertices, with separate index sets. For quick art iteration `--mesh-only --rays 0` skips the atlas and visibility bake. Restore the default bake before distributing a build.
+From the Unreal directory run `python3 Tools/cast/bake.py /path/to/archives`. The art bake shapes the face, fits the hair and eyebrow geometry, refines the surfaces, builds five blend channels and traces short contact shadows. The near and street meshes share vertices, with separate index sets. [strands.py](../../Tools/cast/strands.py) adds curved tapered locks and a strip of sixteen fibre masks. The coarse mesh omits the flyaways and retains the large clumps at half the number of segments. For quick art iteration `--mesh-only --rays 0` skips the atlas and visibility bake. Restore the default bake before distributing a build.
 
 The applicable [MPFB art data dedication](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/LICENSE.md#c-the-license-for-the-bundled-assets) and pack manifests specify CC0. The two community cuts are Toigo's inverted bob with bangs and rehmanpolanski's hair bun. See [NOTICE.txt](../../../NOTICE.txt).
 
@@ -32,6 +32,10 @@ Four outfits in two fits use metre-scale bind poses and 12 joints. Up to four by
 After changing the face atlas run `python3 Tools/cast/complexion.py` to rebuild SkinNormal.png. After changing the accessories in Desktop/people.py or Desktop/headgear.py run `python3 Tools/cast/equipment.py` to refresh the compact Equipment.bin. The desktop renderer uses these pieces from its existing model library. The Unreal import commandlet builds eight character materials from the four maps in this folder.
 
 [CastSections.h](../../Source/SeoulPlay/CastSections.h) translates each look into material sections. It compacts referenced vertices, builds tangent frames and evaluates poses in metres. [CastStreet.h](../../Source/SeoulPlay/CastStreet.h) chooses appearances from the streamed sidewalks and shared district coordinates. [StreetCastRenderer.h](../../Source/SeoulPlay/StreetCastRenderer.h) handles the UE components, per-person LOD, asynchronous mesh preparation and conversion to centimetres.
+
+## Dialogue rendering on desktop
+
+A close-up uses the player's position or the approach direction for the eye line. Sideways camera placement is limited by the pavement. The head nods and the eyes follow the listener independently of the shoulder motion. In the HDR pass, foreground samples are excluded from the half-resolution background before mip filtering. This keeps the in-focus silhouette out of the defocused shop windows and street lamps. The album, pair camera, photo mode and their print formats continue to use their own framing.
 
 ## Verify
 

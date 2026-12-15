@@ -35,6 +35,7 @@ int main(int argc, char** argv)
         p.use();
         p.set("studio", 1);
         p.set("atlas", 0);
+        p.set("pores", 9);
         p.set("shadow", 2);
         p.set("sun", V{.534, .3, .791});
         double angle = std::atof(argv[4]) * 3.14159265 / 180.;

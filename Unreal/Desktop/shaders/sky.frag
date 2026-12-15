@@ -1,6 +1,7 @@
 in vec2 U;out vec4 frag;
 uniform vec3 front,across,up;
-uniform sampler2D frame,depth;
+uniform sampler2D frame,depth,background;
+uniform int filterStage;
 uniform sampler2DShadow shadow;
 // Integrate single scattering only where the eye ray passes through
 // sunlight. The same depth map shadows the shafts and the geometry.
@@ -122,9 +123,61 @@ float occlusion(float z,ivec2 pixel){
     }
     return exp(-.157*sum);
 }
+// The disc of confusion scales with inverse depth. Keep shoulder and ear
+// edges sharp. Prefilter *only* the visible background, retaining weights
+// in alpha so the reconstruction never mixes the speaker into the street.
+float confusion(float z){
+    float sharp=focus+min(.32,.14*focus);
+    return smoothstep(.015,.92,1.-sharp/max(sharp,z));
+}
+vec4 farField(vec3 d){
+    vec2 texel=1./vec2(textureSize(frame,0));
+    int samples=supersampled!=0?4:2;
+    float offset=.5*float(samples-1);
+    vec3 color=vec3(0.);
+    float skySamples=0.,w=0.;
+    for(int y=0;y<samples;y++){
+        for(int x=0;x<samples;x++){
+            vec2 uv=U+(vec2(x,y)-offset)*texel;
+            float z=textureLod(depth,uv,0.).x;
+            float weight=smoothstep(focus+.13,focus+.52,linear(z));
+            if(weight==0.)continue;
+            if(z>.999999)skySamples+=weight;
+            else color+=weight*clamp(textureLod(frame,uv,0.).rgb,vec3(0.),vec3(32.));
+            w+=weight;
+        }
+    }
+    if(skySamples>0.)color+=skySamples*sky(d);
+    return vec4(color,w)/float(samples*samples);
+}
+vec3 lensBlur(vec3 sharp,float amount){
+    if(amount<.007)return sharp;
+    vec2 size=vec2(textureSize(background,0));
+    float radius=size.y*.017*amount;
+    float mip=max(0.,log2(max(1.,.315*radius)));
+    vec2 aperture=radius/size;
+    vec4 sum=vec4(0.);
+    // Stable progressive disc. Mip width matches the mean spacing
+    // between taps at any output resolution, including supersampling.
+    for(int i=0;i<27;i++){
+        float t=(float(i)+.5)/27.;
+        float angle=float(i)*2.3999632;
+        vec2 xy=sqrt(t)*vec2(cos(angle),sin(angle));
+        vec4 s=textureLod(background,U+aperture*xy,mip);
+        float highlight=clamp(luma(s.rgb)-.75,.0,2.);
+        sum+=s*(1.+.21*highlight)*(1.-.19*t);
+    }
+    float fade=smoothstep(.01,.31,amount)*smoothstep(.15,2.4,sum.a);
+    return mix(sharp,sum.rgb/max(.001,sum.a),fade);
+}
+
 void main(){
  float z=texture(depth,U).r;
  vec3 d=normalize(front+across*(U.x*2.-1.)+up*(U.y*2.-1.));
+ if(filterStage==1){
+    frag=farField(d);
+    return;
+ }
  vec3 a=texture(frame,U).rgb;
  // Linear HDR sampling at the centre of a 2x2 block averages its four
  // colours. The sky is procedural, so add its uncovered fraction separately.
@@ -161,36 +214,14 @@ void main(){
         a=mix(a,sum/weight,clamp(shutter*24.,0.,.66)*smoothstep(0.,3.,weight));
     }
  }
- // Background defocus in face-to-face conversations. Reject foreground taps
- // to keep the silhouette of the person in focus against bright shop windows.
- if(focus>0. && z<.999999){
-    float blur=smoothstep(focus+.65,focus+9.,linear(z));
-    if(blur>0.){
-        vec2 scale=vec2(textureSize(frame,0));
-        vec2 radius=vec2(scale.y/scale.x,1.)*blur*.009;
-        vec3 sum=a;
-        float count=1.,skyWeight=0.;
-        for(int i=1;i<=21;i++){
-            float f=float(i)*2.39996;
-            vec2 q=U+radius*sqrt(float(i)/21.)*vec2(cos(f),sin(f));
-            float h=textureLod(depth,q,0.).r;
-            if(linear(h)<focus+.5)continue;
-            if(h>.999999)skyWeight+=1.;
-            else sum+=textureLod(frame,q,0.).rgb;
-            count+=1.;
-        }
-        if(skyWeight>0.)sum+=skyWeight*sky(d);
-        a=mix(a,sum/count,.98*blur);
-    }
- }
- if(coverage>0. && coverage<1.){
-    float softened=focus>0.?smoothstep(focus+.65,focus+9.,linear(z)):0.;
-    a+=sky(d)*coverage*(1.-softened);
- }
+ if(coverage>0. && coverage<1.)a+=sky(d)*coverage;
+ float softened=focus>0.?confusion(linear(z)):0.;
+ if(focus>0.)a=lensBlur(a,softened);
  if(weather==1 && indoors==0)a+=sunMist(d,linear(z));
  if(weather==2 && (indoors==0 || linear(z)>10.)){
     vec2 line=vec2(U.x+.127*U.y,U.y+time*1.53)*vec2(480.,10.);
-    a+=.08*step(.963,hash(floor(line)))*smoothstep(.47,.5,fract(line.x));
+    float lengthFade=smoothstep(2.3,6.,linear(z));
+    a+=.068*lengthFade*step(.963,hash(floor(line)))*smoothstep(.47,.5,fract(line.x));
  }
  vec2 texel=(supersampled==0?1.:2.)/vec2(textureSize(frame,0));
  vec3 glow=vec3(0.);
@@ -198,7 +229,7 @@ void main(){
     float t=float(j)*2.4;
     glow+=max(vec3(0),texture(frame,U+texel*vec2(cos(t),sin(t))*(1.+.65*float(j))).rgb-1.1);
  }
- a+=glow*.038;
+ a+=glow*.038*(1.-.84*softened);
  if(weather==3){
     vec3 halo=vec3(0.);
     for(int i=1;i<=16;i++){
@@ -206,7 +237,7 @@ void main(){
         vec2 v=texel*vec2(cos(t),sin(t))*(1.1+float(i)*1.36);
         halo+=min(vec3(4.),max(vec3(0.),texture(frame,U+v).rgb-.54));
     }
-    a+=halo*.013;
+    a+=halo*.013*(1.-.72*softened);
  }
  a*=exposure*(1.04-.58*dot(U-.5,U-.5));
  a=(a*(2.51*a+.03))/(a*(2.43*a+.59)+.14);

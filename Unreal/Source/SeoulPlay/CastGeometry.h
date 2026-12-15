@@ -241,6 +241,18 @@ struct Expression
     };
     std::array<float, ActionCount> weight{};
     float gazeX{}, gazeY{};
+    // The eye atlas spans 60 mm horizontally and 54 mm vertically per
+    // UV unit. Rotate the iris over a 12 mm eyeball, countering head
+    // motion until the target moves outside a comfortable visual field.
+    void attend(double yaw, double pitch)
+    {
+        const double h = std::clamp(yaw, -.32, .32);
+        const double v = std::clamp(pitch, -.185, .17);
+        gazeX -= float(.197 * std::sin(h));
+        gazeY += float(.215 * std::sin(v));
+        weight[Blink] += (1.f - weight[Blink]) * float(std::clamp(.045 - v * .72, 0., .19));
+    }
+
     static Expression sample(double time, unsigned seed, bool posing, bool smiling, double speech = -1.)
     {
         auto soften = [](double x) {
@@ -249,22 +261,34 @@ struct Expression
         };
         double offset = double(seed % 373) * .091;
         double t = time + offset;
-        double phase = std::remainder(t, 3.21 + .136 * (seed % 13));
+        double cycle = 3.21 + .136 * (seed % 13);
+        double phase = std::remainder(t + .13 * std::sin(.79 * t), cycle);
         double lid = soften(1. - std::abs(phase) / (phase > 0 ? .142 : .084));
         double pulse = speech >= 0. ? soften(speech * 10.) * soften((3.15 - speech) * 6.) : 0.;
-        double vowel = .5 + .5 * std::sin(20.4 * speech + 1.24 * std::sin(8.7 * speech));
-        double round = soften(.5 + .65 * std::cos(speech * 11.4));
+        // Let the jaw settle between groups of syllables. Give each speaker
+        // their own tempo and allow a smile to precede a spoken response.
+        double tempo = .925 + (seed % 12) * .014;
+        double voice = tempo * speech;
+        double pause = soften((std::abs(voice - 1.38) - .054) * 7.5);
+        double vowel = (.5 + .5 * std::sin(20.4 * voice + 1.24 * std::sin(8.7 * voice))) * pause;
+        double round = soften(.5 + .65 * std::cos(voice * 11.4)) * pause;
+        double ease = .5 + .5 * std::sin(t * 1.32 + .14 * std::sin(t * 3.1));
         Expression e;
-        e.weight[Blink] = posing ? 0.f : float(lid + (1. - lid) * (.044 + .026 * std::sin(t * .87)));
-        e.weight[Open] = float(pulse * (.08 + .87 * vowel) * (.92 + .08 * std::sin(speech * 5.7)));
-        e.weight[Smile] = smiling ? float(.76 + .08 * std::sin(t * 2.7) - .27 * pulse) : .025f;
-        e.weight[Round] = float(.69 * round * pulse * (1. - .4 * vowel));
-        e.weight[Brows] = float(
-            (.074 + .054 * std::sin(t * 1.25) + pulse * (.24 + .21 * std::sin(speech * 4.4))) * (1. - lid));
+        e.weight[Blink] = posing ? 0.f : float(lid + (1. - lid) * (.048 + .046 * ease));
+        e.weight[Open] = float(pulse * (.022 + .894 * vowel) * (.90 + .10 * std::sin(voice * 5.7)));
+        e.weight[Smile] = smiling ? float(.63 + .13 * ease - .23 * pulse)
+                                  : float(.035 + .104 * ease + pulse * .047 * (1. - round));
+        e.weight[Round] = float(.54 * round * pulse * (1. - .43 * vowel));
+        e.weight[Brows] =
+            float((.042 + .08 * ease + pulse * (.185 + .174 * std::sin(voice * 4.4))) * (1. - lid));
         if (!posing)
         {
-            e.gazeX = float(.0025 * std::tanh(std::sin(t * 2.07) * 7.) + .0015 * std::sin(t * 4.7));
-            e.gazeY = float(.0019 * std::tanh(std::sin(t * 1.26) * 6.));
+            // Fixations and short saccades, with an occasional look aside
+            // during the pause. Resting eyes converge again independently.
+            double aside = soften((std::sin(t * .827) - .877) * 8.) * (seed & 1 ? 1. : -1.);
+            e.gazeX = float(.0036 * std::tanh(std::sin(t * 2.07) * 9.) + .0012 * std::sin(t * 4.7) +
+                            .017 * aside + .013 * (1. - pause) * pulse);
+            e.gazeY = float(.0026 * std::tanh(std::sin(t * 1.26) * 8.) - .005 * std::abs(aside));
         }
         return e;
     }

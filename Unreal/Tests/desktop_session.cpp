@@ -644,8 +644,49 @@ int main(int argc, char** argv)
             assert(!g.visits.open() && !g.journal.owns(id));
             press(SDLK_e);
             assert(g.visits.choosing());
+            // Keep every resident inside the speaking area as the lens
+            // moves, including the tallest hair and hard-hat silhouettes.
+            for (double ratio : {4. / 3., 16. / 9., 21. / 9.})
+            {
+                const double savedTime = g.expressionTime;
+                for (double moment : {0., 2.4, 8.6})
+                {
+                    g.expressionTime = savedTime + moment;
+                    g.aim(ratio);
+                    auto point = g.welcome.point(id);
+                    auto height = g.city.world.elevation(point);
+                    for (double h : {1.54, 1.62, 1.815})
+                    {
+                        auto delta = at(point, height + Encounters::scale(Encounters::seed(id)) * h)
+                                     - g.camera.eye;
+                        auto depth = delta.dot(g.camera.front);
+                        assert(depth > .8 && depth < 2.5);
+                        auto x = delta.dot(g.camera.across) * g.camera.scale / (depth * ratio);
+                        auto y = delta.dot(g.camera.up) * g.camera.scale / depth;
+                        assert(std::abs(x) < .36 && y > -.16 && y < .965);
+                    }
+                }
+                g.expressionTime = savedTime;
+            }
             if (id == 16)
+            {
                 snap("resident");
+                // A constant UV on a narrow seam must not poison a whole
+                // block of pixels when the defocused mip chain is made.
+                auto& r = app.renderer;
+                for (auto [target, width, height] :
+                     {std::tuple{r.frame, r.w, r.h}, std::tuple{r.lensFrame, r.farWidth, r.farHeight}})
+                {
+                    assert(target && width && height);
+                    BindFramebuffer(GL_FRAMEBUFFER, target);
+                    std::vector<float> light(size_t(width) * height * 4);
+                    glReadPixels(0, 0, width, height, GL_RGBA, GL_FLOAT, light.data());
+                    assert(glGetError() == GL_NO_ERROR);
+                    for (auto value : light)
+                        assert(std::isfinite(value));
+                }
+                BindFramebuffer(GL_FRAMEBUFFER, 0);
+            }
             if (id % 2)
                 press(SDLK_1);
             else

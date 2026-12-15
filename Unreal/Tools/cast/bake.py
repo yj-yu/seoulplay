@@ -22,6 +22,7 @@ from materials import (
 )
 from profiles import DYES, PEOPLE, SKINS, sculpt
 from source import Archive, Attachment
+from strands import groom_cards
 from topology import Patch, normals
 from visibility import occlusion
 
@@ -130,6 +131,21 @@ def assemble(group, members, convert, pieces, poses, shapes):
         coarse.append(piece.far + n)
         n += count
 
+    if group:
+        # Add the same card topology to every face using this cut. Keep
+        # the fine wisps out of the street index buffers.
+        for i, arrays in coords.items():
+            locks, uv, detail, street = groom_cards(arrays[0], group - 1, i)
+            arrays.append(locks)
+        fields = np.zeros(len(locks), dtype=attrs[0].dtype)
+        fields["st"] = np.rint(uv * (65535.0 / 4096.0))
+        fields["kind"] = HAIR
+        fields["weld"] = np.arange(len(locks)) + n
+        fields["ao"] = 255
+        attrs.append(fields)
+        surfaces.append(detail + n)
+        coarse.append(street + n)
+        n += len(locks)
     assert n < 65536
     near = np.vstack(surfaces).astype("<u2")
     street = np.vstack(coarse).astype("<u2")

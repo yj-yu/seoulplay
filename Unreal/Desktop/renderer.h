@@ -14,6 +14,8 @@ struct Renderer
     Outfits clothes;
     std::map<std::string, Model> models;
     GLuint sunmap = 0, frame = 0, color = 0, z = 0, blank = 0;
+    GLuint lensFrame = 0, farColor = 0;
+    int farWidth = 0, farHeight = 0;
     // Four geometry samples per output pixel. Keep post and the interface
     // at display resolution. Bound the two HDR targets to 192 MiB together.
     bool highQuality = false, supersampled = false;
@@ -110,6 +112,40 @@ struct Renderer
         FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, z, 0);
         validate();
     }
+    // A half-resolution premultiplied background and its mip chain are
+    // only needed while using a focused lens. Unit 9 normally holds the map.
+    GLint defocus(int width, int height, GLuint output)
+    {
+        const int fw = (width + 1) / 2, fh = (height + 1) / 2;
+        ActiveTexture(GL_TEXTURE0 + 9);
+        GLint previous = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+        if (!lensFrame)
+            GenFramebuffers(1, &lensFrame);
+        BindFramebuffer(GL_FRAMEBUFFER, lensFrame);
+        if (fw != farWidth || fh != farHeight)
+        {
+            if (farColor)
+                glDeleteTextures(1, &farColor);
+            farColor = texture(9, fw, fh, GL_RGBA16F);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, farColor, 0);
+            validate();
+            farWidth = fw;
+            farHeight = fh;
+            bind(9, GLuint(previous));
+        }
+        glViewport(0, 0, fw, fh);
+        sky.set("filterStage", 1);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        sky.set("filterStage", 0);
+        BindFramebuffer(GL_FRAMEBUFFER, output);
+        glViewport(0, 0, width, height);
+        bind(9, farColor);
+        GenerateMipmap(GL_TEXTURE_2D);
+        return previous;
+    }
     void prepare(Program& shader, const Game& g)
     {
         shader.use();
@@ -139,10 +175,10 @@ struct Renderer
             glDrawArrays(GL_TRIANGLES, 0, geo.count);
         };
         auto locals = [&]() {
-            // Borrow three city units for the duration of the batch only.
-            int previous[3]{};
-            constexpr int slots[] = {0, 1, 6};
-            for (int i = 0; i < 3; ++i)
+            // Borrow city samplers for the duration of the batch only.
+            constexpr int slots[] = {0, 1, 6, 9};
+            GLint previous[std::size(slots)]{};
+            for (size_t i = 0; i < std::size(slots); ++i)
             {
                 ActiveTexture(GL_TEXTURE0 + slots[i]);
                 glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous[i]);
@@ -150,6 +186,7 @@ struct Renderer
             bind(0, cast.atlas);
             bind(1, clothes.fabric);
             bind(6, clothes.relief);
+            bind(9, cast.pores);
             int studio = g.workshop.open ? 1 : g.fm.inside() ? 2 : g.rail.inside() || g.show.inside() ? 3 : 0;
             if (!shadow)
             {
@@ -157,6 +194,7 @@ struct Renderer
                 prepare(portrait, g);
                 lightStreet(portrait);
                 portrait.set("atlas", 0);
+                portrait.set("pores", 9);
                 portrait.set("studio", studio);
             }
             auto& cloth = clothes.cloth;
@@ -168,7 +206,7 @@ struct Renderer
             cloth.set("casting", int(shadow));
             shader.use();
 #include "locals.inl"
-            for (int i = 0; i < 3; ++i)
+            for (size_t i = 0; i < std::size(slots); ++i)
                 bind(slots[i], GLuint(previous[i]));
         };
         if (g.fm.inside() || g.rail.inside() || g.show.inside())
@@ -795,10 +833,14 @@ struct Renderer
                         : g.album.page == Album::Lens ? g.album.film
                                                       : 0);
         sky.set("focus", focus);
+        sky.set("background", 9);
         sky.set("front", cam.front);
         sky.set("across", cam.across * (cam.aspect / cam.scale));
         sky.set("up", cam.up * (1. / cam.scale));
         BindVertexArray(blank);
+        GLint previous = focus > 0. ? defocus(width, height, output) : 0;
         glDrawArrays(GL_TRIANGLES, 0, 3);
+        if (focus > 0.)
+            bind(9, GLuint(previous));
     }
 };

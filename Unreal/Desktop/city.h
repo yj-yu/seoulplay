@@ -1859,6 +1859,33 @@ struct Game
                         (2.72 + album.zoom * .72) * radius / 3.16);
             return;
         }
+        // Stay on the pavement. Slide sideways only if the full eye line is
+        // clear, pull the lens in proportion to the available space and
+        // leave room in front of the speaker's gaze.
+        auto conversation = [&](Pos target, Pos away, double size, double distance, int key,
+                                double tilt, double framing) {
+            Pos side{-away.y, away.x};
+            double sign = key % 2 ? 1. : -1.;
+            double orbit = std::min(.34, .25 + .018 * (key % 6));
+            double drift = .018 * std::sin(expressionTime * .54 + .63 * key);
+            double angle = (orbit + drift) * sign;
+            auto back = [&](double a) { return away * std::cos(a) + side * std::sin(a); };
+            auto clear = [&](double a) {
+                auto ray = back(a);
+                for (double t = .4; t < distance + .08; t += .16)
+                    if (!city.world.clear(target + ray * t, .18, true))
+                        return false;
+                return true;
+            };
+            if (!clear(orbit * sign) || !clear((orbit + .022) * sign))
+                angle = 0.;
+            Pos offset = back(angle) * distance;
+            double height = 1.625 + .008 * std::sin(expressionTime * .87 + key);
+            double space = -.13 * (angle / orbit) * std::min(1., distance / 1.65) * size;
+            camera.view(at(target + offset, city.world.elevation(target) + height * size),
+                        at(offset * -1. + side * space, (tilt - height) * size), aspect,
+                        framing * std::max(.25, distance - .08) / size);
+        };
         if (!gig.open() && (visits.open() || studioConversation()))
         {
             // Stable sightline along the same pavement used for the walk-up and portraits.
@@ -1866,14 +1893,8 @@ struct Game
             Pos target = welcome.point(id);
             Pos away = Welcome::axis(id);
             double size = Encounters::scale(Encounters::seed(id));
-            double z = city.world.elevation(target);
             bool letter = post.page == Post::Scene || post.page == Post::Receipt;
-            // Step slightly off-axis for a three-quarter portrait. Scale
-            // the lens with stature so tall hair clears the dialogue panel.
-            Pos offset = away * 1.85 + Pos{-away.y, away.x} * (id % 2 ? .26 : -.26);
-            camera.view(at(target + offset, z + 1.607 * size),
-                        at(offset * -1., (letter ? -.17 : -.127) * size), aspect,
-                        (supper.shared(id) ? 3.55 : 4.12) / size);
+            conversation(target, away, size, 1.79, id, letter ? 1.45 : 1.518, supper.shared(id) ? 2.04 : 2.72);
             return;
         }
         if (relay.modal() || request.phase == Request::Offer)
@@ -1913,8 +1934,11 @@ struct Game
                     break;
                 }
             double scale = Encounters::scale(Shelter::seeds[shelter.speaker]);
-            camera.view(at(target + away * distance, city.world.elevation(target) + 1.60 * scale),
-                        at(away * -1., -.105), aspect, std::min(3.2, distance * 1.60) / scale);
+            if (shelter.speaker == Shelter::Robot)
+                camera.view(at(target + away * distance, city.world.elevation(target) + 1.60 * scale),
+                            at(away * -1., -.105), aspect, std::min(3.2, distance * 1.60) / scale);
+            else
+                conversation(target, away, scale, std::min(1.80, distance), shelter.speaker + 3, 1.495, 2.56);
             return;
         }
         if (shelter.open() || visits.open() || studioConversation())

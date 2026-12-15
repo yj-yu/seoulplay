@@ -26,6 +26,7 @@ required = [
         for s in [
             "Plate",
             "Portrait",
+            "SkinNormal",
             "Cloth",
             "ClothNormal",
             "gallery",
