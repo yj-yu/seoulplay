@@ -1,5 +1,5 @@
 #pragma once
-#include "CastMotion.h"
+#include "CastHands.h"
 #include "CastAccessories.h"
 #include "CastFeatures.h"
 
@@ -131,7 +131,8 @@ struct Panel
 {
     unsigned cut{};
     std::span<const Delta> blink;
-    bool holding{}, carrying{};
+    bool holding{}, carrying{}, slim{};
+    const HandRig* handRig{};
     std::vector<Node> vertices;
     std::vector<int32_t> faces;
     void tangents()
@@ -149,9 +150,21 @@ struct Panel
     // One uninterrupted write into the caller's arrays. No per-frame mesh
     // allocation or index rebuild when only the pose changes.
     template <class Emit>
-    void animate(Layer layer, const Surface& head, const Palette& bones, const Expression& expression,
-                 float curl, Emit emit) const
+    void animate(Layer layer, const Surface& head, Palette bones, const Expression& expression, float curl,
+                 Emit emit) const
     {
+        if (handRig)
+        {
+            for (unsigned side = 0; side < 2; ++side)
+            {
+                Acting::Palm palm;
+                palm.curl = curl;
+                palm.holding = side ? holding : carrying;
+                auto hand = Acting::articulate(*handRig, side, palm, slim);
+                for (unsigned i = 0; i < hand.size(); ++i)
+                    bones[wrist(side) + i] = compose(bones[6 + side * 5], hand[i]);
+            }
+        }
         for (size_t i = 0; i < vertices.size(); ++i)
         {
             const auto& node = vertices[i];
@@ -161,14 +174,6 @@ struct Panel
             {
                 const auto& c = *node.cloth;
                 Point position = v.p;
-                if (c.type == 2)
-                {
-                    const float t = std::clamp((v.u * 4.14f - 1.f) / 3.f, 0.f, 1.f);
-                    const float grip = (v.p.y > 0.f ? holding : carrying) ? 1.f : curl;
-                    position.y -= (v.p.y < 0 ? -1.f : 1.f) * grip * t * (.037f - .032f * v.v);
-                    position.z += grip * t * t * (.051f - .060f * v.v);
-                    position.x -= grip * t * v.v * .019f;
-                }
                 const auto& first = bones[c.joints[0]];
                 if (c.weights[0] == 255)
                 {
@@ -414,8 +419,14 @@ struct Mesh
                 }
                 else
                 {
-                    tint = skin * .82f;
-                    alpha = .55f;
+                    const float pad = Motion::ease((v.u * 4.14 - 3.28) / .31);
+                    const float nail = float(Motion::ease((v.v * pad - .37) / .27));
+                    const float tip = float(Motion::ease((v.u * 4.14 - 1.04) / 2.87));
+                    tint = {skin.x * (.89f + .07f * tip), skin.y * (.81f - .086f * tip),
+                            skin.z * (.77f - .09f * tip)};
+                    tint = tint * (1.f - .49f * nail);
+                    tint += Point{.58f, .337f, .273f} * (.49f * nail);
+                    alpha = .52f - .27f * nail;
                 }
             }
             if (c.type == 3)
@@ -438,8 +449,10 @@ struct Mesh
             return;
         auto& part = props.items[unsigned(item)];
         const bool hand = item == Prop::MarketBag || item == Prop::Case;
-        const Transform mount = item == Prop::Canopy ? Rainwear::grip()
-                                : hand ? Market::grip(enamel != 0) : Transform{};
+        const bool slim = panels[unsigned(Layer::Solid)].slim;
+        const Transform mount = item == Prop::Canopy ? Rainwear::grip(slim)
+                                : hand               ? Market::grip(slim)
+                                                     : Transform{};
         auto pick = [&](uint16_t i) {
             if (part.vertices[i].finish == 22)
                 return Layer::Glass;
@@ -506,6 +519,8 @@ struct Mesh
             for (unsigned i = 0; i <= unsigned(Layer::Fringe); ++i)
                 panels[i].blink = actor.blink;
             prop(lib.gear, headgear(look.person));
+            panels[unsigned(Layer::Solid)].slim = bool(look.outfit & 1u);
+            panels[unsigned(Layer::Solid)].handRig = &lib.clothes.hands[look.outfit & 1u];
             body(lib.clothes.sets[look.outfit], look, actor.look, close);
             if (look.kit != Kit::None)
                 body(lib.clothes.sets[section(look.outfit, look.kit)], look, actor.look, close);
@@ -514,7 +529,7 @@ struct Mesh
             if (Market::carrying(look.person))
             {
                 panels[unsigned(Layer::Solid)].carrying = true;
-                prop(lib.gear, Market::paper(look.person) ? Prop::Case : Prop::MarketBag, 6, look.outfit & 1u);
+                prop(lib.gear, Market::paper(look.person) ? Prop::Case : Prop::MarketBag, 6);
             }
             if (look.canopy)
             {

@@ -1,5 +1,5 @@
 // Read the production skins. Test the GPU's CPU reference and the shared gait.
-#include "CastMotion.h"
+#include "CastHands.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -11,6 +11,39 @@ static float length(Point a)
 {
     return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
 }
+static void fingerChains(const Wardrobe& art)
+{
+    for (bool slim : {false, true})
+    {
+        const auto& rig = art.hands[slim];
+        for (unsigned side : {0u, 1u})
+        {
+            const auto& h = rig.pivot[side];
+            for (unsigned frame = 0; frame <= 12; ++frame)
+            {
+                double t = frame / 12.;
+                auto poseA =
+                    Acting::articulate(rig, side, {(side ? 1.29 : -1.29) * t, .17 * t, .4 * t, t}, slim);
+                auto poseB =
+                    Acting::articulate(rig, side, {(side ? 1.29 : -1.29) * t, .17 * t, .4 * t, t, t}, slim);
+                for (unsigned i = 1; i < HandJoints; ++i)
+                {
+                    const unsigned parent = (i - 1) % 3 ? i - 1 : 0;
+                    const auto& bone = poseA[i];
+                    // Every rotating link meets its parent, even at full opposition.
+                    assert(length(bone.apply(h[i]) - poseA[parent].apply(h[i])) < 1.e-6f);
+                    assert(length(bone.axisX.cross(bone.axisY) - bone.axisZ) < 1.e-6f);
+                    float change = length(bone.axisZ - poseB[i].axisZ);
+                    if (i < 4 || i > 6)
+                        assert(change == 0.f);
+                    if (frame == 12 && i == 5)
+                        assert(change > 1.f);
+                }
+            }
+        }
+    }
+}
+
 static void measureSoles(unsigned id, const Outfit& outfit)
 {
     // Exercise an entire stride in both directions at extremes of actor height.
@@ -74,6 +107,11 @@ int main()
     std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(file), {});
     Wardrobe clothing;
     assert(clothing.load(bytes));
+    fingerChains(clothing);
+    auto savedBone = bytes.back();
+    bytes.back() = 0xff;
+    assert(!clothing.load(bytes));
+    bytes.back() = savedBone;
     for (auto end : {size_t(0), size_t(23), bytes.size() / 2, bytes.size() - 1})
         assert(!clothing.load(std::span(bytes).first(end)));
     for (int field : {0, 4, 8, 12, 16, 20, 24 + 16, 24 + 20, 24 + 24, 24 + 27})

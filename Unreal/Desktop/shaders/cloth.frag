@@ -91,9 +91,23 @@ void main(){
             base=mix(base,vec3(.123,.158,.17),pad*.72);
             rough=.33;fuzz=.02;
         }else{
-            base=skinTone*vec3(.83,.77,.73)*(1.-.081*seam);
-            base*=mix(vec3(1.),vec3(1.03,.885,.872),smoothstep(1.,3.9,t));
-            rough=.52;fuzz=.33;
+            // The nail plate is fitted to the dorsal surface in bind space.
+            // Its short ivory edge follows the last joint as it curls.
+            float glow=smoothstep(1.04,3.92,t);
+            float width=smoothstep(3.28,3.58,t)*(1.-smoothstep(3.91,4.02,t));
+            float nail=smoothstep(.37,.64,U.y*width);
+            float tip=smoothstep(3.78,3.9,t);
+            float cuticle=1.-smoothstep(.04,.26,abs(U.y*width-.52));
+            float fold=seam*smoothstep(.55,1.12,t);
+            float grain=(noise(rest.xy*657.+rest.z*521.)-.5)*near;
+            base=skinTone*vec3(.89,.808,.774);
+            base*=mix(vec3(1.),vec3(1.078,.894,.877),glow);
+            base*=1.-.089*fold-.051*cuticle+.065*grain;
+            vec3 plate=mix(vec3(.58,.337,.273),base,.51);
+            plate=mix(plate,vec3(.7,.571,.478),.52*tip);
+            base=mix(base,plate,nail);
+            rough=mix(.52,.25,nail);
+            fuzz=.27*(1.-nail);
         }
     }else if(kind>=4){
         base=pow(source,vec3(2.2));
@@ -130,6 +144,12 @@ void main(){
     if(kind==5||kind==6||kind==8){
         vec3 sky=skyLight*(.22+1.2*smoothstep(-.2,.54,reflect(-v,n).z));
         shade+=sky*(.048+.28*sheen)+key*grazing*(kind==6?.57:.17);
+    }
+    if(kind==2&&!(handSide<0.&&(hiddenHands&4)!=0)){
+        // Soft transmission on thin fingertips and a tighter highlight on the nail.
+        float wrap=clamp(.225-.7*abs(dot(n,soft)),0.,1.);
+        shade+=base*key*vec3(.87,.37,.29)*wrap;
+        shade+=key*pow(max(0.,dot(n,normalize(v+soft))),121.)*.37*(.52-rough);
     }
     shade*=ambient;
     frag=vec4(studio==1?pow(max(shade,vec3(0.)),vec3(1./2.2)):shade,1.);

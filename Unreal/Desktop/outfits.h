@@ -1,6 +1,6 @@
 #pragma once
 #include "gl.h"
-#include "CastMotion.h"
+#include "CastActing.h"
 
 // Keep the original joint transforms for gestures, instruments and props.
 // A single skinned draw interpolates the surface between those same pivots.
@@ -48,7 +48,7 @@ struct Outfits
     }
     void draw(Program& current, unsigned outfit, const Matrices& pose, V pigment, V skin, int weave,
               int hiddenHands, bool detailed, SeoulCast::Kit kit = SeoulCast::Kit::None, double left = .0,
-              double right = .0, unsigned person = 0)
+              double right = .0, unsigned person = 0, const SeoulCast::Acting::Hands& hands = {})
     {
         cloth.use();
         cloth.set("pigment", pigment);
@@ -59,10 +59,24 @@ struct Outfits
         cloth.set("weave", weave);
         cloth.set("pattern", int(outfit / 2));
         cloth.set("hiddenHands", hiddenHands);
-        cloth.set("leftGrip", left);
-        cloth.set("rightGrip", right);
         static_assert(sizeof(Mat) == 16 * sizeof(float));
-        UniformMatrix4fv(cloth.loc("bones[0]"), GLsizei(pose.size()), GL_TRUE, pose.front().v);
+        static_assert(SeoulCast::SkinJoints == 44);
+        std::array<Mat, SeoulCast::SkinJoints> bones;
+        std::copy(pose.begin(), pose.end(), bones.begin());
+        auto axis = [](SeoulCast::Point v) { return V{v.x, v.y, v.z}; };
+        for (unsigned side = 0; side < 2; ++side)
+        {
+            auto palm = hands.palm[side];
+            palm.curl = side ? right : left;
+            auto hand = SeoulCast::Acting::articulate(art.hands[outfit & 1u], side, palm, bool(outfit & 1u));
+            for (unsigned i = 0; i < hand.size(); ++i)
+            {
+                const auto& m = hand[i];
+                bones[SeoulCast::wrist(side) + i] =
+                    pose[6 + side * 5] * Mat::axes(axis(m.axisX), axis(m.axisY), axis(m.axisZ), axis(m.offset));
+            }
+        }
+        UniformMatrix4fv(cloth.loc("bones[0]"), GLsizei(bones.size()), GL_TRUE, bones.front().v);
         auto submit = [&](unsigned id) {
             auto& geo = buffers.at(id);
             if (!geo.vao)

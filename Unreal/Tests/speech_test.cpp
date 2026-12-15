@@ -1,10 +1,83 @@
-#include "KoreanSpeech.h"
+#include "CastActing.h"
 #include <cassert>
 #include <iostream>
 using namespace SeoulCast::Speech;
 
+void checkActing()
+{
+    using namespace SeoulCast;
+    const Text line = {"한 사람이 빠진 거예요, 이름은 이미 있었어요…", "이 기록은 누가 지워 줘요?"};
+    double fastest = 0.;
+    unsigned styles = 0;
+    for (unsigned person = 9; person <= Last; ++person)
+    {
+        if (person == Robot)
+            continue;
+        const unsigned seed = person * 19823;
+        const double end = sample(line, 0., seed).duration;
+        for (bool rain : {false, true})
+        {
+            Point previous[2];
+            bool talking = false, ask = false, pause = false;
+            for (int frame = 0; frame <= (end + .5) * 60; ++frame)
+            {
+                const double time = frame / 60.;
+                auto a = sample(line, time, seed);
+                auto cue = a.cue;
+                assert(cue.lift == sample(line, time, seed).cue.lift);
+                for (double x : {cue.lift, cue.carry, cue.accent, cue.release})
+                    assert(x >= 0. && x <= 1.00001);
+                if (!frame || time >= end)
+                    assert(!cue.lift && !cue.carry && !cue.accent && !cue.release);
+                Motion m = Motion::sample(0., 0., 0., 5.14, 1., time, outfitFor(person));
+                Acting::stand(m, person, time, 1.);
+                auto rest = m;
+                Acting::Hands hands;
+                Acting::tell(m, hands, person, cue, rain);
+                if (cue.carry > .9)
+                {
+                    styles |= 1u << unsigned(Acting::manner(person, cue));
+                    ask |= cue.question;
+                    pause |= cue.pause;
+                }
+                if (rain)
+                {
+                    assert(m.shoulder(1) == rest.shoulder(1) && m.elbow(1) == rest.elbow(1));
+                    assert(!hands.palm[1].pitch && !hands.palm[1].twist && !hands.palm[1].spread);
+                }
+                auto bones = pose(m, rain);
+                auto neutral = pose(rest, rain);
+                for (int k = 0; k < 2; k++)
+                {
+                    const unsigned sole = 4 + k * 5, arm = 6 + k * 5;
+                    assert(bones[sole].offset.z == neutral[sole].offset.z);
+                    if (!cue.lift)
+                        assert(m.shoulder(k) == rest.shoulder(k) && m.elbow(k) == rest.elbow(k));
+                    Point wristAt = bones[arm].apply({.006f, k ? .235f : -.235f, .877f});
+                    auto distance = [](Point p) { return std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z); };
+                    if (frame)
+                        fastest = std::max(fastest, 60. * distance(wristAt - previous[k]));
+                    previous[k] = wristAt;
+                    if (rain && k)
+                        continue;
+                    talking |= wristAt.z > 1.21f;
+                    assert(wristAt.z < 1.497f && distance(wristAt - bones[1].apply(headPivot)) > .184f);
+                }
+            }
+            assert(talking && ask && pause);
+        }
+    }
+    assert(styles == 63);
+    assert(!sample({"그럼."}, .22, 73).cue.lift);
+    std::cout
+        << "Verified six speech gestures, umbrella hand, line release and planted stance. Peak wrist speed "
+        << fastest << " m/s.\n";
+    assert(fastest < 4.);
+}
+
 int main()
 {
+    checkActing();
     // A seek at the same time across three shadow/colour draws must not
     // consume the same line multiple times.
     const Text full = {"지난 금요일 침구는 세 벌만 나갔죠.", "수안 씨와 광수 씨를 만나 볼래요?"};

@@ -17,7 +17,8 @@ struct Motion
 
     // Per-person upper body accents are additive. They never change the
     // contact solver, stride length or timing of the existing footstep events.
-    double armBias[2]{}, bendBias[2]{}, spread[2]{};
+    double armBias[2]{}, bendBias[2]{}, spread[2]{}, inward[2]{};
+    double roll{}, counterRoll{};
     void commute(unsigned seed, double clock, double stride, bool tote)
     {
         double phase = (seed % 81) * .53;
@@ -214,6 +215,47 @@ inline Transform compose(const Transform& a, const Transform& b)
     return {a.dir(b.axisX), a.dir(b.axisY), a.dir(b.axisZ), a.apply(b.offset)};
 }
 
+// Measured around the paired straps (left) and cork handle (right).
+// Local handle centre and a fitted grasp for each palm width. Angles
+// are thumb pitch/yaw in opposition, then three bends and a splay
+// angle for each digit. The same fit places the actual prop.
+struct Grasp
+{
+    Point center;
+    double thumb[5];
+    double fingers[4][4];
+};
+inline const Grasp& grasp(unsigned side, bool slim)
+{
+    static constexpr Grasp fits[] = {
+        {{.003f, -0.21256f, 0.79970f},
+         {-0.3147, -0.0957, -0.9073, -0.214, -0.1685},
+         {{1.0026, 0.5117, 0.6085, 0.1999},
+          {1.0405, 0.8307, 0.7149, -0.0829},
+          {0.942, 0.8577, 0.7106, -0.0488},
+          {0.9053, 0.6767, 0.5411, -0.0663}}},
+        {{.003f, -0.20276f, 0.79946f},
+         {-0.2714, -0.1249, -0.6388, -0.2576, -0.3599},
+         {{1.0149, 0.5878, 0.6442, 0.1856},
+          {1.0248, 1.0168, 0.6199, -0.0701},
+          {0.9582, 0.99, 0.6333, -0.0329},
+          {0.9962, 0.6484, 0.5591, -0.0182}}},
+        {{.009f, 0.20524f, 0.79811f},
+         {-0.2783, 0.0634, -1.1071, -0.0285, 0.0466},
+         {{1.0044, 0.3082, 0.4942, -0.2345},
+          {1.0824, 0.4253, 0.7246, -0.0106},
+          {1.026, 0.485, 0.6611, 0.0045},
+          {0.9916, 0.3396, 0.4816, -0.0355}}},
+        {{.009f, 0.19612f, 0.79710f},
+         {-0.24, 0.0409, -0.8349, -0.0145, -0.1492},
+         {{0.9202, 0.4138, 0.5422, -0.1054},
+          {1.0425, 0.624, 0.677, -0.0419},
+          {0.9981, 0.6437, 0.6248, 0.0126},
+          {0.9879, 0.4112, 0.4193, -0.0028}}},
+    };
+    return fits[(side ? 2 : 0) + int(slim)];
+}
+
 // Fist-relative attachment shared with the standalone hand rig. The
 // ferrule leans back and inwards, leaving the sight line below the hem.
 namespace Rainwear
@@ -226,12 +268,12 @@ constexpr unsigned dye(unsigned seed)
                                     0x19212c, 0x687455, 0x3b6076, 0x8f785d, 0x333238, 0x295451};
     return palette[((seed ^ (seed >> 11)) * 2654435761u >> 16) % std::size(palette)];
 }
-inline Transform grip()
+inline Transform grip(bool slim)
 {
     float s = float(std::sin(.106)), c = float(std::cos(.106));
     Transform roll{{1, 0, 0}, {0, c, s}, {0, -s, c}, {}};
     auto base = compose(turn({}, .151 - Shoulder - Elbow), roll);
-    base.offset = {.004f, 0.f, -.312f};
+    base.offset = grasp(1, slim).center - pivots[11];
     return base;
 }
 } // namespace Rainwear
@@ -247,7 +289,7 @@ constexpr bool paper(unsigned key) { return key == 61 || key == 67; }
 inline Transform grip(bool slim)
 {
     auto t = turn({}, -.056, .072, .193);
-    t.offset = {-.003f, slim ? .033f : .025f, slim ? -.336f : -.332f};
+    t.offset = grasp(0, slim).center - pivots[6];
     return t;
 }
 } // namespace Market
@@ -256,7 +298,7 @@ inline Palette pose(const Motion& motion, bool umbrella = false)
 {
     Palette out;
     out[0].offset.z = float(motion.height);
-    out[1] = compose(out[0], turn(pivots[1], motion.lean, motion.twist));
+    out[1] = compose(out[0], turn(pivots[1], motion.lean, motion.twist, motion.roll));
     for (int i = 0; i < 2; ++i)
     {
         const auto& l = motion.leg[i];
@@ -265,9 +307,11 @@ inline Palette pose(const Motion& motion, bool umbrella = false)
         out[j + 1] = compose(out[j], turn(pivots[j + 1], l.knee));
         out[j + 2] = compose(out[j + 1], turn(pivots[j + 2], l.boot, 0., l.bank));
         bool hold = umbrella && i == 1;
-        out[j + 3] = compose(out[1], turn(pivots[j + 3], hold ? Rainwear::Shoulder : motion.shoulder(i),
-                                          0., hold ? 0. : motion.spread[i]));
-        out[j + 4] = compose(out[j + 3], turn(pivots[j + 4], hold ? Rainwear::Elbow : motion.elbow(i)));
+        out[j + 3] = compose(out[1], turn(pivots[j + 3], hold ? Rainwear::Shoulder : motion.shoulder(i), 0.,
+                                          hold ? 0. : motion.spread[i]));
+        out[j + 4] = compose(out[j + 3], turn(pivots[j + 4], hold ? Rainwear::Elbow : motion.elbow(i),
+                                              hold ? 0. : motion.inward[i]));
+        std::fill_n(out.begin() + wrist(i), HandJoints, out[j + 4]);
     }
     return out;
 }

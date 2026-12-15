@@ -105,14 +105,15 @@ def align(vector, direction):
     return np.eye(3) + skew + (skew @ skew) / (1 + np.dot(a, b))
 
 
-def source_weights(a):
+def source_weights(a, fingers=False):
     pack = a.archives["mpfb"]
     path = next(
         p for p in pack.namelist() if p.endswith("/standard/weights.game_engine.json")
     )
     raw = json.loads(pack.read(path))
     assert raw["license"] == "CC0"
-    weights = np.zeros((len(a.base), JOINTS))
+    names = ["thumb", "index", "middle", "ring", "pinky"]
+    weights = np.zeros((len(a.base), JOINTS + (32 if fingers else 0)))
     for key, entries in raw["weights"].items():
         if not entries:
             continue
@@ -126,10 +127,62 @@ def source_weights(a):
             bone += {"thigh": 0, "calf": 1, "foot": 2, "ball": 2, "upperarm": 3}.get(
                 key.split("_")[0], 4
             )
+            if fingers:
+                first = JOINTS if key.endswith("_r") else JOINTS + 16
+                name, part, *_ = key.split("_")
+                if name == "hand":
+                    bone = first
+                elif name in names:
+                    bone = first + 3 * names.index(name) + int(part)
         indices, values = np.array(entries).T
         weights[indices.astype(int), bone] += values
     assert np.abs(weights.sum(1) - 1.0).max() < 0.001
     return weights
+
+
+def hand_space(points, slim):
+    """Settle the palm into the tailored cuff without shrinking fingertips."""
+    sign = np.sign(points[:, 1])
+    y = points[:, 1] * sign - (0.219 if slim else 0.235)
+    x = points[:, 0] - 0.006
+    t = np.clip((0.887 - points[:, 2]) / 0.098, 0.0, 1.0)
+    t = t * t * (3 - 2 * t)
+    angle = t * 0.47
+    p = points.copy()
+    p[:, 0] = 0.006 + x * np.cos(angle) - y * np.sin(angle) - 0.014 * t
+    p[:, 1] += sign * (y * (np.cos(angle) - 1) + x * np.sin(angle) + 0.022 * t)
+    p[:, 2] += (0.868 - points[:, 2]).clip(0) * 0.054
+    return p
+
+
+def open_hand(points, skin, bones, side, slim):
+    """Uncurl the source pose one link at a time. The same bone lengths
+    determine the runtime grip, so closing a hand cannot shorten a finger."""
+    sign = 2 * side - 1
+    straight = hand_space(bones.reshape(-1, 3), slim).reshape(5, 4, 3)
+    rest = straight.copy()
+    shift = np.zeros_like(points)
+    start = JOINTS + side * 16 + 1
+    for digit, chain in enumerate(rest):
+        for k, (p, q) in enumerate(pairwise(chain)):
+            idx = start + 3 * digit + k
+            keep = skin[:, idx] > 0
+            if digit == 0:
+                direction = [
+                    (0.46, -0.78, -0.55),
+                    (0.24, -0.7, -0.72),
+                    (-0.04, -0.598, -0.816),
+                ][k]
+            else:
+                # A little natural flex remains at rest, increasing towards the small finger.
+                inset = [0.062, 0.087, 0.12][k] + digit * 0.021
+                direction = (0.16 * inset, -inset, -1.0)
+            axis = unit(np.asarray(direction) * [1, sign, 1])
+            a = straight[digit, k]
+            straight[digit, k + 1] = a + axis * np.linalg.norm(q - p)
+            move = (points[keep] - p) @ align(q - p, axis).T + a
+            shift[keep] += (move - points[keep]) * skin[keep, idx, None]
+    return straight, shift
 
 
 class Fit:
@@ -140,6 +193,8 @@ class Fit:
         self.scale = 0.113 if slim else 0.107
         self.limbs = []
         self.arms = []
+        self.glove = source_weights(a, fingers=True)
+        self.knuckles = np.empty((2, 16, 3))
         self.legs = []
 
         def anchor(name):
@@ -176,7 +231,6 @@ class Fit:
                 self.limbs.append((start, target, align(bone, tip - target) @ stretch))
 
     def bind(self, points, w):
-        # Collapse finger chains and wrist into the existing forearm joint.
         # Rest pose skinning removes the source model's bend at the elbow.
         src = points[:, [2, 0, 1]]
         offset = src - self.pelvis
@@ -229,12 +283,11 @@ class Fit:
         faces = quads[mask[quads[:, :, 0]].all(1)]
         mesh = Patch(faces, a.uv, SKIN, True)
         pts = self.bind(self.cage, self.weights)
-        grip = mesh.points(pts)
-        # Map each fingertip back to the four helper joints, independently
-        # of UV seams or the player's choice of left forearm. Store distance
-        # along the phalanges and a thumb mask for glove articulation.
+        grip = hand_space(mesh.points(pts), self.slim)
+        skin = mesh.points(self.glove)
+        offset = np.zeros_like(grip)
         along = np.zeros(len(grip))
-        thumb = np.zeros(len(grip))
+        nails = np.zeros(len(grip))
         nearest = np.full(len(grip), 1.0e5)
         for side, prefix in enumerate(["r", "l"]):
             finger = np.array(
@@ -246,41 +299,46 @@ class Fit:
             )
             coeff = np.zeros((len(finger), JOINTS))
             coeff[:, 6 + side * 5] = 1.0
-            bones = self.bind(finger, coeff).reshape(5, 4, 3)
+            source = self.bind(finger, coeff).reshape(5, 4, 3)
+            bones, shift = open_hand(grip, skin, source, side, self.slim)
+            offset += shift
+            self.knuckles[side, 0] = (
+                0.006,
+                (side * 2 - 1) * (0.219 if self.slim else 0.235),
+                0.877,
+            )
+            self.knuckles[side, 1:] = bones[:, :3].reshape(-1, 3)
+            points = grip + shift
             for i, chain in enumerate(bones):
                 for k, (p, q) in enumerate(pairwise(chain)):
                     t = np.clip(
-                        ((grip - p) @ (q - p)) / np.dot(q - p, q - p),
+                        ((points - p) @ (q - p)) / np.dot(q - p, q - p),
                         -1.0 if k == 0 else 0.0,
                         1.14,
                     )
-                    d = np.linalg.norm(grip - (p + (q - p) * t[:, None]), axis=1)
+                    delta = points - (p + (q - p) * t[:, None])
+                    d = np.linalg.norm(delta, axis=1)
                     mask = d < nearest
                     nearest[mask] = d[mask]
-                    thumb[mask] = float(i == 0)
                     along[mask] = (k + t[mask] + 1.0) / 4.14
-        # A relaxed hand curves inward instead of spreading the fingers.
-        # Turn the thumb away from the leg, swing the knuckles outwards
-        # and curl the last two phalanges gently towards the palm.
-        sign = np.sign(grip[:, 1])
-        y = grip[:, 1] * sign - (0.219 if self.slim else 0.235)
-        x = grip[:, 0] - 0.006
-        t = np.clip((0.887 - grip[:, 2]) * 9.5, 0.0, 1.0)
-        bend = np.clip((0.794 - grip[:, 2]) * 10.0, 0.0, 1.0) ** 2
-        phalanx = np.clip(along * 4.14 - 1.0, 0.0, 3.0)
-        angle = t * 0.64
-        grip[:, 0] = 0.006 + x * np.cos(angle) - y * np.sin(angle) - 0.018 * t
-        grip[:, 0] -= 0.011 * phalanx * thumb
-        grip[:, 0] -= x * (1.0 - thumb) * phalanx * 0.074
-        grip[:, 1] += sign * (
-            y * (np.cos(angle) - 1) + x * np.sin(angle) + 0.022 * t - 0.018 * bend
-        )
-        grip[:, 2] += 0.015 * bend + (0.868 - grip[:, 2]).clip(0) * 0.057
+                    if k == 2:
+                        normal = (
+                            np.array([-0.12, side * 2 - 1, 0.0])
+                            if i
+                            else np.array([1.0, 0.0, 0.0])
+                        )
+                        shell = np.maximum(np.linalg.norm(delta, axis=1), 0.0001)
+                        across = np.abs(delta @ unit(np.cross(normal, q - p)))
+                        plate = np.minimum(
+                            delta @ normal / shell,
+                            1.0 - 0.46 * (across / (0.006 if i else 0.008)) ** 2,
+                        )
+                        nails[mask] = np.clip((plate[mask] - 0.32) * 1.48, 0.0, 1.0)
         return (
             mesh,
-            grip,
-            mesh.points(self.weights),
-            np.stack([along, thumb], axis=1)[mesh.source],
+            grip + offset,
+            skin,
+            np.stack([along, nails], axis=1)[mesh.source],
         )
 
     def collar(self):
@@ -388,7 +446,9 @@ def encode(fit, style, a, rays):
     p = np.vstack(pos)
     n = np.vstack(normal)
     kind = np.concatenate(mat)
-    w = np.vstack(weights)
+    # Keep the fingers on their source skin weights. The tailoring and
+    # props continue to use the original twelve garment bones.
+    w = np.vstack([np.pad(x, ((0, 0), (0, JOINTS + 32 - x.shape[1]))) for x in weights])
     detail = np.vstack(near)
     street = np.vstack(far)
     key = style * 2 + int(fit.slim)
@@ -433,7 +493,7 @@ def pack(
     )
     if sleeve is not None:
         sp, sn, st, sd, sf = sleeve
-        socket = np.zeros((len(sp), JOINTS))
+        socket = np.zeros((len(sp), w.shape[1]))
         socket[:, 6] = 1.0
         p, n, uv, w = (
             np.vstack([l, r]) for l, r in [(p, sp), (n, sn), (uv, st), (w, socket)]
@@ -469,7 +529,7 @@ def pack(
     values["p"] = np.rint(p * POSITION)
     values["n"] = np.rint(n * 32767)
     values["uv"] = np.rint(np.vstack(uv) * 65535)
-    values["bone"] = bones
+    values["bone"] = np.where(packed > 0, bones, 0)
     values["amount"] = packed
     values["kind"] = kind
     values["shade"] = np.rint((0.26 + 0.74 * ao) * 255)
@@ -507,10 +567,12 @@ if __name__ == "__main__":
     if not args.mesh_only:
         fabrics(archive, rigs[0])
     count = FITS * (streetwear.VEST + 1)
-    records = [struct.pack("<4sI", b"SPW2", count)]
+    records = [struct.pack("<4sI", b"SPW3", count)]
     wardrobes = [
         encode(rig, style, archive, args.rays) for style in range(CUTS) for rig in rigs
     ]
     for row in zip(*wardrobes, strict=True):
         records.extend(row)
+    for rig in rigs:
+        records.append(np.rint(rig.knuckles * POSITION).astype("<i2").tobytes())
     (ROOT / "Content/Seoul/Cast/Wardrobe.bin").write_bytes(b"".join(records))

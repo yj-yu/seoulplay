@@ -400,12 +400,32 @@ for (int index = source ? -7 : firstLocal;
     if (!bot && !seated && !fitting && !radio && !gallery && !train && !g.room.inside() &&
         !g.garden.inside() && !posing && dist < 24.)
         walk.plant(SeoulCast::footing(g.city.world, walk, r.point, r.h, yaw, size, dist));
+    bool subject = posing && (self || visitor);
+    bool interview = !bot && !pair && !subject && !strolling && !seated && !guitarist &&
+                     ((informant && closeUp) || (witness && (g.visits.open() || g.studioConversation())) ||
+                      (hostFace && g.shelter.open() && g.shelter.speaker == role) ||
+                      (closeClient && !radio));
+    const double lineAge = closeClient ? g.relay.age : g.interviewAge;
+    SeoulCast::Speech::Pose delivery;
+    if (interview)
+        delivery = SeoulCast::Speech::sample(Performance::line(g), lineAge, r.seed);
+    SeoulCast::Acting::Hands hands;
+    for (auto& palm : hands.palm)
+        palm.curl = .17 + .61 * walk.running;
+    const bool relaxed = detailed && !bot && !self && !pair && !seated && !subject && !strolling && !radio &&
+                         !guitarist && !train && !gallery && !bag;
+    if (relaxed && (interview || index < 0))
+    {
+        SeoulCast::Acting::stand(walk, person, r.clock, interview ? 1. : std::clamp((6. - dist) / 4., 0., 1.));
+        if (interview)
+            SeoulCast::Acting::tell(walk, hands, person, delivery.cue, rain);
+    }
     auto root = Mat::model(r.point, r.h + walk.height * size, yaw) *
                 Mat::axes({size, 0, 0}, {0, size, 0}, {0, 0, size});
     const bool augmented = self ? look[Mirror::Arm] == 0 : !commuter && identity == Request::technician;
     Outfits::Matrices poseMatrices{};
     int hiddenHands = augmented ? 4 : 0;
-    double grip[] = {.17 + .61 * walk.running, .17 + .61 * walk.running};
+    double grip[] = {hands.palm[0].curl, hands.palm[1].curl};
     auto joint = [&](std::string part, const Mat& parent, V origin, double angle, double swivel = 0.,
                      double spread = 0.) {
         if (bot && part.starts_with("Body"))
@@ -435,7 +455,7 @@ for (int index = source ? -7 : firstLocal;
         joint((self || (witness && strolling)) ? "Shell"
               : slim                           ? "Body1"
                                                : "Body0",
-              root, {}, walk.lean, walk.twist);
+              root, {}, walk.lean, walk.twist, walk.roll);
     if (detailed)
     {
         poseMatrices[0] = root;
@@ -505,21 +525,14 @@ for (int index = source ? -7 : firstLocal;
         double t = g.welcome.age - (self ? 0. : .14);
         wave = std::clamp(std::min(t, .94 - t) * 4.2, 0., 1.);
     }
-    bool subject = posing && (self || visitor);
-    bool interview = !bot && !pair && !subject && !strolling && !seated && !guitarist &&
-                     ((informant && closeUp) || (witness && (g.visits.open() || g.studioConversation())) ||
-                      (hostFace && g.shelter.open() && g.shelter.speaker == role) ||
-                      (closeClient && !radio));
     // The head turns before the shoulders settle. Settle an inch to one
     // side of the lens and keep the eyes on the listener through the nod.
-    double gazeYaw = 0, nod = 0, tilt = 0;
-    SeoulCast::Speech::Pose delivery;
+    double gazeYaw = 0, nod = 0, tilt = walk.counterRoll;
     if (interview)
     {
         double aim = std::atan2(g.camera.eye.x - r.point.x, -g.camera.eye.y - r.point.y);
         double toLens = std::remainder(aim - yaw, 6.28318530718);
-        double beat = closeClient ? g.relay.age : g.interviewAge;
-        delivery = SeoulCast::Speech::sample(Performance::line(g), beat, r.seed);
+        double beat = lineAge;
         double side = person % 2 ? -.014 : .014;
         double ease = std::exp(-beat * 2.4);
         gazeYaw = toLens * (.46 - .22 * ease) + .042 * std::sin(1.731 * r.clock) - .6 * walk.twist;
@@ -527,7 +540,7 @@ for (int index = source ? -7 : firstLocal;
               (delivery.duration ? delivery.nod + .012 * delivery.jaw
                                  : speaking ? .033 * std::sin(beat * 5.28) + .013 * std::sin(beat * 9.) : 0.);
         gazeYaw -= .026 * delivery.glance;
-        tilt = side * 2.7 + .018 * std::sin(r.clock * 1.037 + .33);
+        tilt += side * 2.7 + .018 * std::sin(r.clock * 1.037 + .33);
     }
     if (scanning)
     {
@@ -553,7 +566,7 @@ for (int index = source ? -7 : firstLocal;
                           : (talking || closeClient) ? 0.
                                                      : r.glance - .6 * walk.twist;
     Mat head = joint(slim ? "Head1" : (r.seed & 4) ? "Head2" : "Head0", torso, waist,
-                     neckPitch, neckYaw, interview ? tilt : 0.);
+                     neckPitch, neckYaw, tilt);
     if (detailed)
     {
         bool pose = subject || g.album.page == Album::Lens;
@@ -577,7 +590,7 @@ for (int index = source ? -7 : firstLocal;
             double vertical = std::atan2(toEye.dot(local(2)), depth);
             mood.attend(.57 * horizontal, vertical + .007);
         }
-        SeoulCast::bindCollar(mood, neckPitch, neckYaw, interview ? tilt : 0.);
+        SeoulCast::bindCollar(mood, neckPitch, neckYaw, tilt);
         cast.draw(shader, head, person, mood, (!shadow || portraitDepth) &&
                   (dist < 5.5 || closeUp || closeClient || pose || fitting),
                   shadow, self, pigment(Mirror::Skin), pigment(Mirror::Hair));
@@ -712,13 +725,16 @@ for (int index = source ? -7 : firstLocal;
                          : seated        ? 1.23
                          : holding       ? SeoulCast::Rainwear::Elbow
                                          : walk.elbow(limb) + lift * 1.64,
-                         train && seated ? (limb ? -.336 : .336) : 0.);
+                         train && seated ? (limb ? -.336 : .336)
+                         : holding       ? 0.
+                                         : walk.inward[limb] * (1. - lift));
         if (detailed)
         {
             poseMatrices[first+3] = Outfits::skinMatrix(arm, first+3);
             poseMatrices[first+4] = Outfits::skinMatrix(hand, first+4);
         }
-        grip[limb] = holding || (bag && limb == 0) ? 1. : seated ? .08 : grip[limb] * (1. - lift);
+        hands.palm[limb].holding = holding || (bag && limb == 0);
+        grip[limb] = hands.palm[limb].holding ? 1. : seated ? .08 : grip[limb] * (1. - lift);
         if (bag && limb == 0)
         {
             const auto mount = SeoulCast::Market::grip(style & 1);
@@ -728,7 +744,7 @@ for (int index = source ? -7 : firstLocal;
         }
         if (holding)
         {
-            const auto mount = SeoulCast::Rainwear::grip();
+            const auto mount = SeoulCast::Rainwear::grip(style & 1);
             auto vec = [](SeoulCast::Point p) { return V{p.x, p.y, p.z}; };
             Mat cover = hand * Mat::axes(vec(mount.axisX), vec(mount.axisY), vec(mount.axisZ),
                                          vec(mount.offset));
@@ -752,7 +768,7 @@ for (int index = source ? -7 : firstLocal;
                  : outfit == Workshop::Guide ? Kit::Guide : Kit::Pack;
         clothes.draw(shader, style, poseMatrices, jacket, tone, weave, hiddenHands,
                      (!shadow || portraitDepth) && (dist < 5.5 || closeUp || closeClient || subject || fitting),
-                     gear, grip[0], grip[1], person);
+                     gear, grip[0], grip[1], person, hands);
     }
     if (attendant && !shadow)
         scene.set("attendant", 0);

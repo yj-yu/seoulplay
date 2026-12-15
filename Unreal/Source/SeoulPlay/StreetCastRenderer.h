@@ -181,10 +181,12 @@ struct FSeoulCastRenderer
             Body->SetWorldTransform(FTransform(FRotator(0., FMath::RadiansToDegrees(Person.yaw), 0.), World,
                                                FVector(Person.scale)));
             const FQuat Torso =
-                FRotator(FMath::RadiansToDegrees(Motion.lean), FMath::RadiansToDegrees(Motion.twist), 0.)
+                FRotator(FMath::RadiansToDegrees(Motion.lean), FMath::RadiansToDegrees(Motion.twist),
+                         FMath::RadiansToDegrees(-Motion.roll))
                     .Quaternion();
             const FQuat Neck = FRotator(FMath::RadiansToDegrees(Motion.headPitch),
-                                        FMath::RadiansToDegrees(Person.glance - .6 * Motion.twist), 0.)
+                                        FMath::RadiansToDegrees(Person.glance - .6 * Motion.twist),
+                                        FMath::RadiansToDegrees(-Motion.counterRoll))
                                    .Quaternion();
             const auto Pivot = Bones[1].apply(SeoulCast::headPivot);
             Head->SetRelativeTransform(FTransform(Torso * Neck, FBuffer::Vector(Pivot) * 100.));

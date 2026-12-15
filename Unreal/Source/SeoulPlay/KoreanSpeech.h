@@ -11,8 +11,18 @@
 namespace SeoulCast::Speech
 {
 using Text = std::array<std::string_view, 3>;
+// Seekable cues from the same phrase boundaries as the lip poses.
+// The shoulder leads the wrist. A stroke lands on an actual syllable
+// and a second, smaller one can follow before the hand settles.
+struct Cue
+{
+    double lift{}, carry{}, accent{}, release{};
+    unsigned phrase{};
+    bool question{}, pause{};
+};
 struct Pose
 {
+    Cue cue;
     float jaw{}, round{}, spread{}, press{};
     float brow{}, nod{}, glance{}, blink{};
     float tongueTip{}, tongueBack{};
@@ -24,6 +34,53 @@ inline double pulse(double distance, double radius)
     const double x = std::max(0., 1. - std::abs(distance) / radius);
     return x * x * (3. - 2. * x);
 }
+
+struct Phrasing
+{
+    unsigned number{}, count{};
+    double start{}, first{}, second{};
+    void syllable(double at)
+    {
+        if (!count)
+            start = at;
+        if (count <= 4)
+            first = at;
+        if (count <= 8)
+            second = at;
+        ++count;
+    }
+    Cue close(double age, double end, uint32_t punctuation, unsigned seed)
+    {
+        if (!count)
+            return {};
+        unsigned i = number++;
+        const auto spoken = count;
+        count = 0;
+        if (spoken < 4)
+            return {};
+        double offset = .025 * ((seed + i * 5) % 6);
+        double onset = start - .075 + offset;
+        double finish = std::min(end + .123, onset + 2.49 + .076 * ((seed + i) % 5));
+        if (age <= onset || age >= finish)
+            return {};
+        auto ease = [](double x) {
+            x = std::clamp(x, .0, 1.);
+            return x * x * (3. - 2. * x);
+        };
+        const double t = age - onset, remaining = finish - age;
+        const double lift = ease(t / .71) * ease(remaining / .91);
+        const double carry = ease((t - .047) / .83) * ease(remaining / .76);
+        const double accent =
+            pulse(age - first - .055, .327) + (spoken >= 9 ? .68 * pulse(age - second - .044, .27) : 0.);
+        return {lift,
+                carry,
+                accent * carry,
+                ease(t / .9) * ease(1. - remaining / .83) * lift,
+                i,
+                punctuation == '?',
+                punctuation == 0x2026};
+    }
+};
 
 // Valid UTF-8 Korean lines consist mostly of precomposed Hangul syllables.
 // Always advance on malformed or unsupported input. Skip unmatched symbols.
@@ -69,9 +126,15 @@ inline constexpr Vowel vowels[] = {
 inline Pose sample(const Text& lines, double age, unsigned seed)
 {
     Pose pose;
+    Phrasing script;
     if (age < 0 || !std::isfinite(age))
         return pose;
     double time = .090;
+    auto endPhrase = [&](uint32_t code) {
+        auto cue = script.close(age, time, code, seed);
+        if (cue.lift > 0)
+            pose.cue = cue;
+    };
     const double beat = .157 + .0025 * ((seed >> 4) % 14);
     const float direction = seed & 1 ? 1.f : -1.f;
     unsigned syllable = 0;
@@ -98,6 +161,7 @@ inline Pose sample(const Text& lines, double age, unsigned seed)
                 const double rest = code == ',' ? .134 : code == 0x2026 ? .54 : .296;
                 if (!phrase)
                 {
+                    endPhrase(code);
                     const float accent = float(pulse(age - time + .06, .355));
                     pose.brow += accent * (question ? .47f : .043f);
                     pose.nod += accent * (question ? .029f : -.032f);
@@ -166,13 +230,17 @@ inline Pose sample(const Text& lines, double age, unsigned seed)
                     pose.nod -= float(pulse(dt - .14, .25)) * (phrase ? .024f : .013f);
                 }
             }
+            script.syllable(time);
             ++syllable;
             time += span;
             phrase = false;
             spaced = false;
         }
         if (!phrase)
+        {
+            endPhrase(0);
             time += .17;
+        }
         phrase = true;
     }
     if (!syllable)

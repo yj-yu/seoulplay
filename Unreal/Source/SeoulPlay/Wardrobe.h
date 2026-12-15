@@ -168,7 +168,35 @@ struct Transform
         return v;
     }
 };
-using Palette = std::array<Transform, JointCount>;
+// The palm and five independent three-segment chains on each side.
+// Keep the twelve body pivots first for garments, attachments and robots.
+constexpr unsigned HandJoints = 16;
+constexpr unsigned SkinJoints = JointCount + 2 * HandJoints;
+constexpr unsigned wrist(unsigned side)
+{
+    return JointCount + HandJoints * side;
+}
+using Palette = std::array<Transform, SkinJoints>;
+struct HandRig
+{
+    std::array<Point, HandJoints> pivot[2];
+    bool read(Art::Cursor& c)
+    {
+        for (unsigned side = 0; side < 2; ++side)
+            for (auto& point : pivot[side])
+            {
+                std::array<int16_t, 3> p;
+                if (!c.take(p))
+                    return false;
+                point = Point{float(p[0]), float(p[1]), float(p[2])} * (1.f / 16000.f);
+                float outward = side ? point.y : -point.y;
+                if (std::abs(point.x) > .1f || outward < .12f || outward > .30f || point.z < .65f ||
+                    point.z > .9f)
+                    return false;
+            }
+        return true;
+    }
+};
 
 struct ClothVertex
 {
@@ -207,11 +235,12 @@ struct Outfit
 struct Wardrobe
 {
     std::array<Outfit, Sections> sets;
+    std::array<HandRig, 2> hands;
     bool load(std::span<const uint8_t> bytes)
     {
         Art::Cursor c{bytes};
         uint32_t id{}, count{};
-        if (!c.take(id) || id != 0x32575053u || !c.take(count) || count != Sections)
+        if (!c.take(id) || id != 0x33575053u || !c.take(count) || count != Sections)
             return false;
         Wardrobe next;
         for (unsigned i = 0; i < count; ++i)
@@ -238,7 +267,12 @@ struct Wardrobe
                     return false;
                 for (int k = 0; k < 4; ++k)
                 {
-                    if (v.joints[k] >= JointCount || (k > 0 && !v.weights[k - 1] && v.weights[k]))
+                    const unsigned side = v.p[1] > 0;
+                    const unsigned joint = v.joints[k];
+                    if (joint >= SkinJoints || (k > 0 && !v.weights[k - 1] && v.weights[k]))
+                        return false;
+                    if (joint >= JointCount &&
+                        (v.type != 2 || joint < wrist(side) || joint >= wrist(side) + HandJoints))
                         return false;
                     weight += v.weights[k];
                 }
@@ -250,6 +284,9 @@ struct Wardrobe
                     if (index >= header.verts)
                         return false;
         }
+        for (auto& hand : next.hands)
+            if (!hand.read(c))
+                return false;
         if (!c.data.empty())
             return false;
         *this = std::move(next);

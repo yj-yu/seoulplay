@@ -1,5 +1,6 @@
 #pragma once
 #include "CastLocations.h"
+#include "CastActing.h"
 #include "CastSections.h"
 #include "CastFooting.h"
 #include "FootTraffic.h"
@@ -27,6 +28,8 @@ struct Appearance
         auto m = Motion::sample(stride, amount, speed, token == Hero ? 2.85 : 5.14, scale, clock, look.outfit);
         if (token >= SidewalkKey && look.person != Robot)
             m.commute(seed, clock, stride, Market::carrying(look.person));
+        if (token > Hero && token < SidewalkKey && look.person != Robot)
+            Acting::stand(m, look.person, clock, std::clamp((6. - distance) / 4., 0., 1.));
         m.plant(supports);
         return m;
     }
@@ -37,7 +40,7 @@ struct Appearance
         face.hair = HairMotion::sample(clock, seed, stride, amount, speed, token == Hero ? 2.85 : 5.14,
                                        look.canopy != 0);
         const auto upper = motion();
-        bindCollar(face, upper.headPitch, glance - .6 * upper.twist);
+        bindCollar(face, upper.headPitch, glance - .6 * upper.twist, upper.counterRoll);
         if (nearPlayer || token >= SidewalkKey)
             face.attend(.26 * glance, -.008 - upper.headPitch);
         return face;

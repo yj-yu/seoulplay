@@ -159,6 +159,56 @@ static void checkPopulation()
     std::cout << "All 25 district placements, streamed cast, car entry, first-person suppression passed.\n";
 }
 
+// A hand passing through one spoke of a bag handle isn't a grasp. Check
+// all five digits against the shaft in the posed mesh at both LODs.
+void checkHandContacts(const Library& lib)
+{
+    for (bool close : {false, true})
+        for (unsigned fit = 0; fit < 2; ++fit)
+        {
+            auto look = costume(51, 3);
+            look.outfit = fit;
+            look.canopy = Rainwear::dye(51);
+            Mesh person;
+            person.build(lib, look, close);
+            auto& solid = person.panels[unsigned(Layer::Solid)];
+            assert(solid.carrying && solid.holding);
+            for (int frame = 0; frame < 8; ++frame)
+            {
+                const double phase = frame * .7853981634;
+                auto walk = Motion::sample(phase, 1., 1.44, 5.14, 1., phase, fit);
+                walk.commute(51, phase, phase, true);
+                auto bones = pose(walk, true);
+                std::array<float, 10> clearance;
+                clearance.fill(10.f);
+                solid.animate(Layer::Solid, lib.heads.head, bones, {}, .17f, [&](size_t i, const Sample& v) {
+                    const auto* c = solid.vertices[i].cloth;
+                    if (!c || c->type != 2)
+                        return;
+                    const unsigned side = c->p[1] > 0;
+                    const unsigned joint = c->joints[0];
+                    if (joint <= wrist(side))
+                        return;
+                    const auto handle = side ? Rainwear::grip(fit) : Market::grip(fit);
+                    const unsigned slot = 6 + 5 * side;
+                    const auto& forearm = bones[slot];
+                    auto center = pivots[slot];
+                    center += handle.offset;
+                    const Point axis = forearm.dir(side ? handle.axisZ : handle.axisX);
+                    const Point d = v.p - forearm.apply(center);
+                    auto radial = d - axis * dot(d, axis);
+                    const unsigned digit = 5 * side + (joint - wrist(side) - 1) / 3;
+                    clearance.at(digit) = std::min(clearance[digit], std::sqrt(dot(radial, radial)));
+                });
+                for (size_t k = 0; k < clearance.size(); ++k)
+                {
+                    const float radius = k < 5 ? .0115f : .0163f;
+                    assert(std::abs(clearance[k] - radius) < (close ? .00055f : .0021f));
+                }
+            }
+        }
+}
+
 void checkUmbrella(const Library& lib)
 {
     auto wet = costume(12, 3);
@@ -176,7 +226,7 @@ void checkUmbrella(const Library& lib)
         auto arm = pose(walk, true);
         const auto& hand = arm[11];
         auto root = arm[1].apply(headPivot);
-        auto mount = Rainwear::grip();
+        auto mount = Rainwear::grip(wet.outfit & 1u);
         auto local = pivots[11];
         local += mount.offset;
         float top = 0.f;
@@ -492,8 +542,9 @@ int main()
     for (auto n : layers)
         assert(n > 0);
     assert(total[0] * 2 < total[1]);
-    std::cout << Faces << " people and two service robots. Vertices before/after street compaction " << total[1] << "/"
-              << total[0] << "\n";
+    std::cout << Faces << " people and two service robots. Vertices before/after street compaction " << total[1]
+              << "/" << total[0] << "\n";
+    checkHandContacts(lib);
     checkUmbrella(lib);
     checkCarry(lib);
     checkFooting();
