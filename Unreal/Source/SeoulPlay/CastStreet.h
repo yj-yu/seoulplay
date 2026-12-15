@@ -3,12 +3,14 @@
 #include "CastSections.h"
 #include "CastFooting.h"
 #include "FootTraffic.h"
+#include "FieldContact.h"
 
 namespace SeoulCast::Scene
 {
 using AfterRain::Pos;
 constexpr unsigned MaxPeople = 18;
 constexpr uint64_t Hero = 1;
+constexpr uint64_t FieldKey = 1024;
 constexpr uint64_t SidewalkKey = uint64_t(1) << 32;
 constexpr uint64_t CommuterKey = SidewalkKey << 1;
 struct Appearance
@@ -84,7 +86,7 @@ struct Street
             visible.push_back({Hero, costume(Player, 5), run.walker, run.walkerZ, 1., run.heading, 0., 0.,
                                clock, run.stride, std::min(1., run.walkSpeed / 2.42), run.walkSpeed, 0x1050eu});
         }
-        auto add = [&](unsigned person, unsigned seed, Pos position, double yaw) {
+        auto add = [&](unsigned person, unsigned seed, Pos position, double yaw, int site = 0) {
             Pos delta = run.player() - position;
             double dist = delta.length();
             if (dist < .38 || dist > 55. || !world.find(Metro::tileOf(position)))
@@ -95,12 +97,20 @@ struct Street
             const double dir = std::remainder(std::atan2(delta.x, delta.y) - yaw, 6.28318530718);
             double glance = std::clamp(dir, -.74, .74) * std::clamp((8. - dist) * .23, 0., 1.);
             auto look = costume(person, person == Shelter ? 4 : person);
-            if (person == Robot)
+            uint64_t token = person;
+            if (site)
+            {
+                auto& actor = FieldContact::at(site);
+                token = FieldKey + site;
+                look.color = actor.dye;
+                look.alloy = actor.alloy();
+            }
+            else if (person == Robot)
             {
                 look.color = 0x289095;
                 look.kit = Kit::None;
             }
-            visible.push_back({person, look, position, z, Locations::scale(seed), yaw, glance, dist,
+            visible.push_back({token, look, position, z, Locations::scale(seed), yaw, glance, dist,
                                clock + person, 0., 0., 0., seed});
         };
         for (int i = Metro::DistrictStart; i < Metro::SiteCount; ++i)
@@ -108,6 +118,9 @@ struct Street
             const auto& spot = Locations::spots[i - Metro::DistrictStart];
             Pos dir = spot.arrival - spot.resident;
             add(i, Locations::seed(i), spot.resident, std::atan2(dir.x, dir.y));
+            const auto& contact = FieldContact::at(i);
+            auto facing = FieldContact::facing(i);
+            add(contact.person, contact.seed(), FieldContact::mark(i), std::atan2(facing.x, facing.y), i);
         }
         add(Shelter, 0x32583u, {4411.3, -7567.2}, 3.14159265);
         add(Robot, 0x2170cu, {4389., -7552.}, 2.3);

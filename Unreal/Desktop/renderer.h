@@ -526,41 +526,6 @@ struct Renderer
                 }
             }
         }
-        auto pedestrian = [&](Pos point, double z, double heading, double amount, bool witness) {
-            if (!shadow)
-                scene.set("witness", int(witness));
-            Mat root = Mat::model(point, z + amount * .046 * std::abs(std::sin(s.stride)), heading);
-            auto pivot = [&](std::string name) { return models.at("Rider" + name).pivot; };
-            auto limb = [&](std::string key, const Mat& parent, V origin, double angle) {
-                Mat model = parent * Mat::rotate(angle, pivot(key) - origin);
-                draw("Rider" + key, model);
-                return model;
-            };
-            auto coat = limb("Jacket", root, {}, -.12 * amount);
-            limb("Helmet", coat, pivot("Jacket"), .08 * amount);
-            for (std::string side : {"L", "R"})
-            {
-                double phase = side == "L" ? s.stride : s.stride + 3.14159;
-                double step = std::sin(phase) * amount, bend = std::max(.0, -std::cos(phase)) * amount;
-                auto hip = limb("Hip" + side, root, {}, .55 * step + .19 * bend);
-                auto knee = limb("Knee" + side, hip, pivot("Hip" + side), -.83 * bend);
-                limb("Boot" + side, knee, pivot("Knee" + side), -.4 * step + .46 * bend);
-                auto arm = limb("Arm" + side, coat, pivot("Jacket"),
-                                witness && side == "R" ? .63 + .06 * std::sin(g.time * 2) : -.49 * step);
-                limb("Glove" + side, arm, pivot("Arm" + side), .16 + .43 * amount);
-            }
-        };
-        if (g.dispatch.story && g.dispatch.active && !g.dispatch.inbound() && !g.dispatch.scanning())
-        {
-            auto door = g.dispatch.job().door;
-            auto delta = s.player() - door;
-            if (delta.length() < 150.)
-            {
-                pedestrian(door, s.map.height(door), std::atan2(delta.x, delta.y), 0, true);
-                if (!shadow)
-                    scene.set("witness", 0);
-            }
-        }
     }
     void preview(Game& g, int width, int height)
     {
@@ -901,6 +866,12 @@ struct Renderer
             for (const auto& person : g.street.people)
                 if (person.seed == g.request.speaker)
                     focus = (at(person.point, person.h + 1.55) - cam.eye).dot(cam.front);
+        if (g.source.open())
+        {
+            Pos p = Testimony::point(g.source.site, g.dispatch);
+            double size = Encounters::scale(SeoulCast::FieldContact::at(g.source.site).seed());
+            focus = (at(p, g.city.world.elevation(p) + 1.55 * size) - cam.eye).dot(cam.front) - .08;
+        }
         if (g.shelter.open() || g.visits.open() || g.studioConversation())
         {
             Pos q =

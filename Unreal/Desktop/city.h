@@ -25,6 +25,7 @@
 #include "FootTraffic.h"
 #include "airwave.h"
 #include "hotteok.h"
+#include "testimony.h"
 #include "appeal.h"
 #include "echo.h"
 #include "PhoneHud.h"
@@ -780,6 +781,27 @@ struct Game
         }
         return target;
     }
+    Testimony source;
+    int fieldSite() const
+    {
+        if (Testimony::assigned(dispatch))
+            return dispatch.site;
+        return Encounters::nearby(sim.player());
+    }
+    int nearbySource() const
+    {
+        if (paused || map || flying || sim.driving || race.active || friendWalk.active() || home.active() ||
+            freq.outside() || welcome.state != Welcome::Idle)
+            return -1;
+        if (Testimony::assigned(dispatch))
+            return dispatch.ready(sim) && inReach(dispatch.job().door, 2.85) ? dispatch.site : -1;
+        if (!walkingFree())
+            return -1;
+        int id = nearbyResident();
+        if (id < DistrictStart || atLift(id) || atCart(id) || nearCat())
+            return -1;
+        return inReach(SeoulCast::FieldContact::mark(id), 2.36) ? id : -1;
+    }
     void talk()
     {
         if (home.active())
@@ -844,6 +866,13 @@ struct Game
         if (atCart(id))
         {
             stall.arrive(id);
+            paused = true;
+            return;
+        }
+        if (int sourceSite = nearbySource(); sourceSite >= DistrictStart)
+        {
+            source.site = sourceSite;
+            interviewAge = 0;
             paused = true;
             return;
         }
@@ -1329,6 +1358,7 @@ struct Game
     void travel(int i, int event = -1)
     {
         auto& world = city.world;
+        source = {};
         relay.stop();
         stall.page = Hotteok::Closed;
         appeal.page = Appeal::Closed;
@@ -1459,12 +1489,12 @@ struct Game
         }
         touch.notice = std::max(0., touch.notice - dt);
         supper.tick(dt);
-        if (mirror.open || !paused || shelter.open() || visits.open() || studioConversation() ||
-            freq.closeup() || friendWalk.pair() || bonds.scene())
+        if (mirror.open || !paused || source.open() || shelter.open() || visits.open() ||
+            studioConversation() || freq.closeup() || friendWalk.pair() || bonds.scene())
             expressionTime += dt;
         if (freq.page == Frequency::Result)
             freq.resultAge += dt;
-        if (shelter.open() || visits.open() || studioConversation())
+        if (source.open() || shelter.open() || visits.open() || studioConversation())
             interviewAge += dt;
         else
             interviewAge = 0;
@@ -1895,6 +1925,25 @@ struct Game
                         at(offset * -1. + side * space, (tilt - height) * size), aspect,
                         framing * std::max(.25, distance - .08) / size);
         };
+        if (source.open())
+        {
+            const auto& actor = SeoulCast::FieldContact::at(source.site);
+            Pos p0 = Testimony::point(source.site, dispatch);
+            Pos dir = sim.walker - p0;
+            auto away =
+                dir.length() > .1 ? dir * (1. / dir.length()) : SeoulCast::FieldContact::facing(source.site);
+            double distance = 1.82;
+            for (double step = .55; step < distance + .12; step += .12)
+                if (!city.world.clear(p0 + away * step, .18, true))
+                {
+                    distance = std::max(.64, step - .12);
+                    break;
+                }
+            bool robot = actor.person == SeoulCast::Robot;
+            conversation(p0, away, Encounters::scale(actor.seed()), distance, source.site,
+                         robot ? 1.479 : 1.504, robot ? 2.25 : 2.62);
+            return;
+        }
         if (!gig.open() && (visits.open() || studioConversation()))
         {
             // Stable sightline along the same pavement used for the walk-up and portraits.

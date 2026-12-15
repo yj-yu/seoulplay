@@ -1064,6 +1064,19 @@ struct Session
             qualityNotice = capturing ? 0 : 1.8;
             return;
         }
+        if (g.source.open())
+        {
+            const bool record = code == SDLK_f && Testimony::assigned(g.dispatch) && g.dispatch.ready(g.sim);
+            if (record || code == SDLK_ESCAPE || code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER)
+            {
+                g.source = {};
+                g.paused = false;
+                if (record)
+                    g.interact();
+                cursor();
+            }
+            return;
+        }
         if (g.appeal.open())
             return appealKey(code);
         if (g.together.open())
@@ -2466,6 +2479,21 @@ struct Session
                     key(SDLK_ESCAPE);
                     g.fastTravel(site);
                 }
+            }
+        }
+        if ((mode == "witness" || mode == "witnessWalk" || mode == "witnessPress" || mode == "witnessLegal") &&
+            site >= DistrictStart)
+        {
+            auto dir = SeoulCast::FieldContact::facing(site);
+            auto p = SeoulCast::FieldContact::mark(site) + dir * (mode == "witnessWalk" ? 3.45 : 1.8);
+            g.startWalk(p, std::atan2(-dir.x, -dir.y));
+            if (mode == "witnessPress" || mode == "witnessLegal")
+                g.dispatch.book.restore(25, 5, mode == "witnessPress" ? 31 : 0);
+            if (mode != "witnessWalk")
+            {
+                key(SDLK_e);
+                if (g.source.site != site)
+                    throw std::runtime_error("Source not reachable");
             }
         }
         if ((mode == "resident" || mode == "districtWalk" || mode == "walkMap") && site >= DistrictStart)

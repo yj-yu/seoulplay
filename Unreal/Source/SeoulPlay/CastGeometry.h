@@ -16,7 +16,9 @@ namespace SeoulCast
 constexpr unsigned ActionCount = 6;
 constexpr unsigned Commuter = 49;
 constexpr unsigned CommuterCount = 24;
-constexpr unsigned Last = Commuter + CommuterCount - 1;
+constexpr unsigned FieldCast = Commuter + CommuterCount;
+constexpr unsigned FieldCount = 23;
+constexpr unsigned Last = FieldCast + FieldCount - 1;
 constexpr unsigned StyleCount = 8;
 constexpr unsigned Faces = Last - 9; // Keys start at nine, with a mechanical actor at 45.
 constexpr unsigned Robot = 45;
@@ -223,6 +225,7 @@ struct Art
             groups != StyleCount + 1)
             return false;
         Art next;
+        unsigned limit = Last;
         for (unsigned group = 0; group < groups; ++group)
         {
             struct Counts
@@ -231,9 +234,15 @@ struct Art
             } header{};
             if (!c.take(header) || header.tag != group || !header.vertices || header.vertices > 65535 ||
                 !header.detail || header.detail % 3 || header.detail > header.vertices * 9 || !header.street ||
-                header.street % 3 || header.street > header.detail || !header.members ||
-                header.members > Faces || (!group && header.members != Faces))
+                header.street % 3 || header.street > header.detail || !header.members || header.members > Faces)
                 return false;
+            if (!group)
+            {
+                if (header.members == Faces - FieldCount)
+                    limit = FieldCast - 1;
+                else if (header.members != Faces)
+                    return false;
+            }
             auto& part = group ? next.styles[group - 1] : next.head;
             if (!c.read(part.corners, header.vertices) || (!group && !c.read(part.poses, header.vertices)) ||
                 !c.read(part.detail, header.detail) || !c.read(part.street, header.street))
@@ -249,7 +258,7 @@ struct Art
             for (uint32_t i = 0; i < header.members; ++i)
             {
                 Shape look{};
-                if (!c.take(look) || look.id < 9 || look.id > Last || look.id == Robot || look.skin >= 6 ||
+                if (!c.take(look) || look.id < 9 || look.id > limit || look.id == Robot || look.skin >= 6 ||
                     look.brow >= 4 || look.cut >= StyleCount || look.reserved)
                     return false;
                 auto& a = next.cast[look.id];
@@ -262,7 +271,7 @@ struct Art
                 a.look = look;
             }
         }
-        for (unsigned i = 9; i <= Last; ++i)
+        for (unsigned i = 9; i <= limit; ++i)
             if (i != Robot && next.cast[i].hair.empty())
                 return false;
         if (magic == 0x34485053u)
@@ -274,7 +283,7 @@ struct Art
             for (size_t i = 0; i < count; ++i)
                 if (indices[i] >= next.head.poses.size() || (i && indices[i] <= indices[i - 1]))
                     return false;
-            for (unsigned i = 9; i <= Last; ++i)
+            for (unsigned i = 9; i <= limit; ++i)
             {
                 if (i == Robot)
                     continue;
@@ -287,6 +296,17 @@ struct Art
         }
         if (!c.data.empty())
             return false;
+        // A hot reload can briefly pair an old, complete 63-head pack with
+        // a newer executable. Retain valid fitted head and hair pairs until
+        // the new art arrives. Never allow holes in the file's own range.
+        if (limit < Last)
+        {
+            for (unsigned id = FieldCast; id <= Last; ++id)
+            {
+                next.cast[id] = next.cast[Commuter + (id - FieldCast) % CommuterCount];
+                next.cast[id].look.id = id;
+            }
+        }
         *this = std::move(next);
         return true;
     }

@@ -326,8 +326,17 @@ int main(int argc, char** argv)
             g.dispatch.update(g.sim, .1);
         }
         g.sim.driving = false;
+        // The test jumps roughly a kilometre past two scans.
+        // Fill the destination tiles as a normal drive would.
+        g.city.prime(g.dispatch.job().door);
         g.sim.walker = g.dispatch.job().door;
         g.sim.walkerZ = g.sim.map.height(g.sim.walker);
+        assert(g.dispatch.ready(g.sim) && g.nearbySource() == 16);
+        press(SDLK_e);
+        assert(g.source.site == 16 && g.paused && !g.board);
+        assert((Testimony::point(16, g.dispatch) - g.sim.walker).length() < .001);
+        press(SDLK_ESCAPE);
+        assert(g.dispatch.book.done == 0 && g.dispatch.ready(g.sim));
         press(SDLK_f);
         assert(g.board && g.dispatch.book.done == 1);
         Game restored;
@@ -731,6 +740,62 @@ int main(int argc, char** argv)
             assert(!g.journal.owns(id) && !g.visits.answer(id));
             if (id == 16)
                 snap("districtWalk");
+            // The same person is on duty at the hand-off and can be
+            // approached independently from a fresh pedestrian arrival.
+            const auto before = g.dispatch.book;
+            const auto funds = g.dispatch.balance;
+            const auto start = g.sim.walker;
+            const auto angle = g.look;
+            auto point = SeoulCast::FieldContact::mark(id);
+            auto dir = SeoulCast::FieldContact::facing(id);
+            auto face = SeoulCast::FieldContact::at(id);
+            g.look = std::atan2(-dir.x, -dir.y);
+            for (int i = 0; i < 210 && g.nearbySource() != id; ++i)
+                g.tick({1., 0., g.look, true}, 0., 1. / 60.);
+            if (g.nearbySource() != id)
+                std::cerr << "Unreachable witness " << id << ", " << (point - g.sim.walker).length() << " m\n";
+            assert(g.nearbySource() == id);
+            if (id % 2)
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+            else
+                press(SDLK_e);
+            assert(g.source.site == id && g.paused);
+            auto& script = Testimony::at(id);
+            assert(Testimony::step(id) >= 0 && leads[Testimony::step(id)].site == id);
+            auto spoken = Performance::line(g);
+            assert(spoken[0] == script.first && spoken[1] == script.second);
+            assert(SeoulCast::Speech::sample(spoken, .4, face.seed()).duration > 1.);
+            g.tick({}, 0., .43);
+            assert(g.interviewAge >= .43);
+            for (double ratio : {4. / 3., 16. / 9., 21. / 9.})
+            {
+                g.aim(ratio);
+                auto top = at(point, g.city.world.elevation(point) + 1.62 * Encounters::scale(face.seed()));
+                auto ray = top - g.camera.eye;
+                auto depth = ray.dot(g.camera.front);
+                assert(depth > 1.2 && depth < 2.5);
+                assert(std::abs(ray.dot(g.camera.across) * g.camera.scale / (depth * ratio)) < .4);
+                assert(std::abs(ray.dot(g.camera.up) * g.camera.scale / depth) < .58);
+            }
+            if (id == 16 || id == 31)
+                snap(id == 16 ? "mira" : "freight");
+            for (int i = 0; i < 2; ++i)
+            {
+                const int chapter = Testimony::step(id) / 5;
+                g.dispatch.book.restore((chapter + 1) * 5, chapter + 1, i << chapter);
+                auto coda = Performance::line(g);
+                assert(coda[0] == spoken[0]);
+                assert(coda[1] == (i ? script.published : script.protectedSource));
+                assert(coda[1] != script.second);
+            }
+            g.dispatch.book = before;
+            if (id % 2)
+                button(id % 4 == 1 ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_B);
+            else
+                press(SDLK_ESCAPE);
+            assert(!g.source.open() && !g.paused && g.dispatch.balance == funds);
+            assert(!g.journal.owns(id) && !g.visits.answer(id));
+            g.startWalk(start, angle);
             approach(id);
             assert(g.visits.choosing());
             press(SDLK_ESCAPE);
@@ -866,7 +931,8 @@ int main(int argc, char** argv)
         assert(restored.visits.count() == 25 && restored.visits.second == g.visits.second);
         assert(restored.shelter.reported && restored.echo.state == 3 && restored.journal.total() == 25);
         assert(restored.dispatch.balance == oldBalance + 100000);
-        std::cout << "Verified 25 pedestrian approaches, resident choices, revisits and shared rewards\n";
+        std::cout << "Verified 25 witness interviews, both codas, 25 approaches, resident choices, revisits "
+                     "and shared rewards\n";
         // Alpha 13 stops after the interview bits. Preserve its selected photo.
         std::ifstream saved13(g.save);
         std::string alpha13((std::istreambuf_iterator<char>(saved13)), {});

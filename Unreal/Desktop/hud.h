@@ -1142,7 +1142,7 @@ struct HUD
                        : task.slow() ? "시속 40km 이하로 통과"
                                      : "현장 표식 통과";
             else if (task.ready(s))
-                hint = "F    증언 기록";
+                hint = g.nearbySource() >= 0 ? "E / LB   대화     F / Y   증언 기록" : "F / Y    증언 기록";
             else if (!s.driving)
                 hint = "걸어서 제보자에게 이동";
             box(mid - 173, 32, 346, 46, dark, 6);
@@ -1963,6 +1963,7 @@ struct HUD
         }
         if (!g.dispatch.active && !g.dispatch.directions.live() && g.request.phase == Request::Idle)
         {
+            int source = g.nearbySource();
             box(mid - 220, height - 79, 440, 43, dark, 6);
             text(g.welcome.id >= 0 && !g.canSpeak(id) && g.welcome.state != Welcome::Returning
                      ? "잠시 기다리거나 마주 걸어가세요"
@@ -1977,6 +1978,7 @@ struct HUD
                  : g.atLift(id)   ? "E / LB    옥상 온실로 올라가기"
                  : g.atCart(id)   ? "E / LB    온기상회   ·   호떡 굽기"
                  : g.nearCat()    ? print("E / LB    고양이 %s 만나기", g.cat.story().name)
+                 : source >= 0    ? print("E / LB    %s   ·   현장 이야기", Testimony::at(source).name)
                  : id == Studio::district && g.visits.answer(id) && !g.studio.done()
                      ? "하늘색 표식으로 걸어가세요"
                  : id >= 0 && !g.visits.answer(id) ? "하늘색 표식으로 걸어가세요"
@@ -1984,7 +1986,8 @@ struct HUD
                  : g.localWalk()
                      ? (q.reported ? "B    사건 기록     M    서울 지도" : "주황색 표식으로 걸어가세요")
                      : "M / VIEW    동네 탐방    4    강남역",
-                 mid, height - 69, 19, nearId >= 0 || g.canSpeak(id) || g.atTable() ? lime : cyan, .5);
+                 mid, height - 69, 19,
+                 nearId >= 0 || source >= 0 || g.canSpeak(id) || g.atTable() ? lime : cyan, .5);
         }
     }
     void griddleView(const Game& g)
@@ -2323,6 +2326,31 @@ struct HUD
             return;
         const auto& c = g.camera;
         double mid = width * .5;
+        // During the first few metres, identify the case contact instead
+        // of stacking another marker on top of the ambient client label.
+        int id = g.nearbyResident();
+        if (id >= DistrictStart && !g.friendWalk.active() && !g.freq.outside())
+        {
+            auto pos = SeoulCast::FieldContact::mark(id);
+            auto dist = (pos - g.sim.walker).length();
+            V d = at(pos, g.city.world.elevation(pos) + 2.17) - c.eye;
+            double depth = d.dot(c.front);
+            if (depth > 1. && dist < 12. && g.inReach(pos, 12.))
+            {
+                double k = height * .5 * c.scale / depth;
+                Pos p{mid + c.across.dot(d) * k, height * .5 - c.up.dot(d) * k};
+                if (p.x > 110 && p.x < width - 110 && p.y > 195 && p.y < height - 158 &&
+                    (p.x < width - 452 || p.y > 409) &&
+                    (std::abs(p.x - resident.x) > 173 || std::abs(p.y - resident.y) > 54))
+                {
+                    box(p.x - 84, p.y - 32, 168, 30, dark, 5);
+                    text(print("%s   ·   %.0f m", Testimony::at(id).name, dist), p.x, p.y - 26, 16, amber, .5);
+                    for (double side : {-1., 1.})
+                        line({p.x, p.y + 10}, {p.x + side * 7, p.y + 4}, 3, amber);
+                    return;
+                }
+            }
+        }
         const Sidewalk::Resident* best = nullptr;
         double distance = 26.;
         Pos label{};
@@ -3896,6 +3924,21 @@ struct HUD
     }
     void draw(const Game& g)
     {
+        if (g.source.open())
+        {
+            double x = width * .5 - 452, y = height - 186;
+            int id = g.source.site;
+            auto& voice = Testimony::at(id);
+            const auto& lead = leads[Testimony::step(id)];
+            speaker(x, y, 904, voice.name, voice.role, print("%s    /    %s", names[id], lead.title));
+            subtitle(voice.first, x, y + 42);
+            subtitle(g.source.finish(g.dispatch.book), x, y + 78);
+            if (Testimony::assigned(g.dispatch))
+                text("F / Y    증언 기록", x, height - 47, 18, dialogueGold);
+            text("ENTER / A    거리로", x + 904, height - 47, 17, dialogueFog, 1);
+            flush();
+            return;
+        }
         if (g.appeal.open())
         {
             appealView(g);

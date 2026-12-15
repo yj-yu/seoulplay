@@ -21,7 +21,8 @@ struct SubjectLight
             return;
         const auto& c = game.camera;
         const bool inside = game.workshop.open || game.fm.inside() || game.show.inside() || game.rail.inside();
-        const bool talking = game.shelter.open() || game.visits.open() || game.studioConversation();
+        const bool talking =
+            game.source.open() || game.shelter.open() || game.visits.open() || game.studioConversation();
         const bool posed = game.posing() || game.album.page == Album::Lens || game.bonds.scene() ||
                            game.friendWalk.pair() || game.relay.modal() || game.request.phase == Request::Offer;
         if (game.workshop.open)

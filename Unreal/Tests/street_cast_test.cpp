@@ -92,7 +92,7 @@ static void checkPopulation()
                     assert(before[k].walker.clock == ambient.paths[k].walker.clock);
                 }
             }
-            bool contact = false, player = false;
+            bool contact = false, field = false, player = false;
             std::set<uint64_t> seen;
             for (const auto& v : street.visible)
             {
@@ -120,6 +120,22 @@ static void checkPopulation()
                         ++couriers;
                     }
                 }
+                if (!shelter && v.token == FieldKey + i + 9)
+                {
+                    const auto& actor = FieldContact::at(i + 9);
+                    assert((v.point - FieldContact::mark(i + 9)).length() < .001);
+                    assert(actor.person == v.look.person && actor.dye == v.look.color);
+                    assert(v.look.alloy == (i + 9 == 18));
+                    assert((i + 9 == 31) == (v.look.person == Robot));
+                    assert(v.look.kit == (actor.person == Robot ? Kit::Pack : serviceFor(actor.person)));
+                    for (int step = 0; step <= 20; ++step)
+                    {
+                        auto p = spot.arrival + (v.point - spot.arrival) * (step / 20.);
+                        auto floor = world.floorAt(p);
+                        assert(!floor.water && !floor.road && world.clear(p, .4, true));
+                    }
+                    field = true;
+                }
                 if (v.token == (shelter ? Robot : i + 9))
                 {
                     if (shelter)
@@ -128,7 +144,8 @@ static void checkPopulation()
                     contact = true;
                 }
             }
-            assert(player == (j % 2 == 0) && contact && street.visible.size() <= MaxPeople);
+            assert(player == (j % 2 == 0) && contact && (shelter || field) &&
+                   street.visible.size() <= MaxPeople);
         }
         run.driving = true;
         street.tick(world, run, 1. / 60., true);

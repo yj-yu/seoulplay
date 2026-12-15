@@ -13,9 +13,11 @@ constexpr unsigned trouserColor(unsigned person)
 {
     constexpr unsigned indigo = 0x3d5973, slate = 0x363e48, ash = 0x666565, russet = 0x6b5240;
     constexpr unsigned khaki = 0x877a63, ink = 0x262a30, faded = 0x5b7183, olive = 0x414938;
-    constexpr unsigned wash[] = {slate,  0,     ink,   olive,  faded, russet, ink,   slate,
-                                 olive,  khaki, 0,     indigo, ink,   slate,  0,     ash,
-                                 russet, 0,     slate, indigo, ink,   0,      khaki, faded};
+    constexpr unsigned wash[] = {slate, 0,      ink,   olive,  faded, russet, ink,    slate, olive, khaki,
+                                 0,     indigo, ink,   slate,  0,     ash,    russet, 0,     slate, indigo,
+                                 ink,   0,      khaki, faded,  ink,   slate,  ash,    faded, 0,     slate,
+                                 olive, 0,      0,     russet, 0,     olive,  0,      0,     0,     0,
+                                 0,     indigo, 0,     khaki,  ink,   indigo, olive};
     static_assert(std::size(wash) == Last - Commuter + 1);
     return person >= Commuter && person <= Last ? wash[person - Commuter] : 0;
 }
@@ -44,6 +46,8 @@ constexpr Kit serviceFor(unsigned person)
     case 12:
     case 16:
     case Client + 1:
+    case 73:
+    case 91:
         return Kit::Camera;
     case 15:
     case 18:
@@ -51,6 +55,9 @@ constexpr Kit serviceFor(unsigned person)
     case 27:
     case 32:
     case Client + 4:
+    case 74:
+    case 82:
+    case 83:
         return Kit::Apron;
     case 50:
     case 56:
@@ -68,6 +75,13 @@ constexpr Kit serviceFor(unsigned person)
     case Client + 2:
     case Client + 7:
     case Shelter:
+    case 77:
+    case 80:
+    case 81:
+    case 85:
+    case 87:
+    case 88:
+    case 94:
         return Kit::Pass;
     case 49:
     case 55:
@@ -75,13 +89,21 @@ constexpr Kit serviceFor(unsigned person)
     case 68:
     case 72:
     case 29:
+    case 78:
+    case 90:
         return Kit::Pack;
     case 51:
     case 54:
     case 60:
     case 63:
     case 70:
+    case 76:
+    case 86:
+    case 92:
+    case 95:
         return Kit::Sling;
+    case 93:
+        return Kit::Guide;
     default:
         return Kit::None;
     }
@@ -113,10 +135,11 @@ constexpr Point headPivot{.039f, 0, 1.582f};
 // as the original five cuts also select a different facial sculpt.
 constexpr unsigned outfitFor(unsigned person, int equipped = 0)
 {
-    constexpr unsigned byKey[] = {0,  3,  6, 1,  2, 4,  5, 7,  4,  2, 1,  2,  3,  5, 0,  7,
-                                  1,  2,  5, 1,  4, 3,  6, 5,  2,  0, 1,  1,  1,  0, 4,  1,
-                                  7,  0,  4, 3,  0, 3,  3, 2,  8,  7, 11, 12, 14, 9, 12, 15,
-                                  10, 13, 6, 15, 8, 13, 7, 14, 11, 2, 9,  10, 12, 3, 15, 9};
+    constexpr unsigned byKey[] = {0, 3,  6,  1,  2, 4,  5,  7,  4,  2, 1,  2,  3,  5,  0, 7,  1,  2,
+                                  5, 1,  4,  3,  6, 5,  2,  0,  1,  1, 1,  0,  4,  1,  7, 0,  4,  3,
+                                  0, 3,  3,  2,  8, 7,  11, 12, 14, 9, 12, 15, 10, 13, 6, 15, 8,  13,
+                                  7, 14, 11, 2,  9, 10, 12, 3,  15, 9, 13, 14, 11, 9,  6, 12, 15, 4,
+                                  7, 15, 5,  10, 2, 7,  6,  5,  6,  9, 3,  8,  13, 14, 11};
     static_assert(std::size(byKey) == Last - 8);
     if (person < 9 || person > Last)
         return 0;

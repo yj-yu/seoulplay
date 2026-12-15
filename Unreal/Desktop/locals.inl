@@ -31,12 +31,17 @@ int local = gallery   ? Studio::district
                       : Encounters::nearby(s.player());
 const int residents = int(g.street.people.size());
 const int firstPath = residents + int(g.crossing.size());
-for (int index = radio        ? -3
-                 : travelling ? -6
-                 : local >= 0 ? -5
-                              : -4;
+const int firstLocal = radio ? -3 : travelling ? -6 : local >= 0 ? -5 : -4;
+const int sourceId = radio || train || gallery || fitting || dining || posing || travelling || g.bonds.scene()
+                         ? -1 : g.fieldSite();
+const auto* source = sourceId >= DistrictStart ? &SeoulCast::FieldContact::at(sourceId) : nullptr;
+const Pos sourcePoint = source ? Testimony::point(sourceId, g.dispatch) : Pos{};
+for (int index = source ? -7 : firstLocal;
      index < firstPath + int(g.footTraffic.paths.size()); ++index)
 {
+    bool informant = index == -7;
+    if (!informant && index < firstLocal)
+        continue;
     if ((radio && index != -3) || (train && index >= 0) || (gallery && index >= (g.show.policy ? 0 : -4)))
         break;
     if ((gallery || train) && index == -4)
@@ -83,7 +88,7 @@ for (int index = radio        ? -3
     }
     bool greeted =
         !radio && !gallery && !train && witness && !seated && !strolling && g.welcome.id == district;
-    bool closeUp =
+    bool closeUp = informant ? g.source.open() :
         witness && (pair || g.album.page == Album::Lens || g.visits.open() || g.studioConversation());
     bool self = index == -4;
     bool guitarist = !radio && !gallery && !train && witness && !travelling && !seated && !strolling &&
@@ -105,7 +110,22 @@ for (int index = radio        ? -3
         continue;
     if (g.supper.open() && !witness)
         continue;
-    if (radio)
+    if (informant)
+    {
+        fixed.point = sourcePoint;
+        if ((fixed.point - s.player()).length() > 111.)
+            continue;
+        fixed.h = g.city.world.elevation(fixed.point);
+        fixed.seed = source->seed();
+        fixed.clock = g.expressionTime + source->person;
+        Pos dir = s.player() - sourcePoint;
+        if (dir.length() <= .1 || (!Testimony::assigned(g.dispatch) && !closeUp))
+            dir = SeoulCast::FieldContact::facing(sourceId);
+        fixed.yaw = std::atan2(dir.x, dir.y);
+        speaking = closeUp;
+        turnTime = g.interviewAge;
+    }
+    else if (radio)
     {
         fixed.point = Airwave::guest;
         fixed.seed = g.fm.seed;
@@ -150,7 +170,7 @@ for (int index = radio        ? -3
     else if (self)
     {
         if (s.driving || (!posing && (!shadow || portraitDepth) &&
-                          (g.home.open() || g.shelter.open() || g.visits.open() || g.studioConversation() ||
+                          (g.source.open() || g.home.open() || g.shelter.open() || g.visits.open() || g.studioConversation() ||
                            g.request.phase == Request::Offer || g.relay.modal() ||
                            (g.lens.open() || (!fitting && !g.flying && g.view == 2)))))
             continue;
@@ -249,6 +269,8 @@ for (int index = radio        ? -3
     const auto* path = index >= firstPath ? &g.footTraffic.paths[index - firstPath] : nullptr;
     const auto& r = index < 0 ? fixed : path ? path->walker
                                      : commuter ? g.crossing[index - residents] : g.street.people[index];
+    if (source && !informant && !self && (r.point - sourcePoint).length() < (g.source.open() ? 3.55 : .9))
+        continue;
     if (commuter)
     {
         if (radio || train || gallery || (r.point - s.player()).length() < .65 ||
@@ -284,7 +306,7 @@ for (int index = radio        ? -3
             std::abs(offset.dot(g.camera.across)) < 1.2)
             continue;
     }
-    if (!posing && !radio && !gallery && !train && !self && std::abs(r.h - s.carZ) < 2.5)
+    if (!posing && !radio && !gallery && !train && !self && !(informant && closeUp) && std::abs(r.h - s.carZ) < 2.5)
     {
         auto delta = r.point - s.car;
         Pos along = forward(s.yaw);
@@ -292,7 +314,8 @@ for (int index = radio        ? -3
             std::abs(delta.y * along.x - delta.x * along.y) < 1.35)
             continue;
     }
-    V jacket = commuter ? Portraits::linear(SeoulCast::streetColor(r.seed))
+    V jacket = informant ? Portraits::linear(source->dye)
+                : commuter ? Portraits::linear(SeoulCast::streetColor(r.seed))
                 : self      ? (look[Mirror::Jacket] ? pigment(Mirror::Jacket) : coat[outfit])
                               : witness ? wardrobe[district % 12]
                               : train   ? wardrobe[(district + role * 4 + 1) % 12]
@@ -334,10 +357,11 @@ for (int index = radio        ? -3
             away = g.relay.giver.axis;
         yaw = std::atan2(away.x, away.y);
     }
-    const int identity = Request::identity(r.seed);
+    const int identity = informant ? (source->person == SeoulCast::Robot ? Request::courier :
+                                       source->alloy() ? Request::technician : 0) : Request::identity(r.seed);
     bool bot = !commuter && identity == Request::courier;
     bool attendant = bot && !train && !gallery && !radio && index == -2;
-    bool scanning = bot && (attendant ? g.shelter.speaker == Shelter::Robot
+    bool scanning = bot && (informant ? closeUp : attendant ? g.shelter.speaker == Shelter::Robot
                                       : (g.request.phase == Request::Offer || (g.relay.modal() && g.relay.returning())) &&
                                             r.seed == g.relay.giver.seed);
     bool client = (radio || (index >= 0 && !commuter)) && !bot && dist < 28.;
@@ -358,8 +382,8 @@ for (int index = radio        ? -3
         continue;
     if (attendant && !shadow)
         scene.set("attendant", 1);
-    bool detailed = !bot && (witness || self || client || hostFace || dist < 36.);
-    const unsigned person = witness ? unsigned(district)
+    bool detailed = !bot && (informant || witness || self || client || hostFace || dist < 36.);
+    const unsigned person = informant ? source->person : witness ? unsigned(district)
                         : hostFace ? SeoulCast::Shelter + (role == Shelter::Host ? 0u : 1u)
                         : self ? SeoulCast::Player + look[Mirror::Cut]
                         : path ? path->person
@@ -428,7 +452,7 @@ for (int index = radio        ? -3
         draw("LocalGuitar",
              torso * Mat::axes({0, -.964, .266}, {0, -.266, -.964}, {1, 0, 0}, {.214, .083, .092}));
     if ((self && !outfit && !carrying) ||
-        (commuter && detailed && SeoulCast::serviceFor(person) == SeoulCast::Kit::Pack))
+        ((commuter || informant) && detailed && SeoulCast::serviceFor(person) == SeoulCast::Kit::Pack))
         draw("LocalCityPack", torso);
     if (self && !outfit && !carrying && !g.relay.active())
     {
@@ -483,7 +507,7 @@ for (int index = radio        ? -3
     }
     bool subject = posing && (self || visitor);
     bool interview = !bot && !pair && !subject && !strolling && !seated && !guitarist &&
-                     ((witness && (g.visits.open() || g.studioConversation())) ||
+                     ((informant && closeUp) || (witness && (g.visits.open() || g.studioConversation())) ||
                       (hostFace && g.shelter.open() && g.shelter.speaker == role) ||
                       (closeClient && !radio));
     // The head turns before the shoulders settle. Settle an inch to one
@@ -509,7 +533,7 @@ for (int index = radio        ? -3
     {
         // Reacquire the listener after reading the badge. Short holds
         // between movements make a scan distinct from a human head turn.
-        double beat = attendant ? g.interviewAge : g.relay.age;
+        double beat = (informant || attendant) ? g.interviewAge : g.relay.age;
         double ease = std::exp(-beat * 3.4);
         auto step = [](double x) { return std::clamp(4. * std::sin(x), -1., 1.); };
         double aim = std::atan2(g.camera.eye.x - r.point.x, -g.camera.eye.y - r.point.y);
@@ -560,7 +584,7 @@ for (int index = radio        ? -3
                   shadow, self, pigment(Mirror::Skin), pigment(Mirror::Hair));
     }
     using SeoulCast::Prop;
-    if (self || client || hostFace || witness || (commuter && detailed))
+    if (self || client || hostFace || witness || (informant && !bot) || (commuter && detailed))
     {
         constexpr Prop fittings[] = {Prop::None, Prop::Round, Prop::Lens, Prop::Phones};
         Prop accessory = self ? fittings[look[Mirror::Accessory]] : SeoulCast::headgear(person);
@@ -614,7 +638,7 @@ for (int index = radio        ? -3
             contacts.push_back({p + (axis + Up * leg.grade) * .056, axis, .73 * std::exp(-lift * 10.)});
             if (rain && !bot && !g.room.inside() && !g.garden.inside() && dist < 11.)
             {
-                uint64_t kind = index < 0 ? unsigned(-index) : commuter ? 7 : 8;
+                uint64_t kind = informant ? 9 : index < 0 ? unsigned(-index) : commuter ? 7 : 8;
                 showers.puddles.step((kind << 32) | r.seed, limb, p, axis, r.stride, walk.move, walk.running);
             }
         }
@@ -721,7 +745,7 @@ for (int index = radio        ? -3
     {
         auto tone = self ? pigment(Mirror::Skin) : Portraits::linear(cast.art.cast[person].look.complexion);
         using SeoulCast::Kit;
-        Kit gear = (witness || hostFace || client || commuter) ? SeoulCast::serviceFor(person) : Kit::None;
+        Kit gear = (informant || witness || hostFace || client || commuter) ? SeoulCast::serviceFor(person) : Kit::None;
         if (witness && strolling && district == Workshop::hiker)
             gear = Kit::None;
         if (self)

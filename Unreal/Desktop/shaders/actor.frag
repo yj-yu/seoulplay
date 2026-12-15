@@ -238,7 +238,7 @@ void main(){
         frag=vec4(pow(max(vec3(0.),litColor),vec3(.4545)),1.);
         return;
     }
-    if(witness==1&&code==0)base=mix(base,vec3(.94,.29,.016),.65*smoothstep(.05,.41,max(C.r,max(C.g,C.b))));
+
     float b=pow(1.-max(.0,dot(n,v)),4.);
     float diffuse=max(.0,dot(n,sun));
     vec3 key=weather==0?vec3(1.3,1.18,1.):weather==1?vec3(1.71,.8,.4):vec3(.31,.36,.48);
