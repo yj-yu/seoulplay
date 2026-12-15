@@ -645,6 +645,10 @@ int main(int argc, char** argv)
             assert(!g.visits.open() && !g.journal.owns(id));
             press(SDLK_e);
             assert(g.visits.choosing());
+            auto heard = Performance::line(g);
+            assert(heard[0] == DistrictJournal::entry(id).line1 && heard[1] == DistrictJournal::entry(id).line2 &&
+                   heard[2] == Encounters::story(id).question);
+            assert(SeoulCast::Speech::sample(heard, 0., Encounters::seed(id)).duration > 3.15);
             // Keep every resident inside the speaking area as the lens
             // moves, including the tallest hair and hard-hat silhouettes.
             for (double ratio : {4. / 3., 16. / 9., 21. / 9.})
@@ -710,6 +714,9 @@ int main(int argc, char** argv)
             else
                 button(SDL_CONTROLLER_BUTTON_X);
             assert(!g.visits.choosing() && g.visits.open() && g.journal.owns(id));
+            auto reply = Performance::line(g);
+            assert(g.interviewAge == 0. && reply[0] == Encounters::story(id).response[g.visits.answer(id) - 1]);
+            assert(reply[1].empty() && reply[2].empty());
             if (id == 16)
                 snap("reflection");
             assert(g.visits.answer(id) == (id % 2 ? 1 : 2));
@@ -3691,8 +3698,12 @@ int main(int argc, char** argv)
             press(SDLK_e);
             press(SDLK_g);
             assert(a.page == Appeal::Statement && !a.started);
+            auto quote = Performance::line(g);
+            assert(quote[0] == a.lines(g.visits).first && quote[1] == a.lines(g.visits).second);
+            g.interviewAge = 4.25;
             snap("inquiry");
             button(SDL_CONTROLLER_BUTTON_B);
+            assert(g.interviewAge == 0 && Performance::line(g)[0] == g.shelter.lines().first);
             assert(!a.open() && g.paused && g.shelter.open());
             button(SDL_CONTROLLER_BUTTON_BACK);
             button(SDL_CONTROLLER_BUTTON_A);

@@ -27,7 +27,7 @@ from topology import Patch, normals
 from visibility import occlusion
 
 # Keep this layout in sync with Cast.h.
-ACTIONS = 5
+ACTIONS = 6
 POS = 50000.0
 MOTION = 6400.0
 REF = 47
@@ -37,7 +37,7 @@ def actions(a):
     def pair(name):
         return a.target(name + "Left") + a.target(name + "Right")
 
-    # Shape bases, not canned frame sequences. The runtime blends the five
+    # Shape bases, not canned frame sequences. The runtime blends the six
     # channels throughout conversation, idle movement and portrait photography.
     return [
         0.88 * pair("eyeBlink"),
@@ -45,6 +45,11 @@ def actions(a):
         0.52 * pair("mouthSmile") + 0.20 * pair("cheekSquint") + 0.12 * pair("mouthDimple"),
         0.58 * a.target("mouthPucker") + 0.22 * a.target("mouthFunnel"),
         0.84 * a.target("browInnerUp") + 0.55 * pair("browOuterUp") + 0.13 * pair("eyeWide"),
+        # Bilabial consonants roll both edges of the lips inward.
+        0.39 * pair("mouthPress")
+        + 0.14 * a.target("mouthRollUpper")
+        + 0.19 * a.target("mouthRollLower")
+        + 0.045 * a.target("mouthClose"),
     ]
 
 
@@ -185,7 +190,7 @@ def bake(archive, rays):
     rigging = {i: rig(archive, shape, PEOPLE[i]) for i, shape in members.items()}
     poses = actions(archive)
     shapes = {}
-    chunks = [struct.pack("<4sI", b"SPH2", 1 + len(CUTS))]
+    chunks = [struct.pack("<4sI", b"SPH3", 1 + len(CUTS))]
     parts = [
         (skin_patch(archive), lambda p: p),
         accessory(archive, "eyes/high-poly", EYE, high=True),

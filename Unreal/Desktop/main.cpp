@@ -1044,6 +1044,8 @@ struct Session
             if (a.save() != previous && !capturing)
                 g.write();
         }
+        if (!a.open())
+            g.interviewAge = 0;
         g.paused = a.open() || g.shelter.open() || g.visits.open();
         cursor();
     }

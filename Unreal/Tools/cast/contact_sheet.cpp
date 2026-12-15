@@ -25,7 +25,7 @@ int main(int argc, char** argv)
     {
         Portraits cast;
         int channel = std::atoi(argv[5]);
-        bool body = channel >= 5;
+        bool body = channel >= 5 && channel != 17;
         bool moving = channel == 13 || channel == 14;
         auto clothes = body ? std::make_unique<Outfits>() : nullptr;
         glClearColor(.25f, .27f, .28f, 1.f);
@@ -60,6 +60,8 @@ int main(int argc, char** argv)
             SeoulCast::Expression expr;
             if (channel >= 0 && channel < 5)
                 expr.weight[channel] = 1.f;
+            if (channel == 17)
+                expr.weight[SeoulCast::Expression::Press] = 1.f;
             auto pivot = SeoulCast::headPivot;
             auto head = body ? Mat::rotate(0., {pivot.x, pivot.y, pivot.z}) : Mat::axes();
             auto asMat = [](const SeoulCast::Transform& a) {

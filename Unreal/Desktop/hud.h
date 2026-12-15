@@ -1216,27 +1216,57 @@ struct HUD
         }
         flush(14);
     }
+    // A continuous lower scrim keeps text readable over windows and dark
+    // streets while leaving shoulders, tools and gestures in the shot.
+    static constexpr U dialogueGold = 0xffca7dff, dialogueFog = 0xd7dfe3ff;
+    void dialogueShade(double y)
+    {
+        auto gradient = [&](double top, double bottom, U a, U b) {
+            for (int i : {0, 1, 2, 0, 2, 3})
+                vertex(i == 1 || i == 2 ? width : 0., i >= 2 ? bottom : top, i >= 2 ? b : a);
+        };
+        gradient(y - 140, y - 76, 0x060a1000, 0x060a102a);
+        gradient(y - 76, y + 15, 0x060a102a, 0x060a109d);
+        gradient(y + 15, y + 100, 0x060a109d, 0x060a10cb);
+        gradient(y + 100, height, 0x060a10cb, 0x060a10f6);
+    }
+    void subtitle(std::string_view message, double x, double y, double size = 23, U tint = white,
+                  double align = 0)
+    {
+        text(message, x + 1., y + 1.6, size, 0x01040be0, align);
+        text(message, x, y, size, tint, align);
+    }
+    void speaker(double x, double y, double span, const char* name, const char* role, std::string_view topic)
+    {
+        dialogueShade(y);
+        box(x, y + 5, 3, 21, dialogueGold);
+        subtitle(name, x + 15, y, 24, dialogueGold);
+        subtitle(role, x + 149, y + 5, 17, dialogueFog);
+        subtitle(topic, x + span, y + 5, 17, dialogueFog, 1.);
+    }
+    void response(double x, double y, double span, const char* binding, const char* answer)
+    {
+        box(x, y, span, 48, 0x101a24bb);
+        box(x, y, span, 1, 0xdde9ef56);
+        box(x + 72, y + 12, 1, 24, 0xdde9ef44);
+        text(binding, x + 36, y + 13, 18, dialogueGold, .5);
+        text(answer, x + 90, y + 12, 20, white);
+    }
     void conversation(const Game& g)
     {
         auto& q = g.shelter;
-        double x = width * .5 - 472, y = height - (q.choice() ? 302. : 241.);
-        box(x, y, 944, height - y - 33, 0x06151ff5, 10);
-        box(x + 10, y, 944, 3, amber);
-        text(Shelter::names[q.speaker], x + 36, y + 20, 25, white);
-        text(Shelter::roles[q.speaker], x + 178, y + 25, 17, cyan);
-        if (g.appealContact() >= 0)
-            text("G / VIEW    0번 대기표", x + 432, y + 24, 18, lime);
-        text("한 자리의 밤    /    강남역", x + 910, y + 24, 17, amber, 1);
+        double x = width * .5 - 452, y = height - (q.choice() ? 241. : 187.);
+        speaker(x, y, 904, Shelter::names[q.speaker], Shelter::roles[q.speaker], "한 자리의 밤    /    강남역");
         auto lines = q.lines();
-        text(lines.first, x + 36, y + 70, 22);
-        text(lines.second, x + 36, y + 106, 22);
+        subtitle(lines.first, x, y + 42);
+        subtitle(lines.second, x, y + 78);
         if (q.choice())
         {
-            text("1 / A    예약 유지", x + 36, y + 167, 20, lime);
-            text("2 / X    재호에게 배정", x + 309, y + 167, 20, lime);
+            response(x, y + 127, 288, "1 / A", "예약 유지");
+            response(x + 301, y + 127, 288, "2 / X", "재호에게 배정");
             if (q.extra())
-                text("3 / Y    실명으로 당직 서기", x + 600, y + 167, 20, lime);
-            text("선택은 바로 저장됩니다", x + 36, y + 221, 16, muted);
+                response(x + 602, y + 127, 302, "3 / Y", "실명으로 당직 서기");
+            text("선택은 바로 저장됩니다", x, height - 47, 16, muted);
         }
         else
         {
@@ -1245,9 +1275,12 @@ struct HUD
                                      ? "결과 확인   +12,000 KRW"
                                  : !q.heard(q.speaker) && q.speaker != Shelter::Host ? "기록하기"
                                                                                      : "대화 마치기";
-            text(print("ENTER / A     %s", action), x + 36, y + 159, 19, lime);
+            box(x, y + 125, 904, 1, 0xffffff50);
+            text(print("ENTER / A     %s", action), x, height - 48, 18, dialogueGold);
         }
-        text("ESC / B    돌아가기", x + 910, height - 81, 16, muted, 1);
+        if (g.appealContact() >= 0)
+            text("G / VIEW    0번 대기표", x + 452, height - 46, 17, 0xa1dfcaff, .5);
+        text("ESC / B    돌아가기", x + 904, height - 46, 16, dialogueFog, 1);
     }
     void lightTable(const Game& g)
     {
@@ -1520,32 +1553,23 @@ struct HUD
         auto& story = Encounters::story(id);
         auto& entry = DistrictJournal::entry(id);
         bool dj = id == Busking::radio && g.gig.licence && answer;
-        double x = width * .5 - 468, y = height - (answer ? (dj ? 288 : 246) : 310);
+        double x = width * .5 - 452, y = height - (answer ? (dj ? 229 : 187) : 241);
         if (answer && g.stall.policy(id))
             y -= 40;
-        box(x, y, 936, height - y - 35, 0x07151ff8, 8);
-        box(x + 8, y, 936, 3, cyan);
-        text(story.name, x + 33, y + 19, 26);
-        text(entry.speaker, x + 146, y + 26, 17, cyan);
-        text(print("%s    /    %s", names[id], entry.title), x + 905, y + 24, 18, amber, 1);
+        speaker(x, y, 904, story.name, entry.speaker, print("%s    /    %s", names[id], entry.title));
         if (!answer)
         {
-            text(print("%s  %s", entry.line1, entry.line2), x + 33, y + 72, 22);
-            text(story.question, x + 33, y + 110, 22);
+            subtitle(print("%s  %s", entry.line1, entry.line2), x, y + 42);
+            subtitle(story.question, x, y + 78);
             for (int i = 0; i < 2; ++i)
-            {
-                double left = x + 34 + 445 * i;
-                box(left, y + 163, 420, 51, 0x17323dff, 5);
-                text(i ? "2 / X" : "1 / A", left + 18, y + 177, 19, lime);
-                text(story.answer[i], left + 98, y + 177, 19);
-            }
-            text("대답하면 선택이 저장됩니다", x + 34, y + 234, 16, muted);
-            text("ESC / B    돌아가기", x + 906, y + 234, 16, muted, 1);
+                response(x + i * 460, y + 127, 444, i ? "2 / X" : "1 / A", story.answer[i]);
+            text("대답하면 선택이 저장됩니다", x, height - 46, 16, muted);
+            text("ESC / B    돌아가기", x + 904, height - 46, 16, dialogueFog, 1);
         }
         else
         {
-            text(print("내가 건넨 말    /    %s", story.answer[answer - 1]), x + 34, y + 65, 17, muted);
-            text(story.response[answer - 1], x + 34, y + 101, 21);
+            subtitle(print("내가 건넨 말    /    %s", story.answer[answer - 1]), x, y + 43, 17, muted);
+            subtitle(story.response[answer - 1], x, y + 77, 22);
             if (dj)
             {
                 y += 42;
@@ -1554,22 +1578,23 @@ struct HUD
                                         : "시온 씨가 버스마다 다른 곡을 녹음했냐고 편지가 왔어요.")
                          : (answer == 1 ? "제가 직접 홍대까지 걸어가 들었어요. 방송에선 공연 날짜만 읽었죠."
                                         : "신청곡이 또 왔어요. 틀어 드릴 수가 없어서 약도를 부쳤어요."),
-                     x + 34, y + 101, 20, amber);
+                     x, y + 77, 20, amber);
             }
             if (g.stall.policy(id))
             {
                 y += 40;
-                text(print("호떡 수레   /   %s", g.stall.reply(id)), x + 34, y + 101, 17, amber);
+                text(print("호떡 수레   /   %s", g.stall.reply(id)), x, y + 77, 17, amber);
             }
+            box(x, y + 125, 904, 1, 0xffffff50);
             text(id == Busking::club
                      ? (g.gig.pending() ? "SPACE / Y    공연 결정 이어가기     ENTER / A    마치기"
                                         : "SPACE / Y    거리 합주     ENTER / A    마치기")
                  : id == Studio::district ? "ENTER / A    옆 사진관에서 한 장 더 인화하기"
                                           : "ENTER / A    대화 마치기",
-                 x + 34, y + 160, 18, lime);
+                 x, y + 139, 18, dialogueGold);
             if (g.appealContact() >= 0)
-                text("G / VIEW    0번 대기표", x + 453, y + 160, 18, amber);
-            text("L / LB    인물 촬영", x + 905, y + 160, 17, cyan, 1);
+                text("G / VIEW    0번 대기표", x + 453, y + 140, 17, 0xa1dfcaff);
+            text("L / LB    인물 촬영", x + 904, y + 140, 17, dialogueFog, 1);
         }
     }
     Pos meetingGuide(const Game& g, int id)
@@ -3833,36 +3858,33 @@ struct HUD
             return;
         }
         bool decide = a.page == Appeal::Verdict, receipt = a.page == Appeal::Receipt;
-        y = height - (decide ? 407. : 264.);
-        box(x, y, 1064, height - y - 32, 0x091d26f9);
-        box(x, y, 1064, 4, mint);
-        text(Appeal::names[a.speaker], x + 33, y + 21, 25, paper);
-        text(Appeal::places[a.speaker], x + 235, y + 28, 17, muted);
-        text("0번 대기표    /    G-07", x + 1028, y + 27, 18, mint, 1);
+        x += 34;
+        y = height - (decide ? 361. : 187.);
+        speaker(x, y, 996, Appeal::names[a.speaker], Appeal::places[a.speaker], "0번 대기표    /    G-07");
         if (decide)
         {
-            text("43번은 길 안내만 받았어요. 청람개발이 숙박비를 돌려준대요. 다음 금요일엔 어떻게 할까요?",
-                 x + 34, y + 74, 21);
+            subtitle(Appeal::question, x, y + 45, 21);
             const char* keys[] = {"1 / A", "2 / X", "3 / Y"};
             for (int i = 0; i < 3; i++)
             {
-                double t = y + 129 + i * 63;
+                double t = y + 109 + i * 63;
                 bool locked = i == 2 && !a.knows(Appeal::Maru);
-                box(x + 33, t - 8, 997, 1, 0x314956ff);
-                text(keys[i], x + 34, t + 7, 19, locked ? muted : mint);
-                text(Appeal::decisions[i], x + 124, t + 7, 19, locked ? muted : paper);
-                text(locked ? "광장 서쪽에서 마루의 증언을 먼저 기록하세요." : Appeal::costs[i], x + 342, t,
+                box(x, t - 8, 996, 1, 0xffffff50);
+                text(keys[i], x, t + 7, 19, locked ? muted : mint);
+                text(Appeal::decisions[i], x + 90, t + 7, 19, locked ? muted : paper);
+                text(locked ? "광장 서쪽에서 마루의 증언을 먼저 기록하세요." : Appeal::costs[i], x + 308, t,
                      16, locked ? amber : white);
                 if (!locked)
-                    text(Appeal::effect[i], x + 342, t + 25, 15, mint);
+                    text(Appeal::effect[i], x + 308, t + 25, 15, mint);
             }
-            text("결정은 바로 저장됩니다.    /    조사비 10,000원", x + 34, y + 327, 16, amber);
+            text("결정은 바로 저장됩니다.    /    조사비 10,000원", x, height - 48, 16, amber);
         }
         else
         {
             auto l = a.lines(g.visits);
-            text(l.first, x + 34, y + 78, 21);
-            text(l.second, x + 34, y + 118, 20, a.ending ? mint : paper);
+            subtitle(l.first, x, y + 42, 22);
+            subtitle(l.second, x, y + 78, 22, a.ending ? mint : paper);
+            box(x, y + 125, 996, 1, 0xffffff50);
             text(receipt      ? print("ENTER / A    거리로     +%d원    /    %s", Appeal::fee,
                                       Appeal::decisions[a.ending - 1])
                  : a.ending   ? "ENTER / A    대화로"
@@ -3870,9 +3892,9 @@ struct HUD
                  : a.speaker == Appeal::Sora || a.speaker == Appeal::Desk || a.knows(a.speaker)
                      ? "ENTER / A    수첩 열기"
                      : "ENTER / A    증언 기록",
-                 x + 34, y + 178, 18, mint);
+                 x, height - 48, 18, mint);
         }
-        text("ESC / B    대화로", x + 1028, height - 83, 17, muted, 1);
+        text("ESC / B    대화로", x + 996, height - 47, 17, dialogueFog, 1);
     }
     void draw(const Game& g)
     {

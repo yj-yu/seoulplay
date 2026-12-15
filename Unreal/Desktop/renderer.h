@@ -1,6 +1,7 @@
 #pragma once
 #include "city.h"
 #include "portrait.h"
+#include "performance.h"
 #include "outfits.h"
 #include "CastAccessories.h"
 #include "subject_light.h"

@@ -61,7 +61,8 @@ struct Portraits
                 for (unsigned j = 0; j < SeoulCast::ActionCount; ++j)
                 {
                     batch.attrib(4 + j, 3, j * 6, sizeof(SeoulCast::Blend), GL_BYTE);
-                    batch.attrib(9 + j, 3, j * 6 + 3, sizeof(SeoulCast::Blend), GL_BYTE);
+                    batch.attrib(4 + SeoulCast::ActionCount + j, 3, j * 6 + 3, sizeof(SeoulCast::Blend),
+                                 GL_BYTE);
                 }
             }
         }
@@ -98,10 +99,14 @@ struct Portraits
             program.set("ageMap", double(actor.look.skin % 3));
             program.set("tone", self ? tone : linear(actor.look.complexion));
             program.set("dye", self ? dye : linear(actor.look.pigment));
-            Uniform2f(program.loc("gaze"), e.gazeX, e.gazeY);
+            const auto a = e.eyeShift(-1.f), b = e.eyeShift(1.f);
+            Uniform2f(program.loc("eyeA"), a[0], a[1]);
+            Uniform2f(program.loc("eyeB"), b[0], b[1]);
+            program.set("environment", 12);
         }
         auto& active = shadow ? current : program;
         active.set("action", V{e.weight[0], e.weight[1], e.weight[2]});
+        active.set("pressLips", e.weight[SeoulCast::Expression::Press]);
         active.set("detail", V{e.weight[3], e.weight[4], actor.look.skin >= 3 ? 1. : 0.});
         if (shadow)
             active.set("posed", 1);

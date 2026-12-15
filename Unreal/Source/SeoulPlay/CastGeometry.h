@@ -1,6 +1,7 @@
 #pragma once
 // Shared by the UE 5.6 and standalone renderers. Metres, X forward, Y right, Z up.
 // The binary contains art only. No names, quest state or save-file indices.
+#include "KoreanSpeech.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -12,7 +13,7 @@
 
 namespace SeoulCast
 {
-constexpr unsigned ActionCount = 5;
+constexpr unsigned ActionCount = 6;
 constexpr unsigned Last = 48;
 constexpr unsigned StyleCount = 8;
 constexpr unsigned Faces = 39;
@@ -73,7 +74,7 @@ struct Packed
     int16_t x, y, z;
     Point point() const { return Point{float(x), float(y), float(z)} * PositionScale; }
 };
-static_assert(sizeof(Corner) == 8 && sizeof(Shape) == 16 && sizeof(Blend) == 30 && sizeof(Packed) == 6);
+static_assert(sizeof(Corner) == 8 && sizeof(Shape) == 16 && sizeof(Blend) == 36 && sizeof(Packed) == 6);
 
 struct Vertex
 {
@@ -175,7 +176,7 @@ struct Art
     {
         Cursor c{bytes};
         uint32_t magic{}, groups{};
-        if (!c.take(magic) || magic != 0x32485053u || !c.take(groups) || groups != StyleCount + 1)
+        if (!c.take(magic) || magic != 0x33485053u || !c.take(groups) || groups != StyleCount + 1)
             return false;
         Art next;
         for (unsigned group = 0; group < groups; ++group)
@@ -237,7 +238,8 @@ struct Expression
         Open,
         Smile,
         Round,
-        Brows
+        Brows,
+        Press
     };
     std::array<float, ActionCount> weight{};
     float gazeX{}, gazeY{};
@@ -293,6 +295,32 @@ struct Expression
         return e;
     }
 
+    void speak(const Speech::Pose& pose)
+    {
+        weight[Open] = pose.jaw;
+        weight[Round] = pose.round;
+        weight[Press] = pose.press;
+        weight[Smile] = std::clamp(
+            weight[Smile] * (1.f - .57f * pose.round - .35f * pose.press) + .34f * pose.spread, 0.f, 1.f);
+        auto& lid = weight[Blink];
+        lid = lid + (1.f - lid) * pose.blink;
+        weight[Brows] = std::min(.85f, weight[Brows] + pose.brow * (1.f - lid));
+        gazeX += .015f * pose.glance;
+        gazeY -= .012f * std::abs(pose.glance);
+    }
+
+    std::array<float, 2> eyeShift(float side) const
+    {
+        // The two UV islands tilt in opposite directions. Invert the local
+        // 60/54 mm Jacobian so a horizontal look does not part the eyes
+        // vertically. Neutral convergence is about 0.22 mm per eye.
+        const float s = side > 0 ? 1.f : -1.f;
+        const float x = gazeX + s * .0037f;
+        const float y = gazeY + s * .0038f;
+        constexpr float unit = 760.f / 4096.f / (1.f + .13f * .13f);
+        return {(x + s * .13f * y) * unit, (y - s * .13f * x) * unit};
+    }
+
     Vertex apply(const Vertex& neutral, const Blend& shape) const
     {
         Vertex v = neutral;
@@ -306,8 +334,9 @@ struct Expression
         v.normal = v.normal.unit();
         if (v.kind == float(Eye))
         {
-            v.u += gazeX * (768.f / 4096.f);
-            v.v += gazeY * (768.f / 4096.f);
+            const auto delta = eyeShift(v.p.y);
+            v.u += delta[0];
+            v.v += delta[1];
         }
         return v;
     }

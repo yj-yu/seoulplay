@@ -91,10 +91,22 @@ int main()
         auto pose = Expression::sample(time, 39, true, true);
         assert(pose.weight[Expression::Blink] == 0 && pose.weight[Expression::Smile] > .5f);
         assert(pose.gazeX == 0 && pose.gazeY == 0);
+        auto lips = Expression::sample(time, 39, false, false);
+        lips.speak(Speech::sample({"목요일, 맞죠?", "그날 밤도요."}, time, 39));
+        for (auto w : lips.weight)
+            assert(std::isfinite(w) && w >= 0 && w <= 1);
+        assert(lips.weight[Expression::Open] + lips.weight[Expression::Press] <= 1.0001f);
         auto glance = e;
         glance.attend(.18, -.11);
         assert(glance.gazeX < e.gazeX && glance.gazeY < e.gazeY);
         assert(glance.weight[Expression::Blink] >= e.weight[Expression::Blink]);
+        for (float side : {-1.f, 1.f})
+        {
+            const auto uv = glance.eyeShift(side);
+            const float u = uv[0] * 4096.f / 760.f, v = uv[1] * 4096.f / 760.f;
+            assert(std::abs(u - side * .13f * v - glance.gazeX - side * .0037f) < 1.e-6f);
+            assert(std::abs(v + side * .13f * u - glance.gazeY - side * .0038f) < 1.e-6f);
+        }
         auto extreme = e;
         extreme.attend(-2., 1.57);
         assert(std::abs(extreme.gazeX) < .1f && std::abs(extreme.gazeY) < .05f);
@@ -107,6 +119,6 @@ int main()
     }
     assert(peak > .75f && blinks > 4 && blinks < 64);
     std::cout << "Verified " << heads << " heads, " << styles.size()
-              << " cuts, visibility, UVs, five blend channels, speech, blink timing, posing and rejected "
+              << " cuts, visibility, UVs, six blend channels, speech, blink timing, posing and rejected "
                  "damaged packs\n";
 }

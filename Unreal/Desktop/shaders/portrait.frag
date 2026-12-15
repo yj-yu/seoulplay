@@ -3,6 +3,7 @@ in vec2 U;
 in float ambient;
 flat in int kind;
 uniform sampler2D atlas,pores;
+uniform samplerCube environment;
 uniform mat4 model;
 uniform sampler2DShadow shadow;
 uniform vec3 tone,dye,detail;
@@ -145,33 +146,38 @@ void main(){
         vec2 irisUV=(U*4096.-vec2(4.,2788.))/760.;
         vec2 p=irisUV-(L.y>0.?vec2(.295,.704):vec2(.704,.296));
         float radius=length(p);
-        vec3 lens=vec3(sqrt(max(.01,1.-dot(p,p)*31.)),p.x*5.66,-p.y*5.4);
+        float s=L.y>0.?1.:-1.;
+        vec2 curved=vec2(p.x-.13*s*p.y,-p.y-.13*s*p.x);
+        vec3 lens=vec3(sqrt(max(.02,1.-dot(curved,curved)*25.)),curved.x*5.18,curved.y*4.84);
         vec3 cornea=normalize(mat3(model)*lens);
         vec3 reflected=reflect(-v,cornea);
-        float lid=.48+.52*smoothstep(-.083,.034,p.y);
-        float iris=1.-smoothstep(.097,.119,radius);
-        float pupil=1.-smoothstep(.031,night?.053:.041,radius);
-        float ring=smoothstep(.029,.05,radius)*(1.-smoothstep(.084,.112,radius));
-        float ray=noise(normalize(p+vec2(.0001))*42.);
-        vec3 pigment=base*vec3(.39,.72,.96)+vec3(.069,.044,.022)*(.5+ray)*ring;
-        pigment=mix(pigment,vec3(.0027,.0019,.0022),pupil);
-        vec3 sclera=base*vec3(.866,.81,.798)*(.38+.62*ambient);
+        float lid=.39+.61*smoothstep(-.084,.031,p.y);
+        float iris=1.-smoothstep(.093,.113,radius);
+        float pupil=1.-smoothstep(.038,night?.063:.051,radius);
+        float ring=smoothstep(.033,.058,radius)*(1.-smoothstep(.080,.106,radius));
+        vec2 azimuth=p/max(radius,.00005);
+        float ray=noise(azimuth*24.+radius*63.);
+        float fibre=noise(azimuth*73.+radius*14.);
+        vec3 pigment=base*vec3(.37,.48,.53)+vec3(.046,.022,.009)*(.19+.72*ray+.42*fibre)*ring;
+        pigment=mix(pigment,vec3(.0018,.0011,.0014),pupil);
+        vec3 sclera=base*vec3(.79,.712,.676)*(.28+.72*ambient);
         base=mix(sclera,pigment,iris);
-        vec3 windowDir=normalize(.78*view+.54*side+vec3(0.,0.,.46));
-        float spec=pow(max(0.,dot(cornea,normalize(v+windowDir))),327.);
-        // A second catchlight from the long shop awning. It stays on the
-        // optical surface while the iris turns underneath it.
-        vec2 optical=p-vec2(.026,-.013);
-        float pane=patch2(optical,vec2(.015,.0067))*iris;
-        float dew=patch2(p+vec2(.026,-.004),vec2(.006,.0091))*iris;
-        float caustic=ring*smoothstep(-.03,.064,p.y);
-        base+=caustic*vec3(.069,.044,.018)*(.43+.75*ray);
-        float secondary=pow(max(0.,dot(cornea,normalize(v+view-.39*side+vec3(0.,0.,.16)))),1090.);
-        float window=smoothstep(.04,.26,reflected.z)*(1.-smoothstep(.55,.78,reflected.z));
-        float rim=pow(1.-clamp(dot(n,v),.0,1.),4.);
-        vec3 lit=base*(.51+.68*irradiance)*lid;
-        color=lit+vec3(.043,.061,.078)*window+warm*(.56+.44*shadowKey)*(1.13*spec+.31*secondary);
-        color+=vec3(.54,.79,.93)*(.66*pane+.36*dew)+rim*.045;
+        vec3 windowDir=normalize(.83*view+.47*side+vec3(0.,0.,.40));
+        // Window highlights and street reflections belong to the cornea.
+        // The iris itself receives a warm crescent along its lower edge.
+        float spec=pow(max(0.,dot(cornea,normalize(v+windowDir))),489.);
+        float caustic=ring*smoothstep(-.03,.066,p.y);
+        base+=caustic*vec3(.074,.032,.014)*(.33+.77*ray);
+        float secondary=pow(max(0.,dot(cornea,normalize(v+view-.39*side+vec3(0.,0.,.16)))),955.);
+        float rim=pow(1.-clamp(dot(cornea,v),.0,1.),4.);
+        vec3 lit=base*(.46+.62*irradiance)*lid;
+        vec4 streetImage=indoor?vec4(0.):textureLod(environment,reflected,.9);
+        vec3 window=mix(vec3(.032,.031,.031),ambientSky,smoothstep(.05,.44,reflected.z));
+        vec3 film=clamp(window*(1.-streetImage.a)+streetImage.rgb,0.,1.7);
+        float gleam=patch2(p-vec2(.027,-.017),vec2(.012,.0061))*iris;
+        float dew=patch2(p+vec2(.032,-.004),vec2(.004,.005))*iris;
+        color=lit+film*(.038+.11*rim)+warm*(.64+.36*shadowKey)*(.86*spec+.17*secondary);
+        color+=vec3(.94,.90,.86)*(.22*gleam+.13*dew);
     }else if(kind==HAIR||kind==BROW||kind==LASH){
         float ao=ambient*(.6+.4*smoothstep(-.089,.14,L.z));
         float luminance=swatch.r;
@@ -206,7 +212,7 @@ void main(){
         }
     }else{
         base=kind==TEETH?base*vec3(.93,.81,.70):vec3(.095,.023,.022);
-        color=base*(.27+.35*irradiance);
+        color=base*(.23+.29*irradiance)*(.68+.32*shadowKey);
     }
     if((night||sunset)&&kind!=EYE)color+=.32*street(P,n,refl,base,.08);
     frag=vec4(studio==1?pow(max(color,vec3(0.)),vec3(1./2.2)):color,1.);

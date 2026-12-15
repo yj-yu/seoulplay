@@ -443,16 +443,20 @@ for (int index = radio        ? -3
     // The head turns before the shoulders settle. Settle an inch to one
     // side of the lens and keep the eyes on the listener through the nod.
     double gazeYaw = 0, nod = 0, tilt = 0;
+    SeoulCast::Speech::Pose delivery;
     if (interview)
     {
         double aim = std::atan2(g.camera.eye.x - r.point.x, -g.camera.eye.y - r.point.y);
         double toLens = std::remainder(aim - yaw, 6.28318530718);
         double beat = g.interviewAge;
+        delivery = SeoulCast::Speech::sample(Performance::line(g), beat, r.seed);
         double side = person % 2 ? -.014 : .014;
         double ease = std::exp(-beat * 2.4);
         gazeYaw = toLens * (.46 - .22 * ease) + .042 * std::sin(1.731 * r.clock) - .6 * walk.twist;
         nod = -.023 + .021 * std::sin(1.82 * r.clock) - .051 * ease +
-              (speaking ? .033 * std::sin(beat * 5.28) + .013 * std::sin(beat * 9.) : 0.);
+              (delivery.duration ? delivery.nod + .012 * delivery.jaw
+                                 : speaking ? .033 * std::sin(beat * 5.28) + .013 * std::sin(beat * 9.) : 0.);
+        gazeYaw -= .026 * delivery.glance;
         tilt = side * 2.7 + .018 * std::sin(r.clock * 1.037 + .33);
     }
     Mat head = joint(slim ? "Head1" : (r.seed & 4) ? "Head2" : "Head0",
@@ -474,7 +478,10 @@ for (int index = radio        ? -3
         bool smile = pose || (radio && g.fm.page == Airwave::Encore) ||
                      (closeClient && g.relay.page == Relay::Result) || greeted || seated || visitor || pair;
         double age = radio ? g.fm.age : closeClient ? g.relay.age : r.clock;
-        auto mood = SeoulCast::Expression::sample(age, r.seed, pose, smile, speaking ? turnTime : -1.);
+        auto mood = SeoulCast::Expression::sample(age, r.seed, pose, smile,
+                                                    speaking && !delivery.duration ? turnTime : -1.);
+        if (delivery.duration)
+            mood.speak(delivery);
         if (interview)
         {
             double c = std::cos(tilt), sn = std::sin(tilt);

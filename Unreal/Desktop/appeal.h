@@ -31,6 +31,8 @@ struct Appeal
                                              "강남역  /  쉼터 안쪽"};
     static constexpr const char* tasks[] = {"의뢰 받기", "하차 시각", "임시 접수증", "선택 증언",
                                             "장부 대조"};
+    static constexpr const char* question =
+        "43번은 길 안내만 받았어요. 청람개발이 숙박비를 돌려준대요. 다음 금요일엔 어떻게 할까요?";
     static constexpr const char* decisions[] = {"도착 확인 AI", "익명 번호표", "야간 당번표"};
     static constexpr const char* effect[] = {"수안과 광수의 마중 거리 24 m",
                                              "수안과 광수 각각 첫 식사 때 비공개 결제 무료",
