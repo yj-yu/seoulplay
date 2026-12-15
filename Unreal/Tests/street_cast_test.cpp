@@ -81,6 +81,22 @@ int main()
     assert(lib.clothes.load(readFile("Cast/Wardrobe.bin")));
     auto gear = readFile("Cast/Equipment.bin");
     assert(lib.gear.load(gear));
+    for (auto& item : lib.gear.items)
+    {
+        for (size_t i = 0; i < item.indices.size(); i += 3)
+        {
+            const auto& a = item.vertices[item.indices[i]];
+            for (int j = 0; j < 3; ++j)
+            {
+                const auto& corner = item.vertices[item.indices[i + j]];
+                // The section index comes from the first corner. A mixed
+                // triangle would turn a piece of the frame translucent.
+                assert(corner.finish == a.finish);
+                Point n{float(corner.n.x), float(corner.n.y), float(corner.n.z)};
+                assert(std::abs(dot(n, n) / (32767.f * 32767.f) - 1.f) < .001f);
+            }
+        }
+    }
     for (size_t size : {size_t(0), size_t(7), gear.size() / 2, gear.size() - 1})
         assert(!lib.gear.load(std::span(gear).first(size)));
     for (int i : {0, 4, 8, 12})
@@ -100,6 +116,15 @@ int main()
         {
             Mesh mesh;
             mesh.build(lib, look, detail != 0);
+            const bool fitted = headgear(key) <= Prop::Lens;
+            const auto& lenses = mesh.panels[unsigned(Layer::Glass)];
+            assert(!lenses.faces.empty() == fitted);
+            for (const auto& node : lenses.vertices)
+            {
+                auto p = node.base.p;
+                assert(p.x > .108f && p.x < .113f && std::abs(p.y) < .061f);
+                assert(p.z > .010f && p.z < .059f && node.color.value < 20);
+            }
             auto bones = pose(Motion::sample(.85, 1., 6.6, 2.85, 1., 1., look.outfit));
             Expression face = Expression::sample(1.42, key, false, true, .41);
             face.weight[Expression::Blink] = .9f;

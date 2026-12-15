@@ -2,6 +2,7 @@
 #include "city.h"
 #include "portrait.h"
 #include "outfits.h"
+#include "CastAccessories.h"
 #include "subject_light.h"
 struct Renderer
 {
@@ -235,7 +236,26 @@ struct Renderer
                 cloth.set("light", subjectLight.map[tile]);
             subjectLight.apply(cloth, shadow);
             shader.use();
+            // Submit both eyes after all wearers. They read the same
+            // environment probe as the frames but never write depth.
+            std::vector<std::pair<std::string, Mat>> lenses;
+            auto glasses = [&](const std::string& key, const Mat& head) {
+                draw(key, head);
+                if (!shadow)
+                    lenses.emplace_back(key + "Glass", head);
+            };
 #include "locals.inl"
+            if (!lenses.empty())
+            {
+                scene.use();
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+                glDepthMask(GL_FALSE);
+                for (const auto& [name, transform] : lenses)
+                    draw(name, transform);
+                glDepthMask(GL_TRUE);
+                glDisable(GL_BLEND);
+            }
             if (!shadow)
                 scene.set("contactCount", 0);
             for (size_t i = 0; i < std::size(slots); ++i)
@@ -481,7 +501,6 @@ struct Renderer
     {
         const int panel = int(width * .51);
         int margin = g.mirror.open ? int(54. * std::min(height / 810., width / 1200.) + .5) : 0;
-        glViewport(0, margin, panel, height - 2 * margin);
         glEnable(GL_DEPTH_TEST);
         glClear(GL_DEPTH_BUFFER_BIT);
         double ratio = double(panel) / (height - 2 * margin);
@@ -493,6 +512,9 @@ struct Renderer
         }
         else
             g.camera.view({-3., 0., .95}, {1., 0., -.016}, ratio, 2.36);
+        actorShadows(g);
+        BindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, margin, panel, height - 2 * margin);
         scene.use();
         scene.set("fitting", 1);
         actors(g, false);

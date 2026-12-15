@@ -1,48 +1,12 @@
 #pragma once
 #include "CastMotion.h"
+#include "CastAccessories.h"
 
 // Mesh preparation for Unreal's procedural mesh component. Kept portable so
 // seam winding, compact LODs, tangents and animated attributes can be tested
 // against the exact packaged art without a render device.
 namespace SeoulCast
 {
-enum class Prop : unsigned
-{
-    Specs,
-    Phones,
-    Helmet,
-    Backpack,
-    HikingPack,
-    None
-};
-constexpr Prop headgear(unsigned key)
-{
-    switch (key)
-    {
-    case 9:
-    case 11:
-    case 13:
-    case 16:
-    case 23:
-    case 30:
-    case 32:
-    case Client:
-    case Client + 2:
-    case Shelter + 1:
-        return Prop::Specs;
-    case 19:
-    case 28:
-    case Client + 3:
-    case Client + 5:
-        return Prop::Phones;
-    case 26:
-    case 33:
-        return Prop::Helmet;
-    default:
-        return Prop::None;
-    }
-}
-
 struct Equipment
 {
     struct Piece
@@ -130,6 +94,7 @@ enum class Layer : unsigned
     Fringe,
     Hair,
     Frames,
+    Glass,
     Cloth,
     Solid,
     Gear,
@@ -419,7 +384,11 @@ struct Mesh
             return;
         auto& part = props.items[unsigned(item)];
         const bool bag = item >= Prop::Backpack;
-        auto pick = [&](uint16_t) { return bag ? Layer::Solid : Layer::Frames; };
+        auto pick = [&](uint16_t i) {
+            if (part.vertices[i].finish == 22)
+                return Layer::Glass;
+            return bag ? Layer::Solid : Layer::Frames;
+        };
         auto node = [&](uint16_t i) {
             const auto& a = part.vertices[i];
             auto pt = [](Packed p) { return Point{float(p.x), float(p.y), float(p.z)}; };
@@ -429,10 +398,12 @@ struct Mesh
             if (dot(n, n) < .2f)
                 n = {0, 0, 1};
             Point albedo{linear(a.red), linear(a.green), linear(a.blue)};
-            return Node{{p, n, 0, 0, 0, 1.f},
-                        {},
-                        Color::from(albedo, a.finish == 6 || a.finish == 21 ? .29f : .60f),
-                        i};
+            float roughness = a.finish == 22                    ? .055f
+                              : a.finish == 23                  ? .38f
+                              : a.finish == 6 || a.finish == 21 ? .29f
+                              : a.finish == 24                  ? .78f
+                                                                : .60f;
+            return Node{{p, n, 0, 0, 0, 1.f}, {}, Color::from(albedo, roughness), i};
         };
         append(part.vertices.size(), part.indices, pick, node);
     }

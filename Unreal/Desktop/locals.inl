@@ -412,7 +412,9 @@ for (int index = radio        ? -3
         V hook = carrying ? V{-.324, .112, .146} : clips[outfit];
         double swing = .26 * r.gait * std::sin(r.stride - .46) + .024 * std::sin(r.clock * 2.6);
         double c = std::cos(swing), sway = std::sin(swing);
-        Mat hinge = Mat::axes({1, 0, 0}, {0, c, sway}, {0, -sway, c}, hook);
+        // Keep the attachment visible without covering both rows of route pins.
+        constexpr double scale = .64;
+        Mat hinge = Mat::axes({scale, 0, 0}, V{0, c, sway} * scale, V{0, -sway, c} * scale, hook);
         draw("LocalCharm" + std::to_string(look[Mirror::Charm]), torso * hinge);
     }
     if (carrying)
@@ -487,37 +489,40 @@ for (int index = radio        ? -3
         cast.draw(shader, head, person, mood, (!shadow || portraitDepth) &&
                   (dist < 5.5 || closeUp || closeClient || pose || fitting),
                   shadow, self, pigment(Mirror::Skin), pigment(Mirror::Hair));
-        if (self && look[Mirror::Accessory])
+    }
+    using SeoulCast::Prop;
+    if (self || client || hostFace || witness)
+    {
+        constexpr Prop fittings[] = {Prop::None, Prop::Round, Prop::Lens, Prop::Phones};
+        Prop accessory = self ? fittings[look[Mirror::Accessory]] : SeoulCast::headgear(person);
+        switch (accessory)
         {
-            constexpr const char* gear[] = {"", "LocalRound", "LocalLens", "LocalPhones"};
-            draw(gear[look[Mirror::Accessory]], head);
+        case Prop::Round:
+            glasses("LocalRound", head);
+            break;
+        case Prop::Lens:
+            glasses("LocalLens", head);
+            break;
+        case Prop::Specs:
+            glasses("LocalSpecs", head);
+            break;
+        case Prop::Phones:
+            draw("LocalPhones", head);
+            break;
+        case Prop::Helmet:
+            draw("LocalHelmet", head);
+            break;
+        case Prop::SlimHelmet:
+            draw("LocalSlimHelmet", head);
+            break;
+        default:
+            break;
         }
     }
-    if (client)
-    {
-        if (identity == 0 || identity == 2)
-            draw("LocalSpecs", head);
-        if (identity == 3 || identity == 5)
-            draw("LocalPhones", head);
-    }
-    if (hostFace)
-    {
-        if (role == Shelter::Guest)
-            draw("LocalSpecs", head);
-    }
-    if (witness)
-    {
-        if (strolling && !bot)
-            draw("LocalMeter", torso);
-        if (district == 9 || district == 11 || district == 13 || district == 16 || district == 23 || district == 30 || district == 32)
-            draw("LocalSpecs",head);
-        if (district == 28 || district == 19)
-            draw("LocalPhones",head);
-        if (district == 26 || district == 33)
-            draw("LocalHelmet",head);
-        if (district == Workshop::hiker && !strolling)
-            draw("LocalGear1",torso);
-    }
+    if (witness && strolling && !bot)
+        draw("LocalMeter", torso);
+    if (witness && district == Workshop::hiker && !strolling)
+        draw("LocalGear1", torso);
     for (std::string side : {"L", "R"})
     {
         const int limb = side == "L" ? 0 : 1;

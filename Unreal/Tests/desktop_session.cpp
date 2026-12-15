@@ -2426,12 +2426,14 @@ int main(int argc, char** argv)
                 button(SDL_CONTROLLER_BUTTON_A);
                 assert(mirror.open && !mirror.save());
                 snap("charm" + std::to_string(n));
+                assert(app.renderer.subjectLight.count == 1 && app.renderer.subjectLight.radius < 1.);
             }
             button(SDL_CONTROLLER_BUTTON_B);
             assert(!mirror.open && outfit.open && g.paused);
             press(SDLK_TAB);
             assert(mirror.open && mirror.draft == mirror.worn);
             snap("mirrorBase");
+            assert(app.renderer.subjectLight.count == 1 && app.renderer.subjectLight.center.z > 1.5);
             for (int n = 0; n < Mirror::Count; n++)
             {
                 assert(mirror.field == n);

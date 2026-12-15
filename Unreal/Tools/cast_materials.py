@@ -4,7 +4,7 @@ Each vertex carries a linear tint and a scalar attribute. See CastSections.h
 for the meaning of that fourth channel on each material.
 """
 
-LABELS = ("Skin", "Eyes", "Fringe", "Hair", "Frames", "Cloth", "Solid", "Gear")
+LABELS = ("Skin", "Eyes", "Fringe", "Hair", "Frames", "Glass", "Cloth", "Solid", "Gear")
 
 
 def import_cast(ue, tools, assets, edit, package, get_texture):
@@ -12,7 +12,9 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
     # Keep the source alpha for the lashes, brows and outer hair cards.
     for file in ("Portrait", "Cloth"):
         tex = get_texture("Cast/" + file + ".png", False)
-        tex.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_BC7)
+        tex.set_editor_property(
+            "compression_settings", ue.TextureCompressionSettings.TC_BC7
+        )
         assets.save_loaded_asset(tex, False)
 
     def material(label):
@@ -28,9 +30,16 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
         edit.delete_all_material_expressions(mat)
         mask = label in ("Hair", "Fringe")
         mat.set_editor_property("two_sided", True)
+        blend = ue.BlendMode.BLEND_MASKED if mask else ue.BlendMode.BLEND_OPAQUE
+        glass = label == "Glass"
         mat.set_editor_property(
-            "blend_mode", ue.BlendMode.BLEND_MASKED if mask else ue.BlendMode.BLEND_OPAQUE
+            "blend_mode", ue.BlendMode.BLEND_TRANSLUCENT if glass else blend
         )
+        if glass:
+            mat.set_editor_property(
+                "translucency_lighting_mode",
+                ue.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING,
+            )
         model = (
             ue.MaterialShadingModel.MSM_PREINTEGRATED_SKIN
             if label == "Skin"
@@ -48,7 +57,9 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 else edit.connect_material_property(source, channel, target)
             )
             if not ok:
-                raise RuntimeError(f"{name} failed connecting {channel} to {pin or target}")
+                raise RuntimeError(
+                    f"{name} failed connecting {channel} to {pin or target}"
+                )
 
         def value(amount, y):
             n = node(ue.MaterialExpressionConstant, -400, y)
@@ -80,7 +91,9 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 pin.set_editor_property("input_name", field)
                 fields.append(pin)
             n.set_editor_property("inputs", fields)
-            n.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
+            n.set_editor_property(
+                "output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3
+            )
             n.set_editor_property("code", code)
             wire(texture, n, pin="SurfaceMap")
             wire(tint, n, pin="CastTint")
@@ -92,7 +105,9 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
         if label in ("Skin", "Eyes", "Fringe", "Hair"):
             albedo = sample("Portrait")
             if mask:
-                mat.set_editor_property("opacity_mask_clip_value", 0.30 if label == "Hair" else 0.23)
+                mat.set_editor_property(
+                    "opacity_mask_clip_value", 0.30 if label == "Hair" else 0.23
+                )
                 wire(albedo, prop.MP_OPACITY_MASK, "A")
                 base = surface(
                     "return CastTint.rgb * (.24 + 2.54 * SurfaceMap.r);"
@@ -107,7 +122,9 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 base = multiply(base, value(2.0, 120), -400, 50)
                 wire(sample("SkinNormal", True), prop.MP_NORMAL)
                 subsurface = node(ue.MaterialExpressionConstant3Vector, -860, 990)
-                subsurface.set_editor_property("constant", ue.LinearColor(0.52, 0.165, 0.078, 1.0))
+                subsurface.set_editor_property(
+                    "constant", ue.LinearColor(0.52, 0.165, 0.078, 1.0)
+                )
                 wire(subsurface, prop.MP_SUBSURFACE_COLOR)
                 wire(value(0.73, 1140), prop.MP_OPACITY)
             if label == "Hair":
@@ -128,12 +145,20 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
         elif label == "Gear":
             base = multiply(sample("Cloth"), paint, -640, 0)
 
+        if glass:
+            wire(value(0.07, 930), prop.MP_OPACITY)
         wire(base, prop.MP_BASE_COLOR)
         if label == "Cloth":
             wire(value(0.69, 500), prop.MP_ROUGHNESS)
         else:
             wire(paint, prop.MP_ROUGHNESS, "A")
-        spec = {"Skin": 0.36, "Eyes": 0.61, "Cloth": 0.28, "Hair": 0.39, "Fringe": 0.18}.get(label, 0.48)
+        spec = {
+            "Skin": 0.36,
+            "Eyes": 0.61,
+            "Cloth": 0.28,
+            "Hair": 0.39,
+            "Fringe": 0.18,
+        }.get(label, 0.48)
         wire(value(spec, 760), prop.MP_SPECULAR)
         edit.layout_material_expressions(mat)
         edit.recompile_material(mat)

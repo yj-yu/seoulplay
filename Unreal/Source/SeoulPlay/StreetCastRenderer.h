@@ -33,8 +33,9 @@ struct FSeoulCastRenderer
         if (!Read(TEXT("Heads.bin"), Library->heads) || !Read(TEXT("Wardrobe.bin"), Library->clothes) ||
             !Read(TEXT("Equipment.bin"), Library->gear))
             return false;
-        constexpr const TCHAR* Labels[] = {TEXT("Skin"),   TEXT("Eyes"),  TEXT("Fringe"), TEXT("Hair"),
-                                           TEXT("Frames"), TEXT("Cloth"), TEXT("Solid"),  TEXT("Gear")};
+        constexpr const TCHAR* Labels[] = {TEXT("Skin"),  TEXT("Eyes"),   TEXT("Fringe"),
+                                           TEXT("Hair"),  TEXT("Frames"), TEXT("Glass"),
+                                           TEXT("Cloth"), TEXT("Solid"),  TEXT("Gear")};
         static_assert(std::size(Labels) == Count);
         Materials.Reset();
         for (const TCHAR* Name : Labels)

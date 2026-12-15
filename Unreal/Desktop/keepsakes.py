@@ -2,13 +2,13 @@
 
 import struct
 import headgear
+import packs
 from math import cos, sin, tau
 
 
 def build(loft, capsule, drum, part, data):
     iron = (39, 48, 56, 6)
     ink = (16, 25, 35, 0)
-    slate = (48, 67, 82, 0)
     linen = (226, 216, 191, 0)
     copper = (208, 131, 69, 6)
     jade = (36, 148, 128, 0)
@@ -36,26 +36,7 @@ def build(loft, capsule, drum, part, data):
 
     headgear.build(loft, capsule, ring, part, data)
 
-    # Rucksack with webbing, rolled top, pockets, zip pulls, and the thin
-    # retroreflective line used to read the silhouette at night.
-    drum(ink, -0.04, 0.402, 0.115, 0.174, -0.194)
-    drum(slate, -0.004, 0.352, 0.114, 0.178, -0.203)
-    drum(iron, 0.338, 0.411, 0.123, 0.171, -0.192)
-    drum(slate, 0.374, 0.429, 0.106, 0.164, -0.194)
-    drum(ink, 0.011, 0.224, 0.051, 0.146, -0.295)
-    drum(slate, 0.041, 0.212, 0.053, 0.14, -0.3)
-    drum(linen, 0.181, 0.193, 0.055, 0.145, -0.302)
-    drum(ink, 0.233, 0.274, 0.018, 0.114, -0.309)
-    for s in (-1, 1):
-        y = s * 0.115
-        drum(ink, 0.251, 0.402, 0.021, 0.021, -0.286, y)
-        drum(copper, 0.269, 0.318, 0.018, 0.026, -0.305, y)
-        drum(ink, 0.283, 0.308, 0.021, 0.018, -0.307, y)
-        drum(ink, 0.0, 0.177, 0.056, 0.036, -0.209, 0.164 * s)
-        drum(iron, 0.158, 0.228, 0.044, 0.028, -0.209, 0.164 * s)
-        drum(jade, 0.222, 0.259, 0.03, 0.022, -0.21, 0.164 * s)
-    for j in range(3):
-        drum(linen, 0.244, 0.251 + 0.006 * j, 0.005, 0.006, -0.328, -0.043 + 0.019 * j)
+    packs.commuter(data, loft)
     part("CityPack", (0, 0, 0.994))
 
     # Miniatures face the rear camera. Their local origin is the hanging clip.

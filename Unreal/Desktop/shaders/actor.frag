@@ -6,6 +6,7 @@ uniform vec3 paint,coatTint,trimTint,skinTint,hairTint;
 uniform int avatar,portraitLight;
 uniform float braking;
 uniform int ghost,rival,witness,fitting,weave;
+uniform mat4 model;
 uniform samplerCube environment;
 uniform sampler2D plate;
 uniform sampler2DShadow shadow;
@@ -14,13 +15,44 @@ void main(){
     if(ghost==1 && mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.)==0.)discard;
     vec3 n=normalize(N),v=normalize(eye-P);
     if(dot(n,v)<0.)n=-n;
+    // Ripstop and webbing. Keep the stitches and weave registered to the
+    // bag through a turn, and fade frequencies above the pixel footprint.
+    float clothTone=1.;
+    if(code==24){
+        vec3 p=localPoint;
+        vec2 st=vec2(p.y+.38*p.x, p.z-.21*p.x);
+        float size=length(fwidth(st));
+        float yarn=1.-smoothstep(.0008,.003,size);
+        float grain=noise(st*428.)-.5;
+        float warp=noise(st*vec2(36.,136.));
+        float lift=noise(st*vec2(19.,24.));
+        vec2 grid=abs(fract(st*131.)-.5);
+        float strand=(1.-smoothstep(.014,.11,min(grid.x,grid.y)))*yarn;
+        float crease=sin(57.*p.z+p.y*27.+lift*2.1);
+        clothTone=(.81+.19*warp+.26*(lift-.55)+.10*crease+.41*grain*yarn+.19*strand);
+        vec3 slope=vec3(.0, .10*(warp-.5)+grain*.099*yarn, .101*crease+.06*strand+.16*(lift-.5));
+        n=normalize(n+mat3(model)*slope);
+    }
     vec3 q=(light*vec4(P+.12*n,1.)).xyz*.5+.5;
     float lit=any(greaterThan(abs(q.xy-.5),vec2(.499)))?.65:texture(shadow,q-vec3(0,0,.00007));
     if(contactCount>1)lit*=castVisibility(1,P-eye,n);
     vec3 r=reflect(-v,n),env=sky(r);
     vec4 reflection=textureLod(environment,r,code==5?.6:code==1?1.1:2.6);
     env=env*(1.-clamp(reflection.a,0.,1.))+reflection.rgb;
-    vec3 base=code==1?paint:pow(C,vec3(2.2));
+    vec3 base=code==1?paint:pow(C,vec3(2.2))*clothTone;
+    if(code==22){
+        // Clear anti-reflective coating over a slight convex surface.
+        // Premultiplied radiance leaves the lit eyes and brow readable.
+        float edge=pow(1.-clamp(dot(n,v),0.,1.),5.);
+        float top=smoothstep(-.10,.97,U.y);
+        vec3 pane=clamp(env,0.,2.)*(.025+.48*edge);
+        float line=smoothstep(.19,.20,r.z)-smoothstep(.26,.267,r.z);
+        float sheen=(.041*top+.083*line)*(.17+.83*smoothstep(.11,.17,abs(r.y)));
+        float sunSpot=pow(max(.0,dot(r,sun)),850.)*lit;
+        vec3 coat=mix(vec3(.25,.58,.65),vec3(.49,.42,.76),top);
+        frag=vec4((pane*.83+coat*sheen)+sunSpot*.69,.055+.076*top+.7*edge);
+        return;
+    }
     if(code==18){
         vec3 p=localPoint;
         float tuft=noise(p.yz*310.+p.x*83.);
@@ -98,7 +130,22 @@ void main(){
             if(code==17)litColor-=vec3(.079,.13,.17)*edge;
             if(code==13)litColor=base*1.45;
         }
-        frag=vec4(pow(litColor,vec3(.4545)),1.);
+        if(contactCount>0){
+            float vis=castVisibility(0,P-eye,n);
+            float key=max(0.,dot(contactKey,n));
+            float shine=clamp(dot(n,normalize(contactKey+v)),0.,1.);
+            if(code==24 || code==23 || code==21 || code==26){
+                float metal=float(code==21);
+                float fabric=float(code==24);
+                litColor=base*(vec3(.33,.37,.42)*(.90+.24*n.z)+vec3(.93,.84,.76)*key*vis);
+                float lobe=(.092+.21*metal)*pow(shine,mix(73.,19.,fabric))*(1.-.83*fabric);
+                litColor+=vec3(.052,.073,.091)*edge*clothTone;
+                litColor+=vis*(lobe+.052*metal*smoothstep(.10,.26,r.z));
+                litColor+=base*.34*float(code==26);
+            }
+            litColor*=.59+.41*vis;
+        }
+        frag=vec4(pow(max(vec3(0.),litColor),vec3(.4545)),1.);
         return;
     }
     if(witness==1&&code==0)base=mix(base,vec3(.94,.29,.016),.65*smoothstep(.05,.41,max(C.r,max(C.g,C.b))));
@@ -156,6 +203,28 @@ void main(){
         float spec=pow(max(0.,dot(normalize(v+sun),n)),64.)*lit;
         color=base*(vec3(.37,.42,.5)+key*diffuse*lit*.63);
         color+=min(env,vec3(1.3))*(.057+.32*metal)+.29*spec;
+    }
+    if(code==23 || code==26){
+        // Moulded PC shell, with a fine pebbled finish and polished edges.
+        vec2 st=vec2(localPoint.y+.47*localPoint.x,localPoint.z-.67*localPoint.x);
+        float sand=noise(st*685.);
+        float wear=noise(st*131.+17.);
+        float fleck=smoothstep(.74,.92,sand)*smoothstep(.57,.74,wear);
+        float grazing=pow(1.-clamp(dot(v,n),0.,1.),4.);
+        float wet=float(weather==2);
+        float direct=pow(max(.0,dot(n,normalize(sun+v))),mix(104.,198.,wet));
+        float scuff=1.-(.17*fleck+.06*sand);
+        float tape=float(code==26);
+        color=color*scuff+base*(.029*wear+.18*tape);
+        vec3 specular=clamp(env,0.,1.46)*(.046+.19*grazing+.03*wet);
+        color+=scuff*(specular+key*direct*lit*(.68+.54*wet));
+        color+=vec3(.076,.075,.066)*smoothstep(.57,.72,r.z);
+    }
+    if(code==24){
+        color*=.86;
+        color+=base*.12;
+        float halfLight=clamp(dot(n,normalize(v+sun)),0.,1.);
+        color+=key*lit*.027*clothTone*pow(halfLight,23.);
     }
     if(portraitLight!=0){
         vec3 soft=normalize(v+.5*vec3(.5,-.28,.9));

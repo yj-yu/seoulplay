@@ -24,7 +24,13 @@ struct SubjectLight
         const bool talking = game.shelter.open() || game.visits.open() || game.studioConversation();
         const bool posed = game.posing() || game.album.page == Album::Lens || game.bonds.scene() ||
                            game.friendWalk.pair() || game.relay.modal() || game.request.phase == Request::Offer;
-        if (talking && !game.gig.open())
+        if (game.workshop.open)
+        {
+            const auto shot = game.mirror.open ? game.mirror.frame : Mirror::Full;
+            center = {0., 0., shot == Mirror::Bag ? 1.19 : shot == Mirror::Face ? 1.56 : .94};
+            radius = shot == Mirror::Bag ? .70 : shot == Mirror::Face ? .54 : 1.65;
+        }
+        else if (talking && !game.gig.open())
         {
             center = c.eye + c.front * 1.76;
             radius = .75;
