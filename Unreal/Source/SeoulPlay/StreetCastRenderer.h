@@ -195,6 +195,23 @@ struct FSeoulCastRenderer
 
             const bool UpdateBody = First || Now - BodyTime >= Person.bodyRate();
             const bool UpdateFace = First || (Near && Now - FaceTime >= 1. / 36.);
+            // Only the component holding the active mesh gets these
+            // parameters. A queued replacement may still be on a worker.
+            if (UpdateFace && !Mesh->panels[unsigned(FLayer::Skin)].vertices.empty())
+            {
+                auto Set = [&](int32 Offset, SeoulCast::Point V) {
+                    Head->SetCustomPrimitiveDataVector4(Offset, FVector4(V.x, V.y, V.z, 0.));
+                };
+                using FProfile = SeoulCast::Scene::Complexion;
+                if (First)
+                {
+                    const auto Skin = FProfile::from(Lib.heads.cast[RequestedLook.person].look);
+                    Set(0, Skin.traits);
+                    Set(4, Skin.mole);
+                    Set(8, Skin.chart);
+                }
+                Set(12, FProfile::folds(Face));
+            }
             if (UpdateBody)
                 BodyTime = Now;
             if (UpdateFace)

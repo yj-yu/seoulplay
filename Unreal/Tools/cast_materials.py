@@ -18,6 +18,88 @@ LABELS = (
 )
 
 
+# The head component carries the chart and individual traits. Interpolating
+# marks between vertices would make a birthmark vanish at a lower mesh LOD.
+# Chart is UV0, Tint is linear, Creases is the alpha of the portrait atlas.
+SKIN_ZONES = """
+float2 st = Chart*4096.0 - float2(736*AtlasRow.x,1392*AtlasRow.y+696.5);
+float pixel = max(.1,length(fwidth(st)));
+float u = abs(st.y);
+float fine = 1-smoothstep(1.1,3.4,pixel);
+float side = (u-70)/16;
+float lid = 404.4 - 1.51*side + 5.46*side*side;
+float rim = 418.0 - .4*side - 1.54*side*side;
+float edges = 1-smoothstep(12.5,18,abs(u-70));
+float water = exp2(-.67*(st.x-rim)*(st.x-rim))*edges;
+float arch = st.y/42;
+float lipT = 530+23*arch*arch-5*exp(-pow(abs(abs(arch)*4-1),2));
+float lipB = 586-26*arch*arch;
+float lip = smoothstep(lipT-4,lipT+3,st.x)*(1-smoothstep(lipB-3,lipB+4,st.x));
+float wet = smoothstep(562,571,st.x)*(1-smoothstep(576,588,st.x))*lip;
+float2 patch = (float2(st.x,u)-float2(463,88))/float2(41,55);
+float cheek = exp(-dot(patch,patch));
+float squeeze = lerp(Folds.y,Folds.z,smoothstep(455,502,st.x));
+squeeze = lerp(squeeze,Folds.x,1-smoothstep(355,399,st.x));
+float pull=(1-Creases)*2.318*squeeze;
+"""
+
+SKIN_ALBEDO = (
+    SKIN_ZONES
+    + """
+float3 pigment = SurfaceMap.rgb*CastTint.rgb*2;
+float seed = AtlasRow.z;
+float2 offset = seed*float2(11.7,7.43);
+float2 cell = float2(.38*st.x+.212*st.y,-.21*st.x+.384*st.y)+offset;
+float3 hash = frac(floor(cell).xyx*float3(.1031,.1030,.0973));
+hash += dot(hash,hash.yzx+33.33);
+float3 grit = frac((hash.xxy+hash.yzz)*hash.zyx);
+float2 local = frac(cell)-.23-.54*grit.xy;
+float spot = saturate(1-dot(local,local)*5.6);
+float cluster = .57+.31*sin(st.x*.114+seed)*cos(st.y*.17);
+float scatter = Traits.x*cheek*spot*smoothstep(.53,.96,grit.z)*cluster*fine;
+float mark = 1-smoothstep(Mole.z*.32,Mole.z+max(.47,pixel*.41),length(st-Mole.xy));
+mark *= step(.2,Mole.z)*(1-smoothstep(1.3,6.5,pixel));
+pigment *= lerp(float3(1,1,1),float3(.16,.082,.049),saturate(.78*mark+.84*scatter));
+float2 chin = st-float2(611,0);
+float2 jaw = float2(st.x-551,u-105)/float2(54,56);
+float2 moustache = (st-float2(518,0))/float2(9,38);
+chin /= float2(33,69);
+float growth = exp(-min(dot(chin,chin),min(dot(jaw,jaw),dot(moustache,moustache))));
+growth *= Traits.y*(1-lip);
+pigment *= lerp(float3(1,1,1),float3(.722,.782,.83),growth);
+pigment *= 1-.32*growth*spot*fine;
+float seam = exp2(-.0108*(st.x-555)*(st.x-555));
+float fibre = sin(st.y*4.7+.4*sin(st.x*.22)+st.y*st.x*.0049)*fine;
+float3 vermilion = lerp(float3(.97,.89,.87),float3(.97,.53,.62),Traits.z);
+pigment *= lerp(float3(1,1,1),vermilion*(.94+.053*fibre-.23*seam+.084*wet),lip);
+float liner = exp2(-.183*(st.x-lid)*(st.x-lid))*edges;
+float2 trough = float2(st.x-438,u-74)/float2(10,28);
+float2 corner = float2(st.x-413,u-53.5)/float2(4,3);
+pigment *= 1-(.22+.16*Traits.z)*liner-(.095+.052*AtlasRow.x)*pull;
+pigment *= lerp(float3(1,1,1),float3(.77,.43,.42),.62*exp(-dot(corner,corner))+.41*water);
+pigment *= 1-float3(.23,.305,.262)*exp(-dot(trough,trough))*(.51+.11*AtlasRow.x);
+return saturate(pigment);
+"""
+)
+
+SKIN_RELIEF = (
+    SKIN_ZONES
+    + """
+float gain = 1.21+.05*AtlasRow.x+.71*pull;
+gain = lerp(1,gain,fine);
+return normalize(float3(PoreMap.xy*gain,max(.48,PoreMap.z)));
+"""
+)
+
+SKIN_ROUGHNESS = (
+    SKIN_ZONES
+    + """
+float local = .043*(PoreMap.x+PoreMap.y)*fine;
+return clamp(Amount+local-.093*wet-.158*water+.028*pull,.259,.64);
+"""
+)
+
+
 def import_cast(ue, tools, assets, edit, package, get_texture):
     prop = ue.MaterialProperty
     # Keep the source alpha for the lashes, brows and outer hair cards.
@@ -96,27 +178,61 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
             wire(b, n, pin="B")
             return n
 
-        def surface(code, texture, tint, uv=None):
-            n = node(ue.MaterialExpressionCustom, -630, 60)
+        def custom(code, pins, y, scalar=False):
+            n = node(ue.MaterialExpressionCustom, -630, y)
             fields = []
-            names = ["SurfaceMap", "CastTint", "Amount"]
-            if uv is not None:
-                names.append("Chart")
-            for field in names:
+            for field in pins:
                 pin = ue.CustomInput()
                 pin.set_editor_property("input_name", field)
                 fields.append(pin)
             n.set_editor_property("inputs", fields)
             n.set_editor_property(
-                "output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3
+                "output_type",
+                ue.CustomMaterialOutputType.CMOT_FLOAT1
+                if scalar
+                else ue.CustomMaterialOutputType.CMOT_FLOAT3,
             )
             n.set_editor_property("code", code)
-            wire(texture, n, pin="SurfaceMap")
-            wire(tint, n, pin="CastTint")
-            wire(tint, n, "A", "Amount")
-            if uv is not None:
-                wire(uv, n, pin="Chart")
+            for pin, (source, channel) in pins.items():
+                wire(source, n, channel, pin)
             return n
+
+        def surface(code, texture, tint, uv=None):
+            pins = {
+                "SurfaceMap": (texture, ""),
+                "CastTint": (tint, ""),
+                "Amount": (tint, "A"),
+            }
+            if uv is not None:
+                pins["Chart"] = (uv, "")
+            return custom(code, pins, 60)
+
+        def skin(albedo, paint):
+            # Primitive data uses four floats per parameter. The fourth
+            # component is reserved so the connections below are float3.
+            row = node(ue.MaterialExpressionTextureCoordinate, -1430, 950)
+            normal = sample("SkinNormal", True)
+            pins = {"Chart": (row, ""), "Creases": (albedo, "A")}
+            for i, key in enumerate(("Traits", "Mole", "AtlasRow", "Folds")):
+                p = node(ue.MaterialExpressionVectorParameter, -1530, 1170 + 240 * i)
+                p.set_editor_property("parameter_name", "Cast" + key)
+                p.set_editor_property("use_custom_primitive_data", True)
+                p.set_editor_property("primitive_data_index", i * 4)
+                pins[key] = (p, "")
+            zones = {k: v for k, v in pins.items() if k not in ("Traits", "Mole")}
+            zones["PoreMap"] = (normal, "")
+            wire(custom(SKIN_RELIEF, zones, 680), prop.MP_NORMAL)
+            wire(
+                custom(
+                    SKIN_ROUGHNESS, {**zones, "Amount": (paint, "A")}, 1380, scalar=True
+                ),
+                prop.MP_ROUGHNESS,
+            )
+            return custom(
+                SKIN_ALBEDO,
+                {**pins, "SurfaceMap": (albedo, ""), "CastTint": (paint, "")},
+                70,
+            )
 
         paint = node(ue.MaterialExpressionVertexColor, -1330, 340)
         base = paint
@@ -170,10 +286,8 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                     uv,
                 )
             else:
-                base = multiply(albedo, paint, -820, 60)
+                base = skin(albedo, paint)
             if label == "Skin":
-                base = multiply(base, value(2.0, 120), -400, 50)
-                wire(sample("SkinNormal", True), prop.MP_NORMAL)
                 subsurface = node(ue.MaterialExpressionConstant3Vector, -860, 990)
                 subsurface.set_editor_property(
                     "constant", ue.LinearColor(0.52, 0.165, 0.078, 1.0)
@@ -235,7 +349,7 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 fraction = node(ue.MaterialExpressionFrac, -370, 980)
                 wire(scale, fraction, pin="")
                 wire(fraction, prop.MP_ROUGHNESS)
-            else:
+            elif label != "Skin":
                 wire(paint, prop.MP_ROUGHNESS, "A")
             spec = {
                 "Skin": 0.36,

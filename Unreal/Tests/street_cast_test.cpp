@@ -485,6 +485,30 @@ int main()
                 const auto& lighter = attendant.panels[unsigned(Layer::Solid)].vertices;
                 assert(std::none_of(lighter.begin(), lighter.end(), cargo));
             }
+            else
+            {
+                const auto& actor = lib.heads.cast[key].look;
+                const auto profile = Complexion::from(actor);
+                assert(int(profile.chart.x) + 3 * int(profile.chart.y) == actor.skin);
+                assert(profile.chart.z == float(key));
+                const auto traits = features(key);
+                assert(profile.traits.x == traits.scatter && profile.traits.y == traits.growth &&
+                       profile.traits.z == traits.lip);
+                assert(profile.mole.x == traits.u && profile.mole.y == traits.v &&
+                       profile.mole.z == traits.radius);
+                Expression accent;
+                auto rest = Complexion::folds(accent);
+                assert(dot(rest, rest) == 0.f);
+                accent.accents[Knit] = 1.f;
+                accent.accents[Cheek] = 1.f;
+                accent.accents[Dimple] = 1.f;
+                const auto active = Complexion::folds(accent);
+                assert(active.x > .8f && active.y > .8f && active.z > .8f);
+                accent.weight[Expression::Blink] = 1.f;
+                assert(Complexion::folds(accent).y < active.y);
+                for (const auto& node : mesh.panels[unsigned(Layer::Skin)].vertices)
+                    assert(node.color.value >= 72 && node.color.value <= 140);
+            }
             const bool fitted = headgear(key) <= Prop::Lens;
             const auto& lenses = mesh.panels[unsigned(Layer::Glass)];
             assert(!lenses.faces.empty() == fitted);

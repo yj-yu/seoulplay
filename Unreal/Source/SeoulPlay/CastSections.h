@@ -244,6 +244,31 @@ struct Panel
     }
 };
 
+// Per-head GPU data remains constant across both detail levels. Keep all
+// sub-vertex details on the skin chart, including freckles and lip colour.
+// Offsets in floats are shared with the skin graph in cast_materials.py.
+struct Complexion
+{
+    Point traits, mole, chart;
+    static Complexion from(const Shape& actor)
+    {
+        const auto f = features(actor.id);
+        return {{f.scatter, f.growth, f.lip},
+                {f.u, f.v, f.radius},
+                {float(actor.skin % 3), float(actor.skin / 3), float(actor.id)}};
+    }
+    static Point folds(const Expression& face)
+    {
+        const auto& weight = face.weight;
+        const auto& k = face.accents;
+        return {std::min(1.2f, weight[Expression::Brows] + k[Knit] * .83f + k[Worry] * .48f),
+                std::min(1.2f, weight[Expression::Blink] * .42f + weight[Expression::Smile] * .97f +
+                                   k[Cheek] * (1.f - weight[Expression::Blink]) * .84f),
+                std::min(1.2f, .58f * weight[Expression::Smile] + .3f * weight[Expression::Open] +
+                                   .54f * weight[Expression::Round] + k[Dimple] + .45f * k[Frown])};
+    }
+};
+
 struct Mesh
 {
     std::array<Panel, Count> panels;
@@ -319,28 +344,12 @@ struct Mesh
                 float cheek = patch(.046f, .003f, .025f, .019f);
                 float nose = patch(0, .013f, .014f, .026f);
                 float socket = patch(.033f, .038f, .022f, .011f);
-                float tint = 1.f - .115f * cheek - (.11f + .29f * style.lip) * lip;
-                // Half-range linear colour keeps room for skins above the
-                // source chart. The material restores that range before SSS.
+                float tint = 1.f - .115f * cheek;
+                // Micro-details, lips and beard belong to the pixel shader.
+                // Retain only smooth colour and oiliness in the vertex data.
                 color = Point{skin.x / chart.x * .326f, skin.y / chart.y * .35f * tint,
                               skin.z / chart.z * .371f * tint} *
                         (1.f - socket * .22f);
-                if (kind == Skin)
-                {
-                    float y = v.u * 4096.f - (shape.skin % 3) * 736.f;
-                    float x = v.v * 4096.f - (shape.skin / 3) * 1392.f - 696.5f;
-                    float dots = std::sin(x * .95f + y * .217f) * std::sin(y * 1.24f - x * .534f);
-                    float fleck = std::clamp((dots - .61f) * 3.f, 0.f, 1.f);
-                    float beard = std::max(patch(0, -.057f, .051f, .024f), patch(0, -.019f, .021f, .007f));
-                    color = color * (1.f - .34f * style.scatter * cheek * fleck -
-                                    .32f * style.growth * beard * (1.f - lip));
-                    if (style.radius > 0)
-                    {
-                        float a = (y - style.u) / (style.radius + 1.f);
-                        float b = (x - style.v) / (style.radius + 1.f);
-                        color = color * (1.f - .66f * std::exp(-a * a - b * b));
-                    }
-                }
                 rough = .54f - .118f * nose - (.10f + .094f * style.lip) * lip;
             }
             else if (kind == Hair)
