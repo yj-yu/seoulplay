@@ -7,6 +7,7 @@ from io import BytesIO
 from itertools import pairwise
 
 import numpy as np
+import outerwear
 import streetwear
 from materials import ROOT
 from PIL import Image, ImageDraw, ImageFilter
@@ -19,9 +20,16 @@ from visibility import visibility
 # X points forward. Each side has thigh, calf, shoe, upper arm, forearm.
 # Corresponding joint names and neutral bind locations live in Wardrobe.h.
 JOINTS = 12
-COATS = ["male_casualsuit01", "male_casualsuit05", "male_casualsuit03", "male_elegantsuit01"]
+COATS = [
+    "male_casualsuit01",
+    "male_casualsuit05",
+    "male_casualsuit03",
+    "male_elegantsuit01",
+]
 SHOES = ["shoes05", "shoes04", "shoes01", "shoes02"]
 CLOTH, SOLE, SKIN, KNIT = range(4)
+CUTS = len(COATS) + 4
+FITS = CUTS * 2
 ATLAS = 4096
 POSITION = 16000
 TILE = 1792
@@ -65,7 +73,9 @@ def fabrics(a, rig):
 
             def image(key, path=path, size=size):
                 src = Image.open(BytesIO(a.data(path + key + ".png")))
-                return src.convert("RGB").resize((size - 8, size - 8), Image.Resampling.LANCZOS)
+                return src.convert("RGB").resize(
+                    (size - 8, size - 8), Image.Resampling.LANCZOS
+                )
 
             color = np.asarray(image("diffuse"), float)
             if path + "ao.png" in a.assets.NameToInfo:
@@ -78,6 +88,7 @@ def fabrics(a, rig):
             if path + "normal.png" in a.assets.NameToInfo:
                 relief.paste(image("normal"), (x + 4, y + 4))
     streetwear.atlas(diffuse)
+    outerwear.atlas(diffuse, relief)
     diffuse.save(ROOT / "Art/Cast/Cloth.png")
     relief.save(ROOT / "Art/Cast/ClothNormal.png")
 
@@ -96,7 +107,9 @@ def align(vector, direction):
 
 def source_weights(a):
     pack = a.archives["mpfb"]
-    path = next(p for p in pack.namelist() if p.endswith("/standard/weights.game_engine.json"))
+    path = next(
+        p for p in pack.namelist() if p.endswith("/standard/weights.game_engine.json")
+    )
     raw = json.loads(pack.read(path))
     assert raw["license"] == "CC0"
     weights = np.zeros((len(a.base), JOINTS))
@@ -157,7 +170,9 @@ class Fit:
                 bone = end - start
                 axis = unit(bone)
                 along = np.linalg.norm(tip - target) / np.linalg.norm(bone)
-                stretch = self.scale * np.eye(3) + (along - self.scale) * np.outer(axis, axis)
+                stretch = self.scale * np.eye(3) + (along - self.scale) * np.outer(
+                    axis, axis
+                )
                 self.limbs.append((start, target, align(bone, tip - target) @ stretch))
 
     def bind(self, points, w):
@@ -170,7 +185,8 @@ class Fit:
             [
                 0.004
                 + share * 0.006
-                + (offset[:, 0] - (self.shoulder[0] - self.pelvis[0]) * share) * self.scale,
+                + (offset[:, 0] - (self.shoulder[0] - self.pelvis[0]) * share)
+                * self.scale,
                 offset[:, 1] * self.scale,
                 0.949 + share * 0.441,
             ]
@@ -185,7 +201,11 @@ class Fit:
         asset = Attachment(a, "clothes/" + identifier)
         mesh = Patch(asset.quads, asset.uv, SOLE if boot else CLOTH, True)
         nodes = asset.fit(self.cage)
-        weights = (self.weights[asset.indices] * asset.weight[:, :, None]).sum(1).clip(0.0, 1.0)
+        weights = (
+            (self.weights[asset.indices] * asset.weight[:, :, None])
+            .sum(1)
+            .clip(0.0, 1.0)
+        )
         weights /= weights.sum(1, keepdims=True).clip(0.00001)
         if boot:
             weights[:] = 0
@@ -230,7 +250,9 @@ class Fit:
             for i, chain in enumerate(bones):
                 for k, (p, q) in enumerate(pairwise(chain)):
                     t = np.clip(
-                        ((grip - p) @ (q - p)) / np.dot(q - p, q - p), -1.0 if k == 0 else 0.0, 1.14
+                        ((grip - p) @ (q - p)) / np.dot(q - p, q - p),
+                        -1.0 if k == 0 else 0.0,
+                        1.14,
                     )
                     d = np.linalg.norm(grip - (p + (q - p) * t[:, None]), axis=1)
                     mask = d < nearest
@@ -250,9 +272,16 @@ class Fit:
         grip[:, 0] = 0.006 + x * np.cos(angle) - y * np.sin(angle) - 0.018 * t
         grip[:, 0] -= 0.011 * phalanx * thumb
         grip[:, 0] -= x * (1.0 - thumb) * phalanx * 0.074
-        grip[:, 1] += sign * (y * (np.cos(angle) - 1) + x * np.sin(angle) + 0.022 * t - 0.018 * bend)
+        grip[:, 1] += sign * (
+            y * (np.cos(angle) - 1) + x * np.sin(angle) + 0.022 * t - 0.018 * bend
+        )
         grip[:, 2] += 0.015 * bend + (0.868 - grip[:, 2]).clip(0) * 0.057
-        return mesh, grip, mesh.points(self.weights), np.stack([along, thumb], axis=1)[mesh.source]
+        return (
+            mesh,
+            grip,
+            mesh.points(self.weights),
+            np.stack([along, thumb], axis=1)[mesh.source],
+        )
 
     def collar(self):
         # Rib-knit undershirt. The closed neckline remains under the moving
@@ -271,11 +300,15 @@ class Fit:
         n = 40
         angle = np.arange(n) * 2 * np.pi / n
         pts = np.vstack(
-            [np.c_[x + r * np.cos(angle), w * np.sin(angle), np.full(n, z)] for z, r, w, x in rings]
+            [
+                np.c_[x + r * np.cos(angle), w * np.sin(angle), np.full(n, z)]
+                for z, r, w, x in rings
+            ]
         )
         grid = np.arange(len(pts)).reshape(-1, n)
         faces = np.stack(
-            [grid[:-1], np.roll(grid[:-1], -1, 1), np.roll(grid[1:], -1, 1), grid[1:]], axis=2
+            [grid[:-1], np.roll(grid[:-1], -1, 1), np.roll(grid[1:], -1, 1), grid[1:]],
+            axis=2,
         )
         faces = faces.reshape(-1, 4)
         mesh = Patch(np.stack([faces, faces], axis=2), np.zeros((len(pts), 2)), KNIT)
@@ -306,19 +339,50 @@ def cloth_panels(mesh, points, style):
 
 
 def encode(fit, style, a, rays):
-    batches = [fit.clothing(a, style, False), fit.clothing(a, style, True), fit.hands(a), fit.collar()]
+    extra = style >= len(COATS)
+    cut = style - len(COATS)
+    trousers = (2, 1, 3, 1)[cut] if extra else style
+    shoe = (0, 2, 1, 3)[cut] if extra else style
+    batches = [
+        fit.clothing(a, trousers, False),
+        fit.clothing(a, shoe, True),
+        fit.hands(a),
+        fit.collar(),
+    ]
     pos, uv, normal, mat, weights, near, far = [], [], [], [], [], [], []
     total = 0
-    for mesh, p, w, tex in batches:
+    cover = []
+    for idx, (mesh, p, w, tex) in enumerate(batches):
         v = p[mesh.source]
-        pos.append(v)
-        normal.append(normals(p, mesh.tri)[mesh.source])
-        weights.append(w[mesh.source])
-        uv.append(tex)
-        mat.append(mesh.kind)
-        near.append(mesh.near + total)
-        far.append(mesh.far + total)
-        total += len(v)
+        dye = cloth_panels(mesh, p, trousers) if idx == 0 else np.zeros(len(v))
+        mask = dye < 0.01 if extra and idx == 0 else np.ones(len(v), bool)
+        if extra and idx == 0:
+            # Take in the hidden waistband under the closer-fitting uppers.
+            # The shared trousers include pleats/belt loops above the hips.
+            # Keep the visible thighs unchanged, including the hem overlap.
+            take = outerwear.ease((p[:, 2] - 0.834) / 0.14)
+            p[:, :2] *= 1.0 - (0.222 if fit.slim else 0.146) * take[:, None]
+            v = p[mesh.source]
+        # The trouser panel is a separate island with independent UVs.
+        # Remap both LODs after removing the original shirt.
+        addresses = np.cumsum(mask, dtype=np.int64) - 1
+        for target, tri in [(near, mesh.near), (far, mesh.far)]:
+            inside = mask[tri]
+            assert np.all(inside == inside[:, :1])
+            target.append(addresses[tri[inside[:, 0]]] + total)
+        pos.append(v[mask])
+        normal.append(normals(p, mesh.tri)[mesh.source][mask])
+        weights.append(w[mesh.source][mask])
+        uv.append(tex[mask])
+        mat.append(mesh.kind[mask])
+        cover.append(dye[mask])
+        total += mask.sum()
+    if extra:
+        block = outerwear.Tailor(fit.slim, cut).make()
+        for dest, src in zip(
+            [pos, normal, uv, mat, weights, near, far, cover], block, strict=True
+        ):
+            dest.append(src + total if dest is near or dest is far else src)
     # The prosthesis is an optional shell. Keep it outside the common
     # occlusion solve so switching to a natural arm leaves no dark imprint.
     p = np.vstack(pos)
@@ -328,8 +392,7 @@ def encode(fit, style, a, rays):
     detail = np.vstack(near)
     street = np.vstack(far)
     key = style * 2 + int(fit.slim)
-    jacket = np.zeros(len(p))
-    jacket[kind == CLOTH] = cloth_panels(*batches[0][:2], style)
+    jacket = np.concatenate(cover)
     records = [
         pack(
             key,
@@ -342,33 +405,44 @@ def encode(fit, style, a, rays):
             street,
             rays,
             jacket,
-            sleeve=streetwear.prosthesis(fit.slim, style),
+            sleeve=streetwear.prosthesis(fit.slim, 1 if extra else style),
         )
     ]
     shell = streetwear.Shell(p, detail[kind[detail[:, 0]] == CLOTH])
     for kit in range(1, streetwear.VEST + 1):
         gear = streetwear.Gear(shell).finish(kit)
-        records.append(pack(key + kit * 8, *gear, rays, occluder=(p, detail)))
+        records.append(pack(key + kit * FITS, *gear, rays, occluder=(p, detail)))
     return records
 
 
-def pack(key, p, n, uv, kind, w, detail, street, rays, jacket=0.0, occluder=None, sleeve=None):
+def pack(
+    key, p, n, uv, kind, w, detail, street, rays, jacket=0.0, occluder=None, sleeve=None
+):
     total = len(p)
     assert total < 65536 and np.isfinite(p).all() and np.max(np.abs(p)) < 2.0
     points, tri = p, detail
     if occluder is not None:
         points = np.vstack([p, occluder[0]])
         tri = np.vstack([detail, occluder[1] + total])
-    ao = visibility(points, n, tri, np.arange(total), rays, 0.105)[:total] if rays else np.ones(total)
+    ao = (
+        visibility(points, n, tri, np.arange(total), rays, 0.105)[:total]
+        if rays
+        else np.ones(total)
+    )
     if sleeve is not None:
         sp, sn, st, sd, sf = sleeve
         socket = np.zeros((len(sp), JOINTS))
         socket[:, 6] = 1.0
-        p, n, uv, w = (np.vstack([l, r]) for l, r in [(p, sp), (n, sn), (uv, st), (w, socket)])
+        p, n, uv, w = (
+            np.vstack([l, r]) for l, r in [(p, sp), (n, sn), (uv, st), (w, socket)]
+        )
         kind = np.r_[kind, np.full(len(sp), 8)]
         ao = np.r_[ao, np.full(len(sp), 0.88)]
         jacket = np.r_[jacket, np.zeros(len(sp))]
-        detail, street = np.vstack([detail, sd + total]), np.vstack([street, sf + total])
+        detail, street = (
+            np.vstack([detail, sd + total]),
+            np.vstack([street, sf + total]),
+        )
         total = len(p)
         assert total < 65536
     bones = np.argsort(-w, axis=1)[:, :4]
@@ -398,7 +472,7 @@ def pack(key, p, n, uv, kind, w, detail, street, rays, jacket=0.0, occluder=None
     values["kind"] = kind
     values["shade"] = np.rint((0.26 + 0.74 * ao) * 255)
     values["dye"] = np.rint(np.clip(jacket, 0, 1) * 255)
-    if key < 8:
+    if key < FITS:
         print(
             key,
             total,
@@ -430,9 +504,11 @@ if __name__ == "__main__":
     rigs = [Fit(archive, source_weights(archive), slim) for slim in [False, True]]
     if not args.mesh_only:
         fabrics(archive, rigs[0])
-    count = len(COATS) * 2 * (streetwear.VEST + 1)
+    count = FITS * (streetwear.VEST + 1)
     records = [struct.pack("<4sI", b"SPW2", count)]
-    wardrobes = [encode(rig, style, archive, args.rays) for style in range(len(COATS)) for rig in rigs]
+    wardrobes = [
+        encode(rig, style, archive, args.rays) for style in range(CUTS) for rig in rigs
+    ]
     for row in zip(*wardrobes, strict=True):
         records.extend(row)
     (ROOT / "Content/Seoul/Cast/Wardrobe.bin").write_bytes(b"".join(records))

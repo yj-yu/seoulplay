@@ -101,7 +101,7 @@ int main(int argc, char** argv)
                               (channel >= 15 || id == SeoulCast::Client + 7) ? 4 : 0, true,
                               channel > 6 && channel <= 12 ? SeoulCast::Kit(channel - 6)
                                                            : SeoulCast::serviceFor(id),
-                              channel == 16 ? .95 : .17, .17);
+                              channel == 16 ? .95 : .17, .17, id);
             }
         }
         std::vector<char> pixels(width * height * 3);

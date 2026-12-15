@@ -4,7 +4,7 @@ in float ambient,dyeAmount,forearm,handSide;
 flat in int kind;
 uniform sampler2D fabric,relief;
 uniform sampler2DShadow shadow;
-uniform vec3 pigment,skinTone;
+uniform vec3 pigment,skinTone,wash;
 uniform int pattern,studio,casting,weave,hiddenHands;
 out vec4 frag;
 
@@ -44,7 +44,7 @@ void main(){
     if(kind<=1){
         vec3 yarn=pow(source,vec3(2.2));
         float luma=dot(yarn,vec3(.2126,.7152,.0722));
-        float neutral=pattern==0?.064:pattern==1?.047:pattern==2?.065:.019;
+        float neutral=pattern==0?.064:pattern==1?.047:pattern==2?.065:pattern==3?.019:.098;
         float response=clamp(luma/neutral,.036,3.6);
         vec3 panel=pigment*response;
         float mask=dyeAmount;
@@ -52,6 +52,10 @@ void main(){
         if(pattern==3)mask*=1.-smoothstep(.23,.48,max(source.r,source.b));
         if(pattern==2)mask*=.79;
         base=mix(yarn,panel,mask);
+        // On the new cuts, only the trouser panels sample the upper
+        // 3584 rows of the main fabric map without receiving coat dye.
+        if(pattern>=4&&kind==0&&mask<.01&&U.y<.875&&wash.x>0.)
+            base=wash*sqrt(max(.001,luma/(pattern==6?.015:.089)));
         if(weave!=0&&mask>.27){
             vec2 cell=rest.yz*vec2(14.,11.)+rest.x*vec2(5.,0.);
             cell.x+=mod(floor(cell.y),2.)*.5;
@@ -65,8 +69,14 @@ void main(){
         // Weft and warp are subtle at normal play distance.
         float grain=(noise(U*4800.)-.5)*near;
         base*=1.+.18*grain;
+        float depth=1.25;
         if(kind==1){rough=.43;fuzz=.18;}
-        bump.xy*=1.25;
+        else if(mask>.12){
+            if(pattern==5){rough=.34;fuzz=.2;depth=.73;}
+            if(pattern==6){rough=.44;fuzz=.24;depth=.84;}
+            if(pattern==7){rough=.81;fuzz=1.32;depth=1.05;}
+        }
+        bump.xy*=depth;
         n=mapped(n,bump);
     }else if(kind==2){
         float t=U.x*4.14;

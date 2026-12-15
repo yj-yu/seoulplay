@@ -727,7 +727,7 @@ for (int index = radio        ? -3
                  : outfit == Workshop::Guide ? Kit::Guide : Kit::Pack;
         clothes.draw(shader, style, poseMatrices, jacket, tone, weave, hiddenHands,
                      (!shadow || portraitDepth) && (dist < 5.5 || closeUp || closeClient || subject || fitting),
-                     gear, grip[0], grip[1]);
+                     gear, grip[0], grip[1], person);
     }
     if (attendant && !shadow)
         scene.set("attendant", 0);

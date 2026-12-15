@@ -4,7 +4,18 @@ Each vertex carries a linear tint and a scalar attribute. See CastSections.h
 for the meaning of that fourth channel on each material.
 """
 
-LABELS = ("Skin", "Eyes", "Fringe", "Hair", "Frames", "Glass", "Signal", "Cloth", "Solid", "Gear")
+LABELS = (
+    "Skin",
+    "Eyes",
+    "Fringe",
+    "Hair",
+    "Frames",
+    "Glass",
+    "Signal",
+    "Cloth",
+    "Solid",
+    "Gear",
+)
 
 
 def import_cast(ue, tools, assets, edit, package, get_texture):
@@ -52,10 +63,10 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
         def node(kind, x, y):
             return edit.create_material_expression(mat, kind, x, y)
 
-        def wire(source, target, channel="", pin=""):
+        def wire(source, target, channel="", pin=None):
             ok = (
                 edit.connect_material_expressions(source, channel, target, pin)
-                if pin
+                if pin is not None
                 else edit.connect_material_property(source, channel, target)
             )
             if not ok:
@@ -153,10 +164,14 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
             base = surface(
                 """
                 float luma = dot(SurfaceMap.rgb,float3(.2126,.7152,.0722));
+                if (Amount >= .5) {
+                    float ratio = luma / (Amount >= .75 ? .015 : .089);
+                    return saturate(CastTint.rgb * sqrt(max(.001,ratio)));
+                }
                 float3 dye = CastTint.rgb * (32.0 * luma);
                 // Reserve bright shirt collars, reflected piping and tie.
                 dye = lerp(dye, SurfaceMap.rgb, smoothstep(.15,.32,luma));
-                return saturate(lerp(SurfaceMap.rgb * CastTint.rgb,dye,Amount));
+                return saturate(lerp(SurfaceMap.rgb * CastTint.rgb,dye,step(.25,Amount)));
             """,
                 sample("Cloth"),
                 paint,
@@ -172,7 +187,14 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
         else:
             wire(base, prop.MP_BASE_COLOR)
             if label == "Cloth":
-                wire(value(0.69, 500), prop.MP_ROUGHNESS)
+                # CastSections packs four dye responses. The fractional
+                # part retains a separate roughness for each fabric.
+                scale = node(ue.MaterialExpressionMultiply, -750, 980)
+                wire(paint, scale, "A", "A")
+                wire(value(4.0, 1150), scale, pin="B")
+                fraction = node(ue.MaterialExpressionFrac, -370, 980)
+                wire(scale, fraction, pin="")
+                wire(fraction, prop.MP_ROUGHNESS)
             else:
                 wire(paint, prop.MP_ROUGHNESS, "A")
             spec = {

@@ -85,16 +85,20 @@ int main()
     }
     bytes.push_back(0);
     assert(!clothing.load(bytes));
+    std::array<unsigned, Outfits> worn{};
     for (unsigned person = 9; person <= Last; ++person)
         for (int choice = -1; choice < 5; ++choice)
         {
             auto id = outfitFor(person, choice);
             assert(id < Outfits);
+            ++worn[id];
+            assert((id >= Tailored) == (trouserColor(person) != 0));
             unsigned extra = section(id, serviceFor(person));
             assert(extra < Sections);
             if (person >= Player && person < Client)
                 assert(id / 2 == unsigned(std::clamp(choice, 0, 3)));
         }
+    assert(std::find(worn.begin(), worn.end(), 0u) == worn.end());
     assert(serviceFor(Shelter) == Kit::Pass && serviceFor(12) == Kit::Camera);
     Palette neutral{};
     for (unsigned i = 0; i < Sections; ++i)
@@ -119,6 +123,35 @@ int main()
             assert(mixed > 800 && recessed > 150);
             for (int k : {0, 1, 2, 3, 8})
                 assert(materials[k] > 0);
+            if (i >= Tailored)
+            {
+                assert(materials[7] > 25);
+                for (auto indices : {&outfit.detail, &outfit.street})
+                {
+                    // Maker marks occupy four non-overlapping strips in
+                    // the atlas, next to the six dyeable swatches.
+                    const unsigned row = (i - Tailored) / 2;
+                    int badge = 0, cuffs[2]{};
+                    for (uint16_t j : *indices)
+                    {
+                        const auto& v = outfit.vertices[j];
+                        if (v.type == 7 && v.u >= 49152 && v.u < 57344 && v.v >= 57344)
+                        {
+                            assert((v.v - 57344u) / 2048 == row);
+                            assert(!v.dye && v.position().x > .05f);
+                            ++badge;
+                        }
+                        if (v.type == 0 && v.dye && v.position().z < .92f && v.position().z > .85f)
+                        {
+                            if (v.joints[0] == 6)
+                                ++cuffs[0];
+                            if (v.joints[0] == 11)
+                                ++cuffs[1];
+                        }
+                    }
+                    assert(badge >= 60 && cuffs[0] > 40 && cuffs[1] > 40);
+                }
+            }
             measureSoles(i, outfit);
         }
         else

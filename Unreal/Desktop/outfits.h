@@ -48,10 +48,13 @@ struct Outfits
     }
     void draw(Program& current, unsigned outfit, const Matrices& pose, V pigment, V skin, int weave,
               int hiddenHands, bool detailed, SeoulCast::Kit kit = SeoulCast::Kit::None, double left = .0,
-              double right = .0)
+              double right = .0, unsigned person = 0)
     {
         cloth.use();
         cloth.set("pigment", pigment);
+        const unsigned wash = SeoulCast::trouserColor(person);
+        auto channel = [&](unsigned shift) { return std::pow(((wash >> shift) & 255u) / 255., 2.2); };
+        cloth.set("wash", V{channel(16), channel(8), channel(0)});
         cloth.set("skinTone", skin);
         cloth.set("weave", weave);
         cloth.set("pattern", int(outfit / 2));

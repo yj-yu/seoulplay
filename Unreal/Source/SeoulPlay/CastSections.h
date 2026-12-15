@@ -346,6 +346,11 @@ struct Mesh
         const Point skin = rgb(actor.complexion);
         const Point cloth = rgb(look.color);
         const unsigned pattern = look.outfit / 2;
+        constexpr float finish[] = {.71f, .71f, .71f, .71f, .71f, .34f, .44f, .81f};
+        constexpr float chart[] = {.064f, .047f, .065f, .019f, .098f, .098f, .098f, .098f};
+        static_assert(std::size(chart) * 2 == Outfits && std::size(chart) == std::size(finish));
+        const unsigned wash = trouserColor(look.person);
+        const Point legs = rgb(wash);
         auto pick = [&](uint16_t i) {
             const auto& c = outfit.vertices[i];
             if (c.type == 8 && !look.alloy)
@@ -363,12 +368,19 @@ struct Mesh
             Vertex v{c.position(),  c.normal(),    c.u / 65535.f,
                      c.v / 65535.f, float(c.type), c.occlusion / 255.f};
             Point tint{1.f, 1.f, 1.f};
-            float alpha = 0.;
+            // Each quarter of the alpha range encodes roughness for one
+            // material response (undyed rubber/fabric, coat, denim, twill).
+            // Decoded in Tools/cast_materials.py without another UV channel.
+            float alpha = .25f * (c.type == 1 ? .43f : .71f);
             if (!c.type && c.dye >= 128)
             {
-                constexpr float chart[] = {.064f, .047f, .065f, .019f};
                 tint = cloth * (1.f / (32.f * chart[pattern]));
-                alpha = 1.f;
+                alpha = .25f * (1.f + finish[pattern]);
+            }
+            else if (!c.type && look.outfit >= Tailored && wash && !c.dye && v.v < .875f)
+            {
+                tint = legs;
+                alpha = .25f * ((pattern == 6 ? 3.f : 2.f) + .74f);
             }
             if (c.type == 2)
             {

@@ -4,7 +4,21 @@
 namespace SeoulCast
 {
 // One bind pose for tinted garments, shoes and hands in both renderers.
-constexpr unsigned Outfits = 8;
+constexpr unsigned Tailored = 8;
+constexpr unsigned Outfits = Tailored + 8;
+
+// Keep the denim folds and the twill seams while changing the wash. The
+// shaders use the two patterns' measured neutral reflectance.
+constexpr unsigned trouserColor(unsigned person)
+{
+    constexpr unsigned indigo = 0x3d5973, slate = 0x363e48, ash = 0x666565, russet = 0x6b5240;
+    constexpr unsigned khaki = 0x877a63, ink = 0x262a30, faded = 0x5b7183, olive = 0x414938;
+    constexpr unsigned wash[] = {slate,  0,     ink,   olive,  faded, russet, ink,   slate,
+                                 olive,  khaki, 0,     indigo, ink,   slate,  0,     ash,
+                                 russet, 0,     slate, indigo, ink,   0,      khaki, faded};
+    static_assert(std::size(wash) == Last - Commuter + 1);
+    return person >= Commuter && person <= Last ? wash[person - Commuter] : 0;
+}
 enum class Kit : unsigned
 {
     None,
@@ -99,10 +113,10 @@ constexpr Point headPivot{.039f, 0, 1.582f};
 // as the original five cuts also select a different facial sculpt.
 constexpr unsigned outfitFor(unsigned person, int equipped = 0)
 {
-    constexpr unsigned byKey[] = {0, 3, 6, 1, 2, 4, 5, 7, 4, 2, 1, 2, 3, 5, 0, 7, 1, 2, 5, 1,
-                                  4, 3, 6, 5, 2, 0, 1, 1, 1, 0, 4, 1, 7, 0, 4, 3, 0, 3, 3, 2,
-                                  0, 7, 3, 6, 4, 5, 2, 1, 4, 5, 6, 1,
-                                  2, 3, 7, 0, 5, 6, 1, 0, 2, 3, 7, 5};
+    constexpr unsigned byKey[] = {0,  3,  6, 1,  2, 4,  5, 7,  4,  2, 1,  2,  3,  5, 0,  7,
+                                  1,  2,  5, 1,  4, 3,  6, 5,  2,  0, 1,  1,  1,  0, 4,  1,
+                                  7,  0,  4, 3,  0, 3,  3, 2,  8,  7, 11, 12, 14, 9, 12, 15,
+                                  10, 13, 6, 15, 8, 13, 7, 14, 11, 2, 9,  10, 12, 3, 15, 9};
     static_assert(std::size(byKey) == Last - 8);
     if (person < 9 || person > Last)
         return 0;
@@ -195,7 +209,10 @@ struct Wardrobe
             for (const auto& v : item.vertices)
             {
                 int weight = 0;
-                if ((i < Outfits ? (v.type > 3 && v.type != 8) : v.type < 4 || v.type > 7) || v.reserved)
+                const bool trim = i >= Tailored && (v.type == 5 || v.type == 7);
+                const bool garment = v.type <= 3 || v.type == 8 || trim;
+                const bool accessory = v.type >= 4 && v.type <= 7;
+                if (v.reserved || !(i < Outfits ? garment : accessory))
                     return false;
                 for (int k = 0; k < 4; ++k)
                 {

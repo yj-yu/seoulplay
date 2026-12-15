@@ -382,6 +382,21 @@ int main()
                 if (j == unsigned(Layer::Skin) || j == unsigned(Layer::Cloth) ||
                     (key == Robot && j == unsigned(Layer::Solid)))
                     assert(moved > 100);
+                if (j == unsigned(Layer::Cloth) && look.outfit >= Tailored)
+                {
+                    unsigned responses[4]{};
+                    for (const auto& v : panel.vertices)
+                    {
+                        float encoded = v.color.value * (4.f / 255.f);
+                        unsigned response = unsigned(encoded);
+                        float roughness = encoded - response;
+                        assert(response < 4 && roughness > .30f && roughness < .85f);
+                        ++responses[response];
+                    }
+                    assert(responses[0] > 50 && responses[1] > 300);
+                    const bool twill = look.outfit / 2 == 6;
+                    assert(responses[twill ? 3 : 2] > 100 && responses[twill ? 2 : 3] == 0);
+                }
                 if (j == unsigned(Layer::Hair))
                 {
                     assert(panel.cut == lib.heads.cast[key].look.cut);
