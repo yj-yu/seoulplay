@@ -1,5 +1,6 @@
 // Binary art, rig and animation regression tests. No GL or Unreal installation required.
 #include "CastGeometry.h"
+#include "CastFeatures.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -34,6 +35,8 @@ int main()
     assert(!art.load(raw));
     assert(art.head.detail.size() > art.head.street.size() * 2);
     assert(art.head.poses.size() == art.head.corners.size());
+    for (auto index : art.head.street)
+        assert(art.head.corners[index].kind != Tongue);
     std::set<unsigned> styles;
     unsigned heads = 0;
     for (unsigned i = 9; i <= Last; ++i)
@@ -45,16 +48,21 @@ int main()
             continue;
         }
         assert(actor.look.id == i);
+        auto f = features(i);
+        assert(f.scatter > 0 && f.scatter <= 1 && f.growth >= 0 && f.growth <= 1);
+        assert(f.lip > 0 && f.lip <= 1 && f.radius >= 0 && f.radius < 5);
+        if (f.radius > 0)
+            assert(f.u >= 300 && f.u <= 650 && std::abs(f.v) <= 220);
         styles.insert(actor.look.cut);
         auto skin = art.head.vertices(actor);
         auto hair = art.styles[actor.look.cut].vertices(actor);
         assert(!hair.empty() && !skin.empty());
-        std::array<int, 8> material{};
+        std::array<int, MaterialCount> material{};
         for (const auto* mesh : {&skin, &hair})
         {
             for (const auto& v : *mesh)
             {
-                assert(v.kind >= 0 && v.kind < 8);
+                assert(v.kind >= 0 && v.kind < float(MaterialCount));
                 assert(squared(v.p) < .36f && std::abs(squared(v.normal) - 1.f) < .001f);
                 assert(v.u >= 0 && v.u <= 1 && v.v >= 0 && v.v <= 1);
                 assert(v.ambient > .1 && v.ambient <= 1);
@@ -68,16 +76,21 @@ int main()
         {
             Expression e;
             e.weight[j] = 1;
-            unsigned moved = 0;
+            unsigned moved = 0, tongue = 0;
             for (size_t p = 0; p < skin.size(); ++p)
             {
                 Vertex v = e.apply(skin[p], art.head.poses[p]);
                 float d = squared(v.p - skin[p].p);
                 assert(std::abs(squared(v.normal) - 1.f) < .001f && d < .001f);
                 if (d > 1.e-8f)
+                {
                     ++moved;
+                    tongue += v.kind == float(Tongue);
+                }
             }
             assert(moved > 50);
+            if (j == Expression::Open)
+                assert(tongue > 50);
         }
         ++heads;
     }

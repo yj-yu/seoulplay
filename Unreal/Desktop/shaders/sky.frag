@@ -123,6 +123,35 @@ float occlusion(float z,ivec2 pixel){
     }
     return exp(-.157*sum);
 }
+// Gather only visible skin in the linear HDR scene. The outer band is
+// progressively warmer: red light travels farther than blue in skin.
+// The support is in metres, independent of lens, resolution and SSAA.
+vec3 skinLight(vec3 sharp,float z,ivec2 pixel,float amount){
+    ivec2 extent=textureSize(frame,0);
+    float stepM=2.*length(up)*z/float(extent.y);
+    if(stepM>.0024)return sharp;
+    vec3 center=texelFetch(frame,pixel,0).rgb;
+    vec3 change=vec3(0.);
+    vec3 mass=vec3(1.);
+    for(int i=0;i<16;i++){
+        float angle=float(i)*2.399963;
+        float r=.00065+.00385*pow((float(i)+.5)/16.,1.43);
+        ivec2 tap=pixel+ivec2(round(vec2(cos(angle),sin(angle))*(r/stepM)));
+        if(any(lessThan(tap,ivec2(0)))||any(greaterThanEqual(tap,extent)))continue;
+        vec4 adjacent=texelFetch(frame,tap,0);
+        if(adjacent.a<=1.001)continue;
+        float delta=linear(texelFetch(depth,tap,0).r)-z;
+        float d2=dot(vec2(tap-pixel),vec2(tap-pixel))*stepM*stepM+.51*delta*delta;
+        vec3 falloff=exp(-d2*vec3(164000.,509000.,1100000.));
+        vec3 weight=falloff*(adjacent.a-1.);
+        change+=(adjacent.rgb-center)*weight;
+        mass+=weight;
+    }
+    float resolved=1.-smoothstep(.0014,.0024,stepM);
+    vec3 bounced=sharp+change/mass*vec3(.48,.36,.25)*amount*resolved;
+    return max(bounced,vec3(0.));
+}
+
 // The disc of confusion scales with inverse depth. Keep shoulder and ear
 // edges sharp. Prefilter *only* the visible background, retaining weights
 // in alpha so the reconstruction never mixes the speaker into the street.
@@ -199,8 +228,14 @@ void main(){
     if(supersampled==0)a=resolve(U,a);
     float len=linear(z);
     float surface=texelFetch(frame,pixel,0).a;
-    a=reflectedScene(a,d,len,surface);
-    if(len<110.)a*=mix(occlusion(len,pixel),1.,smoothstep(42.,110.,len));
+    if(surface>1.001)a=skinLight(a,len,pixel,surface-1.);
+    else a=reflectedScene(a,d,len,surface);
+    if(len<110.){
+        float ao=mix(occlusion(len,pixel),1.,smoothstep(42.,110.,len));
+        // The head already has short-range ray baked occlusion. Fill the
+        // red portion of the deepest, thin contact shadows from within.
+        a*=surface>1.001?mix(vec3(ao),vec3(1.),vec3(.53,.36,.30)):vec3(ao);
+    }
     // Short radial shutter, depth-aware so the car and instruments stay crisp.
     float shutter=(.022*smoothstep(17.,52.,velocity)+.024*burst)*smoothstep(.15,.56,length(U-.5));
     if(shutter>.0008 && !(abs(U.x-.5)<.19&&U.y<.45&&len<10.)){

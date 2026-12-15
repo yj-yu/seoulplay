@@ -7,6 +7,7 @@ from io import BytesIO
 from pathlib import Path
 
 import numpy as np
+from dermis import pigment
 from PIL import Image
 from strands import eyebrows, fibres
 
@@ -20,6 +21,7 @@ ENAMEL = 4
 INNER = 5
 HAIR = 6
 NECK = 7
+TONGUE = 8
 CUTS = ["short01", "short02", "short03", "short04", "bob01", "bob02", "ponytail01", "long01"]
 ALTERNATE = {
     5: ("toigo_inverted_bob_with_bangs", "BlackHair.png"),
@@ -35,6 +37,7 @@ RECT = {
     LASH: (1536, 2784, 506),
     ENAMEL: (1536, 3296, 640),
     BROW: (768, 2784, 384),
+    TONGUE: (2064, 2784, 136),
 }
 
 
@@ -53,8 +56,12 @@ def texcoords(material, uv, index=0):
         uv = uv * (width - 8) + (x + 4, y + 4)
         if material == BROW:
             uv += width * np.array((index % 2, index // 2))
+    elif material == INNER:
+        # The animateable mouth lining shares the eyes material in UE.
+        # Keep its solid tint independent of the face texture's outer edge.
+        uv = np.full_like(uv, (2132, 3000))
     else:
-        uv = np.zeros_like(uv)
+        raise ValueError(f"Unmapped surface {material}")
     assert (uv >= 0).all() and (uv <= SIZE).all()
     return uv / SIZE
 
@@ -74,9 +81,10 @@ def bake_materials(archive):
             collar = face.crop(COLLAR)
             collar.putalpha(255)
             tex.paste(collar, (500 * i + 4, 176 * j + 3560))
-            face = face.crop(FACE)
-            face.putalpha(255)
-            tex.paste(face, (CELL[0] * i + 2, CELL[1] * j + 6))
+            surface = np.array(face.crop(FACE))
+            surface[:, :, 3] = 255
+            pigment(surface, i, j)
+            tex.paste(Image.fromarray(surface), (CELL[0] * i + 2, CELL[1] * j + 6))
 
     def tile(mat, src, dx=0, dy=0):
         x, y, width = RECT[mat]
@@ -87,6 +95,8 @@ def bake_materials(archive):
 
     tile(EYE, load("eyes/materials/brown_eye.png"))
     tile(ENAMEL, load("teeth/teeth_base/teeth.png"))
+    tile(TONGUE, load("tongue/tongue01/tongue01_diffuse.png"))
+    tex.paste((255,255,255,255), (2064,2932,2200,3068))
     tile(LASH, load("eyelashes/eyelashes01/eyelashes01.png"))
     for i in range(4):
         tile(BROW, eyebrows(i), i % 2, i // 2)

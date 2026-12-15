@@ -17,6 +17,8 @@ Use Python 3.12, NumPy 2.3.5, SciPy 1.17.0, Pillow 13 and embreex 4.4.0.post1 fo
 
 From the Unreal directory run `python3 Tools/cast/bake.py /path/to/archives`. The art bake shapes the face, fits the hair and eyebrow geometry, refines the surfaces, builds six blend channels and traces short contact shadows. The SPH3 head pack includes lip contact for bilabial consonants. [KoreanSpeech.h](../../Source/SeoulPlay/KoreanSpeech.h) samples the active subtitles with short overlapping vowel motions, lip closures, question inflections and pauses. This uses the on-screen text as a visual cue, without recorded voices. The near and street meshes share vertices, with separate index sets. [strands.py](../../Tools/cast/strands.py) adds curved tapered locks, sixteen fibre masks and four swept brow patterns. [profiles.py](../../Tools/cast/profiles.py) defines the individual bridge, chin and cheek shapes. The desktop renderer uses two camera-relative depth tiles at speaking distance for soft contact shadows from these features and the fitted accessories. The coarse mesh omits the flyaways and retains the large clumps at half the number of segments. For quick art iteration `--mesh-only --rays 0` skips the atlas and visibility bake. Restore the default bake before distributing a build.
 
+After baking the colour atlas run `python3 Tools/cast/complexion.py` to build SkinNormal.png. [dermis.py](../../Tools/cast/dermis.py) supplies folds for both atlases. Rebuild both after a change to the folds. The face islands store a contraction mask in their alpha channel above the cutout threshold. The inside of the mouth has its own patch. Only the near mesh includes the tongue and teeth.
+
 The applicable [MPFB art data dedication](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/LICENSE.md#c-the-license-for-the-bundled-assets) and pack manifests specify CC0. The two community cuts are Toigo's inverted bob with bangs and rehmanpolanski's hair bun. See [NOTICE.txt](../../../NOTICE.txt).
 
 ## Bodies, equipment and motion
@@ -37,6 +39,8 @@ After changing the face atlas run `python3 Tools/cast/complexion.py` to rebuild 
 
 A close-up uses the player's position or the approach direction for the eye line. Sideways camera placement is limited by the pavement. The head nods and the eyes follow the listener independently of the shoulder motion. In the HDR pass, foreground samples are excluded from the half-resolution background before mip filtering. This keeps the in-focus silhouette out of the defocused shop windows and street lamps. The album, pair camera, photo mode and their print formats continue to use their own framing.
 
+At talking distance the desktop shader blends expression lines according to the face pose. [CastFeatures.h](../../Source/SeoulPlay/CastFeatures.h) sets individual pigment, stubble and lip colour on the original face islands. The skin pass stores a diffusion weight in HDR alpha above 1 and filters in metres, rejecting depth edges, eyes, hair and clothing. The UE street meshes share the mouth geometry, poses and baked maps. UE uses its own skin shading and does not use the desktop screen filter or procedural marks.
+
 ## Verify
 
 ```sh
@@ -56,4 +60,4 @@ g++ -std=c++20 -O2 -ISource/SeoulPlay -I"$SDL_SDK/x86_64-w64-mingw32/include/SDL
 SDL_VIDEODRIVER=offscreen /tmp/sheet /tmp/cast.ppm 480 4 20 -1 9 10 11 12 26 34 47 48
 ```
 
-Arguments are output, tile width, columns, yaw in degrees, blend channel and one or more cast keys. Select −1 for rest, 0 for a blink, 1 for jaw opening, 2 for smiling, 3 for lip rounding and 4 for raising the brows. Use 5 for full length, 6 for an upper-body shot, 7–12 to inspect individual fitted accessories, 13–14 for a walk or sprint and 15–16 for the prosthesis. Repeat a key eight times to sample eight points of the gait. The tool uses the desktop renderer's actual shaders in studio light.
+Arguments are output, tile width, columns, yaw in degrees, blend channel and one or more cast keys. Select −1 for rest, 0 for a blink, 1 for jaw opening, 2 for smiling, 3 for lip rounding and 4 for raising the brows. Use 17 to inspect a lip closure. Use 5 for full length, 6 for an upper-body shot, 7–12 to inspect individual fitted accessories, 13–14 for a walk or sprint and 15–16 for the prosthesis. Repeat a key eight times to sample eight points of the gait. The tool uses the desktop renderer's actual shaders in studio light.

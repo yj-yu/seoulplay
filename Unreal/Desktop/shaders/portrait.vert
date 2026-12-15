@@ -20,7 +20,7 @@ layout(location=13)in vec3 lipsN;
 layout(location=14)in vec3 browN;
 layout(location=15)in vec3 pressN;
 out vec3 P,N,L,relative;
-out vec2 U;
+out vec2 U,irisRest;
 out float ambient;
 flat out int kind;
 void main(){
@@ -31,6 +31,7 @@ void main(){
     L=pos+move/6400.;
     P=(model*vec4(L,1.)).xyz;
     N=mat3(model)*(normal+slope/63.);
+    irisRest=tex;
     U=tex+(kind==1?(L.y>0.?eyeB:eyeA):vec2(0.));
     // Preserve sub-millimetre face detail in districts far from world zero.
     relative=mat3(model)*L+(model[3].xyz-eye);

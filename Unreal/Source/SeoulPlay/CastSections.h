@@ -1,6 +1,7 @@
 #pragma once
 #include "CastMotion.h"
 #include "CastAccessories.h"
+#include "CastFeatures.h"
 
 // Mesh preparation for Unreal's procedural mesh component. Kept portable so
 // seam winding, compact LODs, tangents and animated attributes can be tested
@@ -261,6 +262,8 @@ struct Mesh
             case Neck:
                 return Layer::Skin;
             case Eye:
+            case Mouth:
+            case Tongue:
             case Teeth:
                 return Layer::Eyes;
             case Lash:
@@ -273,6 +276,7 @@ struct Mesh
             }
         };
         const auto skin = rgb(shape.complexion), hair = rgb(shape.pigment);
+        const auto style = features(shape.id);
         auto node = [&](uint16_t i) {
             const auto& v = vertices[i];
             const auto kind = surface.corners[i].kind;
@@ -280,9 +284,7 @@ struct Mesh
             float rough = .25f;
             if (kind == Skin || kind == Neck)
             {
-                bool male = shape.skin >= 3, old = shape.skin % 3 == 2;
-                auto chart = old ? (male ? Point{.56f, .248f, .12f} : Point{.67f, .36f, .22f})
-                                 : (male ? Point{.64f, .38f, .26f} : Point{.74f, .45f, .32f});
+                auto chart = neutralSkin(shape.skin);
                 Point p = v.p;
                 auto patch = [&](float y, float z, float w, float h) {
                     float dx = (std::abs(p.y) - y) / w, dy = (p.z - z) / h;
@@ -292,13 +294,29 @@ struct Mesh
                 float cheek = patch(.046f, .003f, .025f, .019f);
                 float nose = patch(0, .013f, .014f, .026f);
                 float socket = patch(.033f, .038f, .022f, .011f);
-                float tint = 1.f - .14f * cheek - (male ? .15f : .29f) * lip;
+                float tint = 1.f - .115f * cheek - (.11f + .29f * style.lip) * lip;
                 // Half-range linear colour keeps room for skins above the
                 // source chart. The material restores that range before SSS.
-                color = Point{skin.x / chart.x * .44f, skin.y / chart.y * .46f * tint,
-                              skin.z / chart.z * .48f * tint} *
+                color = Point{skin.x / chart.x * .326f, skin.y / chart.y * .35f * tint,
+                              skin.z / chart.z * .371f * tint} *
                         (1.f - socket * .22f);
-                rough = .54f - .118f * nose - .135f * lip;
+                if (kind == Skin)
+                {
+                    float y = v.u * 4096.f - (shape.skin % 3) * 736.f;
+                    float x = v.v * 4096.f - (shape.skin / 3) * 1392.f - 696.5f;
+                    float dots = std::sin(x * .95f + y * .217f) * std::sin(y * 1.24f - x * .534f);
+                    float fleck = std::clamp((dots - .61f) * 3.f, 0.f, 1.f);
+                    float beard = std::max(patch(0, -.057f, .051f, .024f), patch(0, -.019f, .021f, .007f));
+                    color = color * (1.f - .34f * style.scatter * cheek * fleck -
+                                    .32f * style.growth * beard * (1.f - lip));
+                    if (style.radius > 0)
+                    {
+                        float a = (y - style.u) / (style.radius + 1.f);
+                        float b = (x - style.v) / (style.radius + 1.f);
+                        color = color * (1.f - .66f * std::exp(-a * a - b * b));
+                    }
+                }
+                rough = .54f - .118f * nose - (.10f + .094f * style.lip) * lip;
             }
             else if (kind == Hair)
             {
@@ -313,11 +331,20 @@ struct Mesh
             }
             else if (kind == Mouth)
             {
-                color = {.064f, .012f, .014f};
+                color = {.025f, .005f, .007f};
                 rough = .51f;
             }
+            else if (kind == Tongue)
+            {
+                color = Point{.127f, .066f, .055f} * std::clamp((v.p.x - .042f) * 23.f, .06f, .92f);
+                rough = .46f;
+            }
             else if (kind == Teeth)
+            {
+                float depth = std::clamp((v.p.x - .055f) * 24.f, .21f, .83f);
+                color = color * depth;
                 rough = .34f;
+            }
             else if (kind == Eye)
                 color = {.865f, .787f, .742f};
             return Node{v, {}, Color::from(color * v.ambient, rough), i};

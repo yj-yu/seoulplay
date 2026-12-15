@@ -706,6 +706,18 @@ int main(int argc, char** argv)
                     assert(glGetError() == GL_NO_ERROR);
                     for (auto value : light)
                         assert(std::isfinite(value));
+                    if (target == r.frame)
+                    {
+                        // The diffuse skin filter uses the spare range of HDR alpha.
+                        // Its mask must be visible, stay bounded and exclude the city.
+                        size_t skin = 0;
+                        for (size_t k = 3; k < light.size(); k += 4)
+                        {
+                            assert(light[k] <= 2.001f);
+                            skin += light[k] > 1.01f;
+                        }
+                        assert(skin > light.size() / 4000 && skin < light.size() / 12);
+                    }
                 }
                 BindFramebuffer(GL_FRAMEBUFFER, 0);
             }

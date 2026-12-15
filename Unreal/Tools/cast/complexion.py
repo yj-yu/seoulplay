@@ -3,12 +3,13 @@
 from pathlib import Path
 
 import numpy as np
+from dermis import REGION, folds
 from materials import CELL, FACE, ROOT, SIZE
 from PIL import Image
 from scipy.ndimage import gaussian_filter
 
 
-def surface_lobes(face, age, rng):
+def surface_lobes(face, age, row, rng):
     # Preserve broad colour variation as pigmentation. Use only fine bands
     # for the relief, and avoid a ridge at the UV island boundary.
     base = np.asarray(face.convert("L"), dtype=np.float32) / 255.0
@@ -28,6 +29,7 @@ def surface_lobes(face, age, rng):
     coarse = gaussian_filter(rng.normal(size=base.shape).astype(np.float32), 5.0)
     density = 0.034 + age * 0.007 + 0.018 * np.sin(29.0 * coarse)
     height = mask * (signal + pores * density)
+    height[REGION] += folds(age, row)[0]
     dy, dx = np.gradient(height)
     # Atlas rows run downward. Author a green-up normal map. The Unreal
     # import path flips G, the OpenGL program changes the bitangent sign.
@@ -45,7 +47,7 @@ def bake(art: Path):
                 x = age * CELL[0] + 2
                 y = row * CELL[1] + 6
                 region = source.crop((x, y, x + FACE[2] - FACE[0], y + FACE[3] - FACE[1]))
-                surface.paste(surface_lobes(region, age, rng), (x, y))
+                surface.paste(surface_lobes(region, age, row, rng), (x, y))
     surface.save(art / "SkinNormal.png", compress_level=7)
 
 

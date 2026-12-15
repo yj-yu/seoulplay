@@ -1,6 +1,6 @@
 #pragma once
 #include "gl.h"
-#include "CastGeometry.h"
+#include "CastFeatures.h"
 
 // Geometry is uploaded on the first sighting of a person. Blend streams and
 // detail/street index buffers are shared by every face with the same topology.
@@ -95,7 +95,12 @@ struct Portraits
         {
             program.use();
             program.set("model", model);
+            const auto style = SeoulCast::features(id);
+            program.set("skinStyle", V{style.scatter, style.growth, style.lip});
+            program.set("mark", V{style.u, style.v, style.radius});
             program.set("identity", double(id));
+            const auto source = SeoulCast::neutralSkin(actor.look.skin);
+            program.set("sourceSkin", V{source.x, source.y, source.z});
             program.set("ageMap", double(actor.look.skin % 3));
             program.set("tone", self ? tone : linear(actor.look.complexion));
             program.set("dye", self ? dye : linear(actor.look.pigment));

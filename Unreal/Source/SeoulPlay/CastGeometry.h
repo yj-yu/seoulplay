@@ -32,7 +32,9 @@ enum Material : uint8_t
     Teeth,
     Mouth,
     Hair,
-    Neck
+    Neck,
+    Tongue,
+    MaterialCount
 };
 struct Point
 {
@@ -195,7 +197,7 @@ struct Art
                 !c.read(part.detail, header.detail) || !c.read(part.street, header.street))
                 return false;
             for (const auto& v : part.corners)
-                if (v.weld >= header.vertices || part.corners[v.weld].weld != v.weld || v.kind > Neck ||
+                if (v.weld >= header.vertices || part.corners[v.weld].weld != v.weld || v.kind >= MaterialCount ||
                     (v.kind == Hair) != (group != 0))
                     return false;
             for (auto list : {&part.detail, &part.street})

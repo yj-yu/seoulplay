@@ -17,6 +17,7 @@ from materials import (
     NECK,
     ROOT,
     SKIN,
+    TONGUE,
     bake_materials,
     texcoords,
 )
@@ -41,7 +42,7 @@ def actions(a):
     # channels throughout conversation, idle movement and portrait photography.
     return [
         0.88 * pair("eyeBlink"),
-        0.305 * a.target("jawOpen") + 0.49 * pair("mouthLowerDown") + 0.32 * pair("mouthUpperUp"),
+        0.305 * a.target("jawOpen") + 0.40 * pair("mouthLowerDown") + 0.43 * pair("mouthUpperUp"),
         0.52 * pair("mouthSmile") + 0.20 * pair("cheekSquint") + 0.12 * pair("mouthDimple"),
         0.58 * a.target("mouthPucker") + 0.22 * a.target("mouthFunnel"),
         0.84 * a.target("browInnerUp") + 0.55 * pair("browOuterUp") + 0.13 * pair("eyeWide"),
@@ -87,7 +88,15 @@ def accessory(a, path, mat, high=False, index=0):
         # Only the anterior surfaces can be seen during speech.
         pos = part.fit(a.base)
         q = q[pos[q[:, :, 0], 2].mean(1) > 1.21]
-    patch = Patch(q, part.uv, mat, high, mat not in (ENAMEL, LASH))
+    patch = Patch(q, part.uv, mat, high, mat not in (ENAMEL, LASH, TONGUE))
+    if mat == ENAMEL:
+        # Match the bite to the lip seam. The helper fits both dental
+        # arches too high by roughly four mm on the sculpted characters.
+        # A common offset retains the jaw motion and natural overbite.
+        def teeth(shape):
+            return part.fit(shape) - (0, 0.036, 0)
+
+        return patch, teeth
     patch.slot = index
     return patch, shorten_lashes(a, part) if mat == LASH else part.fit
 
@@ -197,6 +206,7 @@ def bake(archive, rays):
         brow_patch(),
         accessory(archive, "eyelashes/eyelashes01", LASH, high=True),
         accessory(archive, "teeth/teeth_base", ENAMEL),
+        accessory(archive, "tongue/tongue01", TONGUE, high=True),
     ]
     chunks.extend(assemble(0, members, rigging, parts, poses, shapes))
     for i, name in enumerate(CUTS):
