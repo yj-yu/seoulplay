@@ -74,6 +74,7 @@ struct Block
         streetLevel(t.get(), block->signs);
         boulevard(*t, block->signs);
         Civic::gallery(*t, t->meshes[Solid], block->signs);
+        Civic::terraces(*t, t->meshes[Solid], block->trees, block->signs);
         pavilion(*t, block->signs, block->trees);
         noodles(*t, block->signs);
         photoShop(*t, block->signs);
@@ -1955,7 +1956,11 @@ struct Game
         // Offset the pedestrian camera so the player does not cover the person ahead.
         if (!sim.driving)
         {
-            Pos offset = right(look) * (.68 * std::min(1., dist / 3.6));
+            // Ease to the other shoulder on the shelter approach so the
+            // host is visible even before her conversation begins.
+            double lobby = std::clamp((14. - (p - Shelter::door).length()) / 5., 0., 1.);
+            double shoulder = .68 - 1.53 * lobby * lobby * (3. - 2. * lobby);
+            Pos offset = right(look) * (shoulder * std::min(1., dist / 3.6));
             bool clear = true;
             for (double i = 0; i < dist + .25; i += .25)
                 if (!city.world.clear(p + offset - forward(look) * i, .26, true))

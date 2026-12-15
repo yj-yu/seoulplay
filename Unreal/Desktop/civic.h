@@ -1,6 +1,6 @@
 #pragma once
 
-// The final two columns of the city atlas holds the outdoor art and civic displays.
+// The final two columns of the city atlas hold the outdoor art and civic displays.
 // Inset two texels so a live notice never samples the next outcome.
 namespace Civic
 {
@@ -11,7 +11,8 @@ enum Display
     Name = 14,
     Forecast = 16,
     Diner = 18,
-    Audit = 20
+    Audit = 20,
+    Station = 22
 };
 inline void face(Mesh& signs, Point a, Point b, Point c, Point d, Display display, int y, int height)
 {
@@ -120,4 +121,93 @@ inline void gallery(const Tile& tile, Mesh& m, Mesh& signs)
     face(signs, at(-w, low, .74f), at(w, low, .74f), at(w, high, .74f), at(-w, high, .74f), Print,
          ((district + best.id) % 2) * 896, 896);
 }
+
+// Planted sun shades on the upper floors of a subset of commercial towers.
+// Keep the existing parcel and street level intact. Geometry is baked once
+// when streaming a block, including the leaves used in the shadow pass.
+inline void terraces(const Tile& tile, Mesh& steel, Mesh& trees, const Mesh& signs)
+{
+    std::vector<Point> prints;
+    for (const auto& v : signs.vertices)
+        if (v.u >= float(Print) && v.u < float(Print + 1))
+            prints.push_back(v.p);
+    int remaining = 36;
+    for (const auto& b : tile.buildings)
+    {
+        if (b.h < 29 || b.id % 3 == 0 || (b.kind & 127) == 1 || b.ring.size() < 3)
+            continue;
+        // Keep the district's art installation visible from the pavement.
+        bool galleryWall = false;
+        for (auto mark : prints)
+            if (mark.x >= b.x0 - 1 && mark.x <= b.x1 + 1 && mark.z >= b.z0 - 1 && mark.z <= b.z1 + 1)
+                galleryWall = true;
+        if (galleryWall)
+            continue;
+        float area = 0;
+        auto prev = b.ring.back();
+        for (auto p : b.ring)
+        {
+            area += prev.x * p.z - p.x * prev.z;
+            prev = p;
+        }
+        int faces = 0;
+        for (auto p : b.ring)
+        {
+            auto a = area > 0 ? p : prev, c = area > 0 ? prev : p;
+            prev = p;
+            float dx = c.x - a.x, dz = c.z - a.z, length = std::hypot(dx, dz);
+            if (length < 14 || length > 82)
+                continue;
+            dx /= length;
+            dz /= length;
+            float span = std::min(21.f, length - 5.6f);
+            float left = (length - span) * .5f;
+            float floor = 11.1f + 3.3f * ((b.id + faces) % 4);
+            auto at = [&](float u, float out, float y) {
+                return Point{a.x + (left + u) * dx - out * dz, a.z + (left + u) * dz + out * dx,
+                             b.base + floor + y};
+            };
+            // Tapered return bays and folded champagne metal, with deep
+            // shade below the projecting planter and a louvred trellis above.
+            auto edge = [&](float u, float v, float out, float lo, float hi, uint32_t tint) {
+                steel.quad(at(u, out, lo), at(v, out, lo), at(v, out, hi), at(u, out, hi), tint);
+            };
+            steel.quad(at(0, 0, 0), at(span, 0, 0), at(span, 2.1f, 0), at(0, 2.1f, 0), 0x71543b);
+            steel.quad(at(0, 0, .73f), at(span, 0, .73f), at(span, 2.1f, .73f), at(0, 2.1f, .73f), 0x36392d);
+            edge(0, span, 2.1f, 0, .73f, 0x435158);
+            edge(0, span, 2.14f, .04f, .22f, 0xc1ab85);
+            for (float end : {0.f, span})
+                steel.quad(at(end, 0, 0), at(end, 2.1f, 0), at(end, 2.1f, .73f), at(end, 0, .73f), 0x746350);
+            int bays = int(span / 2.3f);
+            for (int i = 0; i <= bays; i++)
+            {
+                float u = span * i / bays;
+                steel.quad(at(u, .12f, 5.4f), at(u, 2.25f, 4.8f), at(u, 2.25f, 5.05f), at(u, .12f, 5.65f),
+                           0xbda988);
+                if (i % 3 == 0 || i == bays)
+                    edge(u - .08f, u + .08f, 1.84f, .73f, 5.01f, 0x97836c);
+                if (i == bays)
+                    break;
+                float q = u + span / (2 * bays);
+                float height = 2.5f + .48f * ((i * 7 + b.id) % 5);
+                float start = .25f * ((b.id + i) % 3);
+                for (float turn : {-.63f, .63f})
+                {
+                    auto k = trees.add(at(q - 1.65f, 1.38f - turn, .7f), 0xffffff, start + .002f, .72f);
+                    trees.add(at(q + 1.65f, 1.38f + turn, .7f), 0xffffff, start + .248f, .72f);
+                    trees.add(at(q + 1.65f, 1.38f + turn, height), 0xffffff, start + .248f, .002f);
+                    trees.add(at(q - 1.65f, 1.38f - turn, height), 0xffffff, start + .002f, .002f);
+                    trees.tri(k, k + 1, k + 2);
+                    trees.tri(k, k + 2, k + 3);
+                }
+            }
+            edge(0, span, 2.25f, 4.8f, 5.05f, 0xd1c4a7);
+            if (--remaining == 0)
+                return;
+            if (++faces == 3)
+                break;
+        }
+    }
+}
+
 } // namespace Civic

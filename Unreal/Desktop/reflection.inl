@@ -30,7 +30,7 @@ std::vector<std::pair<double, V>> lamps;
 void findLamps(const Game& g)
 {
     lamps.clear();
-    if (g.weather != 3)
+    if (g.weather != 3 && g.weather != 1)
         return;
     auto p = g.positionNow();
     g.city.world.nearby(p, 120, [&](const Tile& t, float x, float z) {

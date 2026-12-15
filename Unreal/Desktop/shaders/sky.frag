@@ -1,8 +1,26 @@
 in vec2 U;out vec4 frag;
+uniform vec3 front,across,up;
 uniform sampler2D frame,depth;
+uniform sampler2DShadow shadow;
+// Integrate single scattering only where the eye ray passes through
+// sunlight. The same depth map shadows the shafts and the geometry.
+vec3 sunMist(vec3 ray,float z){
+    float reach=min(125.,z/max(.1,dot(ray,front)));
+    float mu=max(0.,dot(ray,sun));
+    if(reach<4.||mu<.22)return vec3(0.);
+    vec3 start=(light*vec4(eye,1.)).xyz*.5+.5;
+    vec3 delta=(light*vec4(ray*reach,0.)).xyz*.5;
+    float phase=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+    float lit=0.;
+    for(int i=0;i<12;i++){
+        vec3 q=start+delta*((float(i)+phase)/12.);
+        if(any(greaterThan(abs(q-.5),vec3(.499))))break;
+        lit+=textureLod(shadow,q,0.);
+    }
+    return vec3(1.,.59,.26)*(.07*mu*mu+.48*pow(mu,12.))*(lit/12.)*(1.-exp(-reach*.013));
+}
 uniform float velocity,burst,focus,exposure;
 uniform int film,indoors,supersampled;
-uniform vec3 front,across,up;
 float linear(float h){return .18*4400./(4400.-h*4399.82);}
 // Filter along a high-contrast edge without softening the instrument layer.
 float luma(vec3 x){return dot(x,vec3(.299,.587,.114));}
@@ -31,7 +49,8 @@ vec3 reflectedScene(vec3 base,vec3 ray,float z,float surface){
     vec3 origin=ray*(z/dot(ray,front));
     vec2 p=origin.xy+eye.xy;
     vec2 wave=vec2(noise(p*1.9),noise(p*vec2(1.2,2.7)+time*.26))-.5;
-    vec3 r=reflect(ray,normalize(vec3(wave*(water?.078:.016),1.)));
+    float slope=water?.078:mix(.029,.004,smoothstep(.05,.45,surface));
+    vec3 r=reflect(ray,normalize(vec3(wave*slope,1.)));
     vec3 end=origin+r*(water?550.:155.);
     float farZ=dot(end,front);
     if(farZ<z+.1)return base;
@@ -58,7 +77,7 @@ vec3 reflectedScene(vec3 base,vec3 ray,float z,float surface){
             float edge=1.-smoothstep(.41,.5,max(abs(q.x-.5),abs(q.y-.5)));
             float amount=edge*abs(surface)*(1.-smoothstep(.52,.92,-ray.z));
             vec3 hit=textureLod(frame,q,0.).rgb;
-            vec2 blur=vec2(.00038,.00135);
+            vec2 blur=vec2(.00038,.00135)*(water?1.:mix(2.8,.5,smoothstep(.05,.45,surface)));
             hit=.52*hit+.24*(textureLod(frame,q-blur,0.).rgb+textureLod(frame,q+blur,0.).rgb);
             return mix(base,base*.39+min(hit,vec3(4.)),amount);
         }
@@ -168,6 +187,7 @@ void main(){
     float softened=focus>0.?smoothstep(focus+.65,focus+9.,linear(z)):0.;
     a+=sky(d)*coverage*(1.-softened);
  }
+ if(weather==1 && indoors==0)a+=sunMist(d,linear(z));
  if(weather==2 && (indoors==0 || linear(z)>10.)){
     vec2 line=vec2(U.x+.127*U.y,U.y+time*1.53)*vec2(480.,10.);
     a+=.08*step(.963,hash(floor(line)))*smoothstep(.47,.5,fract(line.x));

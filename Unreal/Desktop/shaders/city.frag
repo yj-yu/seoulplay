@@ -54,7 +54,7 @@ void main(){
  // Exclude neighbouring tower faces that would cut through a room at the same height.
  if(indoors==1 && dist<9.)discard;
  float lit=direct(n);
- vec3 glow=vec3(0.); vec3 base=pow(C,vec3(2.2));float metal=0.;
+ vec3 glow=vec3(0.); vec3 base=pow(C,vec3(2.2));float metal=0.,pool=0.;
  if(layer==1||layer==2){
     vec4 t=layer==1?texture(wall,U):texture(office,U);
     base*=pow(t.rgb,vec3(2.2));
@@ -79,13 +79,30 @@ void main(){
     base*=1.-.52*mullion*fine;
     glow*=1.-.65*mullion*fine;
     if(layer==2){
+        // Distinct curtain wall coatings. Use the constant vertex tint so
+        // that a single tower stays consistent on every side and at any LOD.
+        vec3 coating=C.b>C.r ? vec3(.51,.80,.94):vec3(.92,.84,.71);
+        float glass=smoothstep(.16,.76,t.a)*(1.-mullion*fine);
+        float paneID=hash(floor(grid)+vec2(2.,91.));
+        vec2 uv=fract(grid)-.5;
+        vec2 flex=(uv*vec2(.021,.014)+.009*(paneID-.5))*fine;
+        n=normalize(n+(vec3(n.y,-n.x,0.)*flex.x+vec3(0.,0.,flex.y))*glass);
+        // Each floor has a recessed sill and a sun-catching metal reveal.
+        float sill=1.-smoothstep(.018,.048,abs(uv.y+.387));
+        float lip=1.-smoothstep(.004,.021,abs(uv.x+.469));
+        float trim=max(lip,sill)*fine*(1.-smoothstep(.048,.21,length(fwidth(grid))));
+        vec3 trimColor=mix(vec3(.28,.34,.37),vec3(.64,.47,.28),step(C.b,C.r));
+        base=mix(base*(1.-.59*glass),trimColor,trim*.85);
+        base*=mix(vec3(1.),coating,glass);
+        glow*=1.-trim*.9;
+        metal=max(metal,glass*(.73+.25*paneID));
         float id=hash(floor(P.xy*.001)+floor(abs(n.xy)*9.));
         float h=abs(fract(P.z/32.)-.5);
         float strip=1.-smoothstep(.002,.008,h);
         vec3 accent=mix(vec3(.27,.49,.62),vec3(.69,.48,.27),step(.61,id));
         glow+=accent*strip*(weather==3?.25:.04)*smoothstep(23.,40.,P.z);
         metal=max(metal,.39);
-        base*=vec3(.68,.85,1.2);
+        base*=vec3(.80,.92,1.04);
     }
  }else if(layer==0){
     base*=.72+.33*noise(P.xy*.16)+.19*noise(P.xy*.61);
@@ -101,10 +118,16 @@ void main(){
         float stone=hash(floor(p));
         base*=mix(.74+.28*stone-.54*grout+.13*bevel+(.58*grain-.26),1.,1.-fine);
         base*=mix(vec3(.90,.96,1.),vec3(1.04,1.,.96),stone);
-        if(weather==2){
-            float wet=smoothstep(.28,.72,noise(P.xy*.56)+.11*grain-.1*stone);
-            base*=.74-.35*wet;
-            metal=.19+.38*wet;
+        if((weather==1||weather==2)&&n.z>.88){
+            // Residual water collects in low patches. Granite joints drain
+            // before the faces of the slabs. No moving rain in the sunset.
+            float low=noise(P.xy*.42)*.72+noise(P.xy*1.64)*.24+.11*grain-.08*stone;
+            float level=weather==1?.53:.36;
+            pool=smoothstep(level-.068,level+.056,low)*(1.-.75*grout);
+            vec2 bump=texture(normalMap,P.xy*.69).xy*2.-1.;
+            n=normalize(n+vec3(bump*(.23-.205*pool)*fine,0.));
+            base*=(weather==1?.90:.75)-.37*pool;
+            metal=(weather==1?.055:.17)+.53*pool;
         }
     }
  }else if(layer==5){
@@ -122,9 +145,21 @@ void main(){
     base*=mix(vec3(1.12),pavement*1.82,.6)*(.95+.1*noise(P.xy*.5));
     base*=1.-.092*tracks-.11*seam;
     metal*=.91+.13*tracks;
+    if(weather==1||weather==2){
+        float level=weather==1?.62:.42;
+        float relief=.62*noise(P.xy*.34)+.3*noise(P.xy*1.36)+.16*pavement.r-.084*tracks;
+        pool=smoothstep(level-.075,level+.081,relief);
+        metal=mix(metal,.73,pool);
+        base*=1.-.30*pool;
+        n=normalize(mix(n,vec3(0.,0.,1.),pool*.78));
+    }
     if(weather==2)metal*=.25+.75*noise(st*4.);
  }else if(layer==6){
-    if(U.x>19.5){
+    if(U.x>21.5){
+        float row=(U.y*4096.-3584.)/128.;
+        vec2 uv=vec2((3.+row)/4.,(3586.+(1.-fract(U.x))*124.)/4096.);
+        base=pow(texture(signs,uv).rgb,vec3(2.2));
+    }else if(U.x>19.5){
         float row=U.y+float(appealPoster)*896./4096.;
         base=pow(texture(signs,vec2((3.+fract(U.x))/4.,row)).rgb,vec3(2.2));
     }else if(U.x>17.5){
@@ -149,8 +184,8 @@ void main(){
     metal=.1;
  }
  vec3 r=reflect(-v,n);
- vec3 directColor=weather==0?vec3(1.09,.972,.812):weather==1?vec3(1.52,.68,.29):vec3(.21,.24,.26);
- vec3 indirect=weather==0?vec3(.158,.212,.318):weather==1?vec3(.172,.178,.299):vec3(.18,.269,.375);
+ vec3 directColor=weather==0?vec3(1.09,.972,.812):weather==1?vec3(2.04,1.11,.48):vec3(.21,.24,.26);
+ vec3 indirect=weather==0?vec3(.158,.212,.318):weather==1?vec3(.155,.202,.266):vec3(.18,.269,.375);
  if(weather==3){directColor=vec3(.066,.113,.214);indirect=vec3(.054,.076,.147);}
  vec3 rgb=glow+base*(directColor*lit*max(0.,dot(n,sun))+indirect*(.76+.24*n.z));
  if(metal>.01){
@@ -162,10 +197,20 @@ void main(){
     }
     float b=pow(1.-max(.0,dot(n,v)),4.);
     float glint=pow(max(0.,dot(r,sun)),260.);
-    rgb+=metal*(env*(.08+.28*b)*(r.z<0.?.21:1.)+vec3(.94,.74,.52)*lit*glint*1.47);
+    float reflectance=layer==2?.19+.43*b:.08+.28*b;
+    rgb+=metal*(env*reflectance*(r.z<0.?.25:1.)+vec3(.94,.74,.52)*lit*glint*1.47);
+    if(pool>0.)rgb+=pool*lit*vec3(1.,.64,.32)*glint*1.9;
  }
- if(weather==3 && dist<140. && layer!=7)
-    rgb+=street(P,n,r,base,layer==4?.27:metal*.46);
+ if((weather==3||weather==1) && dist<140. && layer!=7)
+    rgb+=street(P,n,r,base,layer==4?.27:metal*.46)*(weather==3?1.:.36);
+ if(layer==3 && U.x>=-18.1 && U.x<=-16.99){
+    // Narrow laminated timber on the station roof. The strip lights graze
+    // each rib at a different angle as the eaves curl upwards.
+    float grain=noise(P.xy*vec2(96.,3.)+noise(P.xy*.86)*1.7);
+    float lamp=weather==0?.29:weather==3?.91:.67;
+    vec3 spill=vec3(1.,.71,.38)*lamp*(.72+.28*grain);
+    rgb=base*(spill+indirect*.47+directColor*lit*max(0.,dot(n,sun)));
+ }
  if(layer==3 && U.x>=-5.1 && U.x< -3.9)
     rgb=vec3(1.,.74,.43)*(weather==3?2.4:.64);
  if(layer==3 && U.x>=-8.1 && U.x<-6.9){
@@ -306,12 +351,16 @@ void main(){
  fog=max(fog,smoothstep(1280.,1910.,dist));
  // Fine suspended mist separates successive blocks even on clear days.
  fog=max(fog,1.-exp(-max(0.,dist-11.)*(weather==2?.00176:weather==1?.00071:weather==3?.00087:.00056)));
- rgb=mix(rgb,haze(),fog);
+ vec3 mist=haze();
+ if(weather==1)mist+=vec3(1.16,.39,.038)*pow(max(0.,dot(-v,sun)),4.);
+ rgb=mix(rgb,mist,fog);
  // Reserve HDR alpha for wet surfaces. Negative weights select river ripples.
  float surface=1.;
  if(n.z>.88){
     if(layer==5)surface=-.54;
-    if(weather==2 && layer==0 && metal>.01)surface=.65*metal;
+    if((weather==1||weather==2) && layer==0 && metal>.01)
+       surface=(weather==1?.027:.11)+.43*pool;
+    if(weather==1 && layer==4)surface=.022+.39*pool;
     if(weather==3&&layer==4)surface=.07+.19*smoothstep(.23,.73,noise(P.xy*.38));
     if(weather==2&&layer==4)
        surface=.14+.36*smoothstep(.22,.74,noise(P.xy*.49)+noise(P.xy*3.1)*.17);

@@ -1144,6 +1144,49 @@ int main(int argc, char** argv)
         }
         auto* plaza = g.city.world.find(tileOf(Shelter::door));
         assert(plaza);
+        {
+            // GPU upload consumes the CPU mesh. Inspect a fresh decode before upload.
+            auto source = Block::decode(tileOf(Shelter::door));
+            assert(source);
+            const auto& signs = source->signs;
+            int corners = 0;
+            for (auto& v : signs.vertices)
+                if (v.u >= float(Civic::Station) && v.u < float(Civic::Station + 1))
+                {
+                    assert(v.v > 3584.f / 4096 && v.v < 3712.f / 4096);
+                    ++corners;
+                }
+            assert(corners == 4);
+            assert(!g.city.world.clear(Shelter::door + Pos{-4.38, -.96}, .22, true));
+            // The trellises must point outwards for either polygon winding.
+            Tile block;
+            Parcel shop{};
+            shop.h = 36;
+            shop.id = 1;
+            shop.ring = {{0, 0, 36}, {22, 0, 36}, {22, 6, 36}, {0, 6, 36}};
+            block.buildings.push_back(shop);
+            for (int order : {0, 1})
+            {
+                Mesh frames, leaves;
+                if (order)
+                    std::reverse(block.buildings[0].ring.begin(), block.buildings[0].ring.end());
+                Civic::terraces(block, frames, leaves, {});
+                assert(!frames.vertices.empty() && !leaves.vertices.empty());
+                for (auto& v : leaves.vertices)
+                {
+                    assert(v.p.h > 10 && v.p.h < shop.h);
+                    assert(v.p.z < 0 || v.p.z > 6);
+                    assert(v.u >= 0 && v.u < 1 && v.v >= 0 && v.v < 1);
+                }
+            }
+            g.aim(16. / 9);
+            auto horizontal = [&](Pos point) {
+                V d = at(point, g.city.world.elevation(point) + 1.6) - g.camera.eye;
+                assert(d.dot(g.camera.front) > 0.);
+                return d.dot(g.camera.across) / d.dot(g.camera.front);
+            };
+            assert(std::abs(horizontal(g.sim.walker) - horizontal(g.shelter.point(Shelter::Host))) > .12);
+        }
         Mesh panels, framing;
         Civic::gallery(*plaza, framing, panels);
         assert(panels.vertices.size() == 4 && panels.indices.size() == 6);
@@ -1168,6 +1211,7 @@ int main(int argc, char** argv)
         {
             g.weather = hour;
             snap("weather" + std::to_string(hour));
+            assert(app.renderer.lamps.empty() == (hour == 0 || hour == 2));
         }
         std::cout << "Verified Gangnam gallery, entrance access and four shelter notices\n";
         // A legacy profile has no receipts. Walk in, invite a neighbour,

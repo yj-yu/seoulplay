@@ -134,4 +134,25 @@ def civic_atlas(signs, kr):
         d.line((36, 755, 476, 755), paper, 2)
         d.text((35, 790), rule, font=kr(36), fill=paper)
         atlas.paste(img, (1536, i*896))
+    # Vertical wayfinding blade. Store it sideways in the spare strip
+    # underneath the four ticket posters, without resizing the atlas.
+    sign = Image.new("RGB", (256, 1024), "#10453e")
+    d = ImageDraw.Draw(sign)
+    ivory, gold = "#fbf7e9", "#ffc15d"
+    d.rounded_rectangle((73, 44, 183, 153), 26, ivory)
+    d.rounded_rectangle((83, 63, 173, 112), 9, "#10453e")
+    for x in (100, 156):
+        d.ellipse((x-7, 122, x+7, 136), "#10453e")
+        d.line((x, 144, x+(x-128)//2, 166), ivory, 8)
+    d.line((25, 200, 231, 200), ivory, 2)
+    d.text((128, 287), "11", font=kr(130), fill=gold, anchor="mm", stroke_width=3)
+    d.text((128, 389), "출입구", font=kr(38), fill=ivory, anchor="mm")
+    for i, char in enumerate("강남역"):
+        d.text((128, 494+i*102), char, font=kr(97), fill=ivory, anchor="mm")
+    d.text((128, 793), "Gangnam", font=kr(37), fill=ivory, anchor="mm")
+    for y, name, tone in [(882, "2 호선", "#348442"), (955, "신분당", "#b34143")]:
+        d.rounded_rectangle((37, y-30, 219, y+30), 30, tone, ivory, 2)
+        d.text((128, y-1), name, font=kr(32), fill=ivory, anchor="mm")
+    atlas.paste(sign.transpose(Image.Transpose.ROTATE_90).resize((512, 128), Image.Resampling.LANCZOS),
+                (1536, 3584))
     return atlas

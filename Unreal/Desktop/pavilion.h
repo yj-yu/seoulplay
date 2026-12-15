@@ -74,7 +74,7 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees)
             float a = -2.75f + j * .625f, b = a + .625f;
             auto surface = [&](float lo, float hi, float floor, uint32_t color) {
                 m.quad(canopy(lo, a, floor), canopy(hi, a, floor), canopy(hi, b, floor), canopy(lo, b, floor),
-                       color);
+                       color, 1, 1, floor < 0 ? -18.f : 0.f);
             };
             surface(l, r, 0, 0x2b464b);
             surface(l, r, .27f, 0x475a64);
@@ -102,6 +102,14 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees)
             rim(.265f, .305f, 0xc9b59a);
         }
     }
+    // Recessed warm task lights follow the underside of the outer timber ribs.
+    for (int i = 0; i < 56; ++i)
+    {
+        float u = -7.f + .25f * i;
+        m.quad(canopy(u, -2.39f, -.085f), canopy(u + .25f, -2.39f, -.085f), canopy(u + .25f, -2.34f, -.085f),
+               canopy(u, -2.34f, -.085f), 0xffca89, 1, 1, -8);
+    }
+
     // Brass ripples set into the granite, sampled against the exact terrain
     // triangles. The pairs of inlaid lamps trace the way back to the lobby.
     auto paving = [&](float u, float v, float dh) {
@@ -193,6 +201,17 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees)
         }
         tile.bulbs.push_back(at(side * 2.9f, -1.5f, 3.07f));
     }
+    // Mount the station marker inside the left planter's existing footprint.
+    // The column and its light strips leave the walking and collision paths intact.
+    constexpr float mast = -4.38f;
+    box(mast - .397f, mast + .397f, -1.105f, -.81f, .45f, 3.56f, 0x26373b);
+    box(mast - .41f, mast + .41f, -1.118f, -.79f, .5f, .825f, 0x73827e);
+    box(mast - .413f, mast + .413f, -1.12f, -.79f, 3.55f, 3.61f, 0xbda785);
+    for (float edge : {mast - .372f, mast + .372f})
+        box(edge - .009f, edge + .009f, -1.12f, -1.104f, .86f, 3.52f, 0xffde95, false, true);
+    Civic::face(signs, at(mast - .332f, -1.11f, .86f), at(mast + .332f, -1.11f, .86f),
+                at(mast + .332f, -1.11f, 3.516f), at(mast - .332f, -1.11f, 3.516f), Civic::Station, 3584,
+                128);
     tile.bulbs.push_back(at(0, 2.6f, 3.31f));
     for (int j = 0; j < 4; ++j)
         box(-4.65f, 4.65f, j * 1.5f, j * 1.5f + .1f, 3.46f, 3.53f, 0xffe4bb, false, true);

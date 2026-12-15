@@ -28,28 +28,41 @@ float noise(vec2 p){
 }
 vec3 haze(){
  return weather==3?vec3(.061,.073,.128):weather==0?vec3(.72,.815,.94):
-        weather==1?vec3(1.27,.57,.273):vec3(.38,.48,.53);
+        weather==1?vec3(.62,.59,.58):vec3(.38,.48,.53);
 }
 vec3 sky(vec3 d){
  float y=max(.0,d.z);
  bool dusk=weather==1,wet=weather==2,night=weather==3;
- vec3 zenith=night?vec3(.003,.009,.029):dusk?vec3(.052,.101,.235):
+ vec3 zenith=night?vec3(.003,.009,.029):dusk?vec3(.038,.132,.28):
              wet?vec3(.111,.173,.245):vec3(.027,.178,.44);
  float mu=max(dot(sun,d),0.);
- vec3 base=mix(haze(),zenith,1.-exp(-y*(dusk?4.:3.)));
+ // A warm horizon on the sunward side only. Use the same atmosphere
+ // on glazed walls and puddles as on direct lines of sight.
+ vec3 horizon=haze();
+ if(dusk)horizon+=vec3(1.16,.39,.038)*pow(mu,4.);
+ vec3 base=mix(horizon,zenith,1.-exp(-y*(dusk?3.1:3.)));
  // Wind-sheared cloud sheets, lit from the sunward edge.
  vec2 p=d.xy*2.35/(y+.055)+time*vec2(.009,.003);
  p.y*=1.57;
  float large=noise(p);
  float a=.5*large+.24*noise(2.07*p+large)+.14*noise(4.2*p)+.08*noise(8.6*p)+.04*noise(17.4*p);
  float cloud=smoothstep(wet?.22:.48,wet?.73:.76,a)*smoothstep(.01,.22,y);
- vec3 top=night?vec3(.047,.055,.092):dusk?vec3(1.48,.638,.298):
+ vec3 top=night?vec3(.047,.055,.092):dusk?vec3(1.27,.87,.56):
           wet?vec3(.51,.6,.69):vec3(1.49,1.48,1.44);
- vec3 shade=night?vec3(.013,.024,.049):dusk?vec3(.232,.195,.263):
+ vec3 shade=night?vec3(.013,.024,.049):dusk?vec3(.18,.223,.302):
             wet?vec3(.13,.176,.232):vec3(.47,.57,.72);
  vec3 clouds=mix(top,shade,smoothstep(.46,.8,a+.14*noise(p+sun.xy*.34)));
+ if(dusk||weather==0){
+     // Eroded sunward edges and a higher, slower cirrus sheet.
+     vec2 offset=normalize(sun.xy)*vec2(.23,.35);
+     float rim=clamp(large-noise(p+offset),0.,1.);
+     float fibres=noise(p*vec2(.87,4.7)+large*1.7);
+     float high=smoothstep(.56,.93,fibres)*smoothstep(.05,.44,y);
+     base=mix(base,top,high*.33);
+     clouds+=top*(.19+2.7*pow(mu,5.))*rim*(1.-smoothstep(.64,.86,a));
+ }
  base=mix(base,clouds,cloud);
- vec3 tint=night?vec3(.39,.58,.86):dusk?vec3(1.,.484,.22):vec3(1.,.882,.732);
+ vec3 tint=night?vec3(.39,.58,.86):dusk?vec3(1.,.65,.34):vec3(1.,.882,.732);
  float veil=(1.-cloud*.78)*(night?.15:wet?.08:dusk?1.47:.83);
  return base+tint*veil*(.48*pow(mu,7.)+.9*pow(mu,45.)+4.*pow(mu,630.)+26.*smoothstep(.99989,.99996,mu));
 }

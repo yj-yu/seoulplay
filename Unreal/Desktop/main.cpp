@@ -2351,6 +2351,23 @@ struct Session
             g.hide = true;
             g.pitch = notice ? .04 : mode == "garden" ? .055 : -.109;
         }
+        if (mode == "eaves" || mode == "sundown")
+        {
+            g.onFoot();
+            if (mode == "eaves")
+            {
+                g.startWalk(Shelter::door + Pos{-6.15, -9.7}, .52);
+                g.pitch = .039;
+            }
+            else
+            {
+                Pos axis{.93358, .35837}, across{axis.y, -axis.x};
+                g.startWalk(Pos{4377, -7605} + axis * 32. - across * 17., -1.17);
+                g.pitch = -.086;
+            }
+            g.view = 2;
+            g.hide = true;
+        }
         if (mode == "plaza" || mode == "shelter")
         {
             g.onFoot();

@@ -105,6 +105,8 @@ void main(){
     float diffuse=max(.0,dot(n,sun));
     vec3 key=weather==0?vec3(1.3,1.18,1.):weather==1?vec3(1.71,.8,.4):vec3(.31,.36,.48);
     vec3 color=base*(diffuse*lit*key+vec3(.25,.31,.39)*(.72+.35*n.z));
+    if(weather==1)
+        color+=.36*street(P,n,r,base,code==1?.98:.27);
     if(weather==3){
         key=vec3(.1,.16,.33);
         color=base*(vec3(.13,.19,.34)+diffuse*lit*key)+street(P,n,r,base,code==1?.98:.27);
