@@ -161,6 +161,7 @@ std::vector<unsigned char> bytes(const std::string& name, bool required = true)
                                                 X(Uniform3f, UNIFORM3F) X(ActiveTexture, ACTIVETEXTURE)        \
                                                     X(GenerateMipmap, GENERATEMIPMAP)                          \
                                                         X(GenFramebuffers, GENFRAMEBUFFERS)                    \
+                                                        X(DeleteFramebuffers, DELETEFRAMEBUFFERS)              \
                                                             X(BindFramebuffer, BINDFRAMEBUFFER)                \
                                                                 X(FramebufferTexture2D, FRAMEBUFFERTEXTURE2D)  \
                                                                     X(CheckFramebufferStatus,                  \

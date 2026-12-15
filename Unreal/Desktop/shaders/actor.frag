@@ -2,7 +2,7 @@ in vec3 P,N,C,localPoint;
 in vec2 U;
 uniform int catType,griddle,attendant;
 flat in int code;
-uniform vec3 paint,coatTint,trimTint,skinTint,hairTint;
+uniform vec3 paint,coatTint,trimTint,skinTint,hairTint,canopyTint;
 uniform int avatar,portraitLight;
 uniform float braking;
 uniform int ghost,rival,witness,fitting,weave;
@@ -82,6 +82,29 @@ void main(){
     // Ripstop and webbing. Keep the stitches and weave registered to the
     // bag through a turn, and fade frequencies above the pixel footprint.
     float clothTone=1.;
+    float rainBeads=0.;
+    if(code==32){
+        // Panel-local stitched binding, the grain of coated fabric and
+        // droplets. Attenuate the weave before its first aliasing octave.
+        vec2 st=localPoint.xy;
+        float pixel=max(.00001,length(fwidth(st)));
+        float fine=1.-smoothstep(.0007,.003,pixel);
+        float seam=min(U.x,1.-U.x)*max(.034,U.y)*.51;
+        float bound=1.-smoothstep(.004,.006+pixel,seam);
+        float rim=1.-smoothstep(.001,.008+pixel,abs(U.y-.943));
+        float tape=1.-smoothstep(.012,.017+pixel,1.-U.y);
+        float stitch=(1.-smoothstep(.0002,.00065+pixel,abs(seam-.0031)))*
+                      smoothstep(.26,.45,fract(128.*U.y));
+        float weaveGrid=sin(st.x*1180.)*sin(st.y*1180.);
+        clothTone=(.93+.15*noise(st*36.)+.064*fine*weaveGrid-.58*bound-.25*rim-.40*tape+.29*stitch);
+        vec2 local=st*78.,tile=floor(local);
+        vec2 center=.22+.56*vec2(hash(tile+3.7),hash(tile-91.));
+        vec2 d=fract(local)-center;
+        float rad=.08+.103*hash(tile+51.2);
+        rainBeads=(1.-smoothstep(.52*rad,rad+pixel*39.,length(d)))*
+                  step(.76,hash(tile+8.6))*fine*smoothstep(.0,.34,n.z);
+        n=normalize(n+mat3(model)*vec3(rainBeads*d*4.,0.));
+    }
     if(code==24){
         vec3 p=localPoint;
         vec2 st=vec2(p.y+.38*p.x, p.z-.21*p.x);
@@ -104,6 +127,7 @@ void main(){
     vec4 reflection=textureLod(environment,r,code==5||(code>=28&&code<=31)?.6:code==1?1.1:2.6);
     env=env*(1.-clamp(reflection.a,0.,1.))+reflection.rgb;
     vec3 base=code==1?paint:pow(C,vec3(2.2))*clothTone;
+    if(code==32)base*=canopyTint;
     if(code==27 && attendant==1)base=vec3(.019,.27,.30);
     if(code==22){
         // Clear anti-reflective coating over a slight convex surface.
@@ -322,6 +346,20 @@ void main(){
         color+=base*.12;
         float halfLight=clamp(dot(n,normalize(v+sun)),0.,1.);
         color+=key*lit*.027*clothTone*pow(halfLight,23.);
+    }
+    if(code==32){
+        float through=1.-smoothstep(-.42,.07,n.z);
+        float edge=pow(1.-clamp(dot(n,v),0.,1.),2.);
+        float crown=max(0.,dot(n,normalize(v+vec3(-.26,-.39,.9))));
+        color=base*(.44+.36*through+.19*n.z+.21*diffuse*lit);
+        color+=env*(.033+.148*edge)*(.45+.55*n.z);
+        color+=vec3(.108,.143,.186)*pow(crown,24.);
+        color+=rainBeads*(vec3(.14,.19,.23)+.6*env);
+        color+=base*through*(.084+.196*smoothstep(.46,1.,U.y));
+    }
+    if(code==33){
+        float rim=pow(1.-min(1.,abs(dot(n,v))),2.);
+        color=mix(vec3(.118,.189,.24),env*.88,rim)+vec3(.49)*pow(max(0.,n.z),21.);
     }
     if(portraitLight!=0){
         vec3 soft=normalize(v+.5*vec3(.5,-.28,.9));

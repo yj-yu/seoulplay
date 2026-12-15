@@ -30,6 +30,7 @@ enum class Prop : unsigned
     BotBootR,
     BotArmR,
     BotHandR,
+    Canopy,
     None
 };
 

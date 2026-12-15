@@ -789,7 +789,7 @@ void ARainPawn::Animate()
     const bool ShowSelf = !Sim.driving && View != 2;
     const bool Dressed = StreetCast && Stream &&
                          StreetCast->Tick(this, CastMaterials, Stream->World, Sim,
-                                          GetWorld()->GetDeltaSeconds(), ShowSelf);
+                                          GetWorld()->GetDeltaSeconds(), ShowSelf, Weather == 2);
     Courier->SetVisibility(ShowSelf && !Dressed, true);
     if (Sim.driving || Dressed)
         return;

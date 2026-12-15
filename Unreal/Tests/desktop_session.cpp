@@ -4,9 +4,48 @@
 #undef main
 #include <cassert>
 #include <tuple>
+// Use metre-scale world points just inside the metro bounds. A splash
+// survives subsequent camera motion, with no repeats or off-screen catch-up.
+static void checkFootfalls()
+{
+    Puddles drops;
+    V axis{1., 0., 0.}, p{12100.32, -13014.66, 9.};
+    auto plant = [&](double t, double angle, V point, double amount = 1.) {
+        drops.begin(t, true);
+        for (int side : {0, 1})
+            drops.step(123, side, point, axis, angle, amount, 0.);
+        drops.collect(p);
+    };
+    plant(2.5, -.17, p);
+    assert(drops.count == 0);
+    plant(2.55, .17, p);
+    assert(drops.count == 1 && std::abs(drops.inputs[0].v[12] - .025) < .00001);
+    plant(2.55, .17, p);
+    plant(2.60, .54, p + axis * .03);
+    assert(drops.count == 1 && drops.inputs[0].v[0] == 0);
+    drops.collect(p - axis);
+    assert(drops.count == 1 && drops.inputs[0].v[0] == 1);
+    plant(2.93, 3., p);
+    plant(2.98, 3.34, p);
+    assert(drops.count == 2);
+    plant(3.25, 6.2, p);
+    plant(3.30, 6.5, p + axis * 2);
+    assert(drops.count == 1);
+    plant(3.71, -.2, p);
+    plant(3.76, .21, p, 0.);
+    assert(drops.count == 0);
+    plant(3.99, -.08, p);
+    plant(4.04, .24, p);
+    assert(drops.count == 1);
+    drops.begin(4.05, false);
+    drops.collect(p);
+    assert(drops.count == 0);
+}
+
 int main(int argc, char** argv)
 {
     assert(argc == 2);
+    checkFootfalls();
     fs::path root(argv[1]);
     SDL_SetMainReady();
     assert(SDL_Init(SDL_INIT_VIDEO) == 0);
@@ -720,6 +759,29 @@ int main(int argc, char** argv)
                     }
                 }
                 BindFramebuffer(GL_FRAMEBUFFER, 0);
+                // Rain has its own resolve, but must retain the opaque
+                // depth and keep falling while conversation pauses the city.
+                auto previousWeather = g.weather;
+                g.weather = 2;
+                auto readRain = [&]() {
+                    assert(r.showers.target && r.showers.signal && r.showers.count > 0);
+                    BindFramebuffer(GL_FRAMEBUFFER, r.showers.target);
+                    std::vector<uint8_t> drops(size_t(r.w) * r.h);
+                    glReadPixels(0, 0, r.w, r.h, GL_RED, GL_UNSIGNED_BYTE, drops.data());
+                    BindFramebuffer(GL_FRAMEBUFFER, 0);
+                    assert(glGetError() == GL_NO_ERROR);
+                    auto lit = std::count_if(drops.begin(), drops.end(), [](uint8_t q) { return q > 2; });
+                    assert(lit > 90 && lit < int(drops.size() / 4));
+                    return drops;
+                };
+                snap("under-cover");
+                auto start = readRain();
+                const auto clock = g.expressionTime;
+                g.tick({}, 0, .05);
+                assert(g.visits.choosing() && g.expressionTime > clock);
+                snap("falling");
+                assert(readRain() != start);
+                g.weather = previousWeather;
             }
             if (id % 2)
                 press(SDLK_1);

@@ -5,9 +5,11 @@
 #include "outfits.h"
 #include "CastAccessories.h"
 #include "subject_light.h"
+#include "rainfield.h"
 struct Renderer
 {
     Program interior{"room"}, city{"city"}, scene{"actor"}, sky{"sky"}, depth{"shadow", false};
+    RainField showers;
     struct Model
     {
         Geometry geo;
@@ -102,6 +104,7 @@ struct Renderer
             return;
         w = width;
         h = height;
+        showers.release();
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         if (color)
         {
@@ -724,6 +727,8 @@ struct Renderer
                 }
             }
         }
+        showers.count = 0;
+        showers.puddles.begin(g.expressionTime, g.weather == 2);
         actors(g, false);
         if (g.room.inside() || g.garden.inside() || g.fm.inside() || g.rail.inside() || g.show.inside())
         {
@@ -814,6 +819,9 @@ struct Renderer
         }
         else
             trails(g);
+        bool inside = g.room.inside() || g.garden.inside() || g.fm.inside() || g.rail.inside() ||
+                      g.show.inside();
+        const bool precipitating = g.weather == 2 && !g.fm.inside() && !g.rail.inside() && !g.show.inside();
         auto& lens = g.lens;
         if (g.posing() && g.together.photos.exposing)
         {
@@ -851,17 +859,6 @@ struct Renderer
                 lens.obstructed = std::abs(z - actual) > .37;
             }
         }
-        glDisable(GL_DEPTH_TEST);
-        BindFramebuffer(GL_FRAMEBUFFER, output);
-        glViewport(0, 0, width, height);
-        prepare(sky, g);
-        sky.set("supersampled", int(supersampled));
-        sky.set("indoors", int(g.room.inside() || g.garden.inside() || g.fm.inside() || g.rail.inside() ||
-                               g.show.inside()));
-        sky.set("frame", 3);
-        sky.set("depth", 4);
-        sky.set("velocity", g.flying ? 0. : std::abs(g.sim.velocity));
-        sky.set("burst", g.fovKick);
         double focus =
             g.stall.open() && g.stall.page != Hotteok::Grill && g.stall.page != Hotteok::Break ? 2.68 : 0.;
         if (g.request.phase == Request::Offer)
@@ -901,13 +898,35 @@ struct Renderer
             focus = StreetLens::planes[lens.focus];
         if (g.posing())
             focus = Together::radius - .16;
+        if (g.freq.closeup())
+            focus = 1.92;
+        if (precipitating)
+        {
+            V travel{};
+            if (!g.flying && !inside)
+                travel = g.sim.driving ? at(forward(g.sim.yaw)) * g.sim.velocity
+                                       : at(forward(g.sim.heading)) * g.sim.walkSpeed;
+            showers.draw(cam, blank, z, w, h, g.expressionTime, focus, travel, inside);
+        }
+        glDisable(GL_DEPTH_TEST);
+        BindFramebuffer(GL_FRAMEBUFFER, output);
+        glViewport(0, 0, width, height);
+        prepare(sky, g);
+        sky.set("supersampled", int(supersampled));
+        sky.set("indoors", int(inside));
+        sky.set("precipitating", int(precipitating));
+        sky.set("rainClock", g.expressionTime);
+        showers.puddles.upload(sky);
+        sky.set("streaks", RainField::Unit);
+        sky.set("frame", 3);
+        sky.set("depth", 4);
+        sky.set("velocity", g.flying ? 0. : std::abs(g.sim.velocity));
+        sky.set("burst", g.fovKick);
         sky.set("exposure", lens.open() ? std::exp2(lens.ev * .5) : 1.);
         sky.set("film", g.posing()                    ? g.together.photos.film
                         : lens.open()                 ? lens.film
                         : g.album.page == Album::Lens ? g.album.film
                                                       : 0);
-        if (g.freq.closeup())
-            focus = 1.92;
         sky.set("focus", focus);
         sky.set("background", 9);
         sky.set("front", cam.front);
@@ -918,5 +937,7 @@ struct Renderer
         glDrawArrays(GL_TRIANGLES, 0, 3);
         if (focus > 0.)
             bind(9, GLuint(previous));
+        if (precipitating)
+            showers.restore();
     }
 };

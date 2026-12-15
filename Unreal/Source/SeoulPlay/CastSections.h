@@ -58,6 +58,7 @@ struct Look
     unsigned person{}, outfit{}, color{};
     Kit kit{};
     bool alloy{};
+    unsigned canopy{};
     bool operator==(const Look&) const = default;
 };
 
@@ -129,6 +130,7 @@ inline Point orthogonal(Point n, Point x)
 struct Panel
 {
     unsigned cut{};
+    bool holding{};
     std::vector<Node> vertices;
     std::vector<int32_t> faces;
     void tangents()
@@ -161,9 +163,10 @@ struct Panel
                 if (c.type == 2)
                 {
                     const float t = std::clamp((v.u * 4.14f - 1.f) / 3.f, 0.f, 1.f);
-                    position.y -= (v.p.y < 0 ? -1.f : 1.f) * curl * t * (.037f - .032f * v.v);
-                    position.z += curl * t * t * (.051f - .060f * v.v);
-                    position.x -= curl * t * v.v * .019f;
+                    const float grip = holding && v.p.y > 0.f ? 1.f : curl;
+                    position.y -= (v.p.y < 0 ? -1.f : 1.f) * grip * t * (.037f - .032f * v.v);
+                    position.z += grip * t * t * (.051f - .060f * v.v);
+                    position.x -= grip * t * v.v * .019f;
                 }
                 const auto& first = bones[c.joints[0]];
                 if (c.weights[0] == 255)
@@ -401,6 +404,7 @@ struct Mesh
         if (item == Prop::None)
             return;
         auto& part = props.items[unsigned(item)];
+        const Transform mount = item == Prop::Canopy ? Rainwear::grip() : Transform{};
         auto pick = [&](uint16_t i) {
             if (part.vertices[i].finish == 22)
                 return Layer::Glass;
@@ -412,6 +416,11 @@ struct Mesh
             const auto& a = part.vertices[i];
             auto pt = [](Packed p) { return Point{float(p.x), float(p.y), float(p.z)}; };
             Point p = pt(a.p) * (1.f / 32000.f), n = pt(a.n).unit();
+            if (item == Prop::Canopy)
+            {
+                p = mount.apply(p);
+                n = mount.dir(n);
+            }
             if (joint)
                 p += pivots[joint];
             if (dot(n, n) < .2f)
@@ -419,7 +428,11 @@ struct Mesh
             Point albedo{linear(a.red), linear(a.green), linear(a.blue)};
             if (a.finish == 27)
                 albedo = rgb(enamel);
-            float roughness = a.finish == 22                     ? .055f
+            if (a.finish == 32)
+                albedo = rgb(enamel) * (a.red / 255.f);
+            float roughness = a.finish == 33                     ? .084f
+                              : a.finish == 32                   ? .36f
+                              : a.finish == 22                     ? .055f
                               : a.finish == 28 || a.finish == 29 ? .12f
                               : a.finish == 23 || a.finish == 27 ? .38f
                               : a.finish == 6 || a.finish == 21  ? .29f
@@ -461,6 +474,11 @@ struct Mesh
                 body(lib.clothes.sets[section(look.outfit, look.kit)], look, actor.look, close);
             if (look.kit == Kit::Pack)
                 prop(lib.gear, look.person == 29 ? Prop::HikingPack : Prop::Backpack, 1);
+            if (look.canopy)
+            {
+                panels[unsigned(Layer::Solid)].holding = true;
+                prop(lib.gear, Prop::Canopy, 11, look.canopy);
+            }
         }
         for (auto& panel : panels)
             panel.tangents();

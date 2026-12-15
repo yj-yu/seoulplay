@@ -580,6 +580,11 @@ for (int index = radio        ? -3
             V p{boot.v[3], boot.v[7], r.h + .025};
             double lift = size * leg.clearance;
             contacts.push_back({p + axis * .056, axis, .73 * std::exp(-lift * 10.)});
+            if (rain && !bot && !g.room.inside() && !g.garden.inside() && dist < 11.)
+            {
+                uint64_t kind = index < 0 ? unsigned(-index) : commuter ? 7 : 8;
+                showers.puddles.step((kind << 32) | r.seed, limb, p, axis, r.stride, walk.move, walk.running);
+            }
         }
         if (subject && g.together.pose != Together::Smile &&
             (side == "R") == (g.together.pose == Together::Peace ? self : visitor))
@@ -644,12 +649,12 @@ for (int index = radio        ? -3
         double swivel = (leftWave ? -1. : 1.) * lift * (.76 + .16 * std::sin(g.welcome.age * 17.));
         if (radio && !bot && side == "R" && speaking)
             lift = .46 * std::pow(std::sin(turnTime * .997), 2) * (.86 + .14 * std::cos(turnTime * 8.));
-        double rest = train && seated ? .16 : seated ? .26 : holding ? .14 : walk.shoulder(limb);
+        double rest = train && seated ? .16 : seated ? .26 : holding ? SeoulCast::Rainwear::Shoulder : walk.shoulder(limb);
         Mat arm = joint("Arm" + side, torso, waist, rest + (1.28 - rest) * lift, swivel);
         Mat hand = joint("Hand" + side, arm, models.at("LocalArm" + side).pivot,
                          train && seated ? 1.24
                          : seated        ? 1.23
-                         : holding       ? 1.77
+                         : holding       ? SeoulCast::Rainwear::Elbow
                                          : walk.elbow(limb) + lift * 1.64,
                          train && seated ? (limb ? -.336 : .336) : 0.);
         if (detailed)
@@ -660,8 +665,16 @@ for (int index = radio        ? -3
         grip[limb] = holding ? 1. : seated ? .08 : grip[limb] * (1. - lift);
         if (holding)
         {
-            Mat handle = hand * Mat::rotate(-1.91, {.004, 0, -.312});
-            draw("LocalCanopy", handle * Mat::rotate(.14));
+            const auto mount = SeoulCast::Rainwear::grip();
+            auto vec = [](SeoulCast::Point p) { return V{p.x, p.y, p.z}; };
+            Mat cover = hand * Mat::axes(vec(mount.axisX), vec(mount.axisY), vec(mount.axisZ),
+                                         vec(mount.offset));
+            if (!shadow)
+            {
+                scene.set("canopyTint", Portraits::linear(SeoulCast::Rainwear::dye(r.seed)));
+                showers.shelter(cover, g.camera.eye);
+            }
+            draw("LocalCanopy", cover);
         }
     }
     if (detailed)

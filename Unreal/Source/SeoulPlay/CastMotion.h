@@ -135,7 +135,29 @@ inline Transform compose(const Transform& a, const Transform& b)
     return {a.dir(b.axisX), a.dir(b.axisY), a.dir(b.axisZ), a.apply(b.offset)};
 }
 
-inline Palette pose(const Motion& motion)
+// Fist-relative attachment shared with the standalone hand rig. The
+// ferrule leans back and inwards, leaving the sight line below the hem.
+namespace Rainwear
+{
+constexpr double Shoulder = .14;
+constexpr double Elbow = 1.77;
+constexpr unsigned dye(unsigned seed)
+{
+    constexpr unsigned palette[] = {0x293746, 0xb65d38, 0x344d48, 0xd3c1a2, 0x4b5669, 0x763341,
+                                    0x19212c, 0x687455, 0x3b6076, 0x8f785d, 0x333238, 0x295451};
+    return palette[((seed ^ (seed >> 11)) * 2654435761u >> 16) % std::size(palette)];
+}
+inline Transform grip()
+{
+    float s = float(std::sin(.106)), c = float(std::cos(.106));
+    Transform roll{{1, 0, 0}, {0, c, s}, {0, -s, c}, {}};
+    auto base = compose(turn({}, .151 - Shoulder - Elbow), roll);
+    base.offset = {.004f, 0.f, -.312f};
+    return base;
+}
+} // namespace Rainwear
+
+inline Palette pose(const Motion& motion, bool umbrella = false)
 {
     Palette out;
     out[0].offset.z = float(motion.height);
@@ -147,8 +169,9 @@ inline Palette pose(const Motion& motion)
         out[j] = compose(out[0], turn(pivots[j], l.hip));
         out[j + 1] = compose(out[j], turn(pivots[j + 1], l.knee));
         out[j + 2] = compose(out[j + 1], turn(pivots[j + 2], l.boot));
-        out[j + 3] = compose(out[1], turn(pivots[j + 3], motion.shoulder(i)));
-        out[j + 4] = compose(out[j + 3], turn(pivots[j + 4], motion.elbow(i)));
+        bool hold = umbrella && i == 1;
+        out[j + 3] = compose(out[1], turn(pivots[j + 3], hold ? Rainwear::Shoulder : motion.shoulder(i)));
+        out[j + 4] = compose(out[j + 3], turn(pivots[j + 4], hold ? Rainwear::Elbow : motion.elbow(i)));
     }
     return out;
 }

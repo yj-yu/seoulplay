@@ -25,7 +25,8 @@ struct Appearance
     {
         bool nearPlayer = token > Hero && token < SidewalkKey && distance < 5.5;
         auto face = Expression::sample(clock, seed, false, nearPlayer && distance < 3.7);
-        face.hair = HairMotion::sample(clock, seed, stride, amount, speed, token == Hero ? 2.85 : 5.14);
+        face.hair = HairMotion::sample(clock, seed, stride, amount, speed, token == Hero ? 2.85 : 5.14,
+                                       look.canopy != 0);
         if (nearPlayer)
             face.attend(.26 * glance, -.008 - motion().headPitch);
         return face;
@@ -57,7 +58,8 @@ struct Street
     Metro::Sidewalk foot;
     std::vector<Appearance> visible;
     double clock{};
-    void tick(const Metro::Surface& world, const AfterRain::Run& run, double dt, bool showHero)
+    void tick(const Metro::Surface& world, const AfterRain::Run& run, double dt, bool showHero,
+              bool raining = false)
     {
         static_assert(std::size(Locations::spots) == Metro::SiteCount - Metro::DistrictStart);
         clock += dt;
@@ -128,6 +130,10 @@ struct Street
         });
         if (visible.size() > MaxPeople)
             visible.resize(MaxPeople);
+        if (raining)
+            for (auto& person : visible)
+                if (person.token != Hero && person.look.person != Robot)
+                    person.look.canopy = Rainwear::dye(person.seed);
     }
 };
 } // namespace SeoulCast::Scene

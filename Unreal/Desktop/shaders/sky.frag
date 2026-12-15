@@ -1,6 +1,10 @@
 in vec2 U;out vec4 frag;
 uniform vec3 front,across,up;
-uniform sampler2D frame,depth,background;
+uniform sampler2D frame,depth,background,streaks;
+uniform int precipitating;
+uniform float rainClock;
+uniform mat4 heels[12];
+uniform int footfalls;
 uniform int filterStage;
 uniform sampler2DShadow shadow;
 // Integrate single scattering only where the eye ray passes through
@@ -41,6 +45,30 @@ vec3 resolve(vec2 uv,vec3 center){
     vec3 b=a*.5+.25*(texture(frame,uv-axis*.5).rgb+texture(frame,uv+axis*.5).rgb);
     return mix(center,luma(b)<low||luma(b)>high?a:b,.74);
 }
+// One point impact per cell, with a dispersive inner ring. Keep the
+// disturbance inside its cell. Independent seeds in the next life break
+// up repeating wave trains. Optical footprint is in metres per pixel.
+vec3 impact(vec2 grid,float spacing,float footprint){
+    vec2 cell=floor(grid);
+    float rate=.68+1.17*hash(cell+.71);
+    float cycle=rainClock*rate+hash(cell+7.3);
+    float age=fract(cycle)/rate;
+    if(age>.53)return vec3(0.);
+    vec2 key=cell+vec2(37.,19.)*mod(floor(cycle),251.);
+    vec2 v=(fract(grid)-.5-.39*(vec2(hash(key),hash(key+3.1))-.5))*spacing;
+    float dist=length(v);
+    float radius=.21*age;
+    float fade=smoothstep(0.,.065,age)*(1.-smoothstep(.12,.53,age))
+              *(1.-smoothstep(.185,.30,dist/spacing));
+    float edge=dist-radius;
+    float width=.0047+footprint*.36;
+    float u=edge/width;
+    float w=(edge+.019)/width;
+    float outer=exp(-u*u);
+    float inner=exp(-w*w)*smoothstep(.09,.22,age)*.54;
+    float strength=fade*(.0047/width);
+    return vec3(v/max(.001,dist)*((outer*u+inner*w)*.107),outer+.52*inner)*strength;
+}
 // Reflections use the depth and HDR colour already rendered for this eye.
 // Walk in screen space with perspective-correct depth, then refine a crossing.
 // Off-screen and occluded rays keep the analytic sky reflection.
@@ -51,7 +79,33 @@ vec3 reflectedScene(vec3 base,vec3 ray,float z,float surface){
     vec2 p=origin.xy+eye.xy;
     vec2 wave=vec2(noise(p*1.9),noise(p*vec2(1.2,2.7)+time*.26))-.5;
     float slope=water?.078:mix(.029,.004,smoothstep(.05,.45,surface));
-    vec3 r=reflect(ray,normalize(vec3(wave*slope,1.)));
+    vec2 tilt=wave*slope;
+    if(precipitating!=0&&z<17.){
+        float footprint=z*(2.*length(up)/float(textureSize(frame,0).y))/max(.15,-ray.z);
+        if(footprint<.036){
+            vec3 drop=impact(p/.36,.36,footprint)+impact(p/.281+5.41,.281,footprint);
+            drop*=smoothstep(.09,.38,abs(surface))*(1.-smoothstep(.011,.036,footprint))
+                  *(1.-smoothstep(11.,17.,z));
+            for(int k=0;k<footfalls;k++){
+                vec3 rel=origin-heels[k][0].xyz;
+                if(dot(rel,rel)>.28||abs(rel.z)>.123)continue;
+                vec2 axis=heels[k][1].xy;
+                vec2 q=rel.xy-axis*(.048+.54*clamp(dot(axis,rel.xy)-.06,-.104,.125));
+                float r=length(q);
+                float age=heels[k][0].w;
+                float strength=heels[k][1].w*(1.-smoothstep(.12,.54,age))
+                              *smoothstep(.05,.34,abs(surface))*(1.-smoothstep(.018,.036,footprint));
+                float a=(r-.06-.57*age)/(.014+footprint*.41);
+                float frontWave=exp(-a*a);
+                float backWave=exp(-pow(abs(a+2.95),2.))*.57;
+                drop+=vec3(q/max(.002,r)*.145*(a*frontWave+(a+2.95)*backWave),
+                           1.68*(frontWave+backWave))*strength;
+            }
+            tilt+=drop.xy;
+            base+=drop.z*vec3(.045,.056,.061);
+        }
+    }
+    vec3 r=reflect(ray,normalize(vec3(tilt,1.)));
     vec3 end=origin+r*(water?550.:155.);
     float farZ=dot(end,front);
     if(farZ<z+.1)return base;
@@ -253,10 +307,10 @@ void main(){
  float softened=focus>0.?confusion(linear(z)):0.;
  if(focus>0.)a=lensBlur(a,softened);
  if(weather==1 && indoors==0)a+=sunMist(d,linear(z));
- if(weather==2 && (indoors==0 || linear(z)>10.)){
-    vec2 line=vec2(U.x+.127*U.y,U.y+time*1.53)*vec2(480.,10.);
-    float lengthFade=smoothstep(2.3,6.,linear(z));
-    a+=.068*lengthFade*step(.963,hash(floor(line)))*smoothstep(.47,.5,fract(line.x));
+ if(precipitating!=0){
+    float signal=textureLod(streaks,U,0.).r;
+    vec3 drops=mix(vec3(.44,.52,.58),vec3(.69,.81,.93),smoothstep(.0,.53,d.z));
+    a=mix(a,drops,min(.66,signal*1.31));
  }
  vec2 texel=(supersampled==0?1.:2.)/vec2(textureSize(frame,0));
  vec3 glow=vec3(0.);

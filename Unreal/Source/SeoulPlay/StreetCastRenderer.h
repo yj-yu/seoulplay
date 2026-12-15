@@ -110,6 +110,7 @@ struct FSeoulCastRenderer
         UProceduralMeshComponent* Head = nullptr;
         double FaceTime = 0., BodyTime = 0.;
         bool Near = false, RequestedNear = false;
+        SeoulCast::Look RequestedLook{};
         std::shared_ptr<FMesh> Mesh;
         TFuture<std::shared_ptr<FMesh>> Pending;
         std::array<FBuffer, Count> Buffers;
@@ -127,6 +128,7 @@ struct FSeoulCastRenderer
         {
             Token = Person.token;
             RequestedNear = Close;
+            RequestedLook = Person.look;
             Pending = Async(EAsyncExecution::ThreadPool, [Lib, Look = Person.look, Close]() {
                 auto Result = std::make_shared<FMesh>();
                 Result->build(*Lib, Look, Close);
@@ -169,7 +171,9 @@ struct FSeoulCastRenderer
                 return;
 
             const auto Motion = Person.motion();
-            const auto Bones = SeoulCast::pose(Motion);
+            // A change in weather can arrive while a mesh is still cooking.
+            // Pose the arm according to the geometry actually on screen.
+            const auto Bones = SeoulCast::pose(Motion, Mesh->panels[unsigned(FLayer::Solid)].holding);
             const auto Face = Person.mood();
             // Local X is forward, Y is the person's right, Z is up. Apply
             // metre-to-centimetre conversion once, then use LWC translation.
@@ -212,9 +216,9 @@ struct FSeoulCastRenderer
     std::array<FSlot, SeoulCast::Scene::MaxPeople> People;
 
     bool Tick(AActor* Owner, const FMaterials& Materials, const Metro::Surface& World,
-              const AfterRain::Run& Run, double Delta, bool ShowSelf)
+              const AfterRain::Run& Run, double Delta, bool ShowSelf, bool Raining = false)
     {
-        Street.tick(World, Run, Delta, ShowSelf);
+        Street.tick(World, Run, Delta, ShowSelf, Raining);
         for (auto& Slot : People)
         {
             if (!Slot.Token)
@@ -239,7 +243,8 @@ struct FSeoulCastRenderer
                 continue;
             auto& Slot = *It;
             const bool Close = Person.detailed(Slot.Near);
-            if (!Slot.Pending.IsValid() && (!Slot.Mesh || Slot.Near != Close) && (Player || Jobs > 0))
+            const bool Changed = !Slot.Mesh || Slot.Near != Close || Slot.RequestedLook != Person.look;
+            if (!Slot.Pending.IsValid() && Changed && (Player || Jobs > 0))
             {
                 Slot.Request(Library, Person, Close);
                 --Jobs;

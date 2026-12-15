@@ -46,7 +46,8 @@ static void checkPopulation()
         run.walkerZ = world.elevation(run.walker);
         for (int j = 0; j < 8; ++j)
         {
-            street.tick(world, run, 1. / 30., j % 2 == 0);
+            const bool raining = j % 4 >= 2;
+            street.tick(world, run, 1. / 30., j % 2 == 0, raining);
             bool contact = false, player = false;
             std::set<uint64_t> seen;
             for (const auto& v : street.visible)
@@ -55,6 +56,9 @@ static void checkPopulation()
                 assert(v.look.person >= 9 && v.look.person <= Last);
                 assert(std::isfinite(v.base) && std::isfinite(v.yaw));
                 assert(v.distance <= 55.);
+                assert(v.look.canopy == (raining && v.token != Hero && v.look.person != Robot
+                                             ? Rainwear::dye(v.seed)
+                                             : 0));
                 if (v.token == Hero)
                     player = true;
                 if (v.token >= SidewalkKey)
@@ -85,6 +89,55 @@ static void checkPopulation()
     }
     assert(actors > 100 && couriers > 0);
     std::cout << "All 25 district placements, streamed cast, car entry, first-person suppression passed.\n";
+}
+
+void checkUmbrella(const Library& lib)
+{
+    auto wet = costume(12, 3);
+    wet.canopy = Rainwear::dye(54682);
+    Mesh mesh;
+    mesh.build(lib, wet, true);
+    auto& solid = mesh.panels[unsigned(Layer::Solid)];
+    assert(solid.holding);
+    const auto& prop = lib.gear.items[unsigned(Prop::Canopy)];
+    assert(prop.indices.size() > 10000);
+    for (int frame = 0; frame < 18; ++frame)
+    {
+        double phase = frame * 6.28318530718 / 18.;
+        auto walk = Motion::sample(phase, 1., 1.44, 5.14, 1., phase, wet.outfit);
+        auto arm = pose(walk, true);
+        const auto& hand = arm[11];
+        auto root = arm[1].apply(headPivot);
+        auto mount = Rainwear::grip();
+        auto local = pivots[11];
+        local += mount.offset;
+        float top = 0.f;
+        unsigned painted = 0;
+        solid.animate(Layer::Solid, lib.heads.head, arm, {}, .26f, [&](size_t i, const Sample& s) {
+            auto& node = solid.vertices[i];
+            if (node.cloth || node.joint != 11)
+                return;
+            auto& piece = prop.vertices.at(node.source);
+            if (piece.finish == 32)
+            {
+                // Every gore clears the wearer's crown near the head.
+                auto d = s.p - root;
+                if (d.x * d.x + d.y * d.y < .135f * .135f)
+                    assert(d.z > .17f);
+                ++painted;
+            }
+            if (piece.p.z > 28000)
+                top = std::max(top, s.p.z);
+            auto p = Point{float(piece.p.x), float(piece.p.y), float(piece.p.z)} * (1.f / 32000.f);
+            auto expected = hand.apply(local);
+            expected += hand.dir(mount.dir(p));
+            assert(dot(expected - s.p, expected - s.p) < 1.e-10f);
+        });
+        assert(painted > 500 && top > 2.f && top < 2.34f);
+    }
+    wet.canopy = 0;
+    mesh.build(lib, wet, true);
+    assert(!mesh.panels[unsigned(Layer::Solid)].holding);
 }
 
 int main()
@@ -194,5 +247,6 @@ int main()
     assert(total[0] * 2 < total[1]);
     std::cout << "39 people and two service robots. Vertices before/after street compaction " << total[1] << "/"
               << total[0] << "\n";
+    checkUmbrella(lib);
     checkPopulation();
 }

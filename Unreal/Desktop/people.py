@@ -5,6 +5,7 @@ from math import cos, hypot, sin, tau
 
 from cats import cats
 from keepsakes import build as player_accessories
+from rainwear import build as rainwear
 from relay import build as build_relay
 from service_robot import build as service_robot, recorder
 
@@ -285,12 +286,6 @@ def residents(file):
 
     service_robot(data, part)
 
-    # Local origin is the grip. Shallow domed canopy and a contrasting trim.
-    loft(metal, [(-.13, .011, .011, 0), (.86, .008, .008, 0)], sides=6)
-    loft((242, 240, 223, 0), [(.601, .658, .658, 0), (.622, .648, .648, 0)], sides=16)
-    loft((255, 255, 255, 12), [(.622, .648, .648, 0), (.735, .525, .525, 0),
-                                (.806, .309, .309, 0), (.84, .055, .055, 0), (.847, 0, 0, 0)], sides=16)
-    part("Canopy", (0, 0, 0))
-
+    rainwear(data, part)
     recorder(data, part)
     build_relay(data, part, drum, capsule)
