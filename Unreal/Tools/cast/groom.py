@@ -26,11 +26,26 @@ def hair(points, cut):
         # Keep the hair above the temples outside the forehead.
         radius = np.hypot(points[:, 0], points[:, 1])
         extend = smooth(x, 0.048, 0.094) * (1.0 - smooth(z, 0.066, 0.116))
-        points[:, :2] *= (1 + extend * np.maximum(0.0, 0.089 / radius.clip(0.001) - 1))[:, None]
+        points[:, :2] *= (1 + extend * np.maximum(0.0, 0.089 / radius.clip(0.001) - 1))[
+            :, None
+        ]
+    if cut in (2, 4):
+        # Retain a fitted cap below the part. Trim the free edge above
+        # the temple so the tapered fringe determines the silhouette.
+        lift = smooth(x, 0.026, 0.079) * (1.0 - smooth(z, 0.039, 0.109))
+        points[:, 2] += 0.016 * lift
+        radius = np.linalg.norm(points[:, :2], axis=1).clip(0.001)
+        limit = 0.104 if cut == 4 else 0.097
+        pull = np.maximum(0.0, radius - limit) * lift
+        points[:, :2] *= (1.0 - pull / radius)[:, None]
     if cut == 5:
         # Lift the rigid edge behind the fine fringe. Relax the vertical
         # curtains into the jaw and part the ends just above the collar.
-        edge = smooth(x, 0.048, 0.093) * smooth(z, 0.033, 0.051) * (1.0 - smooth(z, 0.053, 0.105))
+        edge = (
+            smooth(x, 0.048, 0.093)
+            * smooth(z, 0.033, 0.051)
+            * (1.0 - smooth(z, 0.053, 0.105))
+        )
         points[:, 2] += edge * (0.022 + 0.009 * np.sin(43 * y + 2.1))
         taper = 1.0 - smooth(z, -0.092, 0.064)
         points[:, 1] += taper * (0.003 * np.sin(41 * z + 21 * x) + 0.031 * y)

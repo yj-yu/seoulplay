@@ -30,7 +30,11 @@ def visibility(points, normal, triangles, ids, count, distance=0.065):
         direction = (samples @ basis).reshape(-1, 3)
         offset = points[take] + n * 0.00055
         origin = np.repeat(offset.astype("f"), count, axis=0)
-        depth = scene.run(origin, direction, query="DISTANCE").reshape(-1, count).clip(0, distance)
+        depth = (
+            scene.run(origin, direction, query="DISTANCE")
+            .reshape(-1, count)
+            .clip(0, distance)
+        )
         output[take] = np.sqrt(depth / distance).mean(1)
     del mesh
     return output
@@ -46,7 +50,9 @@ def contact(head, hair, atlas, count=64):
     centers = tex["st"][cards].mean(1) * (atlas.shape[0] / 65535.0)
     i, j = np.clip(centers.astype(int), 0, atlas.shape[0] - 1).T
     blockers = cards[atlas[j, i] >= 113]
-    blocked = np.vstack([geometry, blockers + len(vertices)])
+    # Each section has local 16-bit indices. Dense roots can take their
+    # combined size past 65535. Add the section offset in Embree's width.
+    blocked = np.vstack([geometry, blockers.astype(np.int32) + len(vertices)])
     points = np.vstack([vertices, locks])
     n = face_normals(vertices, faces, fields)
     # Strands are two sided. Cast out from the scalp, not the back of a card.

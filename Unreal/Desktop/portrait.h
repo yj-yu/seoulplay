@@ -100,16 +100,19 @@ struct Portraits
                 struct Guide
                 {
                     SeoulCast::Point across, along, bind;
+                    float pigment;
                 };
                 std::vector<Guide> guides(data.size());
                 for (size_t i = 0; i < data.size(); ++i)
                     guides[i] = {flow[i].across.unit(), flow[i].along.unit(),
-                                 SeoulCast::HairMotion::bind(data[i].p, actor.look.cut)};
+                                 SeoulCast::HairMotion::bind(data[i].p, actor.look.cut),
+                                 surface.corners[i].ao / 255.f};
                 BindBuffer(GL_ARRAY_BUFFER, batch.buffers[1]);
                 BufferData(GL_ARRAY_BUFFER, guides.size() * sizeof(Guide), guides.data(), GL_STATIC_DRAW);
                 batch.attrib(4, 3, offsetof(Guide, across), sizeof(Guide));
                 batch.attrib(5, 3, offsetof(Guide, along), sizeof(Guide));
                 batch.attrib(6, 3, offsetof(Guide, bind), sizeof(Guide));
+                batch.attrib(7, 1, offsetof(Guide, pigment), sizeof(Guide));
             }
             else
             {

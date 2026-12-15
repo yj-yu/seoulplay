@@ -477,6 +477,13 @@ int main()
                 if (j == unsigned(Layer::Hair))
                 {
                     assert(panel.cut == lib.heads.cast[key].look.cut);
+                    const auto& cut = lib.heads.styles[panel.cut];
+                    for (const auto& vertex : panel.vertices)
+                    {
+                        float root = 1.f - cut.corners[vertex.source].ao / 255.f;
+                        float rough = .425f + .095f * root + .058f * (1.f - vertex.base.ambient);
+                        assert(vertex.color.value == uint8_t(rough * 255.f + .5f));
+                    }
                     assert(HairMotion::loose(panel.cut) ? moved > 15 : moved == 0);
                 }
             }

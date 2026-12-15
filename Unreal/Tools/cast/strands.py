@@ -6,6 +6,7 @@ the single flyaways and use every other point of the cubic for long shots.
 """
 
 import numpy as np
+import partings
 import root_hairs
 from PIL import Image
 from scipy.ndimage import gaussian_filter1d
@@ -56,7 +57,9 @@ class Comb:
         self.locks = []
         self.coarse = []
         self.swatches = []
-        self.scale = 1000.0 * points.max(0)[2] / [169, 164, 158, 154, 174, 158, 162, 162][cut]
+        self.scale = (
+            1000.0 * points.max(0)[2] / [169, 164, 158, 154, 174, 158, 162, 162][cut]
+        )
         self.scale = np.array([1.0, 1.0, self.scale])
 
     def add(self, path, width, fine=False, lift=1.0, normal=None, twist=0.0):
@@ -95,7 +98,9 @@ class Comb:
         i = np.arange(len(verts)).reshape(n, STEPS + 1, 2)
         k, v, u = np.indices(i.shape)
         offset = np.asarray(self.swatches)[k] * TILE
-        uv = np.stack([u, v / STEPS], axis=-1).reshape(-1, 2) * (TILE - 1) + ORIGIN + 0.5
+        uv = (
+            np.stack([u, v / STEPS], axis=-1).reshape(-1, 2) * (TILE - 1) + ORIGIN + 0.5
+        )
         uv[:, 0] += offset.ravel()
         root = np.asarray(self.swatches)[k] >= COUNT
         tile = np.asarray(self.swatches)[k][root] - COUNT
@@ -128,8 +133,8 @@ class Comb:
             56: (23.0, 6.0, 16.5, -13.0, -0.121),
             63: (-22.0, 2.0, 10.0, 12.0, 0.115),
             72: (3.0, 8.5, 17.0, -2.0, -0.036),
-            75: (-15.0, 12.0, 13., 9., .043),
-            86: (19.0, 2.5, 18., -8., -.09),
+            75: (-15.0, 12.0, 13.0, 9.0, 0.043),
+            86: (19.0, 2.5, 18.0, -8.0, -0.09),
         }[seed]
         for layer, count in enumerate((21, 38, 108)):
             for j in range(count):
@@ -193,31 +198,20 @@ class Comb:
 
     def sweep(self):
         r = self.rng.uniform
-        # The short crop and two asymmetric bobs each sweep over a different
-        # temple. Fit tips to the silhouette of each underlying groom.
+        # Short crop tips sit just in front of the raised fringe.
         for layer, count in enumerate((24, 39)):
             for j in range(count):
                 a = (j + r(-0.5, 0.5)) / (count - 1)
-                if self.cut == 1:
-                    y = -78 + 157 * a
-                    z = 65 + 5 * np.cos(a * 12) - 8 * abs(2 * a - 1)
-                    x = 103 - y**2 / 129.0
-                    curl = 13 + 3 * np.cos(a * 9.1) + r(-2, 2)
-                    path = [
-                        (57, y * 0.53 - 12, 124),
-                        (119 - y * y / 165, y * 0.67 - 14, 121),
-                        (124 - y * y / 156, y - curl, z + 14),
-                        (x, y, z + r(-8, 5)),
-                    ]
-                else:
-                    bob = self.cut == 4
-                    y = 34 - 132 * a
-                    z = (92 if bob else 101) - a * (72 if bob else 69)
-                    x = (121 if bob else 110) - 0.0046 * (y + 18) ** 2
-                    root = (59, 46 + r(-7, 11), 110 + r(0, 13))
-                    p = (113, 29 + r(-4, 13), 121 + 14 * a)
-                    q = (x + 18 + 28 * a, y + 23, z - 3 + r(0, 14))
-                    path = [root, p, q, (x - 3.0, y, z + r(-4, 4))]
+                y = -78 + 157 * a
+                z = 65 + 5 * np.cos(a * 12) - 8 * abs(2 * a - 1)
+                x = 103 - y**2 / 129.0
+                curl = 13 + 3 * np.cos(a * 9.1) + r(-2, 2)
+                path = [
+                    (57, y * 0.53 - 12, 124),
+                    (119 - y * y / 165, y * 0.67 - 14, 121),
+                    (124 - y * y / 156, y - curl, z + 14),
+                    (x, y, z + r(-8, 5)),
+                ]
                 self.add(
                     path,
                     r(1.5, 4.6) if layer else r(10, 19),
@@ -308,12 +302,13 @@ def groom_cards(hair, cut, seed, head, alpha):
     comb = Comb(cut, seed, points)
     if cut == 5:
         comb.bangs(seed)
-    elif cut in (1, 2, 4):
+    elif cut == 1:
         comb.sweep()
     if cut in (5, 6, 7):
         comb.sides()
     comb.halo(points)
     root_hairs.hairline(comb, head, hair, alpha)
+    partings.finish(comb, head, hair, alpha, seed)
     return comb.mesh()
 
 

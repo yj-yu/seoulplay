@@ -259,7 +259,8 @@ int main()
         auto axes = TextureAxes::gather(hair.size(), cut.detail,
                                          [&](uint16_t j) -> const Vertex& { return hair[j]; });
         auto motion = HairMotion::sample(1.42, i, .85, 1., 6.6, 2.85);
-        size_t roots = 0;
+        size_t roots = 0, ribbons = 0, scalp = 0, solid = 0;
+        assert(cut.detail.size() > 3 * cut.street.size());
         for (size_t j = 0; j < hair.size(); ++j)
         {
             auto v = hair[j];
@@ -269,12 +270,20 @@ int main()
                 assert(v.p.z > -.032f && v.p.z < .198f);
                 ++roots;
             }
+            // Hair colour can taper independently of the AO obtained
+            // from the combined head and groom. Each style needs a root
+            // transition and a denser outer contour, even on a close crop.
+            assert(std::abs(v.ambient - actor.hairAO[j] / 255.f) < 1.e-6f);
+            scalp += cut.corners[j].ao < 245;
+            solid += cut.corners[j].ao >= 216;
+            ribbons += v.v > .963f && v.u < .52f;
             auto d = motion.apply(v.p, actor.look.cut) - v.p;
             assert(squared(d) < .036f * .036f);
             if (v.p.z >= .109f || !HairMotion::loose(actor.look.cut))
                 assert(squared(d) == 0.f);
         }
         assert(actor.look.cut == 5 ? roots == 0 : roots > 1000);
+        assert(scalp > 100 && solid > hair.size() / 3 && ribbons > 10000);
         ++heads;
     }
     assert(styles.size() == StyleCount && heads == Faces);

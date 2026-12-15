@@ -23,7 +23,7 @@ layout(location=14)in vec3 browN;
 layout(location=15)in vec3 pressN;
 out vec3 P,N,L,relative,hairAcross,hairAlong;
 out vec2 U,irisRest;
-out float ambient;
+out float ambient,rootDye;
 flat out int kind;
 void main(){
     kind=int(material.x+.5);
@@ -36,8 +36,9 @@ void main(){
     }
     vec3 move=blink*action.x+jaw*opening+smile*action.z+roundLips*detail.x+brows*detail.y+press*pressLips;
     vec3 slope=lidN*action.x+jawN*opening+smileN*action.z+lipsN*detail.x+browN*detail.y+pressN*pressLips;
-    // Hair uses slots 4-6 for the smoothed UV frame and guide weights.
+    // Hair uses slots 4-7 for the strand frame, guide weights and root pigment.
     bool hair=kind==6;
+    rootDye=hair?roundLips.x:1.;
     hairAcross=hair?mat3(model)*blink:vec3(0.);
     hairAlong=hair?mat3(model)*jaw:vec3(0.);
     L=pos+(hair?ends*smile.x+part*smile.y+flutter*smile.z:move/6400.);

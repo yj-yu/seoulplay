@@ -123,7 +123,7 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 )
                 wire(albedo, prop.MP_OPACITY_MASK, "A")
                 base = surface(
-                    "return CastTint.rgb * (.24 + 2.54 * SurfaceMap.r);"
+                    "return CastTint.rgb * (.184 + 2.4 * pow(max(SurfaceMap.r, .0001), .92));"
                     if label == "Hair"
                     else "return CastTint.rgb * (.82 + .44 * SurfaceMap.r);",
                     albedo,
@@ -159,7 +159,7 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                     paint,
                 )
                 wire(strand, prop.MP_TANGENT)
-                wire(value(0.42, 880), prop.MP_ANISOTROPY)
+                wire(value(0.59, 880), prop.MP_ANISOTROPY)
         elif label == "Cloth":
             base = surface(
                 """
@@ -201,7 +201,7 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 "Skin": 0.36,
                 "Eyes": 0.61,
                 "Cloth": 0.28,
-                "Hair": 0.39,
+                "Hair": 0.42,
                 "Fringe": 0.18,
             }.get(label, 0.48)
             wire(value(spec, 760), prop.MP_SPECULAR)

@@ -68,6 +68,9 @@ using Blend = std::array<Delta, ActionCount>;
 struct Corner
 {
     uint16_t u, v, weld;
+    // On hair, ao stores shared pigment coverage at the root. A solid
+    // 255 in legacy packs keeps the original dye. Light visibility is
+    // independent of pigment and comes from Actor::faceAO or hairAO.
     uint8_t kind, ao;
 };
 struct Shape

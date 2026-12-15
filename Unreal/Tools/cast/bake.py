@@ -6,6 +6,7 @@ import struct
 import dentition
 import eyelids
 import numpy as np
+import partings
 from groom import brow_patch, fit_brows, guard_patch, hair
 from materials import (
     ALTERNATE,
@@ -149,6 +150,7 @@ def assemble(group, members, convert, pieces, poses, shapes, alpha=None):
         n += count
 
     if group:
+        coverage = []
         # Add the same card topology to every face using this cut. Keep
         # the fine wisps out of the street index buffers.
         for i, arrays in coords.items():
@@ -156,6 +158,7 @@ def assemble(group, members, convert, pieces, poses, shapes, alpha=None):
                 (arrays[0], surfaces[0], attrs[0]), group - 1, i, shapes[i][0], alpha
             )
             arrays.append(locks)
+            coverage.append(partings.pigment_mask(shapes[i][0], np.vstack(arrays)))
         fields = np.zeros(len(locks), dtype=attrs[0].dtype)
         fields["st"] = np.rint(uv * (65535.0 / 4096.0))
         fields["kind"] = HAIR
@@ -173,6 +176,8 @@ def assemble(group, members, convert, pieces, poses, shapes, alpha=None):
     )
     yield struct.pack("<5I", group, n, near.size, street.size, len(members))
     attributes = np.concatenate(attrs)
+    if group:
+        attributes["ao"] = np.rint(255 * np.mean(coverage, axis=0))
     yield attributes.tobytes()
     if motions:
         yield np.concatenate(motions).tobytes()

@@ -313,8 +313,10 @@ struct Mesh
             }
             else if (kind == Hair)
             {
-                color = hair;
-                rough = .51f;
+                const float root = 1.f - surface.corners[i].ao / 255.f;
+                color = hair * (1.f - .46f * root);
+                color += skin * (.36f * root * root);
+                rough = .425f + .095f * root + .058f * (1.f - v.ambient);
             }
             else if (kind == Tear)
             {

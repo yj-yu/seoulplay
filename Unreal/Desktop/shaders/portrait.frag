@@ -1,6 +1,6 @@
 in vec3 P,N,L,relative,hairAcross,hairAlong;
 in vec2 U,irisRest;
-in float ambient;
+in float ambient,rootDye;
 flat in int kind;
 uniform sampler2D atlas,pores;
 uniform samplerCube environment;
@@ -48,10 +48,13 @@ void main(){
     vec4 swatch=texture(atlas,U);
     float coverage=1.;
     if(kind==HAIR){
+        // The opaque pass supplies the depth of the clumps. Let the
+        // second pass resolve more of the thin, dark hairline as coverage.
+        float threshold=.36+.40*smoothstep(.04,.85,1.-rootDye);
         if(fringePass==2){
-            if(swatch.a>=.36||swatch.a<.042)discard;
-            coverage=smoothstep(.03,.46,swatch.a)*.84;
-        }else if(swatch.a<.36)discard;
+            if(swatch.a>=threshold||swatch.a<.032)discard;
+            coverage=smoothstep(.018,threshold+.18,swatch.a)*.83;
+        }else if(swatch.a<threshold)discard;
     }else if((kind==BROW||kind==LASH)&&swatch.a<(fringePass!=0?.018:.23))discard;
     vec3 v=normalize(-relative);
     vec3 n=normalize(N);
@@ -322,19 +325,38 @@ void main(){
             float undercoat=mix(.64,1.,smoothstep(.42,.96,ambient));
             base=dye*depth*undercoat*(1.+fine*.34*(grain-.5));
             vec3 bounce=skyLight+direct*max(0.,dot(nh,sun))+warm*fill*max(0.,dot(nh,soft));
+            // Spherical lobes are too uniform for a field of cylinders.
+            // Vary the azimuth across the curved cards. Spread the two
+            // longitudinal reflections as the pixel footprint grows.
             float silk=pow(1.-clamp(dot(v,nh),0.,1.),3.);
             vec3 keyHalf=normalize(v+soft);
             float split=dot(tangent,keyHalf);
-            float offset=.115+dot(nh,keyHalf)*.034;
-            float primary=exp(-33.*split*split);
-            float secondary=exp(-78.*pow(abs(abs(split)-offset),2.));
-            float sheen=(.27+.68*luminance)*(.51+.49*coherence);
-            vec3 broad=warm*(.042*primary+.019*secondary+.009*pow(key,10.));
+            float offset=.128+dot(nh,keyHalf)*.032;
+            float striation=(noise(vec2(U.x*4273.,U.y*77.))-.5)*fine;
+            float width=1.+.67*(1.-fine)+.37*(1.-coherence);
+            float curve=split+striation*.042;
+            float primary=exp(-56.*curve*curve/width);
+            float secondary=exp(-91.*pow(abs(abs(curve)-offset),2.)/width);
+            float sheen=(.24+.90*luminance)*(.58+.42*coherence)*(.96+.54*striation);
+            float lit=max(0.,dot(nh,soft));
+            float street=max(0.,dot(nh,kicker));
+            float keyMask=.18+.82*lit*shadowKey;
+            vec3 broad=warm*(.101*primary+.033*secondary+.007*pow(lit,10.));
             float solar=dot(tangent,normalize(v+sun));
-            vec3 highlight=direct*exp(-84.*solar*solar)*(.038+.043*bright)*daylight;
-            vec3 spec=(broad*(.18+.82*key*shadowKey)+highlight)*sheen;
-            float rim=pow(contour,2.)*(.039+.065*primary)*(.34+luminance);
-            color=ao*(base*(bounce*.82+.18)+spec+back*rim+.038*silk*smoothstep(.015,.16,L.z));
+            vec3 highlight=direct*exp(-93.*solar*solar/width)*(.067+.081*bright)*max(0.,dot(nh,sun));
+            vec3 vault=normalize(vec3(.0,.0,1.)+.13*view-.37*side);
+            float dome=dot(tangent,normalize(v+vault))+.032*striation;
+            float window=exp(-38.*dome*dome/width);
+            float band=dot(tangent,normalize(v+kicker));
+            float scatter=exp(-26.*band*band/width);
+            // Sky and storefronts stay visible in the dark shoulder of
+            // each lock, even when the key is hidden by a neighbouring one.
+            vec3 sky=ambientSky*(.028+.261*window)*(.11+.89*max(.0,dot(nh,vault)));
+            vec3 spec=(broad*keyMask+highlight+sky)*sheen*inversesqrt(width);
+            float rim=pow(street,2.)*(.041+.182*scatter)*(.38+luminance);
+            vec3 glint=(spec+back*rim)*(1.-.52*silver);
+            vec3 diffuse=base*(bounce*.82+.18)*(.918+.62*striation);
+            color=ao*(diffuse+glint+.026*silk*smoothstep(.015,.16,L.z));
             if(root){
                 // A few short, differently pigmented fibres bridge the
                 // exposed scalp and the denser brushed-back hair.
@@ -346,6 +368,11 @@ void main(){
                 float transmission=.058*(1.-alpha)+.051*contour;
                 color+=transmission*back*(.48+.35*fine)*luminance;
             }
+            // Fine hairs rising from the skin transmit more bounce than
+            // an overlapping curtain. This is measured in the rest groom.
+            float contact=(1.-rootDye);
+            vec3 scalpLight=tone*(.34+.18*shadowKey)*(.24+.62*irradiance);
+            color=mix(color,scalpLight,.69*contact);
         }else{
             base=kind==LASH?vec3(.047,.026,.019):mix(dye,vec3(.042,.027,.019),.89);
             if(kind==LASH)base+=detail.z*vec3(.058,.034,.022);
