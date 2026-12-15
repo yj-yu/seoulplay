@@ -11,6 +11,8 @@
 class USoundWaveProcedural;
 class UAudioComponent;
 struct FSeoulStream;
+struct FSeoulCastRenderer;
+class UMaterialInterface;
 UCLASS()
 class USeoulProfile : public USaveGame
 {
@@ -82,6 +84,8 @@ class ARainPawn : public APawn
     void Travel(int32 Target, bool Skyline = false);
 
   private:
+    TSharedPtr<FSeoulCastRenderer> StreetCast;
+    UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> CastMaterials;
     void LoadProfile();
     void Persist();
     void SuspendGame();

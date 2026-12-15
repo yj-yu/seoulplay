@@ -1,0 +1,252 @@
+#pragma once
+#include "CastStreet.h"
+#include "Async/Async.h"
+#include "GameFramework/Actor.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "ProceduralMeshComponent.h"
+
+// Reads the same validated art as the native PC renderer. Only the game
+// thread touches UObjects. Workers compact the chosen LOD and prepare its
+// immutable colour, UV, index and tangent streams.
+struct FSeoulCastRenderer
+{
+    using FLibrary = SeoulCast::Library;
+    using FMesh = SeoulCast::Scene::Mesh;
+    using FAppearance = SeoulCast::Scene::Appearance;
+    using FLayer = SeoulCast::Scene::Layer;
+    using FMaterials = TArray<TObjectPtr<UMaterialInterface>>;
+    static constexpr unsigned Count = SeoulCast::Scene::Count;
+    static constexpr unsigned BodyStart = unsigned(FLayer::Cloth);
+    std::shared_ptr<FLibrary> Library = std::make_shared<FLibrary>();
+    SeoulCast::Scene::Street Street;
+
+    bool Load(FMaterials& Materials)
+    {
+        auto Read = [](const TCHAR* Name, auto& Art) {
+            TArray<uint8> Bytes;
+            const FString File = FPaths::ProjectContentDir() / TEXT("Seoul/Cast") / Name;
+            return FFileHelper::LoadFileToArray(Bytes, *File) &&
+                   Art.load(std::span<const uint8>(Bytes.GetData(), size_t(Bytes.Num())));
+        };
+        if (!Read(TEXT("Heads.bin"), Library->heads) || !Read(TEXT("Wardrobe.bin"), Library->clothes) ||
+            !Read(TEXT("Equipment.bin"), Library->gear))
+            return false;
+        constexpr const TCHAR* Labels[] = {TEXT("Skin"),   TEXT("Eyes"),  TEXT("Fringe"), TEXT("Hair"),
+                                           TEXT("Frames"), TEXT("Cloth"), TEXT("Solid"),  TEXT("Gear")};
+        static_assert(std::size(Labels) == Count);
+        Materials.Reset();
+        for (const TCHAR* Name : Labels)
+        {
+            const FString Path = FString::Printf(TEXT("/Game/Baked/M_Cast_%s.M_Cast_%s"), Name, Name);
+            auto* Surface = LoadObject<UMaterialInterface>(nullptr, *Path);
+            if (!Surface)
+                return false;
+            Materials.Add(Surface);
+        }
+        return true;
+    }
+
+    struct FBuffer
+    {
+        TArray<FVector> Points, Normals;
+        TArray<FVector2D> UV;
+        TArray<FColor> Colors;
+        TArray<FProcMeshTangent> Tangents;
+
+        static FVector Vector(SeoulCast::Point P) { return FVector(P.x, P.y, P.z); }
+
+        void Write(const SeoulCast::Scene::Panel& Section, FLayer Layer, const FLibrary& Lib,
+                   const SeoulCast::Palette& Bones, const SeoulCast::Expression& Face, float Grip,
+                   UProceduralMeshComponent* Target, int32 Slot, UMaterialInterface* Mat, bool First)
+        {
+            const int32 N = int32(Section.vertices.size());
+            if (!N)
+                return;
+            if (First)
+            {
+                Points.SetNumUninitialized(N);
+                Normals.SetNumUninitialized(N);
+                UV.SetNumUninitialized(N);
+                Colors.SetNumUninitialized(N);
+                Tangents.SetNum(N);
+                for (int32 I = 0; I < N; ++I)
+                {
+                    const auto& Node = Section.vertices[size_t(I)];
+                    const auto& Paint = Node.color;
+                    Colors[I] = FColor(Paint.red, Paint.green, Paint.blue, Paint.value);
+                    UV[I] = FVector2D(Node.base.u, Node.base.v);
+                }
+            }
+            Section.animate(Layer, Lib.heads.head, Bones, Face, Grip,
+                            [&](size_t Index, const SeoulCast::Scene::Sample& V) {
+                                const int32 I = int32(Index);
+                                Points[I] = Vector(V.p) * 100.;
+                                Normals[I] = Vector(V.normal);
+                                Tangents[I] = FProcMeshTangent(Vector(V.tangent), Section.vertices[Index].flip);
+                                if (Layer == FLayer::Eyes)
+                                    UV[I] = FVector2D(V.u, V.v);
+                            });
+            if (First)
+            {
+                TArray<int32> Indices;
+                Indices.Append(Section.faces.data(), int32(Section.faces.size()));
+                Target->CreateMeshSection(Slot, Points, Indices, Normals, UV, Colors, Tangents, false);
+                Target->SetMaterial(Slot, Mat);
+            }
+            else
+                Target->UpdateMeshSection(Slot, Points, Normals, UV, Colors, Tangents);
+        }
+    };
+
+    // Slots belong to the pawn for its lifetime. Changing neighbourhoods
+    // recycles the same two components per visible person.
+    struct FSlot
+    {
+        uint64 Token = 0;
+        UProceduralMeshComponent* Body = nullptr;
+        UProceduralMeshComponent* Head = nullptr;
+        double FaceTime = 0., BodyTime = 0.;
+        bool Near = false, RequestedNear = false;
+        std::shared_ptr<FMesh> Mesh;
+        TFuture<std::shared_ptr<FMesh>> Pending;
+        std::array<FBuffer, Count> Buffers;
+
+        void Hide()
+        {
+            if (Body)
+                Body->SetVisibility(false, true);
+            Token = 0;
+            Mesh.reset();
+            Pending = TFuture<std::shared_ptr<FMesh>>();
+            Near = false;
+        }
+        void Request(const std::shared_ptr<FLibrary>& Lib, const FAppearance& Person, bool Close)
+        {
+            Token = Person.token;
+            RequestedNear = Close;
+            Pending = Async(EAsyncExecution::ThreadPool, [Lib, Look = Person.look, Close]() {
+                auto Result = std::make_shared<FMesh>();
+                Result->build(*Lib, Look, Close);
+                return Result;
+            });
+        }
+        UProceduralMeshComponent* Component(AActor* Owner, USceneComponent* Parent)
+        {
+            auto* Part = NewObject<UProceduralMeshComponent>(Owner);
+            Part->SetMobility(EComponentMobility::Movable);
+            Part->SetupAttachment(Parent);
+            Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Part->SetGenerateOverlapEvents(false);
+            Part->SetCanEverAffectNavigation(false);
+            Part->bUseAsyncCooking = true;
+            Owner->AddInstanceComponent(Part);
+            Part->RegisterComponent();
+            return Part;
+        }
+        void Update(const FLibrary& Lib, AActor* Owner, const FMaterials& Materials, const FAppearance& Person,
+                    bool First, double Now)
+        {
+            if (First)
+            {
+                Mesh = Pending.Get();
+                Pending = TFuture<std::shared_ptr<FMesh>>();
+                Near = RequestedNear;
+                if (!Body)
+                {
+                    Body = Component(Owner, Owner->GetRootComponent());
+                    Head = Component(Owner, Body);
+                }
+                else
+                {
+                    Body->ClearAllMeshSections();
+                    Head->ClearAllMeshSections();
+                }
+            }
+            if (!Mesh)
+                return;
+
+            const auto Motion = Person.motion();
+            const auto Bones = SeoulCast::pose(Motion);
+            const auto Face = Person.mood();
+            // Local X is forward, Y is the person's right, Z is up. Apply
+            // metre-to-centimetre conversion once, then use LWC translation.
+            const FVector World(Person.point.y * 100., Person.point.x * 100., Person.base * 100.);
+            Body->SetWorldTransform(FTransform(FRotator(0., FMath::RadiansToDegrees(Person.yaw), 0.), World,
+                                               FVector(Person.scale)));
+            const FQuat Torso =
+                FRotator(FMath::RadiansToDegrees(Motion.lean), FMath::RadiansToDegrees(Motion.twist), 0.)
+                    .Quaternion();
+            const FQuat Neck = FRotator(FMath::RadiansToDegrees(Motion.headPitch),
+                                        FMath::RadiansToDegrees(Person.glance - .6 * Motion.twist), 0.)
+                                   .Quaternion();
+            const auto Pivot = Bones[1].apply(SeoulCast::headPivot);
+            Head->SetRelativeTransform(FTransform(Torso * Neck, FBuffer::Vector(Pivot) * 100.));
+
+            const bool UpdateBody = First || Now - BodyTime >= Person.bodyRate();
+            const bool UpdateFace = First || (Near && Now - FaceTime >= 1. / 36.);
+            if (UpdateBody)
+                BodyTime = Now;
+            if (UpdateFace)
+                FaceTime = Now;
+            for (unsigned I = 0; I < Count; ++I)
+            {
+                const bool IsBody = I >= BodyStart;
+                if (!First && !(IsBody ? UpdateBody : UpdateFace && I <= unsigned(FLayer::Fringe)))
+                    continue;
+                const int32 Index = int32(IsBody ? I - BodyStart : I);
+                Buffers[I].Write(Mesh->panels[I], FLayer(I), Lib, Bones, Face,
+                                 float(.17 + .61 * Motion.running), IsBody ? Body : Head, Index,
+                                 Materials[int32(I)].Get(), First);
+            }
+            if (First)
+                Body->SetVisibility(true, true);
+        }
+    };
+
+    std::array<FSlot, SeoulCast::Scene::MaxPeople> People;
+
+    bool Tick(AActor* Owner, const FMaterials& Materials, const Metro::Surface& World,
+              const AfterRain::Run& Run, double Delta, bool ShowSelf)
+    {
+        Street.tick(World, Run, Delta, ShowSelf);
+        for (auto& Slot : People)
+        {
+            if (!Slot.Token)
+                continue;
+            if (std::none_of(Street.visible.begin(), Street.visible.end(),
+                             [&](const auto& P) { return P.token == Slot.Token; }))
+                Slot.Hide();
+        }
+        bool HasHero = false;
+        int32 Jobs = 2, Commits = 1;
+        for (const auto& Person : Street.visible)
+        {
+            const bool Player = Person.token == SeoulCast::Scene::Hero;
+            auto Find = [&](uint64 Token) {
+                return std::find_if(People.begin(), People.end(),
+                                    [&](const auto& Slot) { return Slot.Token == Token; });
+            };
+            auto It = Find(Person.token);
+            if (It == People.end())
+                It = Find(0);
+            if (It == People.end())
+                continue;
+            auto& Slot = *It;
+            const bool Close = Person.detailed(Slot.Near);
+            if (!Slot.Pending.IsValid() && (!Slot.Mesh || Slot.Near != Close) && (Player || Jobs > 0))
+            {
+                Slot.Request(Library, Person, Close);
+                --Jobs;
+            }
+            const bool Ready = Slot.Pending.IsValid() && Slot.Pending.IsReady() && (Player || Commits > 0);
+            if (Ready)
+                --Commits;
+            Slot.Update(*Library, Owner, Materials, Person, Ready, Street.clock);
+            if (Player && Slot.Mesh)
+                HasHero = true;
+        }
+        return HasHero;
+    }
+};

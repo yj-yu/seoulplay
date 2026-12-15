@@ -1,6 +1,7 @@
 #include "AfterRain.h"
 #include "HAL/FileManager.h"
 #include "MetroStream.h"
+#include "StreetCastRenderer.h"
 #include "Kismet/GameplayStatics.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -449,6 +450,16 @@ void ARainPawn::BeginPlay()
     SetLights();
     if (Stream)
     {
+        if (!PLATFORM_IOS)
+        {
+            StreetCast = MakeShared<FSeoulCastRenderer>();
+            if (!StreetCast->Load(CastMaterials))
+            {
+                UE_LOG(LogTemp, Warning, TEXT("Cast art missing. Run Build.ps1 to rebuild the character materials."));
+                StreetCast.Reset();
+                CastMaterials.Reset();
+            }
+        }
         FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this, &ARainPawn::SuspendGame);
         StartAudio();
     }
@@ -775,8 +786,12 @@ void ARainPawn::Animate()
     for (int32 i = 0; i < Buses.Num(); i++)
         Buses[i]->SetWorldLocationAndRotation(ToWorld(Sim.buses[i].p),
                                               FRotator(0, FMath::RadiansToDegrees(Sim.buses[i].yaw), 0));
-    Courier->SetVisibility(!Sim.driving && View != 2, true);
-    if (Sim.driving)
+    const bool ShowSelf = !Sim.driving && View != 2;
+    const bool Dressed = StreetCast && Stream &&
+                         StreetCast->Tick(this, CastMaterials, Stream->World, Sim,
+                                          GetWorld()->GetDeltaSeconds(), ShowSelf);
+    Courier->SetVisibility(ShowSelf && !Dressed, true);
+    if (Sim.driving || Dressed)
         return;
     const double Amount = FMath::Min(1., Sim.walkSpeed * .22);
     Courier->SetWorldLocationAndRotation(

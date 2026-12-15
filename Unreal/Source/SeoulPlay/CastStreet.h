@@ -1,0 +1,123 @@
+#pragma once
+#include "CastLocations.h"
+#include "CastSections.h"
+#include "Sidewalk.h"
+
+namespace SeoulCast::Scene
+{
+using AfterRain::Pos;
+constexpr unsigned MaxPeople = 18;
+constexpr uint64_t Hero = 1;
+constexpr uint64_t SidewalkKey = uint64_t(1) << 32;
+struct Appearance
+{
+    uint64_t token{};
+    Look look{};
+    Pos point;
+    double base{}, scale{}, yaw{}, glance{}, distance{}, clock{}, stride{}, amount{}, speed{};
+    unsigned seed{};
+
+    Motion motion() const
+    {
+        return Motion::sample(stride, amount, speed, token == Hero ? 2.85 : 5.14, scale, clock, look.outfit);
+    }
+    Expression mood() const
+    {
+        return Expression::sample(clock, seed, false, token > Hero && token < SidewalkKey && distance < 3.7);
+    }
+    // Close cameras get the subdivided surface, ambient movement uses the
+    // compact street mesh. Different entry and exit thresholds prevent churn.
+    bool detailed(bool wasNear) const { return token == Hero || distance < (wasNear ? 8. : 6.); }
+    double bodyRate() const
+    {
+        return token == Hero || distance < 5. ? 0.
+               : distance < 12.               ? 1. / 30.
+               : distance < 25.               ? 1. / 18.
+                                              : 1. / 10.;
+    }
+};
+
+inline Look costume(unsigned person, unsigned color)
+{
+    constexpr unsigned palette[] = {0x374351, 0xa75038, 0x1c2337, 0xbd9e76, 0x558a71, 0x35566e,
+                                    0xc09445, 0xc6c5be, 0x675045, 0x684c63, 0x9b4f50, 0x243239};
+    const bool player = person >= Player && person < Client;
+    return {person, outfitFor(person), palette[color % std::size(palette)],
+            player ? Kit::Pack : serviceFor(person), player || person == 18 || person == Client + 7};
+}
+struct Street
+{
+    Metro::Sidewalk foot;
+    std::vector<Appearance> visible;
+    double clock{};
+    void tick(const Metro::Surface& world, const AfterRain::Run& run, double dt, bool showHero)
+    {
+        static_assert(std::size(Locations::spots) == Metro::SiteCount - Metro::DistrictStart);
+        clock += dt;
+        // Streaming may still be filling the eight adjacent tiles at spawn.
+        // Retry sparse streets, keeping the identities already discovered.
+        if (foot.sampled && foot.people.size() < 5 && std::floor(clock) != std::floor(clock - dt))
+            foot.sampled = false;
+        foot.tick(world, run, dt);
+        visible.clear();
+        if (showHero && !run.driving)
+        {
+            visible.push_back({Hero, costume(Player, 5), run.walker, run.walkerZ, 1., run.heading, 0., 0.,
+                               clock, run.stride, std::min(1., run.walkSpeed / 2.42), run.walkSpeed, 0x1050eu});
+        }
+        auto add = [&](unsigned person, unsigned seed, Pos position, double yaw) {
+            Pos delta = run.player() - position;
+            double dist = delta.length();
+            if (dist < .38 || dist > 55. || !world.find(Metro::tileOf(position)))
+                return;
+            double z = world.elevation(position);
+            if ((position - run.car).length() < 2.4 && std::abs(z - run.carZ) < 2.)
+                return;
+            const double dir = std::remainder(std::atan2(delta.x, delta.y) - yaw, 6.28318530718);
+            double glance = std::clamp(dir, -.74, .74) * std::clamp((8. - dist) * .23, 0., 1.);
+            visible.push_back({person, costume(person, person == Shelter ? 4 : person), position, z,
+                               Locations::scale(seed), yaw, glance, dist, clock + person, 0., 0., 0., seed});
+        };
+        for (int i = Metro::DistrictStart; i < Metro::SiteCount; ++i)
+        {
+            const auto& spot = Locations::spots[i - Metro::DistrictStart];
+            Pos dir = spot.arrival - spot.resident;
+            add(i, Locations::seed(i), spot.resident, std::atan2(dir.x, dir.y));
+        }
+        add(Shelter, 0x32583u, {4411.3, -7567.2}, 3.14159265);
+        add(Shelter + 1, 0x11904u, {4425., -7551.}, -2.5);
+        size_t fixed = visible.size();
+        for (const auto& r : foot.people)
+        {
+            double d = (r.point - run.player()).length();
+            if (d < .65 || d > 51. || !world.find(Metro::tileOf(r.point)))
+                continue;
+            if ((run.car - r.point).length() < 2.4 && std::abs(run.carZ - r.h) < 2.)
+                continue;
+            bool blocked = false;
+            for (size_t i = 0; i < fixed; ++i)
+                if ((r.point - visible[i].point).length() < .81)
+                    blocked = true;
+            if (blocked)
+                continue;
+            unsigned key = Client + (r.seed >> 1) % 8;
+            if (key == Robot)
+                key = Player + (r.seed >> 5) % 5;
+            auto look = costume(key, r.seed >> 7);
+            if (key < Client)
+                look.kit = Kit::None;
+            visible.push_back({SidewalkKey + r.seed, look, r.point, r.h, Locations::scale(r.seed), r.yaw,
+                               r.glance, d, r.clock, r.stride, r.gait, 1.06 + .06 * (r.seed % 11), r.seed});
+        }
+        std::sort(visible.begin(), visible.end(), [](const Appearance& a, const Appearance& b) {
+            if ((a.token < SidewalkKey) != (b.token < SidewalkKey))
+                return a.token < SidewalkKey;
+            if (a.distance != b.distance)
+                return a.distance < b.distance;
+            return a.token < b.token;
+        });
+        if (visible.size() > MaxPeople)
+            visible.resize(MaxPeople);
+    }
+};
+} // namespace SeoulCast::Scene

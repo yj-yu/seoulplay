@@ -1,6 +1,6 @@
 # SeoulPlay character art
 
-The inputs for a game build are the two binaries in `Content/Seoul/Cast/` and the three texture atlases in `Art/Cast/`. Building the game does not download anything. The desktop build unpacks the 4096² colour and normal maps into Desktop/data. Head positions are relative to the neck joint, in metres with X forward, Y right and Z up. See [CastGeometry.h](../../Source/SeoulPlay/CastGeometry.h) for decoding, validation, smooth seams and the CPU reference for animated positions and normals.
+The inputs for a game build are the three binaries in `Content/Seoul/Cast/` and four texture atlases in `Art/Cast/`. Building the game does not download anything. The desktop build unpacks the 4096² colour and normal maps into Desktop/data. Head positions are relative to the neck joint, in metres with X forward, Y right and Z up. See [CastGeometry.h](../../Source/SeoulPlay/CastGeometry.h) for decoding, validation, smooth seams and the CPU reference for animated positions and normals.
 
 The cast has 25 district contacts, seven street contacts, two shelter residents and five player variants. Duri and Maru retain their mechanical rigs. The player can still override the hair and skin colours independently. The visual keys are independent of the save format.
 
@@ -27,6 +27,12 @@ Four outfits in two fits use metre-scale bind poses and 12 joints. Up to four by
 
 [Wardrobe.h](../../Source/SeoulPlay/Wardrobe.h) decodes the SPW2 stream, with eight base records followed by six banks of accessories in matching order. [CastMotion.h](../../Source/SeoulPlay/CastMotion.h) places the feet, solves knee bend and counter-rotates the shoulders. The motion uses the existing game stride, with one footfall per half cycle.
 
+## UE 5.6 street scene
+
+After changing the face atlas run `python3 Tools/cast/complexion.py` to rebuild SkinNormal.png. After changing the accessories in Desktop/people.py or Desktop/headgear.py run `python3 Tools/cast/equipment.py` to refresh the compact Equipment.bin. The desktop renderer uses these pieces from its existing model library. The Unreal import commandlet builds eight character materials from the four maps in this folder.
+
+[CastSections.h](../../Source/SeoulPlay/CastSections.h) translates each look into material sections. It compacts referenced vertices, builds tangent frames and evaluates poses in metres. [CastStreet.h](../../Source/SeoulPlay/CastStreet.h) chooses appearances from the streamed sidewalks and shared district coordinates. [StreetCastRenderer.h](../../Source/SeoulPlay/StreetCastRenderer.h) handles the UE components, per-person LOD, asynchronous mesh preparation and conversion to centimetres.
+
 ## Verify
 
 ```sh
@@ -34,6 +40,8 @@ g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/cast_test.cpp -o /tmp/cast_test
 /tmp/cast_test
 g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/wardrobe_test.cpp -o /tmp/wardrobe_test
 /tmp/wardrobe_test
+g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/street_cast_test.cpp -o /tmp/street_cast_test
+/tmp/street_cast_test
 ```
 
 For a contact sheet on Linux, use the SDL headers and OpenGL library from the [desktop build](../../Desktop/README.md).

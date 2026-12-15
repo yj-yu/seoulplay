@@ -1,0 +1,458 @@
+#pragma once
+#include "CastMotion.h"
+
+// Mesh preparation for Unreal's procedural mesh component. Kept portable so
+// seam winding, compact LODs, tangents and animated attributes can be tested
+// against the exact packaged art without a render device.
+namespace SeoulCast
+{
+enum class Prop : unsigned
+{
+    Specs,
+    Phones,
+    Helmet,
+    Backpack,
+    HikingPack,
+    None
+};
+constexpr Prop headgear(unsigned key)
+{
+    switch (key)
+    {
+    case 9:
+    case 11:
+    case 13:
+    case 16:
+    case 23:
+    case 30:
+    case 32:
+    case Client:
+    case Client + 2:
+    case Shelter + 1:
+        return Prop::Specs;
+    case 19:
+    case 28:
+    case Client + 3:
+    case Client + 5:
+        return Prop::Phones;
+    case 26:
+    case 33:
+        return Prop::Helmet;
+    default:
+        return Prop::None;
+    }
+}
+
+struct Equipment
+{
+    struct Piece
+    {
+        Packed p, n;
+        uint8_t red, green, blue, finish;
+    };
+    static_assert(sizeof(Piece) == 16);
+    struct Object
+    {
+        std::vector<Piece> vertices;
+        std::vector<uint16_t> indices;
+    };
+    std::array<Object, unsigned(Prop::None)> items;
+    bool load(std::span<const uint8_t> bytes)
+    {
+        Art::Cursor read{bytes};
+        uint32_t magic{}, count{};
+        if (!read.take(magic) || magic != 0x31505053u || !read.take(count) || count != items.size())
+            return false;
+        Equipment next;
+        for (auto& item : next.items)
+        {
+            uint32_t n{}, q{};
+            if (!read.take(n) || !read.take(q) || !n || n > 65535 || !q || q > n * 9 || q % 3 ||
+                !read.read(item.vertices, n) || !read.read(item.indices, q))
+                return false;
+            for (auto j : item.indices)
+                if (j >= n)
+                    return false;
+        }
+        if (!read.data.empty())
+            return false;
+        *this = std::move(next);
+        return true;
+    }
+};
+
+struct Library
+{
+    Art heads;
+    Wardrobe clothes;
+    Equipment gear;
+};
+
+struct Look
+{
+    unsigned person{}, outfit{}, color{};
+    Kit kit{};
+    bool alloy{};
+    bool operator==(const Look&) const = default;
+};
+
+namespace Scene
+{
+inline float dot(Point a, Point b)
+{
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+inline float linear(uint8_t c)
+{
+    float s = c / 255.f;
+    return s <= .04045f ? s / 12.92f : std::pow((s + .055f) / 1.055f, 2.4f);
+}
+inline Point rgb(unsigned c)
+{
+    return {linear(uint8_t(c >> 16)), linear(uint8_t(c >> 8)), linear(uint8_t(c))};
+}
+struct Color
+{
+    uint8_t red{}, green{}, blue{}, value{};
+    static Color from(Point p, float a)
+    {
+        auto u = [](float v) { return uint8_t(std::clamp(v, 0.f, 1.f) * 255.f + .5f); };
+        return {u(p.x), u(p.y), u(p.z), u(a)};
+    }
+};
+
+// Surface order matches Tools/cast_materials.py. Face and body live on
+// separate components. Hair and hard accessories move with the head joint.
+enum class Layer : unsigned
+{
+    Skin,
+    Eyes,
+    Fringe,
+    Hair,
+    Frames,
+    Cloth,
+    Solid,
+    Gear,
+    Count
+};
+constexpr unsigned Count = unsigned(Layer::Count);
+struct Node
+{
+    Vertex base;
+    Point tangent;
+    Color color;
+    uint16_t source{};
+    bool flip{};
+    // For body sections use a stable pointer into the shared read-only library.
+    const ClothVertex* cloth{};
+};
+struct Sample
+{
+    Point p, normal, tangent;
+    float u, v;
+};
+inline Point orthogonal(Point n, Point x)
+{
+    x = x - n * dot(x, n);
+    if (dot(x, x) < 1.e-12f)
+        x = std::abs(n.z) > .92f ? Point{0, 1, 0}.cross(n) : Point{0, 0, 1}.cross(n);
+    return x.unit();
+}
+struct Panel
+{
+    std::vector<Node> vertices;
+    std::vector<int32_t> faces;
+    void tangents()
+    {
+        std::vector<Point> second(vertices.size());
+        for (size_t i = 0; i < faces.size(); i += 3)
+        {
+            const auto& a = vertices[faces[i]].base;
+            const auto& b = vertices[faces[i + 1]].base;
+            const auto& c = vertices[faces[i + 2]].base;
+            float s = b.u - a.u, t = b.v - a.v, q = c.u - a.u, r = c.v - a.v;
+            float det = s * r - t * q;
+            if (std::abs(det) < 1.e-12f)
+                continue;
+            Point one = b.p - a.p, two = c.p - a.p;
+            float sign = det < 0 ? -1.f : 1.f;
+            Point x = (one * r - two * t) * sign, y = (two * s - one * q) * sign;
+            for (size_t j = i; j < i + 3; ++j)
+            {
+                vertices[faces[j]].tangent += x;
+                second[faces[j]] += y;
+            }
+        }
+        for (size_t i = 0; i < vertices.size(); ++i)
+        {
+            auto& v = vertices[i];
+            v.tangent = orthogonal(v.base.normal, v.tangent);
+            v.flip = dot(v.base.normal.cross(v.tangent), second[i]) < 0.f;
+        }
+    }
+
+    // One uninterrupted write into the caller's arrays. No per-frame mesh
+    // allocation or index rebuild when only the pose changes.
+    template <class Emit>
+    void animate(Layer layer, const Surface& head, const Palette& bones, const Expression& expression,
+                 float curl, Emit emit) const
+    {
+        for (size_t i = 0; i < vertices.size(); ++i)
+        {
+            const auto& node = vertices[i];
+            const auto& v = node.base;
+            Sample out{v.p, v.normal, node.tangent, v.u, v.v};
+            if (node.cloth)
+            {
+                const auto& c = *node.cloth;
+                Point position = v.p;
+                if (c.type == 2)
+                {
+                    const float t = std::clamp((v.u * 4.14f - 1.f) / 3.f, 0.f, 1.f);
+                    position.y -= (v.p.y < 0 ? -1.f : 1.f) * curl * t * (.037f - .032f * v.v);
+                    position.z += curl * t * t * (.051f - .060f * v.v);
+                    position.x -= curl * t * v.v * .019f;
+                }
+                const auto& first = bones[c.joints[0]];
+                if (c.weights[0] == 255)
+                {
+                    out.p = first.apply(position);
+                    out.normal = first.dir(v.normal);
+                    out.tangent = first.dir(node.tangent);
+                }
+                else
+                {
+                    Point p, n, x;
+                    for (int j = 0; j < 4 && c.weights[j]; ++j)
+                    {
+                        const auto& bone = bones[c.joints[j]];
+                        float k = c.weights[j] / 255.f;
+                        p += bone.apply(position) * k;
+                        n += bone.dir(v.normal) * k;
+                        x += bone.dir(node.tangent) * k;
+                    }
+                    out.p = p;
+                    out.normal = n.unit();
+                    out.tangent = orthogonal(out.normal, x);
+                }
+            }
+            else if (layer <= Layer::Fringe)
+            {
+                auto pos = expression.apply(v, head.poses[node.source]);
+                out = {pos.p, pos.normal, orthogonal(pos.normal, node.tangent), pos.u, pos.v};
+            }
+            else if (layer == Layer::Solid)
+            {
+                out.p = bones[1].apply(v.p);
+                out.normal = bones[1].dir(v.normal);
+                out.tangent = bones[1].dir(node.tangent);
+            }
+            emit(i, out);
+        }
+    }
+};
+
+struct Mesh
+{
+    std::array<Panel, Count> panels;
+
+    // All corners of a source triangle use one material. Strip unreferenced
+    // vertices in the street LOD before handing the section to the engine.
+    template <class Pick, class Create>
+    void append(size_t n, const std::vector<uint16_t>& faces, Pick pick, Create create)
+    {
+        std::vector<int32_t> lookup(n, -1);
+        for (size_t i = 0; i < faces.size(); i += 3)
+        {
+            Layer layer = pick(faces[i]);
+            if (layer == Layer::Count)
+                continue;
+            auto& panel = panels[unsigned(layer)];
+            for (int j : {0, 2, 1})
+            {
+                uint16_t src = faces[i + j];
+                auto& mapped = lookup[src];
+                if (mapped < 0)
+                {
+                    mapped = int32_t(panel.vertices.size());
+                    panel.vertices.push_back(create(src));
+                }
+                panel.faces.push_back(mapped);
+            }
+        }
+    }
+
+    void head(const Surface& surface, const Actor& actor, bool close)
+    {
+        const auto& shape = actor.look;
+        auto vertices = surface.vertices(actor);
+        auto pick = [&](uint16_t i) {
+            switch (surface.corners[i].kind)
+            {
+            case Skin:
+            case Neck:
+                return Layer::Skin;
+            case Eye:
+            case Teeth:
+                return Layer::Eyes;
+            case Lash:
+            case Brow:
+                return Layer::Fringe;
+            case Hair:
+                return Layer::Hair;
+            default:
+                return Layer::Frames;
+            }
+        };
+        const auto skin = rgb(shape.complexion), hair = rgb(shape.pigment);
+        auto node = [&](uint16_t i) {
+            const auto& v = vertices[i];
+            const auto kind = surface.corners[i].kind;
+            Point color{.82f, .79f, .755f};
+            float rough = .25f;
+            if (kind == Skin || kind == Neck)
+            {
+                bool male = shape.skin >= 3, old = shape.skin % 3 == 2;
+                auto chart = old ? (male ? Point{.56f, .248f, .12f} : Point{.67f, .36f, .22f})
+                                 : (male ? Point{.64f, .38f, .26f} : Point{.74f, .45f, .32f});
+                Point p = v.p;
+                auto patch = [&](float y, float z, float w, float h) {
+                    float dx = (std::abs(p.y) - y) / w, dy = (p.z - z) / h;
+                    return std::exp(-dx * dx - dy * dy) * std::clamp((p.x - .034f) * 20.f, 0.f, 1.f);
+                };
+                float lip = patch(0, -.032f, .024f, .009f);
+                float cheek = patch(.046f, .003f, .025f, .019f);
+                float nose = patch(0, .013f, .014f, .026f);
+                float socket = patch(.033f, .038f, .022f, .011f);
+                float tint = 1.f - .14f * cheek - (male ? .15f : .29f) * lip;
+                // Half-range linear colour keeps room for skins above the
+                // source chart. The material restores that range before SSS.
+                color = Point{skin.x / chart.x * .44f, skin.y / chart.y * .46f * tint,
+                              skin.z / chart.z * .48f * tint} *
+                        (1.f - socket * .22f);
+                rough = .54f - .118f * nose - .135f * lip;
+            }
+            else if (kind == Hair)
+            {
+                color = hair;
+                rough = .51f;
+            }
+            else if (kind == Brow || kind == Lash)
+            {
+                color = hair * .26f;
+                color += Point{.03f, .019f, .012f};
+                rough = .68f;
+            }
+            else if (kind == Mouth)
+            {
+                color = {.064f, .012f, .014f};
+                rough = .51f;
+            }
+            else if (kind == Teeth)
+                rough = .34f;
+            else if (kind == Eye)
+                color = {.865f, .787f, .742f};
+            return Node{v, {}, Color::from(color * v.ambient, rough), i};
+        };
+        append(vertices.size(), close ? surface.detail : surface.street, pick, node);
+    }
+
+    void body(const Outfit& outfit, const Look& look, const Shape& actor, bool close)
+    {
+        const Point skin = rgb(actor.complexion);
+        const Point cloth = rgb(look.color);
+        const unsigned pattern = look.outfit / 2;
+        auto pick = [&](uint16_t i) {
+            const auto& c = outfit.vertices[i];
+            if (c.type == 8 && !look.alloy)
+                return Layer::Count;
+            if (!c.type && look.alloy && c.joints[0] == 6 && c.p[2] < 16704)
+                return Layer::Count;
+            if (c.type < 2)
+                return Layer::Cloth;
+            if (c.type < 4)
+                return Layer::Solid;
+            return Layer::Gear;
+        };
+        auto node = [&](uint16_t i) {
+            const auto& c = outfit.vertices[i];
+            Vertex v{c.position(),  c.normal(),    c.u / 65535.f,
+                     c.v / 65535.f, float(c.type), c.occlusion / 255.f};
+            Point tint{1.f, 1.f, 1.f};
+            float alpha = 0.;
+            if (!c.type && c.dye >= 128)
+            {
+                constexpr float chart[] = {.064f, .047f, .065f, .019f};
+                tint = cloth * (1.f / (32.f * chart[pattern]));
+                alpha = 1.f;
+            }
+            if (c.type == 2)
+            {
+                if (look.alloy && v.p.y < 0.)
+                {
+                    float t = v.u * 4.14f;
+                    float seam = std::abs(t - std::round(t));
+                    tint = t > .84f && seam < .136f ? Point{.026f, .043f, .052f} : Point{.56f, .57f, .53f};
+                    alpha = .33f;
+                }
+                else
+                {
+                    tint = skin * .82f;
+                    alpha = .55f;
+                }
+            }
+            if (c.type == 3)
+            {
+                tint = {.021f, .029f, .037f};
+                alpha = .75f;
+            }
+            if (c.type >= 4)
+                alpha = c.type == 6 ? .19f : c.type == 4 ? .69f : c.type == 7 ? .5f : .36f;
+            return Node{v, {}, Color::from(tint * v.ambient, alpha), i, false, &c};
+        };
+        append(outfit.vertices.size(), close ? outfit.detail : outfit.street, pick, node);
+    }
+
+    void prop(const Equipment& props, Prop item)
+    {
+        if (item == Prop::None)
+            return;
+        auto& part = props.items[unsigned(item)];
+        const bool bag = item >= Prop::Backpack;
+        auto pick = [&](uint16_t) { return bag ? Layer::Solid : Layer::Frames; };
+        auto node = [&](uint16_t i) {
+            const auto& a = part.vertices[i];
+            auto pt = [](Packed p) { return Point{float(p.x), float(p.y), float(p.z)}; };
+            Point p = pt(a.p) * (1.f / 32000.f), n = pt(a.n).unit();
+            if (bag)
+                p += pivots[1];
+            if (dot(n, n) < .2f)
+                n = {0, 0, 1};
+            Point albedo{linear(a.red), linear(a.green), linear(a.blue)};
+            return Node{{p, n, 0, 0, 0, 1.f},
+                        {},
+                        Color::from(albedo, a.finish == 6 || a.finish == 21 ? .29f : .60f),
+                        i};
+        };
+        append(part.vertices.size(), part.indices, pick, node);
+    }
+
+    // Keep lib alive for the lifetime of this mesh.
+    void build(const Library& lib, Look look, bool close)
+    {
+        *this = Mesh{};
+        const auto& actor = lib.heads.cast[look.person];
+        head(lib.heads.head, actor, close);
+        head(lib.heads.styles[actor.look.cut], actor, close);
+        prop(lib.gear, headgear(look.person));
+        body(lib.clothes.sets[look.outfit], look, actor.look, close);
+        if (look.kit != Kit::None)
+            body(lib.clothes.sets[section(look.outfit, look.kit)], look, actor.look, close);
+        if (look.kit == Kit::Pack)
+            prop(lib.gear, look.person == 29 ? Prop::HikingPack : Prop::Backpack);
+        for (auto& panel : panels)
+            panel.tangents();
+    }
+};
+} // namespace Scene
+} // namespace SeoulCast
