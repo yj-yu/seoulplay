@@ -2,6 +2,7 @@
 // Usage: contact_sheet output.ppm tile_size columns azimuth_degrees expression id ...
 #include "../../Desktop/portrait.h"
 #include "../../Desktop/outfits.h"
+#include "CastEmotion.h"
 
 int main(int argc, char** argv)
 {
@@ -25,7 +26,7 @@ int main(int argc, char** argv)
     {
         Portraits cast;
         int channel = std::atoi(argv[5]);
-        bool body = channel >= 5 && channel != 17 && channel != 18;
+        bool body = channel >= 5 && channel < 17;
         bool moving = channel == 13 || channel == 14;
         auto clothes = body ? std::make_unique<Outfits>() : nullptr;
         glClearColor(.25f, .27f, .28f, 1.f);
@@ -62,6 +63,26 @@ int main(int argc, char** argv)
                 expr.weight[channel] = 1.f;
             if (channel == 17)
                 expr.weight[SeoulCast::Expression::Press] = 1.f;
+            if (channel >= 19 && channel <= 24)
+            {
+                // 19–23 isolate the additional face actions. 24 prints
+                // repeated IDs as neutral / five targets, one row per face.
+                int choice = channel == 24 ? i % 6 - 1 : channel - 19;
+                if (choice >= 0)
+                    expr.accents[choice] = 1.f;
+            }
+            if (channel == 25 || channel == 26)
+            {
+                using namespace SeoulCast;
+                Acting::Reading key = Acting::Reading(i % 8);
+                Speech::Pose speech;
+                speech.duration = 5;
+                speech.cue.carry = .89;
+                speech.cue.accent = .59;
+                if (channel == 26)
+                    expr.weight[Expression::Blink] = 1.f;
+                Acting::ReadingPair{key, key}.play(expr, id, 1., speech);
+            }
             auto pivot = SeoulCast::headPivot;
             auto head = body ? Mat::rotate(0., {pivot.x, pivot.y, pivot.z}) : Mat::axes();
             auto asMat = [](const SeoulCast::Transform& a) {

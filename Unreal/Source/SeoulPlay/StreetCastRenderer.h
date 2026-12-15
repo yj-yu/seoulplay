@@ -30,8 +30,10 @@ struct FSeoulCastRenderer
             return FFileHelper::LoadFileToArray(Bytes, *File) &&
                    Art.load(std::span<const uint8>(Bytes.GetData(), size_t(Bytes.Num())));
         };
-        if (!Read(TEXT("Heads.bin"), Library->heads) || !Read(TEXT("Wardrobe.bin"), Library->clothes) ||
-            !Read(TEXT("Equipment.bin"), Library->gear))
+        if (!Read(TEXT("Heads.bin"), Library->heads) ||
+            !Read(TEXT("Expressions.bin"), Library->heads.head.muscles) ||
+            !Library->heads.head.muscles.matches(Library->heads.head.corners) ||
+            !Read(TEXT("Wardrobe.bin"), Library->clothes) || !Read(TEXT("Equipment.bin"), Library->gear))
             return false;
         constexpr const TCHAR* Labels[] = {TEXT("Skin"),   TEXT("Eyes"),  TEXT("Fringe"), TEXT("Hair"),
                                            TEXT("Frames"), TEXT("Glass"), TEXT("Signal"), TEXT("Cloth"),

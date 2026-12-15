@@ -1,4 +1,5 @@
 #include "CastActing.h"
+#include "CastEmotion.h"
 #include <cassert>
 #include <iostream>
 using namespace SeoulCast::Speech;
@@ -75,9 +76,59 @@ void checkActing()
     assert(fastest < 4.);
 }
 
+void checkDirection()
+{
+    using namespace SeoulCast;
+    using namespace SeoulCast::Acting;
+    using enum Reading;
+    Text statement = {"나도 알아요. 나도 봤어요.", "누가 책임지죠?"};
+    double boundary = sample({statement[0]}, 0., 46).duration - .18;
+    assert(!sample(statement, boundary - .4, 46).turn);
+    assert(sample(statement, boundary + .35, 46).turn == 1.f);
+    // One display line can also contain a complete reversal.
+    assert(sample({statement[0]}, boundary, 46).turn == 1.f);
+    assert(!sample({"나도, 봤어요."}, 11., 46).turn);
+
+    ReadingPair pair{Warmth, Resolve};
+    float previous = 0.f;
+    for (int i = 0; i < 1250; ++i)
+    {
+        double time = i * .01;
+        auto voice = sample(statement, time, 46);
+        assert(voice.turn >= previous && voice.turn - previous < .028f);
+        previous = voice.turn;
+        auto face = Expression::sample(time, 46, false, true);
+        face.speak(voice);
+        pair.play(face, 46, time, voice);
+        assert(voice.jaw == face.weight[Expression::Open] && voice.press == face.weight[Expression::Press]);
+        if (time == 1.)
+            assert(face.accents[Dimple] > .0f && !face.accents[Frown] && !face.accents[Knit]);
+        if (time > voice.duration)
+            assert(face.accents[Knit] > .32f && !face.accents[Dimple] && face.accents[Frown] > .08f);
+        for (auto value : face.weight)
+            assert(value >= 0.f && value <= 1.f);
+        for (float y : {-.05f, 0.f, .05f})
+            for (auto value : face.muscles(y))
+                assert(value >= 0.f && value < 1.3f);
+    }
+    Expression face;
+    Pose cue;
+    cue.duration = 2.;
+    ReadingPair{Wry, Wry}.play(face, 85, 1., cue);
+    auto lhs = face.muscles(-.05f), rhs = face.muscles(.05f);
+    assert(std::abs(lhs[Dimple] - rhs[Dimple]) > .44f);
+    face.weight[Expression::Blink] = 1.f;
+    assert(!face.muscles(.05f)[Cheek]);
+    idleFace(face, 85, 1., false, .3);
+    auto dry = face.accents[Cheek];
+    idleFace(face, 85, 1., true, .3);
+    assert(face.accents[Cheek] > dry);
+}
+
 int main()
 {
     checkActing();
+    checkDirection();
     // A seek at the same time across three shadow/colour draws must not
     // consume the same line multiple times.
     const Text full = {"지난 금요일 침구는 세 벌만 나갔죠.", "수안 씨와 광수 씨를 만나 볼래요?"};

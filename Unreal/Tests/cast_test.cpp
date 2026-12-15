@@ -1,6 +1,7 @@
 // Binary art, rig and animation regression tests. No GL or Unreal installation required.
 #include "CastMotion.h"
 #include "CastFeatures.h"
+#include "CastEmotion.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -188,6 +189,70 @@ static void neckline(const Surface& head, const std::vector<Vertex>& skin)
     }
 }
 
+static void extraRig(Surface& head)
+{
+    std::ifstream file("Content/Seoul/Cast/Expressions.bin", std::ios::binary);
+    assert(file.good());
+    std::vector<uint8_t> raw(std::istreambuf_iterator<char>(file), {});
+    auto& map = head.muscles;
+    assert(map.load(raw) && map.matches(head.corners));
+    for (size_t end : std::array<size_t, 6>{0, 6, 20, 150, raw.size() / 2, raw.size() - 1})
+        assert(!map.load(std::span(raw).first(end)));
+    for (int offset : {0, 4, 8, 12, 20})
+    {
+        auto broken = raw;
+        std::fill_n(broken.begin() + offset, 4, uint8_t(255));
+        assert(!map.load(broken));
+    }
+    std::copy_n(raw.begin() + 20, 2, raw.begin() + 22);
+    assert(!map.load(raw));
+    assert(map.matches(head.corners));
+    auto changed = head.corners;
+    std::swap(changed[0], changed[1]);
+    assert(!map.matches(changed));
+    std::array<unsigned, AccentCount> count{};
+    unsigned brows = 0, lashes = 0, guards = 0;
+    for (size_t i = 0; i < map.poses.size(); ++i)
+        for (unsigned channel = 0; channel < AccentCount; ++channel)
+        {
+            auto& d = map.poses[i][channel];
+            if (!d.move[0] && !d.move[1] && !d.move[2])
+                continue;
+            auto kind = head.corners[i].kind;
+            assert(kind != Eye && kind != Tongue);
+            ++count[channel];
+            brows += kind == Brow;
+            lashes += kind == Lash;
+            guards += kind == Bristle;
+        }
+    assert(*std::min_element(count.begin(), count.end()) > 500);
+    assert(brows > 100 && lashes > 100 && guards > 100);
+}
+
+static void expressionLids(const Surface& face, const Actor& actor, const std::vector<Vertex>& skin)
+{
+    auto posed = skin;
+    for (auto shade : {Acting::Reading::Grief, Acting::Reading::Resolve, Acting::Reading::Warmth})
+    {
+        Expression e;
+        Speech::Pose phrase;
+        phrase.duration = 2.;
+        phrase.cue.carry = phrase.cue.accent = 1.;
+        e.weight[Expression::Blink] = 1.f;
+        Acting::ReadingPair{shade, shade}.play(e, actor.look.id, 1., phrase);
+        for (size_t i = 0; i < skin.size(); ++i)
+        {
+            posed[i] = e.apply(skin[i], face.poses[i], &actor.blink[i], &face.muscles.poses[i]);
+            assert(std::abs(squared(posed[i].normal) - 1.f) < .001f);
+        }
+        for (float turn : {-.38f, 0.f, .38f})
+        {
+            auto visible = aperture(face, posed, turn, .12f * turn);
+            assert(!visible[0] && !visible[1]);
+        }
+    }
+}
+
 int main()
 {
     std::ifstream file("Content/Seoul/Cast/Heads.bin", std::ios::binary);
@@ -237,6 +302,7 @@ int main()
     raw.push_back(0);
     assert(!art.load(raw));
     assert(art.head.detail.size() > art.head.street.size() * 2);
+    extraRig(art.head);
     assert(art.head.poses.size() == art.head.corners.size());
     for (auto index : art.head.street)
     {
@@ -265,6 +331,7 @@ int main()
         assert(!hair.empty() && !skin.empty());
         neckline(art.head, skin);
         lids(art.head, actor, skin);
+        expressionLids(art.head, actor, skin);
         speechRig(art.head, skin);
         std::array<int, MaterialCount> material{};
         for (const auto* mesh : {&skin, &hair})
@@ -378,7 +445,8 @@ int main()
     }
     assert(peak > .75f && blinks > 4 && blinks < 64);
     std::cout << "Verified " << heads << " heads, " << styles.size()
-              << " cuts, visibility, UVs, six blend channels, speech, three-view eyelid closure, blink timing, "
+              << " cuts, visibility, UVs, six speech and five acting channels, speech, three-view eyelid "
+                 "closure, blink timing, "
                  "posing and rejected "
                  "damaged packs\n";
 }

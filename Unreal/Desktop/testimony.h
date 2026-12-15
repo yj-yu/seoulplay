@@ -116,13 +116,31 @@ struct Testimony
                 return int(i);
         return -1;
     }
-    const char* finish(const Metro::Casebook& book) const
+    enum Ending
+    {
+        Pending,
+        Published,
+        Protected
+    };
+    Ending ending(const Metro::Casebook& book) const
     {
         int chapter = step(site) / 5;
-        auto& subject = at(site);
         if (book.choices <= chapter)
+            return Pending;
+        return book.press & (1 << chapter) ? Published : Protected;
+    }
+    const char* finish(const Metro::Casebook& book) const
+    {
+        auto& subject = at(site);
+        switch (ending(book))
+        {
+        case Published:
+            return subject.published;
+        case Protected:
+            return subject.protectedSource;
+        default:
             return subject.second;
-        return (book.press & (1 << chapter)) ? subject.published : subject.protectedSource;
+        }
     }
     static bool assigned(const Metro::Dispatch& task)
     {

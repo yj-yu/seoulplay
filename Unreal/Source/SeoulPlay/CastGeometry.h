@@ -137,8 +137,37 @@ struct Actor
     // is expanded once for the GPU and the UE vertex deformation path.
     std::vector<Delta> blink;
 };
+// Five additional deformations share the head topology. Their order
+// matches expressions.py and the paired byte streams in face_pose.glsl.
+enum Accent : unsigned
+{
+    Knit,
+    Worry,
+    Cheek,
+    Frown,
+    Dimple,
+    AccentCount
+};
+using Inflection = std::array<Delta, AccentCount>;
+struct MuscleMap
+{
+    uint32_t signature{};
+    std::vector<Inflection> poses;
+    bool load(std::span<const uint8_t> bytes);
+    bool matches(const std::vector<Corner>& corners) const
+    {
+        if (poses.size() != corners.size())
+            return false;
+        uint32_t key = 2166136261u;
+        for (auto octet : std::as_bytes(std::span(corners)))
+            key = (key ^ uint32_t(octet)) * 16777619u;
+        return key == signature;
+    }
+};
+
 struct Surface
 {
+    MuscleMap muscles;
     std::vector<Corner> corners;
     std::vector<Blend> poses;
     std::vector<uint16_t> detail, street;
@@ -394,6 +423,30 @@ struct Art
     }
 };
 
+inline bool MuscleMap::load(std::span<const uint8_t> bytes)
+{
+    Art::Cursor c{bytes};
+    uint32_t magic{}, size{}, channels{}, count{}, key{};
+    if (!c.take(magic) || magic != 0x31585053u || !c.take(size) || !size || size > 65535 || !c.take(channels) ||
+        channels != AccentCount || !c.take(count) || !count || count > size || !c.take(key))
+        return false;
+    std::vector<uint16_t> index;
+    if (!c.read(index, count))
+        return false;
+    std::vector<Inflection> next(size);
+    for (unsigned i = 0; i < count; ++i)
+    {
+        const auto at = index[i];
+        if (at >= size || (i && at <= index[i - 1]) || !c.take(next[at]))
+            return false;
+    }
+    if (!c.data.empty())
+        return false;
+    signature = key;
+    poses.swap(next);
+    return true;
+}
+
 // Secondary motion is evaluated from the same clock and stride as the gait.
 // Use the steady-state response of a damped oscillator to base acceleration.
 // It can be evaluated out of order for the light, photo, replay and colour
@@ -472,6 +525,22 @@ struct Expression
     };
     std::array<float, ActionCount> weight{};
     float gazeX{}, gazeY{}, convergence{.0037f};
+    std::array<float, AccentCount> accents{};
+    float bias{};
+    std::array<float, AccentCount> muscles(float y) const
+    {
+        std::array<float, AccentCount> out = accents;
+        float side = std::clamp(0.5f + y * 24.f, 0.f, 1.f);
+        const float pull = bias * (2.f * side * side * (3.f - 2.f * side) - 1.f);
+        const float open = 1.f - weight[Blink];
+        out[Knit] *= 1.f + .38f * pull;
+        out[Worry] *= 1.f - .53f * pull;
+        out[Cheek] *= open * (1.f + .23f * pull);
+        out[Frown] *= 1.f - .22f * pull;
+        out[Dimple] *= 1.f + .8f * pull;
+        return out;
+    }
+
     float tongueTip{}, tongueBack{};
     HairMotion hair;
     // Head basis in upper-body space. Its transpose cancels the
@@ -589,16 +658,27 @@ struct Expression
         return weight[Open] - (weight[Open] + .116f) * (tongueTip * tip + tongueBack * arch);
     }
 
-    Vertex apply(const Vertex& neutral, const Blend& shape, const Delta* eyelid = nullptr) const
+    Vertex apply(const Vertex& neutral, const Blend& shape, const Delta* eyelid = nullptr,
+                 const Inflection* extra = nullptr) const
     {
         Vertex v = neutral;
+        auto point = [](const int8_t* x) { return Point{float(x[0]), float(x[1]), float(x[2])}; };
         for (size_t j = 0; j < weight.size(); ++j)
         {
             auto& d = eyelid && j == Blink ? *eyelid : shape[j];
-            auto point = [](const int8_t* x) { return Point{float(x[0]), float(x[1]), float(x[2])}; };
             const float w = j == Open && v.kind == float(Tongue) ? tongueOpen(neutral.p.x) : weight[j];
             v.p += point(d.move) * (MotionScale * w);
             v.normal += point(d.slope) * (w / 63.f);
+        }
+        if (extra)
+        {
+            const auto alpha = muscles(neutral.p.y);
+            for (unsigned i = 0; i < AccentCount; ++i)
+            {
+                const auto& d = (*extra)[i];
+                v.p += point(d.move) * (MotionScale * alpha[i]);
+                v.normal += point(d.slope) * (alpha[i] / 63.f);
+            }
         }
         if (v.collar > 0)
         {

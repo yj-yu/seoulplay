@@ -224,7 +224,8 @@ struct Panel
             else if (layer <= Layer::Fringe)
             {
                 const auto* lid = blink.empty() ? nullptr : &blink[node.source];
-                auto pos = expression.apply(v, head.poses[node.source], lid);
+                auto* extra = head.muscles.poses.empty() ? nullptr : &head.muscles.poses[node.source];
+                auto pos = expression.apply(v, head.poses[node.source], lid, extra);
                 if (int(v.kind) == Eye)
                     pos.normal = opticalNormal(v, pos);
                 out = {pos.p, pos.normal, orthogonal(pos.normal, node.tangent), pos.u, pos.v};

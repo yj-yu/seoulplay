@@ -1,6 +1,7 @@
 #pragma once
 #include "CastLocations.h"
 #include "CastActing.h"
+#include "CastEmotion.h"
 #include "CastSections.h"
 #include "CastFooting.h"
 #include "FootTraffic.h"
@@ -39,6 +40,9 @@ struct Appearance
         auto face = Expression::sample(clock, seed, false, nearPlayer && distance < 3.7);
         face.hair = HairMotion::sample(clock, seed, stride, amount, speed, token == Hero ? 2.85 : 5.14,
                                        look.canopy != 0);
+        if (token != Hero && look.person != Robot)
+            Acting::idleFace(face, look.person, clock, look.canopy != 0,
+                             nearPlayer ? std::clamp((5.5 - distance) / 3., 0., 1.) : 0.);
         const auto upper = motion();
         bindCollar(face, upper.headPitch, glance - .6 * upper.twist, upper.counterRoll);
         if (nearPlayer || token >= SidewalkKey)

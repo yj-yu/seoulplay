@@ -6,6 +6,7 @@ uniform sampler2D atlas,pores;
 uniform samplerCube environment;
 uniform mat4 model;
 uniform sampler2DShadow shadow;
+uniform vec3 crease,corners;
 uniform vec3 tone,dye,detail,action,skinStyle,mark,sourceSkin;
 uniform int studio,fringePass;
 uniform float identity,ageMap;
@@ -129,12 +130,20 @@ void main(){
         float pore=(noise(st*mat2(.41,.296,-.32,.33)+identity)-.5)*fine;
         // Dynamic folds. The baked mask encodes narrow creases only.
         // The forehead, lip and eye areas respond to different channels.
-        float frown=1.-smoothstep(352.,388.,st.x);
+        float side=smoothstep(-.021,.021,L.y);
+        float pull=corners.z*(side*2.-1.);
+        float inner=patch2(vec2(unit-10.,st.x-369.),vec2(17.,24.));
+        float knit=crease.x*(1.+.38*pull);
+        float lowerEye=crease.z*(1.-action.x)*(1.+.23*pull);
+        float smileLine=corners.y*(1.+.8*pull)+.32*corners.x*(1.-.22*pull);
+        float forehead=detail.y+crease.y*(.41-.21*pull);
         float nearLip=smoothstep(500.,528.,st.x)*(1.-smoothstep(35.,54.,unit));
-        float squint=clamp(action.x*.42+action.z*.97,0.,1.);
-        float muscle=mix(squint,detail.y,frown);
-        muscle=mix(muscle,detail.x+.37*action.y,nearLip);
-        float foldWeight=(1.-swatch.a)*2.318*muscle*front;
+        float squint=action.x*.42+action.z*.97+lowerEye*.84;
+        float muscle=mix(squint,forehead,1.-smoothstep(352.,388.,st.x));
+        muscle=mix(muscle,knit+.39*crease.y,inner);
+        muscle=mix(muscle,.58*action.z+.24*action.y+smileLine,smoothstep(452.,497.,st.x));
+        muscle=mix(muscle,detail.x+.37*action.y+.51*corners.x,nearLip);
+        float foldWeight=(1.-swatch.a)*2.318*min(1.2,muscle)*front;
         float contraction=foldWeight*(.095+.052*ageMap);
         float old=step(1.5,ageMap);
         vec3 albedo=base/sourceSkin;

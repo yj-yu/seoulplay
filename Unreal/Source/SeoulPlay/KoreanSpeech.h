@@ -27,6 +27,7 @@ struct Pose
     float brow{}, nod{}, glance{}, blink{};
     float tongueTip{}, tongueBack{};
     double duration{};
+    float turn{}; // Transition to a reply or to the next displayed line.
 };
 
 inline double pulse(double distance, double radius)
@@ -141,6 +142,8 @@ inline Pose sample(const Text& lines, double age, unsigned seed)
     bool phrase = true;
     bool spaced = false;
     double mass = 0., opening = 0., puckered = 0., wide = 0.;
+    const bool multi = !lines[1].empty() || !lines[2].empty();
+    bool sentence = false, nextLine = false, turned = false;
     for (auto text : lines)
     {
         if (text.empty())
@@ -170,6 +173,8 @@ inline Pose sample(const Text& lines, double age, unsigned seed)
                         pose.blink += float(pulse(age - time - .08, .103)) * .91f;
                         pose.glance += direction * float(pulse(age - time - .073, .284));
                     }
+                    if (code != ',')
+                        sentence = true;
                     time += rest;
                 }
                 phrase = true;
@@ -179,6 +184,13 @@ inline Pose sample(const Text& lines, double age, unsigned seed)
             if (!hangul && !(code >= '0' && code <= '9') && !(code >= 'A' && code <= 'Z') &&
                 !(code >= 'a' && code <= 'z'))
                 continue;
+            if (!turned && (multi ? nextLine : sentence))
+            {
+                // The brows anticipate the next word during the pause.
+                const double x = std::clamp((age - time + .33) / .57, 0., 1.);
+                pose.turn = float(x * x * (3. - 2. * x));
+                turned = true;
+            }
             const unsigned unit = hangul ? code - 0xac00 : 0;
             const unsigned initial = unit / 588, medial = unit / 28 % 21, final = unit % 28;
             const bool closed = hangul && (initial == 6 || initial == 7 || initial == 8 || initial == 17);
@@ -241,6 +253,8 @@ inline Pose sample(const Text& lines, double age, unsigned seed)
             endPhrase(0);
             time += .17;
         }
+        if (syllable)
+            nextLine = true;
         phrase = true;
     }
     if (!syllable)

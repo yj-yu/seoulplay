@@ -428,6 +428,8 @@ int main()
     checkFocus();
     Library lib;
     assert(lib.heads.load(readFile("Cast/Heads.bin")));
+    assert(lib.heads.head.muscles.load(readFile("Cast/Expressions.bin")));
+    assert(lib.heads.head.muscles.matches(lib.heads.head.corners));
     assert(lib.clothes.load(readFile("Cast/Wardrobe.bin")));
     auto gear = readFile("Cast/Equipment.bin");
     assert(lib.gear.load(gear));
@@ -494,6 +496,7 @@ int main()
             }
             auto bones = pose(Motion::sample(.85, 1., 6.6, 2.85, 1., 1., look.outfit));
             Expression face = Expression::sample(1.42, key, false, true, .41);
+            Acting::idleFace(face, key, 1.42, true, .43);
             face.weight[Expression::Blink] = .9f;
             face.hair = HairMotion::sample(1.42, key, .85, 1., 6.6, 2.85);
             for (unsigned j = 0; j < Count; ++j)
@@ -515,7 +518,8 @@ int main()
                         const auto& lids = lib.heads.cast[key].blink;
                         assert(!lids.empty() && lids.data() == panel.blink.data());
                         auto expected =
-                            face.apply(vertex.base, lib.heads.head.poses[vertex.source], &lids[vertex.source]);
+                            face.apply(vertex.base, lib.heads.head.poses[vertex.source], &lids[vertex.source],
+                                       &lib.heads.head.muscles.poses[vertex.source]);
                         auto error = expected.p - v.p;
                         assert(dot(error, error) < 1.e-14f);
                     }

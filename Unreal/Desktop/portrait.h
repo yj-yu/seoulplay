@@ -17,9 +17,37 @@ struct Portraits
     GLsizei fineIndices{};
     GLuint indices[SeoulCast::StyleCount + 1][2]{};
 
+    // Keep the fitted lids independently overridable. The five other
+    // attributes pair a speech target with a muscle target. GL 3.3
+    // converts an unnormalised ushort to a float exactly, leaving even
+    // the smallest conforming device within its 16-attribute limit.
+    struct Pair
+    {
+        uint16_t move[3], slope[3];
+    };
+    struct Performance
+    {
+        SeoulCast::Delta blink;
+        std::array<Pair, SeoulCast::AccentCount> pairs;
+        static uint16_t together(int low, int high) { return uint16_t((low + 128) | ((high + 128) << 8)); }
+        void pack(const SeoulCast::Blend& speech, const SeoulCast::Inflection& muscle)
+        {
+            blink = speech[0];
+            for (size_t j = 0; j < pairs.size(); ++j)
+                for (int i = 0; i < 3; ++i)
+                {
+                    pairs[j].move[i] = together(speech[j + 1].move[i], muscle[j].move[i]);
+                    pairs[j].slope[i] = together(speech[j + 1].slope[i], muscle[j].slope[i]);
+                }
+        }
+    };
+    static_assert(SeoulCast::ActionCount == SeoulCast::AccentCount + 1 && sizeof(Performance) == 66);
+
     Portraits()
     {
-        if (!art.load(bytes("Content/Seoul/Cast/Heads.bin")))
+        if (!art.load(bytes("Content/Seoul/Cast/Heads.bin")) ||
+            !art.head.muscles.load(bytes("Content/Seoul/Cast/Expressions.bin")) ||
+            !art.head.muscles.matches(art.head.corners))
             throw std::runtime_error("Invalid cast geometry");
         // Thin fibres are blended after the skin and eyeballs. Keep one
         // shared index buffer and use the last range only at close range.
@@ -40,8 +68,10 @@ struct Portraits
         pores = asset(9, "SkinNormal");
         GenBuffers(1, &motion);
         BindBuffer(GL_ARRAY_BUFFER, motion);
-        BufferData(GL_ARRAY_BUFFER, art.head.poses.size() * sizeof(SeoulCast::Blend), art.head.poses.data(),
-                   GL_STATIC_DRAW);
+        std::vector<Performance> rig(art.head.poses.size());
+        for (size_t i = 0; i < rig.size(); ++i)
+            rig[i].pack(art.head.poses[i], art.head.muscles.poses[i]);
+        BufferData(GL_ARRAY_BUFFER, rig.size() * sizeof(Performance), rig.data(), GL_STATIC_DRAW);
     }
     ~Portraits()
     {
@@ -117,15 +147,21 @@ struct Portraits
             else
             {
                 BindBuffer(GL_ARRAY_BUFFER, motion);
-                for (unsigned j = 0; j < SeoulCast::ActionCount; ++j)
+                using Lid = SeoulCast::Delta;
+                batch.attrib(4, 3, offsetof(Performance, blink) + offsetof(Lid, move), sizeof(Performance),
+                             GL_BYTE);
+                batch.attrib(10, 3, offsetof(Performance, blink) + offsetof(Lid, slope), sizeof(Performance),
+                             GL_BYTE);
+                for (unsigned j = 0; j < SeoulCast::AccentCount; ++j)
                 {
-                    batch.attrib(4 + j, 3, j * 6, sizeof(SeoulCast::Blend), GL_BYTE);
-                    batch.attrib(4 + SeoulCast::ActionCount + j, 3, j * 6 + 3, sizeof(SeoulCast::Blend),
-                                 GL_BYTE);
+                    auto offset = offsetof(Performance, pairs) + j * sizeof(Pair);
+                    batch.attrib(5 + j, 3, offset + offsetof(Pair, move), sizeof(Performance),
+                                 GL_UNSIGNED_SHORT);
+                    batch.attrib(11 + j, 3, offset + offsetof(Pair, slope), sizeof(Performance),
+                                 GL_UNSIGNED_SHORT);
                 }
                 if (!actor.blink.empty())
                 {
-                    using Lid = SeoulCast::Delta;
                     constexpr auto slot = 4 + SeoulCast::Expression::Blink;
                     BindBuffer(GL_ARRAY_BUFFER, batch.buffers[1]);
                     BufferData(GL_ARRAY_BUFFER, actor.blink.size() * sizeof(Lid), actor.blink.data(),
@@ -200,6 +236,9 @@ struct Portraits
         }
         auto& active = shadow ? current : program;
         active.set("action", V{e.weight[0], e.weight[1], e.weight[2]});
+        active.set("crease",
+                   V{e.accents[SeoulCast::Knit], e.accents[SeoulCast::Worry], e.accents[SeoulCast::Cheek]});
+        active.set("corners", V{e.accents[SeoulCast::Frown], e.accents[SeoulCast::Dimple], e.bias});
         active.set("pressLips", e.weight[SeoulCast::Expression::Press]);
         Uniform2f(active.loc("tongue"), e.tongueTip, e.tongueBack);
         active.set("detail", V{e.weight[3], e.weight[4], actor.look.skin >= 3 ? 1. : 0.});

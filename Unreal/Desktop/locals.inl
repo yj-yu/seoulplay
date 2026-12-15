@@ -578,8 +578,14 @@ for (int index = source ? -7 : firstLocal;
         mood.hair = SeoulCast::HairMotion::sample(age, r.seed, r.stride, r.gait, speed, cadence, rain,
                                                   interview ? nod : walk.headPitch, tilt);
         if (delivery.duration)
+        {
             mood.speak(delivery);
-        else if (index >= 0 && !interview)
+            Performance::direction(g).play(mood, person, lineAge, delivery);
+        }
+        else if (!self && !pose && !pair)
+            SeoulCast::Acting::idleFace(mood, person, age, rain, smile ? 1. : 0.);
+
+        if (index >= 0 && !interview)
         {
             mood.attend(.26 * r.glance, -.008 - walk.headPitch);
             mood.focus(dist / size, r.glance);

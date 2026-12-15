@@ -779,6 +779,8 @@ int main(int argc, char** argv)
             }
             if (id == 16 || id == 31)
                 snap(id == 16 ? "mira" : "freight");
+            auto initial = Performance::direction(g);
+            auto covered = initial;
             for (int i = 0; i < 2; ++i)
             {
                 const int chapter = Testimony::step(id) / 5;
@@ -787,6 +789,11 @@ int main(int argc, char** argv)
                 assert(coda[0] == spoken[0]);
                 assert(coda[1] == (i ? script.published : script.protectedSource));
                 assert(coda[1] != script.second);
+                const auto beat = Performance::direction(g);
+                assert(beat.first == initial.first);
+                if (i && id != 31)
+                    assert(beat.second != covered.second);
+                covered = beat;
             }
             g.dispatch.book = before;
             if (id % 2)

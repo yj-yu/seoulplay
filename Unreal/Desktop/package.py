@@ -65,7 +65,9 @@ with zipfile.ZipFile(opt.output, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as 
     add(here / "PLAY.txt", "PLAY.txt")
     for name in required:
         add(here / "data" / name, "Desktop/data/" + name)
-    add(root / "Content/Seoul/Cast/Heads.bin", "Content/Seoul/Cast/Heads.bin")
+    for section in ("Heads", "Expressions"):
+        path = f"Content/Seoul/Cast/{section}.bin"
+        add(root / path, path)
     add(root / "Content/Seoul/Cast/Wardrobe.bin", "Content/Seoul/Cast/Wardrobe.bin")
     for folder in [root / "Content/Seoul/Metro", here / "shaders"]:
         for file in sorted(folder.iterdir()):

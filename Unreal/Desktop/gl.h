@@ -194,6 +194,12 @@ struct Program
             std::string code = kind == GL_VERTEX_SHADER
                                    ? load(name + ".vert")
                                    : (common ? load("common.glsl") : "") + load(name + ".frag");
+            if (kind == GL_VERTEX_SHADER)
+            {
+                const std::string include = "#include \"face_pose.glsl\"";
+                if (auto at = code.find(include); at != std::string::npos)
+                    code.replace(at, include.size(), load("face_pose.glsl"));
+            }
             auto str = code.c_str();
             ShaderSource(shader, 1, &str, nullptr);
             CompileShader(shader);
