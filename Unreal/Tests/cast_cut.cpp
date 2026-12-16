@@ -57,6 +57,66 @@ static void yokes(const Wardrobe& clothes)
     std::printf("Matched %u cap and flap vertices, worst bone error %.6f.\n", checks, error);
 }
 
+// Measure the bideltoid breadth on the actual sleeve panels. Use a
+// band below the jacket yoke to exclude hoods, hats and collars.
+static void breadth(const Wardrobe& clothes)
+{
+    float narrow = 1.f, broad = 0.f;
+    for (unsigned id = 9; id <= Last; ++id)
+    {
+        if (id == Robot)
+            continue;
+        const auto pattern = Cut::measure(Cut::forPerson(id));
+        float left = 0.f, right = 0.f;
+        for (const auto& v : clothes.sets[outfitFor(id)].vertices)
+        {
+            auto p = pattern.at(v);
+            if (p.z <= 1.305f || p.z > 1.355f)
+                continue;
+            left = std::min(left, p.y);
+            right = std::max(right, p.y);
+        }
+        assert(left < -.193f && right > .193f);
+        float width = right - left;
+        assert(width > .399f && width < .58f);
+        narrow = std::min(narrow, width);
+        broad = std::max(broad, width);
+    }
+    assert(broad - narrow > .14f);
+}
+
+// Compare the inverse-transpose normal at the transitions to the
+// derivative of the actual fitted surface, including the sloped cap.
+static void directions()
+{
+    for (unsigned g = 0; g < Cut::Count; ++g)
+    {
+        const auto pattern = Cut::measure(g);
+        for (float side : {-1.f, 1.f})
+            for (float height : {1.091f, 1.183f, 1.255f, 1.416f, 1.459f, 1.475f})
+                for (float y : {.112f, .157f, .201f, .239f, .282f, .33f})
+                {
+                    ClothVertex vertex{};
+                    vertex.joints[0] = side < 0 ? 5 : 10;
+                    Point p{.060f, side * y, height};
+                    auto x = Point{.8f, -.42f, .34f}.unit(), t = Point{.12f, .79f, .4f}.unit();
+                    Point n = x.cross(t).unit();
+                    auto sample = [&](Point v) {
+                        auto q = p + v * .0005f;
+                        pattern.adjust(vertex, q);
+                        return q;
+                    };
+                    const auto dx = (sample(x) - sample(x * -1.f)) * 1000.f;
+                    const auto dt = (sample(t) - sample(t * -1.f)) * 1000.f;
+                    auto q = p;
+                    pattern.adjust(vertex, q, &n);
+                    assert(dot(n, dx.cross(dt).unit()) > .99999f);
+                    if (!g)
+                        assert(length(q - p) == 0.f);
+                }
+    }
+}
+
 int main()
 {
     std::ifstream input("Content/Seoul/Cast/Wardrobe.bin", std::ios::binary);
@@ -66,6 +126,8 @@ int main()
     assert(all.load(data));
 
     yokes(all);
+    breadth(all);
+    directions();
     int grades[Cut::Count]{};
     for (unsigned id = 9; id <= Last; ++id)
     {

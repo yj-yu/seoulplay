@@ -17,7 +17,7 @@ struct Cut
         // In visual ID order. Work uniforms use the same grade as street
         // clothing. The five fitting-room looks share the original pattern.
         constexpr unsigned grades[] = {
-            3, 5, 2, 1, 4, 8, 7, 2, 1, 4, 8, 6, 5, 2, 1, 3, 6, 4, 2, 7, 3, 8, 5, 1, 6, // 9..33
+            3, 5, 2, 1, 4, 8, 7, 2, 1, 4, 2, 6, 5, 2, 1, 8, 5, 4, 2, 7, 3, 8, 5, 1, 6, // 9..33
             0, 0, 0, 0, 0, 2, 3, 8, 1, 6, 2, 0, 4, 7, 5,                               // 34..48
             1, 2, 5, 4, 3, 7, 6, 1, 8, 5, 3, 2, 6, 7, 1, 8, 3, 4, 2, 3, 1, 6, 5, 8,    // 49..72
             2, 4, 5, 8, 3, 1, 7, 6, 5, 4, 1, 3, 6, 2, 7, 1, 5, 8, 4, 3, 2, 6, 7        // 73..95
@@ -91,6 +91,14 @@ struct Cut
         const auto forward = boundary.value * inside.value;
         p.x += forward * z.front.value;
         p.y += side * lateral.value * z.side.value;
+        // Shoulder ease is already built into the sleeve patterns. Don't
+        // add the full chest grade again over the deltoid. Roll both
+        // sides of the armhole in the same field, including uniform tabs
+        // and epaulettes. Stop short of the neck and the wrist anchors.
+        const auto cap = Curve::ramp(p.z, 1.003f, 1.247f) * Curve::ramp(p.z, 1.495f, 1.421f);
+        const auto edge = Curve::ramp(std::abs(p.y), .137f, .351f);
+        const float dart = shoulder == 0.f ? 0.f : .045f;
+        p.y -= side * dart * cap.value * edge.value;
         if (normal)
         {
             // The differential is upper triangular. Solve its transpose
@@ -100,9 +108,9 @@ struct Cut
             const float yy = 1.f + lateral.rate * z.side.value;
             const float nx = normal->x / xx;
             const float ny = (normal->y - xy * nx) / yy;
-            *normal =
-                Point{nx, ny, normal->z - forward * z.front.rate * nx - side * lateral.value * z.side.rate * ny}
-                    .unit();
+            const float upper = ny / (1.f - dart * cap.value * edge.rate);
+            const float nz = normal->z - forward * z.front.rate * nx - side * lateral.value * z.side.rate * ny;
+            *normal = Point{nx, upper, nz + side * dart * cap.rate * edge.value * upper}.unit();
         }
     }
 

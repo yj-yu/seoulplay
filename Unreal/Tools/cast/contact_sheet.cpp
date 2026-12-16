@@ -2,6 +2,7 @@
 // Usage: contact_sheet output.ppm tile_size columns azimuth_degrees expression id ...
 #include "../../Desktop/portrait.h"
 #include "../../Desktop/outfits.h"
+#include "../../Desktop/concourse.h"
 #include "CastEmotion.h"
 
 int main(int argc, char** argv)
@@ -39,6 +40,8 @@ int main(int argc, char** argv)
         p.set("pores", 9);
         p.set("epidermis", 3);
         p.set("shadow", 2);
+        // Even when unlit in the studio the 3D sampler must not alias the 2D atlas.
+        p.set("concourse", ConcourseLight::HairUnit);
         p.set("sun", V{.534, .3, .791});
         double angle = std::atof(argv[4]) * 3.14159265 / 180.;
         for (int i = 0; i < argc - 6; ++i)
@@ -102,8 +105,9 @@ int main(int argc, char** argv)
             if (moving)
                 SeoulCast::bindCollar(expr, motion.headPitch, 0.);
             auto kit = channel > 6 && channel <= 12 ? SeoulCast::Kit(channel - 6) : SeoulCast::serviceFor(id);
-            auto collar = clothes ? clothes->collar(cast.art.cast[id].look.cut, SeoulCast::outfitFor(id), kit)
-                                  : nullptr;
+            auto collar = clothes
+                              ? clothes->collar(cast.art.cast[id].look.cut, SeoulCast::outfitFor(id), kit, id)
+                              : nullptr;
             cast.draw(p, head, id, expr, true, false, false, {}, {}, collar);
             if (body)
             {
@@ -116,6 +120,7 @@ int main(int argc, char** argv)
                 w.set("fabric", 1);
                 w.set("relief", 6);
                 w.set("shadow", 2);
+                w.set("concourse", ConcourseLight::Unit);
                 Outfits::Matrices pose;
                 pose.fill(Mat::axes());
                 if (moving)
