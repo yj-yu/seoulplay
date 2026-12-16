@@ -185,6 +185,15 @@ void main(){
     if(contactCount==0)soft=normalize(soft+vec3(1.17*field.yz,0.));
     // Eye-level bounce from the light pavement. Diffuse skin wraps around
     // the terminator, while the oily layer has its own, narrower highlight.
+    // A cool, broad key from the shop opening and two warm pendants.
+    // Keep the window fixed in world space across the dialogue cuts.
+    bool diner=studio==4;
+    if(diner){
+        warm=vec3(.81,.923,1.035)*vec3(weather==3?.77:.95);
+        ambientSky*=.62;
+        kicker=normalize(vec3(1.15,-.16,.96));
+        back=vec3(.93,.52,.24);
+    }
     float fill=night?.55:sunset?.78:indoor?.92:rain?.82:.754;
     fill*=mix(rain?.447:.335,1.,shadowKey);
     vec3 skyLight=ambientSky*(.71+.41*n.z)+vec3(.048,.028,.017)*max(0.,-n.z);
@@ -487,6 +496,7 @@ void main(){
         float filmMask=(1.-smoothstep(.18,.26,r))*(1.-action.x);
         float skyRef=smoothstep(-.05,.53,reflected.z);
         float visibilityFilm=.53+.47*smoothstep(-.088,.006,rest.y);
+        if(diner)film+=concourseLight(P,cornea,reflected,vec3(0.),1.16,0.)*lid;
         if(!indoor){
             film+=shopFill(P,cornea,reflected,vec3(0.),1.32,.016)*lid;
             film+=concourseLight(P,cornea,reflected,vec3(0.),.94,0.)*lid;
@@ -741,6 +751,11 @@ void main(){
         bool strand=kind==HAIR||kind==BROW||kind==BRISTLE;
         color+=shopFill(P,n,refl,base,strand?.045+.083*edge:.032+.03*edge,strand?.21:.247);
         color+=concourseLight(P,n,refl,base,strand?.052+.083*edge:.03+.024*edge,strand?.24:.19);
+    }
+    if(diner&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW||kind==BRISTLE)){
+        bool strand=kind==HAIR||kind==BROW||kind==BRISTLE;
+        vec3 tableside=concourseLight(P,n,refl,base,strand?.067+.085*edge:.031+.025*edge,.17);
+        color+=tableside*(strand?.90:.635)*(.48+.52*shadowKey);
     }
     vec3 sensor=studio==1?pow(max(color,vec3(0.)),vec3(1./2.2)):color;
     frag=composite(vec4(sensor,fringePass!=0?coverage:studio==1?1.:1.+tissue));

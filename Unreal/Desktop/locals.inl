@@ -86,10 +86,17 @@ for (int index = source ? -7 : firstLocal;
         turnTime = g.interviewAge;
         speaking = turnTime < 3.15 && !g.gig.open() && g.post.page == Post::Closed;
     }
+    const bool dinnerLine = witness && !visitor && g.supper.conversation();
+    if (dinnerLine)
+    {
+        turnTime = g.supper.clock;
+        speaking = turnTime < 3.15;
+    }
     bool greeted =
         !radio && !gallery && !train && witness && !seated && !strolling && g.welcome.id == district;
-    bool closeUp = informant ? g.source.open() :
-        witness && (pair || g.album.page == Album::Lens || g.visits.open() || g.studioConversation());
+    bool closeUp = informant ? g.source.open()
+                             : witness && (dinnerLine || pair || g.album.page == Album::Lens ||
+                                           g.visits.open() || g.studioConversation());
     bool self = index == -4;
     bool guitarist = !radio && !gallery && !train && witness && !travelling && !seated && !strolling &&
                      district == Busking::club;
@@ -338,14 +345,13 @@ for (int index = source ? -7 : firstLocal;
         scene.set("coatTint", jacket);
         scene.set("trimTint", wardrobe[(r.seed >> 12) % 12]);
     }
-    bool slim = (r.seed & 1), rain = !posing && !radio && !gallery && !train && g.weather == 2;
+    bool slim = (r.seed & 1), rain = !posing && !radio && !gallery && !train && !dining && g.weather == 2;
     double size = Encounters::scale(r.seed);
-    bool talking =
-        (radio || gallery || train) ? false
-        : index < 0
-            ? !self && ((witness ? (g.visits.open() || g.studioConversation()) : g.shelter.speaker == role) ||
-                        ((s.walker - r.point).length() < 4 && !s.driving))
-            : !commuter && g.request.phase == Request::Offer && r.seed == g.request.speaker;
+    bool talking = (radio || gallery || train) ? false
+                   : index < 0 ? !self && ((witness ? (dinnerLine || g.visits.open() || g.studioConversation())
+                                                    : g.shelter.speaker == role) ||
+                                           ((s.walker - r.point).length() < 4 && !s.driving))
+                               : !commuter && g.request.phase == Request::Offer && r.seed == g.request.speaker;
     auto delta = s.walker - r.point;
     double yaw = talking && !visitor && (!strolling || (g.home.waiting() && !g.home.open())) && !seated &&
                          !closeUp && !(greeted && g.welcome.state == Welcome::Returning)
@@ -408,11 +414,11 @@ for (int index = source ? -7 : firstLocal;
         !g.garden.inside() && !posing && dist < 24.)
         walk.plant(SeoulCast::footing(g.city.world, walk, r.point, r.h, yaw, size, dist));
     bool subject = posing && (self || visitor);
-    bool interview = !bot && !pair && !subject && !strolling && !seated && !guitarist &&
-                     ((informant && closeUp) || (witness && (g.visits.open() || g.studioConversation())) ||
-                      (hostFace && g.shelter.open() && g.shelter.speaker == role) ||
-                      (closeClient && !radio));
-    const double lineAge = closeClient ? g.relay.age : g.interviewAge;
+    bool interview =
+        !bot && !pair && !subject && !strolling && (!seated || dinnerLine) && !guitarist &&
+        (dinnerLine || (informant && closeUp) || (witness && (g.visits.open() || g.studioConversation())) ||
+         (hostFace && g.shelter.open() && g.shelter.speaker == role) || (closeClient && !radio));
+    const double lineAge = dinnerLine ? g.supper.clock : closeClient ? g.relay.age : g.interviewAge;
     SeoulCast::Speech::Pose delivery;
     if (interview)
         delivery = SeoulCast::Speech::sample(Performance::line(g), lineAge, r.seed);

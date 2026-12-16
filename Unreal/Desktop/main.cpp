@@ -2367,19 +2367,20 @@ struct Session
                     key(SDLK_RETURN);
             }
         }
-        if (mode == "diner" || mode == "invite" || mode == "supper" || mode == "cook" || mode == "receipt")
+        if (mode == "diner" || mode == "invite" || mode == "supper" || mode == "cook" || mode == "receipt" ||
+            mode == "mealPass" || mode == "mealCash")
         {
             g.visitDiner();
             if (mode != "diner")
             {
-                g.hover = DistrictStart + 15;
-                g.visits.restore(0x1b9f1, 0x24, DistrictJournal::mask);
+                g.hover = site >= DistrictStart && site < SiteCount ? site : DistrictStart + 15;
+                g.visits.restore(0x1b9f1 | DistrictJournal::bit(g.hover), 0x24, DistrictJournal::mask);
                 g.dispatch.balance = 9000;
                 g.startWalk(Supper::door, 0);
                 key(SDLK_e);
                 if (mode != "invite")
                     key(SDLK_RETURN);
-                if (mode == "cook" || mode == "receipt")
+                if (mode != "invite" && mode != "supper")
                 {
                     key(SDLK_RETURN);
                     int hits = mode == "cook" ? 2 : 3;
@@ -2389,6 +2390,8 @@ struct Session
                             g.supper.tick(1. / 60);
                         key(SDLK_RETURN);
                     }
+                    if (mode == "mealPass" || mode == "mealCash")
+                        key(mode == "mealPass" ? SDLK_1 : SDLK_2);
                 }
             }
         }

@@ -8,6 +8,8 @@ namespace Performance
 // replies, controls and archive labels all stay out of the performance.
 inline SeoulCast::Speech::Text line(const Game& g)
 {
+    if (g.supper.open())
+        return {g.supper.line(g.visits)};
     if (g.source.open())
         return {Testimony::at(g.source.site).first, g.source.finish(g.dispatch.book)};
     if (g.request.phase == Request::Offer && !g.relay.ledger)
@@ -140,6 +142,16 @@ inline ReadingPair neighbour(int site, int answer)
 inline ReadingPair direction(const Game& g)
 {
     using enum Reading;
+    if (g.supper.conversation())
+    {
+        const auto& q = g.supper;
+        if (q.page == Supper::Welcome)
+            return neighbour(q.guest, g.visits.answer(q.guest));
+        if (q.page == Supper::Bill)
+            return {Attend, Concern};
+        return (q.passes & DistrictJournal::bit(q.guest)) ? ReadingPair{Relief, Concern}
+                                                          : ReadingPair{Attend, Warmth};
+    }
     if (g.source.open())
         return field(g.source.site, g.dispatch.book);
     if (g.request.phase == Request::Offer && !g.relay.ledger)

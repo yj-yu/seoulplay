@@ -117,6 +117,18 @@ struct Supper
     {
         return open() && page != Guests;
     }
+    bool conversation() const { return page == Welcome || page == Bill || page == Memory; }
+    const char* line(const Encounters& visits) const
+    {
+        if (!conversation() || guest < DistrictStart || guest >= SiteCount)
+            return "";
+        if (page == Bill)
+            return "온기패스 AI가 식사 시각과 동석자를 기록해 다음 식권을 추천한대요.";
+        if (page == Memory)
+            return later(guest);
+        const int answer = visits.answer(guest);
+        return answer ? stories[guest - DistrictStart].news[answer - 1] : "";
+    }
     bool shared(int id) const
     {
         return id >= DistrictStart && id < SiteCount && (meals & DistrictJournal::bit(id));
@@ -212,6 +224,7 @@ struct Supper
             passes |= DistrictJournal::bit(guest);
         else if (!donated)
             cash -= price;
+        clock = 0;
         page = Memory;
         return true;
     }

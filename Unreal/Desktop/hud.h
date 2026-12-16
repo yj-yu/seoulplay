@@ -1458,6 +1458,37 @@ struct HUD
         const int id = q.guest;
         double mid = width * .5;
         auto person = Encounters::story(id).name;
+        if (q.conversation())
+        {
+            const bool pay = q.page == Supper::Bill, memory = q.page == Supper::Memory;
+            const double x = mid - 452, y = height - (pay ? 224 : 158);
+            const char* chapter = (q.passes & DistrictJournal::bit(id))
+                                      ? "며칠 뒤    /    온기패스   ·   식사 기록 공유"
+                                      : "며칠 뒤    /    식사 기록 비공개";
+            speaker(x, y, 904, person, DistrictJournal::entry(id).speaker,
+                    memory ? chapter : print("%s    /    강남역   두 그릇", names[id]));
+            subtitle(q.line(g.visits), x, y + 43);
+            if (pay)
+            {
+                response(x, y + 101, 444, "1 / A", "온기패스 식권   ·   0원");
+                const bool covered = g.appeal.benefit(id, 2), donated = g.garden.policy(id) == 2;
+                response(x + 460, y + 101, 444, "2 / X",
+                         covered                        ? "쉼터 지원   ·   비공개 0원"
+                         : donated                      ? "나눔대 지원   ·   비공개 0원"
+                         : g.dispatch.balance < q.price ? "현금 부족   ·   2,000원 필요"
+                                                        : "현금 2,000원   ·   기록 비공개");
+                text(print("결제하면 선택이 저장됩니다     /     잔액   %lld원", (long long)g.dispatch.balance),
+                     x, height - 46, 17, dialogueFog);
+            }
+            else
+                text(memory ? (g.home.policy(id)
+                                   ? "ENTER / A    초대 명단      M / Y    조명 보러 가기"
+                                   : "TAB / RB    귀갓길 동행      M / Y    지도      ENTER / A    명단")
+                            : "ENTER / A    같이 국수 만들기",
+                     x, height - 48, 19, dialogueGold);
+            text("ESC / B    돌아가기", x + 904, height - 46, 17, dialogueFog, 1);
+            return;
+        }
         box(38, 32, 310, 73, 0x101c24f6, 6);
         box(38, 32, 5, 73, amber);
         text("두 그릇", 59, 46, 28);
@@ -1496,56 +1527,17 @@ struct HUD
             text("ESC / B   나가기", x + 904, y + 481, 18, muted, 1);
             return;
         }
-        bool pay = q.page == Supper::Bill;
-        double x = mid - 482, y = height - (pay ? 256 : 216);
-        box(x, y, 964, height - y - 32, 0x081820f7, 7);
-        box(x + 7, y, 964, 3, amber);
-        if (q.page == Supper::Cooking)
-        {
-            const char* stage[] = {"육수 불 끄기", "면 건지기", "고명 올리기"};
-            text(print("%d / 3     %s", q.step + 1, stage[q.step]), x + 33, y + 21, 23, white);
-            text(q.missed > 0 ? "조금 빗나갔어요. 한 번 더!" : "표시가 연두색 안에 올 때 누르세요", x + 925,
-                 y + 24, 18, q.missed > 0 ? amber : muted, 1);
-            box(x + 38, y + 81, 888, 18, 0x324651ff);
-            box(x + 38 + 888 * (q.center() - q.tolerance), y + 81, 1776 * q.tolerance, 18, lime);
-            box(x + 35 + 888 * q.cursor(), y + 69, 6, 42, white);
-            text("ENTER / A    맞추기", x + 36, y + 133, 20, lime);
-        }
-        else
-        {
-            text(person, x + 36, y + 19, 25);
-            text(print("%s    /    %s", names[id], DistrictJournal::entry(id).speaker), x + 164, y + 25, 17,
-                 cyan);
-            if (pay)
-            {
-                text("온기패스 AI가 식사 시각과 동석자를 기록해 다음 식권을 추천한대요.", x + 36, y + 67, 21);
-                text("1 / A    식권 지원    0원", x + 36, y + 122, 20, lime);
-                bool donated = g.garden.policy(id) == 2 || g.appeal.benefit(id, 2);
-                text(g.appeal.benefit(id, 2)        ? "2 / X    쉼터 지원   ·   비공개 0원"
-                     : donated                      ? "2 / X    나눔대 지원   ·   비공개 0원"
-                     : g.dispatch.balance < q.price ? "2 / X    잔액 부족"
-                                                    : "2 / X    현금    2,000원   ·   기록 비공개",
-                     x + 436, y + 122, 20, !donated && g.dispatch.balance < q.price ? muted : lime);
-                text("결제하면 선택이 저장됩니다", x + 36, y + 176, 17, muted);
-            }
-            else
-            {
-                bool memory = q.page == Supper::Memory;
-                text(memory ? q.later(id) : Supper::stories[id - DistrictStart].news[g.visits.answer(id) - 1],
-                     x + 36, y + 70, 21);
-                text(memory ? (g.home.policy(id)
-                                   ? "ENTER / A    초대 명단      M / Y    조명 보러 가기"
-                                   : "TAB / RB    귀갓길 동행      M / Y    지도      ENTER / A    명단")
-                            : "ENTER / A    같이 국수 만들기",
-                     x + 36, y + 133, 19, lime);
-                if (memory)
-                    text((q.passes & DistrictJournal::bit(id))
-                             ? "며칠 뒤    /    온기패스   ·   식사 기록 공유"
-                             : "며칠 뒤    /    식사 기록 비공개",
-                         x + 925, y + 23, 17, amber, 1);
-            }
-        }
-        text("ESC / B    돌아가기", x + 924, height - 82, 17, muted, 1);
+        const double x = mid - 452, y = height - 178;
+        dialogueShade(y);
+        const char* stage[] = {"육수 불 끄기", "면 건지기", "고명 올리기"};
+        subtitle(print("%d / 3     %s", q.step + 1, stage[q.step]), x, y, 23, dialogueGold);
+        subtitle(q.missed > 0 ? "조금 빗나갔어요. 한 번 더!" : "표시가 연두색 안에 올 때 누르세요", x + 904,
+                 y + 6, 18, q.missed > 0 ? amber : dialogueFog, 1);
+        box(x, y + 66, 904, 18, 0x324651ff);
+        box(x + 904 * (q.center() - q.tolerance), y + 66, 1808 * q.tolerance, 18, lime);
+        box(x - 3 + 904 * q.cursor(), y + 54, 6, 42, white);
+        text("ENTER / A    맞추기", x, height - 48, 20, dialogueGold);
+        text("ESC / B    돌아가기", x + 904, height - 46, 17, dialogueFog, 1);
     }
 
     void interview(const Game& g)

@@ -36,6 +36,11 @@ struct SubjectLight
             center = c.eye + c.front * 1.76;
             radius = .75;
         }
+        else if (game.supper.conversation())
+        {
+            center = at(Supper::seat, game.city.world.elevation(Supper::door) + 1.13);
+            radius = .78;
+        }
         else if (inside || posed || game.supper.open())
         {
             center = c.eye + c.front * std::clamp(c.scale * .79, 1.3, 3.05);
@@ -48,10 +53,14 @@ struct SubjectLight
                                                            : at(game.sim.walker, game.sim.walkerZ + .96);
             radius = 2.55;
         }
-        count = !inside && game.weather < 2 ? 2 : 1;
+        count = !inside && !game.supper.seated() && game.weather < 2 ? 2 : 1;
         V face = c.front * -1.;
         V right = face.cross(Up);
         key = (face * .72 + right * (inside ? .84 : .68) + Up * .67).norm();
+        // The open side of the diner stays on the same side of the
+        // speaker when we cut from the greeting to the bill.
+        if (game.supper.seated())
+            key = V{-.88, .95, .558}.norm();
         for (int i = 0; i < count; ++i)
         {
             V dir = i == 0 ? key : sun;

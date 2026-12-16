@@ -2308,6 +2308,37 @@ int main(int argc, char** argv)
             assert(!g.paused && !q.open());
             restored.read();
             assert(restored.supper.passes == 1 && restored.supper.meals == 3);
+            // All three close shots follow a seated speaker. Test the head from
+            // jaw to hair in every outfit size, before and after the camera settles.
+            const auto lastSeat = q;
+            const auto lastCamera = g.camera;
+            auto checkGuest = [&](const Supper& meal) {
+                q = meal;
+                const int id = q.guest;
+                const auto seed = Encounters::seed(id);
+                const auto line = Performance::line(g);
+                assert(line[0] == q.line(g.visits) && line[1].empty() && line[2].empty());
+                assert(SeoulCast::Speech::sample(line, .3, seed).duration > 1.);
+                const double size = Encounters::scale(seed);
+                const double floorZ = g.city.world.elevation(Supper::door);
+                for (const double ratio : {4. / 3., 16. / 9., 21. / 9.})
+                    for (const double age : {0., 1., 18.})
+                    {
+                        q.clock = age;
+                        g.aim(ratio);
+                        const auto& c = g.camera;
+                        const auto focus = app.renderer.focusPlane(g);
+                        for (double h : {1.47, 1.61, 1.84})
+                        {
+                            const auto p = at(Supper::seat, floorZ + .565 + (h - .946) * size) - c.eye;
+                            const double depth = p.dot(c.front);
+                            const double y = p.dot(c.up) * c.scale / depth;
+                            assert(std::abs(p.dot(c.across) * c.scale / (depth * ratio)) < .39);
+                            assert(depth > 1.65 && depth < 2.33 && std::abs(focus - depth) < .168);
+                            assert(y > -.29 && y < .986);
+                        }
+                    }
+            };
             // Every guest has a reachable timing window and two distinct outcomes.
             for (int id = DistrictStart; id < SiteCount; id++)
             {
@@ -2317,18 +2348,30 @@ int main(int argc, char** argv)
                     int64_t cash = 2000;
                     meal.show(g.visits, id);
                     meal.invite(g.visits);
+                    assert(meal.line(g.visits) ==
+                           Supper::stories[id - DistrictStart].news[g.visits.answer(id) - 1]);
+                    checkGuest(meal);
                     meal.cook();
+                    q = meal;
+                    assert(Performance::line(g)[0].empty());
                     for (int i = 0; i < 3; ++i)
                     {
                         for (int f = 0; f < 40 && meal.cursor() < meal.center(); ++f)
                             meal.tick(.125);
                         meal.cook();
                     }
+                    assert(meal.clock == 0.);
+                    checkGuest(meal);
+                    meal.tick(1.42);
                     assert(meal.pay(pass, cash) && cash == (pass ? 2000 : 0));
+                    assert(meal.clock == 0. && meal.line(g.visits) == meal.later(id));
+                    checkGuest(meal);
                     assert(!meal.pay(!pass, cash));
                     assert(meal.later(id) == Supper::stories[id - DistrictStart].later[pass ? 0 : 1]);
                 }
             }
+            q = lastSeat;
+            g.camera = lastCamera;
             std::cout << "Verified supper for 25 residents, cooking, payment, revisit and Alpha 19 restore\n";
         }
         // Alpha 20 ends at the two supper masks. All trials are transient.

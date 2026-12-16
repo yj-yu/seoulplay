@@ -1984,6 +1984,19 @@ struct Game
             V table = at(Supper::door, city.world.elevation(Supper::door));
             if (supper.page == Supper::Cooking)
                 camera.view(table + V{0, -1.63, 2.34}, {0, -.18, -1.4}, aspect, 2.08);
+            else if (supper.conversation())
+            {
+                // Look across the table from the player's place. A gentle
+                // push in on the greeting, a wider two-bowl view at the till.
+                const double size = Encounters::scale(Encounters::seed(supper.guest));
+                const double eyes = 1.219 + .64 * (size - 1.);
+                const double settle = std::exp(-supper.clock * 1.4);
+                if (supper.page == Supper::Bill)
+                    camera.view(table + V{-.235, -.814, eyes + .063}, {.038, -1., -.144}, aspect, 2.656);
+                else
+                    camera.view(table + V{.334 + .055 * settle, -.978 + .092 * settle, eyes + .134},
+                                {-.114 - .019 * settle, -1., -.145}, aspect, 4.24);
+            }
             else
                 camera.view(table + V{.06, -.87, 1.32}, {-.03, -1., -.153}, aspect, 2.16);
             return;

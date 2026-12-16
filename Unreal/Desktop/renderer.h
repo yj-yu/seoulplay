@@ -304,7 +304,11 @@ struct Renderer
             bind(9, cast.pores);
             if (!shadow)
                 bind(13, transferCards);
-            int studio = g.workshop.open ? 1 : g.fm.inside() ? 2 : g.rail.inside() || g.show.inside() ? 3 : 0;
+            int studio = g.workshop.open                      ? 1
+                         : g.fm.inside()                      ? 2
+                         : g.rail.inside() || g.show.inside() ? 3
+                         : g.supper.seated()                  ? 4
+                                                              : 0;
             if (!shadow)
             {
                 if (subjectLight.count)
@@ -785,6 +789,9 @@ struct Renderer
         }
         if (g.fm.inside() && g.fm.page != Airwave::Floor && g.fm.page != Airwave::Edit)
             focus = 1.74;
+        if (g.supper.conversation())
+            focus =
+                (at(Supper::seat, g.city.world.elevation(Supper::door) + 1.23) - cam.eye).dot(cam.front) - .065;
         if (g.rail.page == Rail::Listen)
             focus = 1.26;
         if (g.bonds.scene())
@@ -968,8 +975,8 @@ struct Renderer
             shadePavement(g);
             trails(g);
         }
-        bool inside = g.room.inside() || g.garden.inside() || g.fm.inside() || g.rail.inside() ||
-                      g.show.inside();
+        const bool inside = g.room.inside() || g.garden.inside() || g.fm.inside() || g.rail.inside() ||
+                            g.show.inside() || g.supper.open();
         const bool precipitating = g.weather == 2 && !g.fm.inside() && !g.rail.inside() && !g.show.inside();
         auto& lens = g.lens;
         if (g.posing() && g.together.photos.exposing)
