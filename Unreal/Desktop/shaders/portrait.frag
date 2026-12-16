@@ -588,13 +588,26 @@ void main(){
             vec3 scalp=normalize(mat3(model)*vec3((L.x+.006)*.94,L.y*1.13,max(-.045,(L.z-.036)*.78)));
             vec3 macro=normalize(mix(n,scalp,.62));
             vec3 nh=normalize(macro*max(.48,relief.z)+hairAcross*relief.x-hairAlong*relief.y);
+            // Use the measured contrast across a bundle rather than painting a bright
+            // strip along the entire head. Mip levels blend to mean fibre response.
+            vec2 footprint=fwidth(texel);
+            float resolve=1.-smoothstep(2.,7.,length(footprint));
+            vec2 stepUV=across*(2.1/4096.);
+            float around=.5*(texture(atlas,U-stepUV).r+texture(atlas,U+stepUV).r);
+            float ridge=resolve*(smoothstep(-.19,.19,luminance-around)-.5);
             float grain=noise(vec2(dot(L,vec3(117.,1367.,179.)),L.z*97.));
             vec3 pigment=mix(dye,vec3(.018,.015,.014),fibre.y);
             float silver=smoothstep(.105,.35,pigment.r);
             float bright=mix(luminance,smoothstep(.22,.91,luminance),.42*silver);
-            float depth=.138+2.29*bright*bright;
-            float undercoat=mix(.64,1.,smoothstep(.42,.96,ambient));
-            base=pigment*depth*undercoat*(1.+fine*.34*(grain-.5));
+            // Light loses saturation between fibres. Leave the salon tint in the
+            // thinner, well-lit lengths instead of tinting every shaded recess.
+            float luma=dot(pigment,vec3(.2126,.7152,.0722));
+            float thin=smoothstep(.36,.98,bright);
+            vec3 dusk=luma*vec3(1.036,.988,.959);
+            pigment=mix(dusk,pigment,.41+.52*thin+.07*silver);
+            float depth=mix(.135+1.69*bright*bright,.138+2.29*bright*bright,silver);
+            float undercoat=mix(.53,1.,smoothstep(.44,.97,ambient));
+            base=pigment*depth*undercoat*(1.+fine*.23*(grain-.5)+.34*ridge);
             vec3 bounce=skyLight+direct*max(0.,dot(nh,sun))+warm*fill*max(0.,dot(nh,soft));
             // Spherical lobes are too uniform for a field of cylinders.
             // Vary the azimuth across the curved cards. Spread the two
@@ -602,39 +615,61 @@ void main(){
             float silk=pow(1.-clamp(dot(v,nh),0.,1.),3.);
             vec3 keyHalf=normalize(v+soft);
             float split=dot(tangent,keyHalf);
-            float offset=.128+dot(nh,keyHalf)*.032;
-            float striation=(noise(vec2(U.x*4273.,U.y*77.))-.5)*fine;
-            float width=1.+.67*(1.-fine)+.37*(1.-coherence);
-            // Water binds adjacent fibres into darker coherent locks.
-            // The narrower anisotropic lobe follows the original flow.
+            float offset=.119+dot(nh,keyHalf)*.034;
+            float filament=(noise(vec2(U.x*4273.,U.y*77.))-.5)*min(fine,resolve);
+            float striation=filament*.63+ridge*.82;
+            float width=1.+.57*(1.-fine)+.54*(1.-coherence)-.36*ridge;
+            // Water groups neighbouring fibres. The secondary reflection travels
+            // through a strand and takes a muted tint from the shaft.
             float saturation=weatherFilm.x*smoothstep(-.029,.086,L.z);
             float lockBand=noise(U*vec2(760.,363.)+weatherFilm.y*.236);
-            width*=1.-.32*saturation;
-            float curve=split+striation*.042+.073*saturation*(lockBand-.5);
-            float primary=exp(-56.*curve*curve/width);
-            float secondary=exp(-91.*pow(abs(abs(curve)-offset),2.)/width);
-            float sheen=(.24+.90*luminance)*(.58+.42*coherence)*(.96+.54*striation);
+            width*=1.-.31*saturation;
+            float tilt=.092*(lockBand-.5)+.073*striation;
+            float curve=split+tilt+.051*saturation*(lockBand-.5);
+            float primary=exp(-86.*curve*curve/width);
+            float secondary=exp(-63.*pow(abs(abs(curve)-offset),2.)/width);
+            float sheen=(.23+.91*luminance)*(.42+.58*coherence)*(.98+.73*striation);
             float lit=max(0.,dot(nh,soft));
             float street=max(0.,dot(nh,kicker));
-            float keyMask=.18+.82*lit*shadowKey;
-            vec3 broad=warm*(.101*primary+.033*secondary+.007*pow(lit,10.));
-            float solar=dot(tangent,normalize(v+sun));
+            float keyMask=.11+.89*lit*shadowKey;
+            vec3 returnTint=mix(vec3(1.),min(pigment/max(luma,.004),vec3(1.6)),.48);
+            vec3 broad=warm*(.063*primary+.014*secondary*returnTint+.004*pow(lit,10.));
+            float solar=dot(tangent,normalize(v+sun))+tilt;
             vec3 highlight=direct*exp(-93.*solar*solar/width)*(.067+.081*bright)*max(0.,dot(nh,sun));
             vec3 vault=normalize(vec3(.0,.0,1.)+.13*view-.37*side);
-            float dome=dot(tangent,normalize(v+vault))+.032*striation;
+            float dome=dot(tangent,normalize(v+vault))+tilt;
             float window=exp(-38.*dome*dome/width);
             float band=dot(tangent,normalize(v+kicker));
             float scatter=exp(-26.*band*band/width);
             // Sky and storefronts stay visible in the dark shoulder of
             // each lock, even when the key is hidden by a neighbouring one.
-            vec3 sky=ambientSky*(.028+.261*window)*(.11+.89*max(.0,dot(nh,vault)));
+            vec3 sky=ambientSky*(.012+.135*window)*(.11+.89*max(.0,dot(nh,vault)));
             vec3 spec=(broad*keyMask+highlight+sky)*sheen*inversesqrt(width);
             float rim=pow(street,2.)*(.041+.182*scatter)*(.38+luminance);
             vec3 glint=(spec+back*rim)*(1.-.52*silver);
-            vec3 diffuse=base*(bounce*.82+.18)*(.964+.51*striation);
+            vec3 diffuse=base*(bounce*.79+.21)*(.971+.32*striation);
             diffuse*=1.-saturation*(.19+.224*lockBand);
+            if(!indoor){
+                // A fibre reflects a cone around its long axis. Sample two sides of
+                // that cone in the live street probe, broadening the lobe on dry
+                // hair. Only the vertical component of the fallback sees the sky.
+                vec3 radial=nh-tangent*dot(nh,tangent);
+                vec3 reflection=reflect(-v,radial*inversesqrt(max(dot(radial,radial),1.e-7)));
+                vec3 pole=tangent*dot(reflection,tangent);
+                vec3 spoke=reflection-pole;
+                vec3 crossRay=cross(tangent,reflection)*mix(.32,.19,saturation);
+                vec3 center=pole+spoke*mix(.947,.982,saturation);
+                float mip=4.97-.84*saturation+.62*(1.-fine);
+                vec4 scene=(textureLod(environment,center+crossRay,mip)+
+                            textureLod(environment,center-crossRay,mip))*.5;
+                vec3 dawn=mix(vec3(.052,.04,.035),ambientSky*1.42,smoothstep(-.23,.68,center.z));
+                vec3 streetLight=min(vec3(1.96),scene.rgb+(1.-scene.a)*dawn);
+                float grazing=pow(1.-clamp(dot(nh,v),0.,1.),4.);
+                float splitWeight=(.35+.65*shadowKey)*(.52+.48*max(.0,nh.z));
+                glint+=streetLight*(.058+.106*grazing)*sheen*splitWeight*(1.-.51*silver);
+            }
             glint*=1.+saturation*(.07+.62*lockBand);
-            color=ao*(diffuse+glint+.026*silk*smoothstep(.015,.16,L.z));
+            color=ao*(diffuse+glint+.014*silk*smoothstep(.015,.16,L.z));
             if(!indoor){
                 float strandWrap=lock?.41*(1.-alpha):.077;
                 color+=windowRim(P,nh,v,tangent,strandWrap)*ao*(.64+.42*striation);

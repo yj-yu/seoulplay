@@ -457,8 +457,19 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
             )
             wire(threshold, prop.MP_OPACITY_MASK)
             gloss = custom(
-                "return (Amount<.4?.427:Amount>.60?.48:Amount)*(1.-.294*Weather.x);",
-                {"Amount": (paint, "A"), "Weather": primitive("Weather", 16, 2280)},
+                """
+                // R contains fibre value and the other channels encode flow.
+                // The normal alpha channel is also used by the edge ribbons.
+                float cut=Amount<.4?.45:Amount>.60?.48:Amount;
+                float lamp=smoothstep(.086,.61,SurfaceMap.r);
+                float relief=Amount<.4?0.:(.094-.122*lamp);
+                return clamp((cut+relief)*(1.-.291*Weather.x),.23,.76);
+                """,
+                {
+                    "Amount": (paint, "A"),
+                    "SurfaceMap": (albedo, ""),
+                    "Weather": primitive("Weather", 16, 2280),
+                },
                 1570,
                 scalar=True,
             )
@@ -484,7 +495,18 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 else:
                     wire(albedo, prop.MP_OPACITY_MASK, "A")
                 base = surface(
-                    "if(Amount<.4)return CastTint.rgb; return CastTint.rgb * (.138 + 2.29 * pow(max(SurfaceMap.r, .0001), .92));"
+                    """
+                    if(Amount<.4)return CastTint.rgb;
+                    float3 pigment=CastTint.rgb;
+                    float silver=smoothstep(.105,.35,pigment.r);
+                    float lum=dot(pigment,float3(.2126,.7152,.0722));
+                    float bright=pow(max(SurfaceMap.r,1.e-6),1./2.2);
+                    bright=lerp(bright,smoothstep(.22,.91,bright),.42*silver);
+                    float thin=smoothstep(.36,.98,bright);
+                    float3 dusk=lum*float3(1.036,.988,.959);
+                    pigment=lerp(dusk,pigment,.41+.52*thin+.07*silver);
+                    return saturate(pigment*(.135+(.003*silver)+(1.69+.60*silver)*bright*bright));
+                    """
                     if label == "Hair"
                     else "return CastTint.rgb * (.82 + .44 * SurfaceMap.r);",
                     albedo,
@@ -672,7 +694,7 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 "Skin": 0.36,
                 "Eyes": 0.39,
                 "Cloth": 0.28,
-                "Hair": 0.42,
+                "Hair": 0.39,
                 "Fringe": 0.18,
             }.get(label, 0.48)
             wire(value(spec, 760), prop.MP_SPECULAR)
