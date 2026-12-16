@@ -4,6 +4,7 @@
 #undef main
 #include <cassert>
 #include <tuple>
+#include <sstream>
 
 // Project the moving umbrella shaft and sliding collar in the same
 // camera as the speaker. Measure the clear view across the face back
@@ -532,6 +533,62 @@ static void checkPavement(Session& app)
     r.footprints.clear();
 }
 
+// A queued audio callback may straddle a frame, a pause, or a meal choice.
+static void checkKitchenAudio()
+{
+    Supper meal;
+    KitchenAudio dining, split;
+    std::vector<float> buffer(96000), other(buffer.size());
+    auto silent = [](const auto& samples) {
+        return std::all_of(samples.begin(), samples.end(), [](float s) { return s == 0; });
+    };
+    dining.render(meal, false, false, buffer.data(), 48000);
+    assert(silent(buffer));
+    meal.page = Supper::Welcome;
+    dining.render(meal, true, false, buffer.data(), 48000);
+    for (int offset = 0; offset < 48000; offset += 701)
+        split.render(meal, true, false, other.data() + 2 * offset, std::min(701, 48000 - offset));
+    assert(buffer == other && !silent(buffer));
+    auto energy = [](const auto& samples) {
+        double power = 0, side = 0;
+        for (size_t i = 0; i < samples.size(); i += 2)
+        {
+            float l = samples[i], r = samples[i + 1];
+            assert(std::abs(l) < .45 && std::abs(r) < .45);
+            power += l * l + r * r;
+            side += (l - r) * (l - r);
+        }
+        assert(side > power * .04 && power > 1.);
+        return power;
+    };
+    KitchenAudio dry;
+    std::fill(other.begin(), other.end(), 0.f);
+    dry.render(meal, false, false, other.data(), 48000);
+    assert(energy(buffer) > energy(other));
+    meal.cook();
+    for (int step = 1; step <= 3; ++step)
+    {
+        for (int j = 0; j < 120 && meal.cursor() < meal.center(); ++j)
+            meal.tick(1. / 60.);
+        meal.cook();
+        assert(meal.step == step);
+        auto bed = dining;
+        bed.stage = step;
+        std::fill(buffer.begin(), buffer.end(), 0.f);
+        std::fill(other.begin(), other.end(), 0.f);
+        dining.render(meal, false, false, buffer.data(), 48000);
+        bed.render(meal, false, false, other.data(), 48000);
+        assert(energy(buffer) > energy(other));
+        meal.tick(.02);
+    }
+    std::fill(buffer.begin(), buffer.end(), 0.f);
+    dining.render(meal, true, true, buffer.data(), 48000);
+    assert(silent(buffer));
+    meal.page = Supper::Closed;
+    dining.render(meal, true, false, buffer.data(), 48000);
+    assert(silent(buffer));
+}
+
 static void checkStreetSky(Renderer& r)
 {
     CityStream city;
@@ -664,6 +721,7 @@ static void checkFootfalls()
 int main(int argc, char** argv)
 {
     assert(argc == 2);
+    checkKitchenAudio();
     checkFootfalls();
     checkStreetSun();
     checkWalkCamera();
@@ -2276,6 +2334,22 @@ int main(int argc, char** argv)
             button(SDL_CONTROLLER_BUTTON_A);
             assert(q.page == Supper::Welcome);
             snap("supper");
+            // A meal pauses the street. Its own sounds should remain audible
+            // in the real mixer until the player explicitly mutes them.
+            {
+                Audio tableMix;
+                const bool wasMuted = g.mute;
+                for (bool quiet : {false, true})
+                {
+                    g.mute = quiet;
+                    std::ostringstream output(std::ios::binary);
+                    tableMix.mix(g, 2400, &output);
+                    auto samples = output.str();
+                    assert(samples.size() == 4800 * sizeof(float));
+                    assert((samples.find_first_not_of('\0') == std::string::npos) == quiet);
+                }
+                g.mute = wasMuted;
+            }
             press(SDLK_RETURN);
             press(SDLK_RETURN);
             assert(q.page == Supper::Cooking && q.missed && !q.step);

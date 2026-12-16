@@ -1,11 +1,13 @@
 #pragma once
 #include "city.h"
 #include "Motor.h"
+#include "kitchen_audio.h"
 // Phase-continuous synthesis, shared by the live mixer and offline captures.
 struct Audio
 {
     SDL_AudioDeviceID device = 0;
     Metro::Motor motor;
+    KitchenAudio kitchen;
     // Stereo street noise follows camera yaw. Smooth all gains across queued buffers.
     double passing[2]{}, road[2]{}, air[2]{}, beat = 0, heel = 0, signal = 0, phase = 0, hz = 0;
     int lastStep = 0;
@@ -515,6 +517,7 @@ struct Audio
             std::fill(buf.begin(), buf.end(), 0.f);
         playAirwave(g, buf.data(), count);
         panSound(g, buf.data(), count);
+        kitchen.render(g.supper, g.weather == 2, g.mute, buf.data(), count);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)
