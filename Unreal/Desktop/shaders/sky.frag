@@ -2,6 +2,9 @@ in vec2 U;out vec4 frag;
 uniform vec3 front,across,up;
 uniform sampler2D frame,depth,background,streaks;
 uniform int precipitating;
+uniform int resolveEdges;
+uniform sampler2D sharpEdges;
+uniform vec2 edgeOrigin;
 uniform float rainClock;
 uniform mat4 heels[12];
 uniform int footfalls;
@@ -335,6 +338,16 @@ void main(){
  if(coverage>0. && coverage<1.)a+=sky(d)*coverage;
  float softened=focus>0.?confusion(linear(z)):0.;
  if(focus>0.)a=lensBlur(a,softened);
+ // Thin foreground details are premultiplied and occlusion-tested
+ // on the original HDR grid. Resolve coverage over the filtered scene.
+ if(resolveEdges!=0){
+    vec2 q=U*vec2(textureSize(frame,0))-edgeOrigin;
+    vec2 size=vec2(textureSize(sharpEdges,0));
+    if(all(greaterThan(q,vec2(0.)))&&all(lessThan(q,size))){
+        vec4 e=textureLod(sharpEdges,q/size,0.);
+        a=e.rgb+a*(1.-clamp(e.a,0.,1.));
+    }
+ }
  if(weather==1 && indoors==0)a+=sunMist(d,linear(z));
  if(precipitating!=0){
     float signal=textureLod(streaks,U,0.).r;

@@ -889,6 +889,52 @@ int main(int argc, char** argv)
                         assert(skin > light.size() / 4000 && skin < light.size() / 12);
                     }
                 }
+                const auto& edges = r.edges;
+                assert(edges.active && edges.target && edges.width > 0 && edges.height > 0);
+                int ex = std::min(edges.width, r.w - edges.x);
+                int ey = std::min(edges.height, r.h - edges.y);
+                assert(ex > 0 && ey > 0);
+                std::vector<float> behind(size_t(ex) * ey);
+                std::vector<float> tips(behind.size() * 4);
+                BindFramebuffer(GL_FRAMEBUFFER, r.frame);
+                glReadPixels(edges.x, edges.y, ex, ey, GL_DEPTH_COMPONENT, GL_FLOAT, behind.data());
+                BindFramebuffer(GL_FRAMEBUFFER, edges.target);
+                glReadPixels(0, 0, ex, ey, GL_RGBA, GL_FLOAT, tips.data());
+                assert(glGetError() == GL_NO_ERROR);
+                size_t wisps = 0, overBackground = 0;
+                for (size_t i = 0; i < behind.size(); ++i)
+                {
+                    auto alpha = tips[i * 4 + 3];
+                    assert(alpha >= 0 && alpha <= 1.001f);
+                    for (int c = 0; c < 3; ++c)
+                    {
+                        float channel = tips[i * 4 + c];
+                        assert(std::isfinite(channel));
+                        if (alpha == 0.f)
+                            assert(channel == 0.f);
+                    }
+                    if (alpha > .018f && alpha < .96f)
+                    {
+                        ++wisps;
+                        const double depth = .18 * 4400. / (4400. - behind[i] * 4399.82);
+                        overBackground += depth > 3.25;
+                    }
+                }
+                assert(wisps > 200 && overBackground > 10);
+                // Simulate a completely obstructed view *after* the people
+                // have been drawn. No tip may survive the solid depth or a
+                // previous crop. Restore the clear value for subsequent shots.
+                BindFramebuffer(GL_FRAMEBUFFER, r.frame);
+                glClearDepth(0.);
+                glClear(GL_DEPTH_BUFFER_BIT);
+                glClearDepth(1.);
+                r.resolvePortrait(g.camera, r.streetSun.atlas != 0);
+                glReadPixels(0, 0, ex, ey, GL_RGBA, GL_FLOAT, tips.data());
+                r.edges.restore();
+                assert(glGetError() == GL_NO_ERROR);
+                assert(std::all_of(tips.begin(), tips.end(), [](float v) { return v == 0.f; }));
+                std::cout << "Lens coverage " << wisps << " transparent samples, " << overBackground
+                          << " over background, none through an occluder\n";
                 BindFramebuffer(GL_FRAMEBUFFER, 0);
                 // Rain has its own resolve, but must retain the opaque
                 // depth and keep falling while conversation pauses the city.

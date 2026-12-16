@@ -12,6 +12,18 @@ uniform vec3 tone,dye,detail,action,skinStyle,mark,sourceSkin;
 uniform int studio,fringePass;
 uniform float identity,ageMap;
 out vec4 frag;
+uniform int optical;
+uniform sampler2D opaqueDepth;
+uniform vec2 edgeOrigin;
+// The focused crop has no depth attachment. Use the exact opaque
+// supersample at the corresponding sensor pixel. Delay the comparison
+// until after texture gradients and strand derivatives have been used.
+void composite(){
+    if(optical==0)return;
+    ivec2 px=ivec2(gl_FragCoord.xy+edgeOrigin);
+    if(gl_FragCoord.z>=texelFetch(opaqueDepth,px,0).x)discard;
+    frag.rgb*=frag.a;
+}
 const int SKIN=0,EYE=1,BROW=2,LASH=3,TEETH=4,MOUTH=5,HAIR=6,NECK=7,TONGUE=8,TEAR=9,BRISTLE=10;
 
 float patch2(vec2 p,vec2 size){
@@ -77,6 +89,7 @@ void main(){
         glint+=edge*rim*.021;
         vec3 result=(body+glint*bright*vec3(1.,.936,.825))*ambient*(night?.65:1.);
         frag=vec4(studio==1?pow(result,vec3(1./2.2)):result,clamp(a*.94,0.,1.));
+        composite();
         return;
     }
     vec4 swatch=texture(atlas,U);
@@ -501,4 +514,5 @@ void main(){
     }
     if((night||sunset)&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW))color+=.32*street(P,n,refl,base,.08);
     frag=vec4(studio==1?pow(max(color,vec3(0.)),vec3(1./2.2)):color,fringePass!=0?coverage:studio==1?1.:1.+tissue);
+    composite();
 }

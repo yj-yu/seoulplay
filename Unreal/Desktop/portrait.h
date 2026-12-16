@@ -12,6 +12,13 @@ struct Portraits
     struct Mesh
     {
         Geometry face, hair;
+        V low{-.078, -.081, -.102}, high{.114, .081, .124};
+        void fit(SeoulCast::Point p)
+        {
+            low = {std::min(low.x, double(p.x)), std::min(low.y, double(p.y)), std::min(low.z, double(p.z))};
+            high = {std::max(high.x, double(p.x)), std::max(high.y, double(p.y)),
+                    std::max(high.z, double(p.z))};
+        }
     };
     std::array<Mesh, SeoulCast::Last + 1> meshes;
     GLuint atlas{}, pores{}, motion{};
@@ -144,7 +151,55 @@ struct Portraits
     };
     std::array<Detail, 12> detailCache;
     uint64_t stamp = 0;
-    void wisps(const SeoulCast::Actor& actor)
+    // Retain only the focused, partially covered samples for the final lens.
+    // Alpha in the main picture belongs to skin diffusion and reflections.
+    // Writing a solid depth for a single fine hair would erase what is behind it.
+    enum class Pass
+    {
+        All,
+        Opaque,
+        Coverage
+    };
+    struct Subject
+    {
+        Mat model;
+        unsigned id;
+        SeoulCast::Expression performance;
+        bool self;
+        V tone, dye;
+        double depth;
+    };
+    std::vector<Subject> queue;
+    V viewer, forwardAxis;
+    double sharpLimit{};
+
+    void beginLens(const Camera& cam, double focus)
+    {
+        queue.clear();
+        viewer = cam.eye;
+        forwardAxis = cam.front;
+        sharpLimit = focus > 0. ? focus + std::min(.44, .23 * focus) + .08 : 0.;
+    }
+    void paintLens()
+    {
+        std::stable_sort(queue.begin(), queue.end(),
+                         [](const auto& a, const auto& b) { return a.depth > b.depth; });
+        program.use();
+        program.set("optical", 1);
+        program.set("opaqueDepth", 4);
+        for (const auto& s : queue)
+            draw(program, s.model, s.id, s.performance, true, false, s.self, s.tone, s.dye, Pass::Coverage);
+        program.set("opaqueDepth", 0);
+        program.set("optical", 0);
+    }
+    static void blend(bool deferred)
+    {
+        glEnable(GL_BLEND);
+        glBlendFunc(deferred ? GL_ONE : GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, deferred ? GL_TRUE : GL_FALSE);
+    }
+    void wisps(const SeoulCast::Actor& actor, Pass pass)
     {
         auto it = std::find_if(detailCache.begin(), detailCache.end(),
                                [&](const auto& q) { return q.id == actor.look.id; });
@@ -160,10 +215,7 @@ struct Portraits
         GLint viewport[4]{};
         glGetIntegerv(GL_VIEWPORT, viewport);
         Uniform2f(program.loc("pixels"), float(viewport[2]), float(viewport[3]));
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glDepthMask(GL_FALSE);
-        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+        blend(pass == Pass::Coverage);
         program.set("fringePass", 3);
         it->geometry.draw();
         program.set("fringePass", 0);
@@ -178,7 +230,8 @@ struct Portraits
         return {channel(16), channel(8), channel(0)};
     }
 
-    void submit(Geometry& batch, const SeoulCast::Actor& actor, unsigned group, bool high, bool shadow)
+    void submit(Geometry& batch, const SeoulCast::Actor& actor, unsigned group, bool high, bool shadow,
+                Pass pass)
     {
         const auto& surface = group ? art.styles[group - 1] : art.head;
         if (!batch.vao)
@@ -223,6 +276,8 @@ struct Portraits
                     float pigment, taper;
                 };
                 SeoulCast::Fibres::Boundary hem(surface, data, actor.look);
+                for (const auto& v : data)
+                    meshes[actor.look.id].fit(v.p);
                 std::vector<Guide> guides(data.size());
                 for (size_t i = 0; i < data.size(); ++i)
                     guides[i] = {flow[i].across.unit(), flow[i].along.unit(),
@@ -275,14 +330,11 @@ struct Portraits
             BindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffer);
         const GLsizei fibres = !group && high && !actor.blink.empty() ? fineIndices : 0;
         GLsizei opaque = GLsizei(list.size()) - fibres;
-        glDrawElements(GL_TRIANGLES, opaque, GL_UNSIGNED_SHORT, nullptr);
-        if ((fibres || (high && group)) && !shadow)
+        if (pass != Pass::Coverage)
+            glDrawElements(GL_TRIANGLES, opaque, GL_UNSIGNED_SHORT, nullptr);
+        if ((fibres || (high && group)) && !shadow && pass != Pass::Opaque)
         {
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            glDepthMask(GL_FALSE);
-            // Alpha stores the skin diffusion mask throughout the HDR pass.
-            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+            blend(pass == Pass::Coverage);
             // A second pass on the cut catches the tips below the opaque
             // coverage threshold against the already rendered scalp.
             program.set("fringePass", group ? 2 : 1);
@@ -297,8 +349,18 @@ struct Portraits
     }
 
     void draw(Program& current, const Mat& model, unsigned id, const SeoulCast::Expression& e, bool high,
-              bool shadow, bool self, V tone, V dye)
+              bool shadow, bool self, V tone, V dye, Pass pass = Pass::All)
     {
+        if (pass == Pass::All && high && !shadow && sharpLimit > 0.)
+        {
+            V center{model.v[3], model.v[7], model.v[11]};
+            const auto depth = (center - viewer).dot(forwardAxis);
+            if (depth > .18 && depth <= sharpLimit)
+            {
+                queue.push_back({model, id, e, self, tone, dye, depth});
+                pass = Pass::Opaque;
+            }
+        }
         auto& actor = art.cast.at(id);
         auto& mesh = meshes[id];
         if (shadow)
@@ -337,15 +399,15 @@ struct Portraits
         active.set("neck", Mat::axes(point(e.collar[0]), point(e.collar[1]), point(e.collar[2])));
         if (shadow)
             active.set("posed", 1);
-        submit(mesh.face, actor, 0, high, shadow);
+        submit(mesh.face, actor, 0, high, shadow, pass);
         active.set("ends", point(e.hair.ends));
         active.set("part", point(e.hair.part));
         active.set("flutter", point(e.hair.flutter));
         if (shadow)
             active.set("posed", 2);
-        submit(mesh.hair, actor, actor.look.cut + 1, high, shadow);
-        if (high && !shadow)
-            wisps(actor);
+        submit(mesh.hair, actor, actor.look.cut + 1, high, shadow, pass);
+        if (high && !shadow && pass != Pass::Opaque)
+            wisps(actor, pass);
         if (shadow)
         {
             current.set("posed", 0);

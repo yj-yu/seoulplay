@@ -1,6 +1,6 @@
 #pragma once
 #include "city.h"
-#include "portrait.h"
+#include "lens_edges.h"
 #include "performance.h"
 #include "outfits.h"
 #include "CastAccessories.h"
@@ -20,6 +20,7 @@ struct Renderer
     SubjectLight subjectLight;
     StreetSun streetSun;
     Portraits cast;
+    LensEdges edges;
     Outfits clothes;
     std::map<std::string, Model> models;
     GLuint sunmap = 0, frame = 0, color = 0, z = 0, blank = 0;
@@ -108,6 +109,7 @@ struct Renderer
         w = width;
         h = height;
         showers.release();
+        edges.release();
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         if (color)
         {
@@ -677,6 +679,84 @@ struct Renderer
             expose(a, width, height);
         BindFramebuffer(GL_FRAMEBUFFER, 0);
     }
+    // Restore the same samplers as the opaque characters, after every
+    // occluder has been recorded. Uniforms belong to cast.program and
+    // retain the light transforms from actors().
+    void resolvePortrait(const Camera& cam, bool nearSun)
+    {
+        if (cast.queue.empty())
+        {
+            edges.active = false;
+            return;
+        }
+        constexpr int slots[] = {0, 9, SubjectLight::Unit, StreetSun::Unit};
+        GLint previous[std::size(slots)]{};
+        for (size_t i = 0; i < std::size(slots); ++i)
+        {
+            ActiveTexture(GL_TEXTURE0 + slots[i]);
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous[i]);
+        }
+        bind(0, cast.atlas);
+        bind(9, cast.pores);
+        if (subjectLight.count)
+            bind(SubjectLight::Unit, subjectLight.atlas);
+        if (nearSun)
+            bind(StreetSun::Unit, streetSun.atlas);
+        edges.draw(cam, cast, w, h);
+        for (size_t i = 0; i < std::size(slots); ++i)
+            bind(slots[i], GLuint(previous[i]));
+    }
+    double focusPlane(Game& g)
+    {
+        auto& cam = g.camera;
+        auto& lens = g.lens;
+        double focus =
+            g.stall.open() && g.stall.page != Hotteok::Grill && g.stall.page != Hotteok::Break ? 2.68 : 0.;
+        if (g.request.phase == Request::Offer)
+            for (const auto& person : g.street.people)
+                if (person.seed == g.request.speaker)
+                    focus = (at(person.point, person.h + 1.55) - cam.eye).dot(cam.front);
+        if (g.source.open())
+        {
+            Pos p = Testimony::point(g.source.site, g.dispatch);
+            double size = Encounters::scale(SeoulCast::FieldContact::at(g.source.site).seed());
+            focus = (at(p, g.city.world.elevation(p) + 1.55 * size) - cam.eye).dot(cam.front) - .08;
+        }
+        if (g.shelter.open() || g.visits.open() || g.studioConversation())
+        {
+            Pos q = !g.shelter.open() ? g.welcome.point(g.portraitSite()) : g.shelter.point(g.shelter.speaker);
+            focus = (at(q, g.city.world.elevation(q) + 1.5) - cam.eye).dot(cam.front);
+        }
+        if (g.relay.modal())
+        {
+            auto q = g.relay.goal();
+            focus = (at(q, g.city.world.elevation(q) + (g.relay.returning() ? 1.5 : 1.05)) - cam.eye)
+                        .dot(cam.front) -
+                    .18;
+        }
+        if (g.fm.inside() && g.fm.page != Airwave::Floor && g.fm.page != Airwave::Edit)
+            focus = 1.74;
+        if (g.rail.page == Rail::Listen)
+            focus = 1.26;
+        if (g.bonds.scene())
+            focus = (at(g.friendWalk.point, g.friendWalk.height + 1.55) - cam.eye).dot(cam.front);
+        if (g.cat.open())
+            focus =
+                (at(g.cat.point(), g.city.world.elevation(g.cat.point()) + .35) - cam.eye).dot(cam.front) - .23;
+        if (g.friendWalk.pair())
+            focus = 2.7;
+        if (g.album.page == Album::Lens)
+            focus = std::clamp(
+                (Encounters::spot(g.album.district()).arrival - g.welcome.point(g.album.district())).length(),
+                1.25, 3.16);
+        if (lens.open())
+            focus = StreetLens::planes[lens.focus];
+        if (g.posing())
+            focus = Together::radius - .16;
+        if (g.freq.closeup())
+            focus = 1.92;
+        return focus;
+    }
     void render(Game& g, int width, int height, GLuint output = 0)
     {
         supersampled = highQuality && supportsHigh(width, height);
@@ -729,6 +809,8 @@ struct Renderer
         }
         showers.count = 0;
         showers.puddles.begin(g.expressionTime, g.weather == 2);
+        const double focus = focusPlane(g);
+        cast.beginLens(cam, focus);
         actors(g, false);
         streetSun.restore();
         if (g.room.inside() || g.garden.inside() || g.fm.inside() || g.rail.inside() || g.show.inside())
@@ -860,53 +942,7 @@ struct Renderer
                 lens.obstructed = std::abs(z - actual) > .37;
             }
         }
-        double focus =
-            g.stall.open() && g.stall.page != Hotteok::Grill && g.stall.page != Hotteok::Break ? 2.68 : 0.;
-        if (g.request.phase == Request::Offer)
-            for (const auto& person : g.street.people)
-                if (person.seed == g.request.speaker)
-                    focus = (at(person.point, person.h + 1.55) - cam.eye).dot(cam.front);
-        if (g.source.open())
-        {
-            Pos p = Testimony::point(g.source.site, g.dispatch);
-            double size = Encounters::scale(SeoulCast::FieldContact::at(g.source.site).seed());
-            focus = (at(p, g.city.world.elevation(p) + 1.55 * size) - cam.eye).dot(cam.front) - .08;
-        }
-        if (g.shelter.open() || g.visits.open() || g.studioConversation())
-        {
-            Pos q =
-                !g.shelter.open() ? g.welcome.point(g.portraitSite()) : g.shelter.point(g.shelter.speaker);
-            focus = (at(q, g.city.world.elevation(q) + 1.5) - cam.eye).dot(cam.front);
-        }
-        if (g.relay.modal())
-        {
-            auto q = g.relay.goal();
-            focus = (at(q, g.city.world.elevation(q) + (g.relay.returning() ? 1.5 : 1.05)) - cam.eye)
-                        .dot(cam.front) -
-                    .18;
-        }
-        if (g.fm.inside() && g.fm.page != Airwave::Floor && g.fm.page != Airwave::Edit)
-            focus = 1.74;
-        if (g.rail.page == Rail::Listen)
-            focus = 1.26;
-        if (g.bonds.scene())
-            focus = (at(g.friendWalk.point, g.friendWalk.height + 1.55) - cam.eye).dot(cam.front);
-        if (g.cat.open())
-            focus =
-                (at(g.cat.point(), g.city.world.elevation(g.cat.point()) + .35) - cam.eye).dot(cam.front) -
-                .23;
-        if (g.friendWalk.pair())
-            focus = 2.7;
-        if (g.album.page == Album::Lens)
-            focus = std::clamp(
-                (Encounters::spot(g.album.district()).arrival - g.welcome.point(g.album.district())).length(),
-                1.25, 3.16);
-        if (lens.open())
-            focus = StreetLens::planes[lens.focus];
-        if (g.posing())
-            focus = Together::radius - .16;
-        if (g.freq.closeup())
-            focus = 1.92;
+        resolvePortrait(cam, nearSun);
         if (precipitating)
         {
             V travel{};
@@ -924,6 +960,7 @@ struct Renderer
         sky.set("precipitating", int(precipitating));
         sky.set("rainClock", g.expressionTime);
         showers.puddles.upload(sky);
+        edges.upload(sky);
         sky.set("streaks", RainField::Unit);
         sky.set("frame", 3);
         sky.set("depth", 4);
@@ -946,5 +983,6 @@ struct Renderer
             bind(9, GLuint(previous));
         if (precipitating)
             showers.restore();
+        edges.restore();
     }
 };
