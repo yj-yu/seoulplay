@@ -551,6 +551,9 @@ int main()
                     {
                         bool ocular = vertex.base.kind == float(Eye);
                         assert(ocular == (vertex.color.value < 38));
+                        // The eye material shades gum and enamel together.
+                        const float rough = vertex.color.value / 255.f;
+                        assert((rough > .24f && rough < .32f) == (vertex.base.kind == float(Teeth)));
                         if (ocular)
                         {
                             const auto pivot = vertex.base;

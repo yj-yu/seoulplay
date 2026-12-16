@@ -872,14 +872,20 @@ int main(int argc, char** argv)
                         assert(std::isfinite(value));
                     if (target == r.frame)
                     {
-                        // The diffuse skin filter uses the spare range of HDR alpha.
-                        // Its mask must be visible, stay bounded and exclude the city.
-                        size_t skin = 0;
+                        // Skin and enamel have independent diffusion kernels. Neither
+                        // may bleed into the scene or into the other's alpha interval.
+                        size_t skin = 0, enamel = 0;
                         for (size_t k = 3; k < light.size(); k += 4)
                         {
-                            assert(light[k] <= 2.001f);
-                            skin += light[k] > 1.01f;
+                            if (light[k] > 2.001f)
+                            {
+                                assert(light[k] >= 2.249f && light[k] <= 3.001f);
+                                ++enamel;
+                            }
+                            else
+                                skin += light[k] > 1.01f;
                         }
+                        assert(enamel > 0 && enamel * 12 < skin);
                         assert(skin > light.size() / 4000 && skin < light.size() / 12);
                     }
                 }

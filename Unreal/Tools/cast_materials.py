@@ -256,6 +256,14 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 uv = node(ue.MaterialExpressionTextureCoordinate, -1340, 1040)
                 base = surface(
                     """
+                    // The tongue, tear rim and teeth share this draw.
+                    // Dentin scatters more light than the painted gums.
+                    if(Amount>.24 && Amount<.32) {
+                        float enamel=smoothstep(.15,.70,SurfaceMap.g/max(.01,SurfaceMap.r));
+                        float3 ivory=lerp(float3(.625,.585,.529),SurfaceMap.rgb,.36);
+                        float3 gum=SurfaceMap.rgb*float3(.63,.59,.53);
+                        return lerp(gum,ivory,enamel)*CastTint.rgb;
+                    }
                     if(Amount>=.15) return SurfaceMap.rgb*CastTint.rgb;
                     float2 p = (Chart*4096.0 - float2(4.0,2788.0))/760.0;
                     bool flip = p.x<.5;

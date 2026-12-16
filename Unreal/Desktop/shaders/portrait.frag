@@ -416,25 +416,29 @@ void main(){
             }
         }
     }else if(kind==TEETH){
-        // The moving lips shelter the teeth. A little warm bounced light
-        // reaches the incisors even when the key falls behind the head.
+        // Thin incisal edges cool as the dentin tapers. Pale translucency
+        // across the face of a tooth gives way to a warmer gum shadow.
         float gap=smoothstep(.005,.86,action.y);
         float front=smoothstep(.059,.086,L.x);
         float middle=1.-smoothstep(.007,.025,abs(L.y));
         float faceOn=smoothstep(.13,.94,dot(v,n));
-        float arch=(.28+.72*middle)*(.31+.69*front)*(.52+.48*faceOn);
-        float access=arch*(.74+.26*gap)*(.86+.14*shadowKey);
-        vec3 lamp=ambientSky*.36+warm*fill*(.31+.18*key)+direct*(.25+.28*daylight);
-        lamp+=vec3(.137,.094,.068);
+        float arch=(.235+.765*middle)*(.31+.69*front)*(.52+.48*faceOn);
+        float access=arch*(.65+.35*gap)*(.86+.14*shadowKey);
+        vec3 lamp=ambientSky*.32+warm*fill*(.29+.176*key)+direct*(.21+.25*daylight);
+        lamp+=vec3(.114,.073,.056);
         float enamel=smoothstep(.40,.86,swatch.g/max(.01,swatch.r));
-        vec3 ivory=mix(vec3(.915,.851,.79),vec3(.876,.732,.584),.32*ageMap);
-        vec3 dentin=mix(vec3(.81),base,.51)*ivory;
+        float edgeThickness=smoothstep(.16,.75,abs(dot(n,normalize(model[2].xyz))));
+        vec3 ivory=mix(vec3(.928,.873,.795),vec3(.856,.745,.548),.32*ageMap);
+        vec3 dentin=mix(vec3(.764),base,.5)*ivory;
+        dentin=mix(dentin,dentin*vec3(.88,.935,1.067),edgeThickness);
         float shade=pow(1.-clamp(dot(v,n),.0,1.),2.);
-        dentin*=1.-.22*shade;
-        color=dentin*(.022+arch*(.098+.03*(1.-gap))+1.014*lamp*access);
-        float glint=pow(max(.0,dot(n,normalize(v+soft))),75.);
-        color+=.077*warm*glint*access;
+        dentin*=1.-.21*shade;
+        color=dentin*(.018+arch*(.089+.024*(1.-gap))+lamp*access);
+        float glint=pow(max(.0,dot(n,normalize(v+soft))),91.);
+        color+=.061*warm*glint*access;
         color=mix(base*vec3(.49,.46,.4)*(.12+.38*lamp*arch),color,enamel);
+        // Output alpha is 1 + tissue. Reserve [2.25,3] for enamel.
+        tissue=1.25+.75*enamel;
     }else if(kind==TONGUE){
         float depth=smoothstep(.042,.086,L.x);
         float cavity=smoothstep(.01,.89,action.y);

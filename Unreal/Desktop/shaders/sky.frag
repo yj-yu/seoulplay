@@ -177,6 +177,31 @@ float occlusion(float z,ivec2 pixel){
     }
     return exp(-.157*sum);
 }
+// Only take short-range scattered light from adjacent enamel samples.
+// Coverage is stored in the spare HDR alpha interval [2.25,3].
+vec3 enamelLight(vec3 sharp,float z,ivec2 pixel,float surface){
+    ivec2 extent=textureSize(frame,0);
+    float stepM=2.*length(up)*z/float(extent.y);
+    if(stepM>.0018||surface<2.38)return sharp;
+    vec3 center=texelFetch(frame,pixel,0).rgb;
+    vec3 change=vec3(0.);
+    float mass=1.;
+    float spacing=max(1.,.00081/stepM);
+    for(int i=0;i<8;i++){
+        int index=i<4?i:i+1;
+        ivec2 delta=ivec2(index%3-1,index/3-1);
+        ivec2 tap=pixel+ivec2(round(vec2(delta)*spacing));
+        if(any(lessThan(tap,ivec2(0)))||any(greaterThanEqual(tap,extent)))continue;
+        vec4 neighbour=texelFetch(frame,tap,0);
+        if(neighbour.a<=2.4)continue;
+        float dz=linear(texelFetch(depth,tap,0).r)-z;
+        float w=smoothstep(2.4,3.,neighbour.a)*exp(-dz*dz*173000.);
+        change+=(neighbour.rgb-center)*w;
+        mass+=w;
+    }
+    float amount=smoothstep(2.38,3.,surface)*(1.-smoothstep(.001,.0018,stepM));
+    return max(vec3(.0),sharp+amount*change/mass*vec3(.54,.43,.35));
+}
 // Gather only visible skin in the linear HDR scene. The outer band is
 // progressively warmer: red light travels farther than blue in skin.
 // The support is in metres, independent of lens, resolution and SSAA.
@@ -193,7 +218,7 @@ vec3 skinLight(vec3 sharp,float z,ivec2 pixel,float amount){
         ivec2 tap=pixel+ivec2(round(vec2(cos(angle),sin(angle))*(r/stepM)));
         if(any(lessThan(tap,ivec2(0)))||any(greaterThanEqual(tap,extent)))continue;
         vec4 adjacent=texelFetch(frame,tap,0);
-        if(adjacent.a<=1.001)continue;
+        if(adjacent.a<=1.001||adjacent.a>2.)continue;
         float delta=linear(texelFetch(depth,tap,0).r)-z;
         float d2=dot(vec2(tap-pixel),vec2(tap-pixel))*stepM*stepM+.51*delta*delta;
         vec3 falloff=exp(-d2*vec3(164000.,509000.,1100000.));
@@ -282,13 +307,17 @@ void main(){
     if(supersampled==0)a=resolve(U,a);
     float len=linear(z);
     float surface=texelFetch(frame,pixel,0).a;
-    if(surface>1.001)a=skinLight(a,len,pixel,surface-1.);
+    if(surface>2.)a=enamelLight(a,len,pixel,surface);
+    else if(surface>1.001)a=skinLight(a,len,pixel,surface-1.);
     else a=reflectedScene(a,d,len,surface);
     if(len<110.){
         float ao=mix(occlusion(len,pixel),1.,smoothstep(42.,110.,len));
         // The head already has short-range ray baked occlusion. Fill the
         // red portion of the deepest, thin contact shadows from within.
-        a*=surface>1.001?mix(vec3(ao),vec3(1.),vec3(.53,.36,.30)):vec3(ao);
+        // Avoid shadowing the mouth twice. The portrait shader
+        // already accounts for light occluded by the lip and cheeks.
+        if(surface>2.)a*=mix(vec3(ao),vec3(1.),vec3(.66,.63,.64));
+        else a*=surface>1.001?mix(vec3(ao),vec3(1.),vec3(.53,.36,.30)):vec3(ao);
     }
     // Short radial shutter, depth-aware so the car and instruments stay crisp.
     float shutter=(.022*smoothstep(17.,52.,velocity)+.024*burst)*smoothstep(.15,.56,length(U-.5));
