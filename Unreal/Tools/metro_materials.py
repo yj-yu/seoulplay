@@ -364,6 +364,55 @@ def shelter_displays(node, wire, tex):
     wire(light, prop.MP_EMISSIVE_COLOR)
 
 
+def project_bays(node, wire, tex, office):
+    """Project an entire bay through both panes, including a moving office shift."""
+    inputs = {
+        "WallUV": node(ue.MaterialExpressionTextureCoordinate, -1210, -770),
+        "Glazing": tex,
+        "NightLevel": node(ue.MaterialExpressionScalarParameter, -1210, -590),
+        "SurfaceToEye": node(ue.MaterialExpressionCameraVectorWS, -1210, -410),
+        "SurfaceNormal": node(ue.MaterialExpressionPixelNormalWS, -1210, -230),
+        "Clock": node(ue.MaterialExpressionTime, -1210, -50),
+    }
+    inputs["NightLevel"].set_editor_property("parameter_name", "Night")
+    inputs["NightLevel"].set_editor_property("default_value", 0.0)
+    rooms = node(ue.MaterialExpressionCustom, -410, -450)
+    pins = []
+    for name in inputs:
+        pin = ue.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    rooms.set_editor_property("inputs", pins)
+    rooms.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
+    # In the plane of the wall the camera vector divided by its normal
+    # projection varies linearly with position. Take its derivative to
+    # recover the sign of the U axis even for reverse-wound footprints.
+    setup = """
+        float2 BayUV=WallUV*4.;
+        float2 footprint=fwidth(BayUV);
+        float Footprint=max(footprint.x,footprint.y);
+        float radial=max(.03,abs(dot(SurfaceToEye,SurfaceNormal)));
+        float tangentRay=dot(SurfaceToEye,float3(-SurfaceNormal.y,SurfaceNormal.x,0.));
+        float across=-tangentRay/radial;
+        float polarity=ddx(across)*ddx(WallUV.x)+ddy(across)*ddy(WallUV.x);
+        float3 ToViewer=float3(tangentRay*sign(polarity),SurfaceToEye.z,radial);
+    """
+    setup += "float Office=" + ("1.;" if office else "0.;") + "\n"
+    body = (ROOT / "Desktop/shaders/bay.glsl").read_text(encoding="utf8")
+    for source, target in (
+        ("vec2", "float2"),
+        ("vec3", "float3"),
+        ("mix(", "lerp("),
+        ("fract(", "frac("),
+        ("Glazing", "(Glazing*Glazing)"),
+    ):
+        body = body.replace(source, target)
+    rooms.set_editor_property("code", setup + body)
+    for name, source in inputs.items():
+        wire(source, rooms, "A" if name == "Glazing" else "", name)
+    wire(rooms, prop.MP_EMISSIVE_COLOR)
+
+
 def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
     path = PACKAGE + "/" + key
     material = (
@@ -472,33 +521,7 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         detail.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_NORMAL)
         wire(detail, prop.MP_NORMAL)
     elif key in ("M_Metro_Wall", "M_Metro_Office"):
-        uv = node(ue.MaterialExpressionTextureCoordinate, -940, -230)
-        night = node(ue.MaterialExpressionScalarParameter, -900, -420)
-        night.set_editor_property("parameter_name", "Night")
-        night.set_editor_property("default_value", 0.0)
-        rooms = node(ue.MaterialExpressionCustom, -440, -240)
-        pins = []
-        for name in ("WallUV", "Glazing", "NightLevel"):
-            pin = ue.CustomInput()
-            pin.set_editor_property("input_name", name)
-            pins.append(pin)
-        rooms.set_editor_property("inputs", pins)
-        rooms.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
-        rooms.set_editor_property(
-            "code",
-            """
-            float2 suite = floor(WallUV * float2(4.,4.));
-            float2 pane = floor(WallUV * float2(8.,4.));
-            float id = frac(sin(dot(suite,float2(57.2,17.81)))*7231.2);
-            float shade = frac(sin(dot(pane,float2(5.91,13.74)))*4071.);
-            float3 tone = lerp(float3(1.,.62,.36),float3(.52,.76,1.),step(.81,id));
-            return tone * step(.63,id) * (.24+.76*shade)*Glazing*Glazing*NightLevel;
-        """,
-        )
-        wire(uv, rooms, port="WallUV")
-        wire(tex, rooms, "A", "Glazing")
-        wire(night, rooms, port="NightLevel")
-        wire(rooms, prop.MP_EMISSIVE_COLOR)
+        project_bays(node, wire, tex, key == "M_Metro_Office")
     if wet is not None or key in ("M_Metro_Wall", "M_Metro_Office"):
         mix = node(ue.MaterialExpressionLinearInterpolate, -310, 520)
         mix.set_editor_property("const_a", rough)

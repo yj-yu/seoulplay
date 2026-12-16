@@ -280,6 +280,15 @@ Desktop/build.sh linux
 
 ## 개발용 확인
 
+강남대로의 밤은 `./SeoulPlay --capture /tmp/afterhours 3 3 1 1920 avenueHQ`로 확인하세요. `Desktop/shaders/bay.glsl`은 한 층의 연속된 창 너머로 책상, 조명과 지나가는 사람을 그립니다. 실내는 창문을 통해 보이는 배경입니다. Unreal용 `Tools/metro_materials.py`도 같은 셰이더 코드를 읽으므로 변경 후 Wall과 Office 머티리얼을 다시 가져오세요.
+
+SDL2 개발 패키지가 설치된 Linux에서는 `Unreal/`에서 아래 검사로 낮과 밤의 밝기, 시점에 따른 시차, 소등한 창문과 먼 창문의 움직임을 확인할 수 있습니다.
+
+```bash
+g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/bay_lighting.cpp $(sdl2-config --cflags --libs) -lGL -o /tmp/bay_lighting
+SDL_VIDEODRIVER=offscreen /tmp/bay_lighting
+```
+
 `./SeoulPlay --capture /tmp/relay 3 1 1 1920 relayHQ`로 강남역 도보 의뢰를 확인합니다. `client`, `streetOffer`, `relay`, `locker`, `signed`, `deliveryAI`, `deliveryPaper`는 행인, 의뢰 제안, 이동, 접수처, 귀환, 자동 접수 및 직접 회신을 재현합니다.
 
 `./SeoulPlay --capture /tmp/exhibit 18 1 1 1920 visitorsHQ`로 전시관을 재현할 수 있습니다. `salon`은 개막 전, `opening`은 해설 선택, `visitors`는 개막 후, `visitorTalk`는 명호와의 대화입니다. `curate`와 `labels`는 같은 사진의 두 해설을 보여 줍니다. 새로운 출력 폴더를 사용하세요. 전시 예시는 출력 폴더에 거리 사진 세 장을 생성합니다.

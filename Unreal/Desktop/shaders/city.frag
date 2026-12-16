@@ -24,26 +24,11 @@ float stroke(vec2 p,vec2 a,vec2 b){
  vec2 d=b-a;
  return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
 }
-// Trace through a shallow virtual room behind the glass. The facade UVs
-// repeat per bay. Only the interior changes with the viewer, never the frame.
-vec3 suite(vec2 pane,vec3 n,vec3 v,float seed){
-    vec2 uv=fract(pane);
-    vec2 slope=vec2(dot(v,vec3(n.y,-n.x,0.)),v.z)/max(.07,dot(v,n));
-    vec2 stepRay=-slope*vec2(.78,.85);
-    vec2 hit=(step(vec2(0.),stepRay)-uv)/(stepRay+vec2(.00001));
-    float depth=min(1.,min(hit.x,hit.y));
-    vec2 coord=uv+stepRay*depth;
-    float wall=hit.x<min(1.,hit.y)?.54:1.;
-    float ceiling=step(hit.y,min(hit.x,1.))*step(0.,stepRay.y);
-    float floorMask=step(hit.y,min(hit.x,1.))*(1.-ceiling);
-    float lamp=(1.-smoothstep(.028,.066,abs(depth-.62)))*
-               (1.-smoothstep(.29,.34,abs(coord.x-.5)))*ceiling;
-    float blinds=step(uv.y,.19+.68*seed)*step(.53,seed);
-    float slat=.62+.22*cos(uv.y*103.);
-    float cabinet=step(.28,seed)*step(coord.x,.47)*step(coord.y,.34);
-    vec3 room=vec3(wall*(.57+.38*coord.y)*(1.-.63*floorMask)*(1.-.7*cabinet)+lamp*2.8);
-    return mix(room,vec3(slat),blinds*.81);
+vec3 bay(vec2 BayUV,vec3 ToViewer,float Clock,float Office,float NightLevel,
+         float Glazing,float Footprint){
+#include "bay.glsl"
 }
+
 void main(){
  vec4 leaf=vec4(1.);
  if(layer==7){leaf=texture(trees,U);if(leaf.a<.42)discard;}
@@ -60,20 +45,19 @@ void main(){
     vec4 t=layer==1?texture(wall,U):texture(office,U);
     base*=pow(t.rgb,vec3(2.2));
     metal=t.a*(layer==1?.35:.69);
-    vec2 pane=U*vec2(8.,4.);
-    vec2 block=floor(pane*vec2(.5,1.));
-    float room=hash(block),blinds=hash(floor(pane));
-    float litRoom=smoothstep(.58,.65,room)*smoothstep(.12,.31,blinds);
-    vec3 tint=mix(vec3(1.,.58,.28),vec3(.58,.77,1.),smoothstep(.39,.98,hash(block+13.)));
-    vec3 interior=vec3(.78);
-    if(dist<145. && t.a>.15)
-        interior=mix(suite(pane,n,v,blinds),interior,smoothstep(72.,145.,dist));
-    base*=.83+.17*room;
-    base*=mix(vec3(1.),interior,t.a*.67);
-    float power=weather==3?.71:weather==1?.36:weather==2?.155:.043;
-    glow=tint*interior*litRoom*t.a*t.a*(.21+.73*blinds)*power;
-    // 2035 smart-glass spandrels, recessed fins and luminous roof lines.
     vec2 grid=U*vec2(8.,4.);
+    float room=hash(floor(grid*vec2(.25,1.)));
+    base*=.77+.21*room;
+    vec3 horizontal=vec3(-n.y,n.x,0.);
+    // Resolve the sign of the UV axis even on reverse-wound footprints.
+    // Differentiate the camera-relative position, before the pane flex.
+    float alongX=dot(dFdx(relativePos),horizontal)*dFdx(U.x);
+    float alongY=dot(dFdy(relativePos),horizontal)*dFdy(U.x);
+    vec3 angles=vec3(dot(v,horizontal)*sign(alongX+alongY),v.z,dot(v,n));
+    vec2 footprint=fwidth(U*4.);
+    float night=weather==3?1.:weather==1?.43:weather==2?.21:.0;
+    glow=bay(U*4.,angles,time,layer==2?1.:0.,night,t.a*t.a,max(footprint.x,footprint.y));
+    // Subtle recessed frames cast a shadow on the glass.
     vec2 edge=min(fract(grid),1.-fract(grid));
     float mullion=1.-smoothstep(.013,.058,min(edge.x,edge.y));
     float fine=1.-smoothstep(65.,270.,dist);
@@ -97,11 +81,15 @@ void main(){
         base*=mix(vec3(1.),coating,glass);
         glow*=1.-trim*.9;
         metal=max(metal,glass*(.73+.25*paneID));
-        float id=hash(floor(P.xy*.001)+floor(abs(n.xy)*9.));
-        float h=abs(fract(P.z/32.)-.5);
-        float strip=1.-smoothstep(.002,.008,h);
-        vec3 accent=mix(vec3(.27,.49,.62),vec3(.69,.48,.27),step(.61,id));
-        glow+=accent*strip*(weather==3?.25:.04)*smoothstep(23.,40.,P.z);
+        // Hardware belongs to the actual spandrel. Avoid a luminous
+        // world-space line running straight through several windows.
+        vec2 groupID=floor(U*vec2(.5,.25));
+        float set=hash(groupID+floor(C.rg*253.));
+        float trimAA=min(.04,footprint.y*.52);
+        float glazingLip=1.-smoothstep(.003-trimAA,.008+trimAA,abs(uv.y-.445));
+        float activeSide=step(.53,set)*step(.0,uv.y)*smoothstep(13.,27.,P.z);
+        vec3 accent=mix(vec3(.273,.41,.58),vec3(.62,.409,.241),step(.61,set));
+        glow+=accent*activeSide*glazingLip*min(1.,.007/(trimAA+.0001))*(weather==3?.31:.054);
         metal=max(metal,.39);
         base*=vec3(.80,.92,1.04);
     }
