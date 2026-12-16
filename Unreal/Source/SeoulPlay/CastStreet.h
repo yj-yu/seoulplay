@@ -24,17 +24,33 @@ struct Appearance
     unsigned seed{};
     Motion::Support supports{};
 
-    Motion motion() const
+    Handset::Gesture phone() const
+    {
+        return token >= CommuterKey ? Handset::Gesture::sample(look.person, seed, clock, stride, amount)
+                                    : Handset::Gesture{};
+    }
+    double neckYaw(const Motion& m, const Handset::Gesture& gesture) const
+    {
+        return gesture.yaw(glance - .6 * m.twist);
+    }
+    Motion motion() const { return motion(phone()); }
+    Motion motion(const Handset::Gesture& gesture) const
     {
         auto m = Motion::sample(stride, amount, speed, token == Hero ? 2.85 : 5.14, scale, clock, look.outfit);
         if (token >= SidewalkKey && look.person != Robot)
             m.commute(seed, clock, stride, Market::carrying(look.person));
         if (token > Hero && token < SidewalkKey && look.person != Robot)
             Acting::stand(m, look.person, clock, std::clamp((6. - distance) / 4., 0., 1.));
+        gesture.pose(m);
         m.plant(supports);
         return m;
     }
     Expression mood() const
+    {
+        const auto gesture = phone();
+        return mood(motion(gesture), gesture);
+    }
+    Expression mood(const Motion& upper, const Handset::Gesture& gesture) const
     {
         bool nearPlayer = token > Hero && token < SidewalkKey && distance < 5.5;
         auto face = Expression::sample(clock, seed, false, nearPlayer && distance < 3.7);
@@ -43,12 +59,10 @@ struct Appearance
         if (token != Hero && look.person != Robot)
             Acting::idleFace(face, look.person, clock, look.canopy != 0,
                              nearPlayer ? std::clamp((5.5 - distance) / 3., 0., 1.) : 0.);
-        const auto upper = motion();
-        bindCollar(face, upper.headPitch, glance - .6 * upper.twist, upper.counterRoll);
+        bindCollar(face, upper.headPitch, neckYaw(upper, gesture), upper.counterRoll);
         if (nearPlayer || token >= SidewalkKey)
         {
-            face.attend(.26 * glance, -.008 - upper.headPitch);
-            face.focus(distance / std::max(.1, scale), glance);
+            gesture.attend(face, glance, upper.headPitch, distance / std::max(.1, scale));
         }
         return face;
     }

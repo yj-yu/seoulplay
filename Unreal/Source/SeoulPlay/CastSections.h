@@ -159,7 +159,7 @@ struct Panel
     unsigned cut{};
     Drape collar;
     std::span<const Delta> blink;
-    bool holding{}, carrying{}, slim{};
+    bool holding{}, carrying{}, slim{}, reading{};
     const HandRig* handRig{};
     // Close-up whisker nodes form a suffix of the fringe panel. Their
     // source is a local barycentric rig, shared by the strand's corners.
@@ -183,7 +183,7 @@ struct Panel
     // allocation or index rebuild when only the pose changes.
     template <class Emit>
     void animate(Layer layer, const Surface& head, Palette bones, const Expression& expression, float curl,
-                 Emit emit) const
+                 Emit emit, const Handset::Gesture& gesture = {}) const
     {
         if (handRig)
         {
@@ -192,6 +192,11 @@ struct Panel
                 Acting::Palm palm;
                 palm.curl = curl;
                 palm.holding = side ? holding : carrying;
+                if (reading && !side)
+                {
+                    palm.phone = gesture;
+                    palm.phone.active = true;
+                }
                 auto hand = Acting::articulate(*handRig, side, palm, slim);
                 for (unsigned i = 0; i < hand.size(); ++i)
                     bones[wrist(side) + i] = compose(bones[6 + side * 5], hand[i]);
@@ -641,10 +646,12 @@ struct Mesh
             return;
         auto& part = props.items[unsigned(item)];
         const bool hand = item == Prop::MarketBag || item == Prop::Case;
+        const bool device = item == Prop::Handset;
         const bool slim = panels[unsigned(Layer::Solid)].slim;
-        const Transform mount = item == Prop::Canopy ? Rainwear::grip(slim)
-                                : hand               ? Market::grip(slim)
-                                                     : Transform{};
+        const Transform mount = device                 ? Handset::device(slim)
+                                : item == Prop::Canopy ? Rainwear::grip(slim)
+                                : hand                 ? Market::grip(slim)
+                                                       : Transform{};
         auto pick = [&](uint16_t i) {
             if (part.vertices[i].finish == 22)
                 return Layer::Glass;
@@ -661,30 +668,38 @@ struct Mesh
                 p = fitting->place(p);
                 n = fitting->normal(n);
             }
-            if (item == Prop::Canopy || hand)
+            // The front glass carries the route in local display coordinates.
+            const bool screen = device && a.finish == 60;
+            float u = screen ? .5f + p.y * 10.f : 0.f, v = screen ? .5f + p.z * 4.f : 0.f;
+            if (item == Prop::Canopy || hand || device)
             {
                 p = mount.apply(p);
                 n = mount.dir(n);
             }
-            if (joint)
+            // A handset is already in bind space. Its joint is the
+            // rotating palm, beyond the fixed elbow and knee pivots.
+            if (joint && !device)
                 p += pivots[joint];
             if (dot(n, n) < .2f)
                 n = {0, 0, 1};
             Point albedo{linear(a.red), linear(a.green), linear(a.blue)};
-            if (a.finish == 27)
+            if (a.finish == 27 || a.finish == 59)
                 albedo = rgb(enamel);
             if (a.finish == 32)
                 albedo = rgb(enamel) * (a.red / 255.f);
-            float roughness = a.finish == 33                     ? .084f
+            float roughness = screen                             ? .047f
+                              : a.finish == 59                   ? .46f
+                              : a.finish == 33                   ? .084f
                               : a.finish == 32                   ? .36f
-                              : a.finish == 22                     ? .055f
+                              : a.finish == 22                   ? .055f
                               : a.finish == 28 || a.finish == 29 ? .12f
                               : a.finish == 23 || a.finish == 27 ? .38f
                               : a.finish == 6 || a.finish == 21  ? .29f
                               : a.finish == 58                   ? .52f
                               : a.finish == 24                   ? .78f
                                                                  : .60f;
-            return Node{{p, n, 0, 0, 0, 1.f}, {}, Color::from(albedo, roughness), i, false, joint};
+            return Node{
+                {p, n, u, v, screen ? 60.f : 0.f, 1.f}, {}, Color::from(albedo, roughness), i, false, joint};
         };
         append(part.vertices.size(), part.indices, pick, node);
     }
@@ -742,6 +757,11 @@ struct Mesh
             {
                 panels[unsigned(Layer::Solid)].carrying = true;
                 prop(lib.gear, Market::paper(look.person) ? Prop::Case : Prop::MarketBag, 6);
+            }
+            if (Handset::carries(look.person))
+            {
+                panels[unsigned(Layer::Solid)].reading = true;
+                prop(lib.gear, Prop::Handset, uint8_t(wrist(0)), Handset::finish(look.person));
             }
             if (look.canopy)
             {

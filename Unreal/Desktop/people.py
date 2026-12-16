@@ -6,6 +6,7 @@ from math import cos, hypot, sin, tau
 import satchel
 from cats import cats
 from keepsakes import build as player_accessories
+from handset import build as handset
 from marketbag import build as marketbag
 from rainwear import build as rainwear
 from relay import build as build_relay
@@ -284,5 +285,6 @@ def residents(file):
 
     rainwear(data, part)
     marketbag(data, part)
+    handset(data, part)
     recorder(data, part)
     build_relay(data, part, drum, capsule)

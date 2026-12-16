@@ -154,7 +154,7 @@ return clamp(Amount+local-.093*wet-.158*water+.028*pull,.259,.64);
 def import_cast(ue, tools, assets, edit, package, get_texture):
     prop = ue.MaterialProperty
     # Keep the source alpha for the lashes, brows and outer hair cards.
-    for file in ("Portrait", "Cloth", "Epidermis"):
+    for file in ("Portrait", "Cloth", "Epidermis", "Transit"):
         tex = get_texture("Cast/" + file + ".png", False)
         tex.set_editor_property(
             "compression_settings", ue.TextureCompressionSettings.TC_BC7
@@ -484,6 +484,52 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 paint,
             )
             wire(sample("ClothNormal", True), prop.MP_NORMAL)
+        elif label == "Solid":
+            # The body has its own CPD bank, separate from the face. Update
+            # the trip once per body tick without streaming a new colour or
+            # texture for each vertex of the screen. The two independent
+            # lookups keep their gradients intact across the scrolling seam.
+            chart = node(ue.MaterialExpressionTextureCoordinate, -1310, 1060)
+            trip = node(ue.MaterialExpressionVectorParameter, -1530, 1280)
+            trip.set_editor_property("parameter_name", "CastTrip")
+            trip.set_editor_property("use_custom_primitive_data", True)
+            trip.set_editor_property("primitive_data_index", 0)
+            pins = {"Chart": (chart, ""), "Trip": (trip, "")}
+
+            def journey(band, y):
+                coord = custom(
+                    """
+                    float2 mm=(Chart-.5)*float2(100,250);
+                    float u=.25*Trip.z+.125+mm.x/256.;
+                    float band="""
+                    + band
+                    + """;
+                    return float2(u,(band-mm.y)/256.);
+                    """,
+                    pins,
+                    y,
+                    pair=True,
+                )
+                ticket = sample("Transit")
+                wire(coord, ticket, pin="")
+                return (ticket, "")
+
+            route = custom(
+                """
+                if (Amount>.066 || Trip.x<=0.) return float3(0,0,0);
+                float y=(Chart.y-.5)*250.;
+                float3 ink=(y>39. || y< -59.) ? FixedInk : StopInk;
+                return ink*Trip.x;
+                """,
+                {
+                    **pins,
+                    "Amount": (paint, "A"),
+                    "FixedInk": journey("mm.y>0.?72.:169.", 1510),
+                    "StopInk": journey("96.+19.*Trip.y", 1850),
+                },
+                920,
+            )
+            wire(route, prop.MP_EMISSIVE_COLOR)
         elif label == "Gear":
             base = multiply(sample("Cloth"), paint, -640, 0)
 

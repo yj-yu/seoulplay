@@ -104,7 +104,7 @@ void main(){
             float cuticle=1.-smoothstep(.04,.26,abs(U.y*width-.52));
             float fold=seam*smoothstep(.55,1.12,t);
             float grain=(noise(rest.xy*657.+rest.z*521.)-.5)*near;
-            base=skinTone*vec3(.89,.808,.774);
+            base=skinTone*vec3(.635,.648,.716);
             base*=mix(vec3(1.),vec3(1.078,.894,.877),glow);
             base*=1.-.089*fold-.051*cuticle+.065*grain;
             vec3 plate=mix(vec3(.58,.337,.273),base,.51);
@@ -178,6 +178,9 @@ void main(){
         }
     }
     vec3 energy=bounce+lit*sunRGB*max(0.,dot(n,sun))+key*diffuse;
+    float contact;
+    vec3 oled=screenBounce(relative,n,contact);
+    energy=energy*contact+oled;
     vec3 shade=base*energy*(1.-.34*wet)+key*(fibre+(.018+.16*wet)*grazing);
     if(late||gold)shade+=.32*street(pos,n,reflect(-v,n),base,.15);
     if(kind==5||kind==6||kind==8){

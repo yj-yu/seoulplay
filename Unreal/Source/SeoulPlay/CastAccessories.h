@@ -35,6 +35,7 @@ enum class Prop : unsigned
     Case,
     Satchel,
     Survey,
+    Handset,
     None
 };
 

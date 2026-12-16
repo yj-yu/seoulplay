@@ -355,7 +355,9 @@ void main(){
         float lift=hasBounce!=0?1.-smoothstep(3.,15.,length(relative)):0.;
         diffuse+=back*(.50-.18*lift)*skinWrap(dot(nd,kicker));
         float downward=1.-smoothstep(-.43,.35,nd.z);
+        float occlusionByGlass;
         diffuse*=1.-downward*lift*.151;
+        diffuse+=screenBounce(relative,nd,occlusionByGlass);
         diffuse+=vec3(.16,.043,.012)*ear*(.6+.4*max(.0,-dot(nd,sun)));
         float oilLayer=clamp(oil+.09*capillary-.16*pore,0.,1.);
         float rough=clamp(.46+.371*pore-.135*oilLayer+.041*(1.-fine)-.032*float(rain),.29,.64);

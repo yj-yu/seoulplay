@@ -219,3 +219,28 @@ vec4 streetIrradiance(vec3 n){
               +texelFetch(irradianceField,ivec2(2,2),0)*(3.*n.z*n.z-1.);
     return max(vec4(0.),value);
 }
+
+// The only local screen light in this batch belongs to the wearer.
+// Axes carry the walking scale. W stores the dimmer, zero for an empty palm.
+uniform mat4 passLight;
+vec3 screenBounce(vec3 relativePos,vec3 normal,out float contact){
+    contact=1.;
+    if(passLight[3].w<=0.)return vec3(0.);
+    vec3 d=relativePos-passLight[3].xyz;
+    float inv=1./dot(passLight[0].xyz,passLight[0].xyz);
+    vec3 local=(d*mat3(passLight))*inv;
+    vec3 extent=max(abs(local)-vec3(.00465,.035,.074),vec3(0.));
+    // Between a fingertip and the chassis there is very little open sky.
+    contact=1.-.44*exp(-128.*length(extent));
+    vec3 toLight=-d-.00465*passLight[0].xyz;
+    vec2 nearest=clamp(local.yz,vec2(-.031,-.069),vec2(.031,.069));
+    toLight+=mat3(passLight)*vec3(0.,nearest);
+    float range2=dot(toLight,toLight)*inv;
+    vec3 l=toLight*inversesqrt(max(1.e-10,dot(toLight,toLight)));
+    float back=smoothstep(.002,.007,-local.x);
+    float visible=clamp(.16+.84*dot(l,normal),0.,1.);
+    float offAxis=max(.0,dot(l,passLight[0].xyz)*sqrt(inv));
+    float exposure=weather==3?.052:weather==2?.039:weather==1?.034:.022;
+    // Bound the near end of the falloff at the physical panel scale.
+    return vec3(.704,.947,1.)*(visible*back*offAxis*passLight[3].w*exposure/(.063+range2));
+}

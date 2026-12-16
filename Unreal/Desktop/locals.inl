@@ -395,8 +395,13 @@ for (int index = source ? -7 : firstLocal;
     auto walk = SeoulCast::Motion::sample(r.stride, r.gait, speed, cadence, size, r.clock,
                                            style, seated ? (train ? .525 : .565) : 0.);
     bool bag = commuter && detailed && SeoulCast::Market::carrying(person);
+    // Keep hands free for crossing pedestrians and for the market tote.
+    const auto phone = path && detailed
+                           ? SeoulCast::Handset::Gesture::sample(person, r.seed, r.clock, r.stride, r.gait)
+                           : SeoulCast::Handset::Gesture{};
     if (index >= 0 && !bot && !closeClient)
         walk.commute(r.seed, r.clock, r.stride, bag);
+    phone.pose(walk);
     if (!bot && !seated && !fitting && !radio && !gallery && !train && !g.room.inside() &&
         !g.garden.inside() && !posing && dist < 24.)
         walk.plant(SeoulCast::footing(g.city.world, walk, r.point, r.h, yaw, size, dist));
@@ -410,6 +415,7 @@ for (int index = source ? -7 : firstLocal;
     if (interview)
         delivery = SeoulCast::Speech::sample(Performance::line(g), lineAge, r.seed);
     SeoulCast::Acting::Hands hands;
+    hands.palm[0].phone = phone;
     for (auto& palm : hands.palm)
         palm.curl = .17 + .61 * walk.running;
     const bool relaxed = detailed && !bot && !self && !pair && !seated && !subject && !strolling && !radio &&
@@ -559,12 +565,30 @@ for (int index = source ? -7 : firstLocal;
                             : speaking   ? .046 * std::sin(turnTime * 5.)
                                          : walk.headPitch;
     const double neckYaw = interview || scanning ? gazeYaw
-                          : subject ? (self ? -.128 : .128)
-                          : pair ? r.glance
-                          : witness && (g.visits.open() || g.studioConversation())
-                              ? (district % 2 ? -.088 : .088) + .032 * std::sin(r.clock * 1.42)
-                          : (talking || closeClient) ? 0.
-                                                     : r.glance - .6 * walk.twist;
+                           : subject             ? (self ? -.128 : .128)
+                           : pair                ? r.glance
+                           : witness && (g.visits.open() || g.studioConversation())
+                               ? (district % 2 ? -.088 : .088) + .032 * std::sin(r.clock * 1.42)
+                           : (talking || closeClient) ? 0.
+                                                      : phone.yaw(r.glance - .6 * walk.twist);
+    Mat passLight{}, mobile{};
+    if (phone.active)
+    {
+        // Derive the lamp from the same palm and elbow as the glass.
+        // Share its camera-relative transform with the face and clothes.
+        const bool narrow = (style & 1) != 0;
+        const auto pivot = clothes.art.hands[narrow].pivot[0][0];
+        const auto grasp = SeoulCast::compose(phone.wristPose(pivot), SeoulCast::Handset::device(narrow));
+        const auto mount = SeoulCast::compose(SeoulCast::Handset::arm(walk), grasp);
+        auto vec = [](SeoulCast::Point p) { return V{p.x, p.y, p.z}; };
+        mobile = poseMatrices[1] *
+                 Mat::axes(vec(mount.axisX), vec(mount.axisY), vec(mount.axisZ), vec(mount.offset));
+        passLight = mobile;
+        passLight.v[3] -= float(g.camera.eye.x);
+        passLight.v[7] -= float(g.camera.eye.y);
+        passLight.v[11] -= float(g.camera.eye.z);
+        passLight.v[15] = float(.04 + .96 * phone.lift);
+    }
     using SeoulCast::Kit;
     Kit gear = (informant || witness || hostFace || client || commuter) ? SeoulCast::serviceFor(person) : Kit::None;
     if (witness && strolling && district == Workshop::hiker)
@@ -594,8 +618,7 @@ for (int index = source ? -7 : firstLocal;
 
         if (index >= 0 && !interview)
         {
-            mood.attend(.26 * r.glance, -.008 - walk.headPitch);
-            mood.focus(dist / size, r.glance);
+            phone.attend(mood, r.glance, walk.headPitch, dist / size);
         }
         if (interview)
         {
@@ -608,10 +631,10 @@ for (int index = source ? -7 : firstLocal;
             mood.focus(std::sqrt(toEye.dot(toEye)) / size, horizontal);
         }
         SeoulCast::bindCollar(mood, neckPitch, neckYaw, tilt);
-        cast.draw(shader, head, person, mood, (!shadow || portraitDepth) &&
-                  (dist < 5.5 || closeUp || closeClient || pose || fitting),
+        cast.draw(shader, head, person, mood,
+                  (!shadow || portraitDepth) && (dist < 5.5 || closeUp || closeClient || pose || fitting),
                   shadow, self, pigment(Mirror::Skin), pigment(Mirror::Hair),
-                  clothes.collar(cast.art.cast[person].look.cut, style, gear));
+                  clothes.collar(cast.art.cast[person].look.cut, style, gear), Portraits::Pass::All, passLight);
     }
     using SeoulCast::Prop;
     if (self || client || hostFace || witness || (informant && !bot) || (commuter && detailed))
@@ -763,6 +786,16 @@ for (int index = source ? -7 : firstLocal;
         }
         hands.palm[limb].holding = holding || (bag && limb == 0);
         grip[limb] = hands.palm[limb].holding ? 1. : seated ? .08 : grip[limb] * (1. - lift);
+        if (phone.active && limb == 0)
+        {
+            if (!shadow)
+            {
+                scene.set("phoneTint", Portraits::linear(SeoulCast::Handset::finish(person)));
+                scene.set("transit",
+                          V{phone.brightness(), phone.scroll, double(SeoulCast::Handset::route(person))});
+            }
+            draw("LocalHandset", mobile);
+        }
         if (bag && limb == 0)
         {
             const auto mount = SeoulCast::Market::grip(style & 1);
@@ -789,7 +822,7 @@ for (int index = source ? -7 : firstLocal;
         auto tone = self ? pigment(Mirror::Skin) : Portraits::linear(cast.art.cast[person].look.complexion);
         clothes.draw(shader, style, poseMatrices, jacket, tone, weave, hiddenHands,
                      (!shadow || portraitDepth) && (dist < 5.5 || closeUp || closeClient || subject || fitting),
-                     gear, grip[0], grip[1], person, hands);
+                     gear, grip[0], grip[1], person, hands, passLight);
     }
     if (attendant && !shadow)
         scene.set("attendant", 0);

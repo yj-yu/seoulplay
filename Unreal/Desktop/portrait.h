@@ -486,7 +486,8 @@ struct Portraits
     }
 
     void draw(Program& current, const Mat& model, unsigned id, const SeoulCast::Expression& e, bool high,
-              bool shadow, bool self, V tone, V dye, const SeoulCast::Drape* collar = nullptr, Pass pass = Pass::All)
+              bool shadow, bool self, V tone, V dye, const SeoulCast::Drape* collar = nullptr,
+              Pass pass = Pass::All, const Mat& passLight = {})
     {
         if (pass == Pass::All && high && !shadow && sharpLimit > 0.)
         {
@@ -511,6 +512,7 @@ struct Portraits
             program.use();
             program.set("model", model);
             program.set("softLocks", int(pass != Pass::All));
+            program.set("passLight", passLight);
             const auto style = SeoulCast::features(id);
             program.set("skinStyle", V{style.scatter, style.growth, style.lip});
             program.set("mark", V{style.u, style.v, style.radius});

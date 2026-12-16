@@ -209,6 +209,113 @@ void checkHandContacts(const Library& lib)
         }
 }
 
+// Measure the real skinned pads and display in the frame of the handset.
+// The glass faces -X. The four curled fingers belong behind the handset.
+static float shellDistance(Point p)
+{
+    const float y = std::abs(p.y) - .026f, z = std::abs(p.z) - .065f;
+    auto edge = [](float a, float b) {
+        return std::hypot(std::max(0.f, a), std::max(0.f, b)) + std::min(std::max(a, b), 0.f);
+    };
+    return edge(std::abs(p.x) - .00355f, edge(y, z) - .0079f) - .0011f;
+}
+
+void checkHandset(const Library& lib)
+{
+    unsigned readers = 0;
+    std::set<unsigned> routes;
+    for (unsigned id = 0; id < FieldCast; ++id)
+        if (Handset::carries(id))
+        {
+            assert(id >= Commuter && !Market::carrying(id));
+            routes.insert(Handset::route(id));
+            ++readers;
+        }
+    assert(readers == 10 && routes == std::set<unsigned>({0, 1, 2, 3}));
+    for (unsigned id : {49u, 50u})
+        for (bool close : {false, true})
+        {
+            Appearance r;
+            r.look = costume(id, id);
+            r.speed = 1.44;
+            r.scale = r.amount = 1.;
+            r.look.canopy = Rainwear::dye(id);
+            r.token = SidewalkKey;
+            assert(!r.phone().active);
+            r.token = CommuterKey;
+            Mesh mesh;
+            mesh.build(lib, r.look, close);
+            auto& solid = mesh.panels[unsigned(Layer::Solid)];
+            assert(solid.reading && !solid.carrying && solid.holding);
+            const bool slim = r.look.outfit % 2;
+            const auto pivot = lib.clothes.hands[slim].pivot[0][0];
+            for (double t : {.1, .67, 1.66, 2.09, 2.24, 2.44, 2.55, 3.06, 3.72, 3.9, 4.18, 4.7, 5.9, 7.})
+            {
+                r.clock = t / (.88 + .03 * (id % 9));
+                r.stride = r.clock * 7.11;
+                auto gesture = r.phone();
+                assert(gesture.active && gesture.touch >= 0. && gesture.touch <= 1.);
+                if (t > 2.04 && t < 2.47)
+                    assert(gesture.touch == 1. && gesture.scroll == gesture.swipe);
+                if (t > 3.62 && t < 4.21)
+                    assert(gesture.touch == 1. && gesture.scroll == 1. + gesture.swipe);
+                if (t > 6.9)
+                    assert(!gesture.lift && !gesture.attention && !gesture.touch && !gesture.scroll);
+                auto m = r.motion();
+                const auto bones = pose(m, true);
+                const auto mount = compose(gesture.wristPose(pivot), Handset::device(slim));
+                const auto device = compose(bones[6], mount);
+                auto error = device.offset - bones[1].apply(Handset::arm(m).apply(mount.offset));
+                assert(dot(error, error) < 1.e-10f);
+                if (t > 1.5 && t <= 4.7)
+                {
+                    auto head =
+                        compose(bones[1], turn(headPivot, m.headPitch, r.neckYaw(m, gesture), m.counterRoll));
+                    auto toward = (device.offset - head.apply(headPivot + Point{.075, 0, .035})).unit();
+                    assert(gesture.attention == 1.);
+                    assert(dot(head.axisX, toward) > .91f && dot(device.axisX, toward) > .97f);
+                }
+                unsigned screen = 0;
+                std::array<float, 5> pads;
+                pads.fill(1.f);
+                auto measure = [&](size_t i, const Sample& v) {
+                    const auto& node = solid.vertices[i];
+                    auto d = v.p - device.offset;
+                    Point p{dot(device.axisX, d), dot(device.axisY, d), dot(device.axisZ, d)};
+                    if (node.base.kind == 60.f)
+                    {
+                        assert(node.joint == wrist(0) && p.x < -.004f);
+                        assert(std::abs(v.u - (.5f + p.y * 10.f)) < 1.e-5f);
+                        assert(std::abs(v.v - (.5f + p.z * 4.f)) < 1.e-5f);
+                        ++screen;
+                    }
+                    auto* c = node.cloth;
+                    if (!c || c->type != 2)
+                        return;
+                    float gap = shellDistance(p);
+                    assert(gap >= -.0001f);
+                    if (c->p[1] > 0)
+                        assert(gap > .1f);
+                    else if (c->joints[0] > wrist(0))
+                    {
+                        auto digit = (c->joints[0] - wrist(0) - 1) / 3;
+                        if (gap < .001f)
+                            assert(digit ? p.x > 0 : p.x < 0);
+                        pads.at(digit) = std::min(pads.at(digit), gap);
+                    }
+                };
+                solid.animate(Layer::Solid, lib.heads.head, bones, {}, .17f, measure, gesture);
+                assert(screen > 0);
+                for (unsigned i = 1; i < 5; ++i)
+                    assert(pads[i] < .001f);
+                if (gesture.touch == 1.)
+                    assert(pads[0] < .00065f);
+                else if (!gesture.touch)
+                    assert(pads[0] > .003f);
+            }
+        }
+}
+
 void checkUmbrella(const Library& lib)
 {
     auto wet = costume(12, 3);
@@ -1045,6 +1152,7 @@ int main()
     std::cout << Faces << " people and two service robots. Vertices before/after street compaction " << total[1]
               << "/" << total[0] << "\n";
     checkHandContacts(lib);
+    checkHandset(lib);
     checkUmbrella(lib);
     checkCarry(lib);
     checkFooting();

@@ -69,7 +69,8 @@ struct FSeoulCastRenderer
 
         void Write(const SeoulCast::Scene::Panel& Section, FLayer Layer, const FLibrary& Lib,
                    const SeoulCast::Palette& Bones, const SeoulCast::Expression& Face, float Grip,
-                   UProceduralMeshComponent* Target, int32 Slot, UMaterialInterface* Mat, bool First)
+                   UProceduralMeshComponent* Target, int32 Slot, UMaterialInterface* Mat, bool First,
+                   const SeoulCast::Handset::Gesture& Phone)
         {
             const int32 N = int32(Section.vertices.size());
             if (!N)
@@ -89,15 +90,17 @@ struct FSeoulCastRenderer
                     UV[I] = FVector2D(Node.base.u, Node.base.v);
                 }
             }
-            Section.animate(Layer, Lib.heads.head, Bones, Face, Grip,
-                            [&](size_t Index, const SeoulCast::Scene::Sample& V) {
-                                const int32 I = int32(Index);
-                                Points[I] = Vector(V.p) * 100.;
-                                Normals[I] = Vector(V.normal);
-                                Tangents[I] = FProcMeshTangent(Vector(V.tangent), Section.vertices[Index].flip);
-                                if (Layer == FLayer::Eyes)
-                                    UV[I] = FVector2D(V.u, V.v);
-                            });
+            Section.animate(
+                Layer, Lib.heads.head, Bones, Face, Grip,
+                [&](size_t Index, const SeoulCast::Scene::Sample& V) {
+                    const int32 I = int32(Index);
+                    Points[I] = Vector(V.p) * 100.;
+                    Normals[I] = Vector(V.normal);
+                    Tangents[I] = FProcMeshTangent(Vector(V.tangent), Section.vertices[Index].flip);
+                    if (Layer == FLayer::Eyes)
+                        UV[I] = FVector2D(V.u, V.v);
+                },
+                Phone);
             if (First)
             {
                 TArray<int32> Indices;
@@ -179,11 +182,12 @@ struct FSeoulCastRenderer
             if (!Mesh)
                 return;
 
-            const auto Motion = Person.motion();
+            const auto Phone = Person.phone();
+            const auto Motion = Person.motion(Phone);
             // A change in weather can arrive while a mesh is still cooking.
             // Pose the arm according to the geometry actually on screen.
             const auto Bones = SeoulCast::pose(Motion, Mesh->panels[unsigned(FLayer::Solid)].holding);
-            const auto Face = Person.mood();
+            const auto Face = Person.mood(Motion, Phone);
             // Local X is forward, Y is the person's right, Z is up. Apply
             // metre-to-centimetre conversion once, then use LWC translation.
             const FVector World(Person.point.y * 100., Person.point.x * 100., Person.base * 100.);
@@ -194,7 +198,7 @@ struct FSeoulCastRenderer
                          FMath::RadiansToDegrees(-Motion.roll))
                     .Quaternion();
             const FQuat Neck = FRotator(FMath::RadiansToDegrees(Motion.headPitch),
-                                        FMath::RadiansToDegrees(Person.glance - .6 * Motion.twist),
+                                        FMath::RadiansToDegrees(Person.neckYaw(Motion, Phone)),
                                         FMath::RadiansToDegrees(-Motion.counterRoll))
                                    .Quaternion();
             const auto Pivot = Bones[1].apply(SeoulCast::headPivot);
@@ -223,6 +227,13 @@ struct FSeoulCastRenderer
                 BodyTime = Now;
             if (UpdateFace)
                 FaceTime = Now;
+            if (UpdateBody && (First || Phone.active))
+            {
+                // Keep the trip in sync with the arm, including when a slot
+                // changes tenants. The head owns a separate parameter bank.
+                const double Route = SeoulCast::Handset::route(Person.look.person);
+                Body->SetCustomPrimitiveDataVector4(0, FVector4(Phone.brightness(), Phone.scroll, Route, 0.));
+            }
             for (unsigned I = 0; I < Count; ++I)
             {
                 const bool IsBody = I >= BodyStart;
@@ -234,7 +245,7 @@ struct FSeoulCastRenderer
                 const int32 Index = int32(IsBody ? I - BodyStart : I);
                 Buffers[I].Write(Mesh->panels[I], FLayer(I), Lib, Bones, Face,
                                  float(.17 + .61 * Motion.running), IsBody ? Body : Head, Index,
-                                 Materials[int32(I)].Get(), First);
+                                 Materials[int32(I)].Get(), First, Phone);
             }
             if (First)
                 Body->SetVisibility(true, true);

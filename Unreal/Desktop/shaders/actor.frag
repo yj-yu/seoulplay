@@ -13,10 +13,22 @@ uniform sampler2DShadow shadow;
 out vec4 frag;
 uniform float serviceClock;
 uniform int serviceMode;
+uniform vec3 phoneTint,transit;
+uniform sampler2D passMap;
 
 float meterLine(vec2 p,vec2 a,vec2 b){
     vec2 d=b-a;
     return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
+}
+
+// Four journey cards at 4 pixels/mm. Hold the header and the bottom
+// bar still as the thumb moves the line by one 19 mm stop per stroke.
+vec3 transfers(vec2 mm){
+    vec2 mapUV=vec2(.25*transit.z+.125+mm.x/256.,-mm.y/256.);
+    vec2 dx=dFdx(mapUV),dy=dFdy(mapUV);
+    float band=mm.y>39.?72.:mm.y< -59.?169.:96.+19.*transit.y;
+    vec3 ink=textureGrad(passMap,mapUV+vec2(0.,band/256.),dx,dy).rgb;
+    return pow(ink,vec3(1.92))*transit.x;
 }
 
 float segment08(vec2 p){
@@ -142,11 +154,12 @@ void main(){
     if(contactCount>1)lit*=castVisibility(1,P-eye,n);
     vec3 r=reflect(-v,n),env=sky(r);
     float lod=code==5||(code>=28&&code<=31)?.6:code==1?1.1:2.6;
-    if(code==22)
+    if(code==22||code==60)
         lod=clamp(log2(max(1.,.5*float(textureSize(environment,0).x)*length(fwidth(r)))),.42,2.7);
     vec4 reflection=textureLod(environment,r,lod);
     env=env*(1.-clamp(reflection.a,0.,1.))+reflection.rgb;
     vec3 base=code==1?paint:pow(C,vec3(2.2))*clothTone;
+    if(code==59)base=phoneTint;
     if(code==32)base*=canopyTint;
     if(code==27 && attendant==1)base=vec3(.019,.27,.30);
     if(code==22){
@@ -332,7 +345,7 @@ void main(){
         color+=clamp(env,0.,1.2)*(.016+.046*wet+.093*b)*clothTone;
         color+=key*lit*sheen*(.081+.24*wet);
     }
-    if(code==23 || code==26 || code==27){
+    if(code==23 || code==26 || code==27 || code==59){
         // Moulded PC shell, with a fine pebbled finish and polished edges.
         vec2 st=vec2(localPoint.y+.47*localPoint.x,localPoint.z-.67*localPoint.x);
         float sand=noise(st*685.);
@@ -455,6 +468,13 @@ void main(){
     }
     if(code==4) color=pow(texture(plate,U).rgb,vec3(2.2))*(weather==3?.31:.88);
     if(code==13) color=base*1.9;
+    if(code==60){
+        float facing=clamp(dot(n,v),0.,1.);
+        float fresnel=.038+.47*pow(1.-facing,5.);
+        vec3 display=transfers(localPoint.yz*1000.);
+        color=display*(1.-fresnel)*(.64+.36*facing)+min(env,vec3(2.4))*fresnel;
+        color+=key*lit*.33*spec;
+    }
     if(code==2) color=vec3(4,6,8);
     if(code==3) color=vec3(1.,.002,.004)*(1.6+braking*9.);
     if(code==7) color=vec3(1.6,.52,.06);

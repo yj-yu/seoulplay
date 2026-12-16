@@ -2653,7 +2653,8 @@ struct Session
             g.courier();
         if (mode == "walk")
             g.sim.interact();
-        if (mode == "commute" || mode == "market" || mode == "case")
+        const bool transit = mode == "transit" || mode == "display";
+        if (mode == "commute" || mode == "market" || mode == "case" || transit)
         {
             // Inspect a real walking route with the unmodified first-person
             // lens. Only the camera is positioned. Never move an NPC for QA.
@@ -2662,15 +2663,24 @@ struct Session
             {
                 using namespace SeoulCast;
                 bool vendor = Market::carrying(pass.person);
-                if (mode != "commute" && (!vendor || (mode == "case") != Market::paper(pass.person)))
+                if (transit ? !Handset::carries(pass.person)
+                            : mode != "commute" && (!vendor || (mode == "case") != Market::paper(pass.person)))
                     continue;
                 const auto& r = pass.walker;
                 double rank = (r.point - g.sim.car).length() + (r.gait < .5 ? 49. : 0.);
+                if (transit)
+                {
+                    auto gesture = Handset::Gesture::sample(pass.person, r.seed, r.clock, r.stride, r.gait);
+                    rank += 110. * (1. - gesture.lift) + 17. * (1. - gesture.attention);
+                }
                 if (rank >= best)
                     continue;
-                double angle = r.yaw - (mode == "commute" ? .43 : .87);
+                double angle = r.yaw + (mode == "display"   ? 1.54
+                                        : transit           ? -.74
+                                        : mode == "commute" ? -.43
+                                                            : -.87);
                 auto ahead = forward(angle);
-                double dist = mode == "commute" ? 4.62 : 3.05;
+                double dist = mode == "display" ? 1.16 : transit ? 1.61 : mode == "commute" ? 4.62 : 3.05;
                 auto eye = r.point + ahead * dist;
                 bool clear = true;
                 for (double t = .1; t <= dist; t += .27)
@@ -2683,7 +2693,7 @@ struct Session
                 g.sim.walkerZ = g.sim.map.height(eye);
                 g.hold = 99;
                 g.look = angle + 3.14159265;
-                g.pitch = mode == "commute" ? .264 : .36;
+                g.pitch = mode == "display" ? .445 : transit ? .389 : mode == "commute" ? .264 : .36;
                 g.view = 2;
                 g.hide = true;
             }
@@ -2787,10 +2797,10 @@ struct Session
                     double target = g.race.limit();
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
-                bool stationary = every == 1 || mode == "wave" || mode == "welcome" || mode == "orbit" ||
-                                  mode == "street" || mode == "commute" || mode == "market" || mode == "case" ||
-                                  mode == "crossing" || mode == "avenue" ||
-                                  mode == "garden" || mode == "gallery" || mode == "notice";
+                bool stationary = every == 1 || transit || mode == "wave" || mode == "welcome" ||
+                                  mode == "orbit" || mode == "street" || mode == "commute" ||
+                                  mode == "market" || mode == "case" || mode == "crossing" ||
+                                  mode == "avenue" || mode == "garden" || mode == "gallery" || mode == "notice";
                 g.tick({stationary ? 0. : gas, turn, g.look, mode == "boost",
                         mode == "slide" && frame >= 52 && frame < 71},
                        0, 1. / 60.);

@@ -41,6 +41,7 @@ NAMES = (
     "Case",
     "Gear3",
     "Gear2",
+    "Handset",
 )
 
 

@@ -30,6 +30,7 @@ required = [
             "Epidermis",
             "Cloth",
             "ClothNormal",
+            "Transit",
             "gallery",
             "airwave",
             "rail",

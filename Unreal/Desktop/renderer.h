@@ -28,7 +28,7 @@ struct Renderer
     Outfits clothes;
     std::map<std::string, Model> models;
     GLuint sunmap = 0, frame = 0, color = 0, z = 0, blank = 0;
-    GLuint granite = 0, plate = 0;
+    GLuint granite = 0, plate = 0, transferCards = 0;
     GLuint lensFrame = 0, farColor = 0;
     int farWidth = 0, farHeight = 0;
     // Four geometry samples per output pixel. Keep post and the interface
@@ -60,6 +60,7 @@ struct Renderer
         asset(8, "font", true);
         asset(9, "SeoulMap");
         asset(10, "trees");
+        transferCards = asset(13, "Transit");
         asset(13, "roadNormal");
         asset(14, "phone", true);
         asset(12, "rail"); // 2D on the same unit as the cube probe, in a separate program.
@@ -250,6 +251,7 @@ struct Renderer
             lightStreet(scene);
             bind(5, plate);
             scene.set("plate", 5);
+            scene.set("passMap", 13);
             scene.set("environment", 12);
         }
         auto draw = [&](const std::string& key, const Mat& model) {
@@ -260,7 +262,7 @@ struct Renderer
         };
         auto locals = [&]() {
             // Borrow city samplers for the duration of the batch only.
-            constexpr int slots[] = {0, 1, 3, 6, 9, SubjectLight::Unit, StreetBounce::Unit};
+            constexpr int slots[] = {0, 1, 3, 6, 9, 13, SubjectLight::Unit, StreetBounce::Unit};
             GLint previous[std::size(slots)]{};
             for (size_t i = 0; i < std::size(slots); ++i)
             {
@@ -272,6 +274,8 @@ struct Renderer
             bind(3, cast.epidermis);
             bind(6, clothes.relief);
             bind(9, cast.pores);
+            if (!shadow)
+                bind(13, transferCards);
             int studio = g.workshop.open ? 1 : g.fm.inside() ? 2 : g.rail.inside() || g.show.inside() ? 3 : 0;
             if (!shadow)
             {
