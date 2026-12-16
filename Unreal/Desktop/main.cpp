@@ -2367,8 +2367,9 @@ struct Session
                     key(SDLK_RETURN);
             }
         }
-        if (mode == "diner" || mode == "invite" || mode == "supper" || mode == "broth" || mode == "cook" ||
-            mode == "receipt" || mode == "mealPass" || mode == "mealCash")
+        const bool dinner = mode == "dinnerPublic" || mode == "dinnerPrivate";
+        if (dinner || mode == "diner" || mode == "invite" || mode == "supper" || mode == "broth" ||
+            mode == "cook" || mode == "receipt" || mode == "mealPass" || mode == "mealCash")
         {
             g.visitDiner();
             if (mode != "diner")
@@ -2376,6 +2377,9 @@ struct Session
                 g.hover = site >= DistrictStart && site < SiteCount ? site : DistrictStart + 15;
                 g.visits.restore(0x1b9f1 | DistrictJournal::bit(g.hover), 0x24, DistrictJournal::mask);
                 g.dispatch.balance = 9000;
+            }
+            if (mode != "diner" && !dinner)
+            {
                 g.startWalk(Supper::door, 0);
                 key(SDLK_e);
                 if (mode != "invite")
@@ -2881,6 +2885,7 @@ struct Session
         if (mode == "garage")
             key(SDLK_g);
         std::ofstream track(folder / "audio.f32", std::ios::binary);
+        int choosing = 0;
         int every = count == 1 && skip == 0 ? 1 : 3;
         for (int frame = -skip; frame < count; ++frame)
         {
@@ -2888,6 +2893,20 @@ struct Session
                 key(SDLK_z);
             for (int i = 0; i < every; i++)
             {
+                if (dinner)
+                {
+                    // Play the whole visit through the same controls as a
+                    // keyboard user. Don't skip the menu, stove or receipt.
+                    const auto& meal = g.supper;
+                    if (!meal.open() && g.atDiner() && g.sim.walker.y >= Supper::door.y - .24)
+                        key(SDLK_e);
+                    else if ((meal.page == Supper::Guests && ++choosing == 72) ||
+                             (meal.page == Supper::Welcome && meal.clock >= 3.75) ||
+                             (meal.page == Supper::Cooking && meal.cursor() >= meal.center()))
+                        key(SDLK_RETURN);
+                    else if (meal.page == Supper::Bill && meal.clock >= 4.65)
+                        key(mode == "dinnerPublic" ? SDLK_1 : SDLK_2);
+                }
                 if (mode == "concert" && g.gig.page == Busking::Live)
                 {
                     int next = g.gig.last + 1;
