@@ -804,6 +804,20 @@ int main()
                         if (ocular)
                         {
                             const auto pivot = vertex.base;
+                            // Geometry and texture follow separate frames. Decode
+                            // the lid coordinates carried by the immutable
+                            // colour stream, including eyes turned to the side.
+                            bool right = pivot.p.y > 0.f;
+                            assert(right == (vertex.color.blue >= 126));
+                            float coverage = (vertex.color.blue / 255.f - (right ? .5f : 0.f)) / .48f;
+                            assert(std::abs(coverage - pivot.ambient) < .0042f);
+                            float u = (pivot.u * 4096.f - 4.f) / 760.f - (right ? .295f : .704f);
+                            float w = (pivot.v * 4096.f - 2788.f) / 760.f - (right ? .704f : .296f);
+                            if (std::abs(u) < .28f && std::abs(w) < .18f)
+                            {
+                                assert(std::abs(u - (vertex.color.red / 255.f - .5f)) < .002f);
+                                assert(std::abs(w - (vertex.color.green / 255.f - .5f)) < .002f);
+                            }
                             assert(dot(pivot.p - v.p, pivot.p - v.p) < 1.e-10f);
                             auto normal = opticalNormal(pivot, pivot);
                             if (dot(normal - v.normal, normal - v.normal) > 1.e-6f)

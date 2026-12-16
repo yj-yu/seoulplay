@@ -110,6 +110,8 @@ UPPER = 86
 LOWER = 42
 BENDS = 4
 SECTIONS = 44
+TEAR_BANDS = 6
+TEAR_STEPS = 16
 
 
 def strips(count, steps, kind, lower):
@@ -137,6 +139,21 @@ def patch():
             uv.append(st)
             k.append(m)
             start += len(st)
+        # Share the curved surface across rows for an unbroken reflection.
+        # Its UVs stay on the upper half of the neutral detail swatch.
+        i = np.arange((TEAR_STEPS + 1) * (TEAR_BANDS + 1)).reshape(TEAR_STEPS + 1, -1)
+        faces = np.stack(
+            [i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], axis=2
+        ).reshape(-1, 4)
+        a, b = np.indices(i.shape)
+        uv.append(
+            np.column_stack(
+                [a.ravel() / TEAR_STEPS, 1.0 - 0.44 * b.ravel() / TEAR_BANDS]
+            )
+        )
+        q.append(faces + start)
+        k.append(np.full(len(faces), TEAR))
+        start += i.size
     faces = np.vstack(q)
     return Patch(
         np.stack([faces, faces], axis=-1), np.vstack(uv), np.concatenate(k), street=False
@@ -200,6 +217,44 @@ def fibres(rim, side, lower, shut, look):
     )
 
 
+def caruncle(upper, lower, side, shut, look):
+    """Fold a small crescent of tissue between the inner lid margins.
+
+    Work in millimetres on the actual subdivided skin. Sample both sides at
+    the same lateral position so a closing upper lid slides over the mound.
+    The last column curls back into the sclera rather than ending in a seam.
+    """
+    u = np.linspace(0.0, 1.0, TEAR_STEPS + 1)[:, None]
+    v = np.linspace(0.0, 1.0, TEAR_BANDS + 1)[None, :]
+    start = min(upper[0, 1] * side, lower[0, 1] * side) - 0.25
+    width = 3.65 + 0.32 * look.age - 0.43 * look.asymmetry * side
+    # The medial fold blends into the lower rim. Tuck its upper end
+    # underneath the lid so the boundary does not form a vertical wall.
+    y = start + u * (width + 0.29 * np.cos(np.pi * 1.37 * v) - 0.79 * v**1.6)
+
+    def sample(rim):
+        across = side * rim[:6, 1]
+        order = np.argsort(across)
+        return [np.interp(y, across[order], rim[:6, axis][order]) for axis in (0, 2)]
+
+    front, ceiling = sample(upper)
+    back, floor = sample(lower)
+    height = np.maximum(ceiling - floor, 0.48)
+    z = floor + (v * 1.08 - 0.06) * height
+    crown = np.sin(np.pi * v)
+    # Rounded caruncle, a drainage groove and the plica semilunaris.
+    arc = u + 0.12 * (v - 0.47) - 0.057 * crown
+    mound = 0.68 * np.exp(-(((arc - 0.39) / 0.32) ** 2))
+    fold = 0.38 * np.exp(-(((arc - 0.73) / 0.104) ** 2))
+    rise = (mound + fold) * crown
+    x = back + v * (front - back) + 0.123 + rise
+    x -= 0.44 * np.maximum(1 - 8 * u, 0) + 0.87 * np.maximum(6 * (u - 0.81), 0)
+    if shut:
+        x -= 1.53 + 0.5 * rise
+        z = floor + (v - 0.75) * 0.24
+    return np.stack([x, y * side, z], axis=2)
+
+
 def fit(skin, face, look, shut):
     p = face * 1000.0
     out = []
@@ -217,6 +272,8 @@ def fit(skin, face, look, shut):
         mid = row + w[:, None] * (0.158, 0.0, 0.026)
         hi = row + w[:, None] * (-0.05, 0.0, 0.159)
         out.extend([np.stack([lo, mid], axis=1), np.stack([mid, hi], axis=1)])
+        ceiling = p[np.searchsorted(skin.ids, LIDS[index][0])]
+        out.append(caruncle(ceiling, margin, side, shut, look))
     return np.vstack([v.reshape(-1, 3) for v in out]) * 0.001
 
 

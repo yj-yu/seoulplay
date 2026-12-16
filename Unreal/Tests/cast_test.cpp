@@ -21,8 +21,9 @@ template <Material target = Eye>
 static std::array<unsigned, 2> aperture(const Surface& face, const std::vector<Vertex>& skin, float turn,
                                         float pitch)
 {
-    constexpr int width = target == Eye ? 540 : 398, height = target == Eye ? 125 : 259;
-    constexpr float bottom = target == Eye ? .021f : -.071f;
+    constexpr bool socket = target == Eye || target == Tear;
+    constexpr int width = socket ? 540 : 398, height = socket ? 125 : 259;
+    constexpr float bottom = socket ? .021f : -.071f;
     struct Pixel
     {
         float depth;
@@ -38,7 +39,11 @@ static std::array<unsigned, 2> aperture(const Surface& face, const std::vector<V
     {
         auto ia = face.detail[i];
         auto kind = face.corners[ia].kind;
-        if (kind != Skin && kind != target && kind != Mouth)
+        if (kind != Skin && kind != target && kind != Mouth && !(target == Tear && kind == Eye))
+            continue;
+        // The lower tear film stays visible when the eye closes. Check
+        // only the small medial fold housed on the other UV strip.
+        if (target == Tear && kind == Tear && skin[ia].v * 4096.f >= 3000.f)
             continue;
         auto a = project(skin[ia].p);
         auto b = project(skin[face.detail[i + 1]].p);
@@ -165,8 +170,12 @@ static void lids(const Surface& face, const Actor& actor, const std::vector<Vert
         auto full = aperture(face, skin, turn, .12f * turn);
         auto partial = aperture(face, half, turn, .12f * turn);
         auto shut = aperture(face, closed, turn, .12f * turn);
+        auto corner = aperture<Tear>(face, skin, turn, .12f * turn);
+        auto folded = aperture<Tear>(face, closed, turn, .12f * turn);
         for (int side = 0; side < 2; ++side)
         {
+            assert(corner[side] > 100 && corner[side] < .19f * full[side]);
+            assert(folded[side] == 0);
             assert(full[side] > 1600);
             assert(partial[side] > .20f * full[side] && partial[side] < .71f * full[side]);
             assert(shut[side] == 0);
@@ -321,6 +330,8 @@ static void expressionLids(const Surface& face, const Actor& actor, const std::v
         }
         for (float turn : {-.38f, 0.f, .38f})
         {
+            auto duct = aperture<Tear>(face, posed, turn, .12f * turn);
+            assert(!duct[0] && !duct[1]);
             auto visible = aperture(face, posed, turn, .12f * turn);
             assert(!visible[0] && !visible[1]);
         }

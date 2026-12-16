@@ -386,7 +386,7 @@ struct Mesh
             }
             else if (kind == Tear)
             {
-                color = {.31f, .118f, .088f};
+                color = (v.v * 4096.f < 3000.f) ? Point{.327f, .118f, .097f} : Point{.31f, .118f, .088f};
                 rough = .18f;
             }
             else if (kind == Bristle || (kind == Lash && v.u > .5f))
@@ -426,8 +426,15 @@ struct Mesh
                 // Eyes share a draw with the wet lower rim and mouth.
                 // Only the corneal surface has roughness below .15.
                 float melanin = float((shape.id * 5317u) % 23u) / 22.f;
-                color = {.91f, .866f, .824f};
+                // UV0 moves with the eye. Store the neutral coordinates
+                // in RG so that the shadow remains under the upper lid.
+                // B carries both the island and its light visibility.
+                bool right = v.p.y > 0.f;
+                const float u = (v.u * 4096.f - 4.f) / 760.f - (right ? .295f : .704f);
+                const float w = (v.v * 4096.f - 2788.f) / 760.f - (right ? .704f : .296f);
+                color = {.5f + u, .5f + w, (right ? .5f : 0.f) + .48f * v.ambient};
                 rough = .099f + .039f * melanin;
+                return Node{v, {}, Color::from(color, rough), i};
             }
             return Node{v, {}, Color::from(color * v.ambient, rough), i};
         };

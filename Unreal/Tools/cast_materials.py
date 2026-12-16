@@ -360,16 +360,34 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                         float3 gum=SurfaceMap.rgb*float3(.63,.59,.53);
                         return lerp(gum,ivory,enamel)*CastTint.rgb;
                     }
+                    // Tear film is below the duct's UV strip. Its low
+                    // roughness catches the same highlights as the cornea.
+                    if (Amount>.15 && Amount<.204 && Chart.y*4096.<3000.) {
+                        float t = saturate((Chart.x*4096.-2100.)/64.);
+                        float v = saturate((Chart.y*4096.-2968.)/28.16);
+                        float seam = 1.-smoothstep(.03,.13,abs(t+.14*(v-.5)-.63));
+                        float ridge = 1.-smoothstep(.02,.15,abs(t+.19*(v-.5)-.815));
+                        float moist = (.69+.31*sin(3.14159*v))*(1.-.16*seam);
+                        return (CastTint.rgb+float3(.058,.042,.039)*ridge)*moist;
+                    }
                     if(Amount>=.15) return SurfaceMap.rgb*CastTint.rgb;
+                    // The iris rotates. The socket and its shadow do not.
+                    bool flip = CastTint.b>=.495;
+                    float side = flip ? 1. : -1.;
+                    float visibility = saturate((CastTint.b-(flip?.5:0.))/.48);
+                    float2 socket = CastTint.rg-.5;
                     float2 p = (Chart*4096.0 - float2(4.0,2788.0))/760.0;
-                    bool flip = p.x<.5;
                     p -= flip ? float2(.295,.704) : float2(.704,.296);
-                    float slope = flip?.13:-.13;
+                    float slope = side*.13;
+                    float lateral = socket.x-slope*socket.y;
+                    float top = socket.y+slope*socket.x-.12*abs(socket.x);
+                    float upper = .21+.79*smoothstep(-.068,.039,top);
+                    float lower = 1.-.27*smoothstep(.038,.125,socket.y+slope*socket.x);
                     p = float2(p.x-slope*p.y,-.914*(p.y+slope*p.x));
                     float r = length(p);
-                    float aa=min(.022,.41*length(fwidth(p)));
+                    float aa=min(.041,.36*length(fwidth(p)));
                     float hue=saturate((Amount-.099)/.039);
-                    float radius=.108+.004*hue;
+                    float radius=.097+.0055*hue;
                     float pupil=1-smoothstep(.039-aa,.045+aa,r);
                     float outer=1-smoothstep(radius-.004-aa,radius+.004+aa,r);
                     float ring=1-smoothstep(radius-.020-aa,radius-.005+aa,r);
@@ -381,9 +399,13 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                     float caustic=smoothstep(-.025,.065,-p.y-.31*p.x);
                     float3 iris=SurfaceMap.rgb*.21+honey*ring*(1.07+.34*strand+.63*caustic);
                     iris=lerp(iris+.009*(1-ring),float3(.003,.002,.002),pupil);
-                    float3 sclera=lerp(float3(.42,.38,.36),SurfaceMap.rgb,.39);
-                    sclera*=1.-float3(.33,.55,.51)*smoothstep(.1,.21,abs(p.x));
-                    return lerp(sclera,iris,outer)*CastTint.rgb;
+                    float3 sclera=lerp(float3(.426,.393,.364),SurfaceMap.rgb,.32);
+                    sclera*=1.-float3(.33,.55,.51)*smoothstep(.1,.224,abs(lateral));
+                    sclera*=1.-float3(.22,.482,.498)*smoothstep(.129,.205,-side*lateral);
+                    float rim=smoothstep(radius-.003-aa,radius+.006+aa,r)
+                             *(1.-smoothstep(radius+.007,radius+.034+aa,r));
+                    sclera*=1.-float3(.32,.26,.218)*rim;
+                    return lerp(sclera,iris,outer)*visibility*upper*lower;
                     """,
                     albedo,
                     paint,
