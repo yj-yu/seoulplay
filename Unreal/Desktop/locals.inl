@@ -426,6 +426,8 @@ for (int index = source ? -7 : firstLocal;
     hands.palm[0].phone = phone;
     for (auto& palm : hands.palm)
         palm.curl = .17 + .61 * walk.running;
+    if (dining && witness && detailed)
+        SeoulCast::Acting::dine(walk, hands, person, r.clock, delivery.cue);
     const bool relaxed = detailed && !bot && !self && !pair && !seated && !subject && !strolling && !radio &&
                          !guitarist && !train && !gallery && !bag;
     if (relaxed && (interview || index < 0))
@@ -801,12 +803,11 @@ for (int index = source ? -7 : firstLocal;
         double swivel = (leftWave ? -1. : 1.) * lift * (.76 + .16 * std::sin(g.welcome.age * 17.));
         if (radio && !bot && side == "R" && speaking)
             lift = .46 * std::pow(std::sin(turnTime * .997), 2) * (.86 + .14 * std::cos(turnTime * 8.));
-        double rest = train && seated ? .16 : seated ? .26 : holding ? SeoulCast::Rainwear::Shoulder : walk.shoulder(limb);
+        double rest = train && seated ? .16 : holding ? SeoulCast::Rainwear::Shoulder : walk.shoulder(limb);
         Mat arm = joint("Arm" + side, torso, waist, rest + (1.28 - rest) * lift, swivel,
                         holding ? 0. : walk.spread[limb]);
         Mat hand = joint("Hand" + side, arm, models.at("LocalArm" + side).pivot,
                          train && seated ? 1.24
-                         : seated        ? 1.23
                          : holding       ? SeoulCast::Rainwear::Elbow
                                          : walk.elbow(limb) + lift * 1.64,
                          train && seated ? (limb ? -.336 : .336)
@@ -818,7 +819,7 @@ for (int index = source ? -7 : firstLocal;
             poseMatrices[first+4] = Outfits::skinMatrix(hand, first+4);
         }
         hands.palm[limb].holding = holding || (bag && limb == 0);
-        grip[limb] = hands.palm[limb].holding ? 1. : seated ? .08 : grip[limb] * (1. - lift);
+        grip[limb] = hands.palm[limb].holding ? 1. : train && seated ? .08 : grip[limb] * (1. - lift);
         if (phone.active && limb == 0)
         {
             if (!shadow)

@@ -2,6 +2,12 @@
 // torso, including worn straps. Test the moving palms against it in the
 // chest's own coordinates. This deliberately excludes a hanging wrist.
 #include "CastActing.h"
+#include "Dispatch.h"
+using Metro::assignment;
+using Metro::DistrictStart;
+using Metro::Pos;
+using Metro::SiteCount;
+#include "../Desktop/supper.h"
 #include <fstream>
 #include <cstdio>
 #include <vector>
@@ -60,6 +66,66 @@ struct Cloth
     }
 };
 
+// Work in the guest's coordinates. The slab begins 36 cm in front of
+// the seat. Use the near edge of the stoneware and the top of the egg
+// as a conservative bound on both place settings and the tea cups.
+static void atTable(const Wardrobe& all, const Cloth& chest, unsigned id, Cut cut)
+{
+    const auto style = outfitFor(id);
+    const auto seed = Encounters::seed(int(id));
+    const auto size = Encounters::scale(seed);
+    std::vector<ClothVertex> samples;
+    for (auto v : all.sets[style].vertices)
+        if ((v.type == 2 && v.position().z < .97f) || v.joints[0] == 6 || v.joints[0] == 11)
+        {
+            cut.fit(v);
+            samples.push_back(v);
+        }
+    assert(samples.size() > 500);
+    double lift = 0.;
+    auto check = [&](double t, Speech::Cue cue) {
+        auto walk = Motion::sample(0., 0., 0., 5.14, size, t, style, .565);
+        Acting::Hands hands;
+        Acting::dine(walk, hands, id, t, cue);
+        auto bones = pose(walk);
+        const auto& frame = bones[1];
+        for (unsigned k = 0; k < 2; ++k)
+        {
+            auto hand = Acting::articulate(all.hands[style & 1], k, hands.palm[k], bool(style & 1));
+            for (unsigned j = 0; j < hand.size(); ++j)
+                bones[wrist(k) + j] = compose(bones[6 + k * 5], hand[j]);
+        }
+        for (const auto& v : samples)
+        {
+            const auto p = v.skin(bones).p;
+            const double reach = p.x * size;
+            const double height = .565 + (p.z - .946) * size;
+            assert(reach < .36 || height > .815);
+            assert(reach < .486 || height > .978);
+            if (v.type != 2)
+                continue;
+            const auto d = p - frame.offset;
+            assert(chest.clearance({dot(d, frame.axisX), dot(d, frame.axisY), dot(d, frame.axisZ)}) > .0f);
+            lift = std::max(lift, height);
+        }
+    };
+    Supper meal;
+    meal.page = Supper::Bill;
+    meal.guest = int(id);
+    const auto& story = Supper::stories[id - DistrictStart];
+    for (auto line : {story.news[0], story.news[1], meal.line({}), story.later[0], story.later[1]})
+    {
+        double duration = Speech::sample({line}, 0., seed).duration;
+        for (double age = .0; age < duration + .2; age += .075)
+        {
+            auto cue = Speech::sample({line}, age, seed).cue;
+            check(age + id * 1.7, cue);
+            check(age + id * 1.7 + 3.8, cue);
+        }
+    }
+    assert(lift > .93);
+}
+
 int main()
 {
     Wardrobe all;
@@ -80,6 +146,8 @@ int main()
         chest.piece(skin, cut);
         if (auto kit = serviceFor(id); kit != Kit::None)
             chest.piece(all.sets[section(fit, kit)], cut);
+        if (id < SiteCount)
+            atTable(all, chest, id, cut);
         std::vector<ClothVertex> palms;
         for (const auto& v : skin.vertices)
             if (v.type == 2 && v.position().z < .844f)
@@ -118,5 +186,6 @@ int main()
                 }
     }
     std::printf("%u inward gestures, closest palm sample %.2f mm.\n", tests, closest * 1000.f);
+    std::puts("Checked seated hands and cuffs over 125 supper lines.");
     assert(tests > 500 && closest > .001f && closest < .03f);
 }

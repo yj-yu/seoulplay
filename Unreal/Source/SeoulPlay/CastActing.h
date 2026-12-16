@@ -138,4 +138,47 @@ inline void tell(Motion& walk, Hands& hands, unsigned person, const Speech::Cue&
     else if (!rain)
         walk.bendBias[1 - arm] += .152 * rise;
 }
+
+// A bench fixes the hips. Leave the legs and soles where Motion put them
+// and bring a hand up from the lap before extending it over the table.
+inline void dine(Motion& walk, Hands& hands, unsigned person, double time, const Speech::Cue& cue)
+{
+    const auto style = manner(person, cue);
+    const auto& target = strokes[unsigned(style)];
+    const double phase = person * 2.173;
+    const double side = direction(person) * (cue.phrase % 2 == 0 ? 1. : -1.);
+    const double lift = cue.lift, beat = cue.accent;
+    const double shift = std::sin(phase + time * .73);
+    const double listen = std::sin(phase * .69 + time * .51);
+    walk.twist += .058 * std::cos(phase) + .025 * shift - side * (.044 * lift + .017 * beat);
+    walk.roll += .028 * listen + side * .035 * lift;
+    walk.lean += .024 * shift + .016 * listen - .043 * lift + .019 * cue.release;
+    walk.counterRoll -= .62 * walk.roll;
+    for (int i = 0; i < 2; ++i)
+    {
+        const double sign = i ? 1. : -1.;
+        const bool both = style == Style::Compare || style == Style::Ask;
+        const double weight = sign == side ? 1. : both ? .72 : .04;
+        const double raise = lift * weight, carry = cue.carry * weight;
+        const double flex = raise * (2. - raise);
+        const double rest = std::sin(time * 1.29 + phase + sign);
+        const double out = .318 + .015 * rest;
+        const double fold = 1.803 + .027 * shift + .029 * sign;
+        const double elbow = 2.19 + .22 * (target.fold - 2.1) - .034 * beat;
+        // Fold first. During the transition the knuckles pass behind
+        // the table edge instead of intersecting its top.
+        walk.armBias[i] +=
+            -.268 + .016 * rest + raise * raise * (.499 + .303 * target.raise + .058 * beat) - walk.shoulder(i);
+        walk.bendBias[i] += fold + flex * (elbow - fold) + .638 * raise * (1. - raise) - walk.elbow(i);
+        walk.spread[i] = sign * (out + raise * (-.062 + .17 * target.out + .019 * beat));
+        walk.inward[i] =
+            -sign * (.178 + flex * (.063 + target.cross * .183 - .043 * beat) - .285 * raise * (1. - raise));
+        auto& palm = hands.palm[i];
+        palm.twist = sign * (.26 + carry * (target.hand.twist - .26 + .14 * beat));
+        palm.pitch = -.041 + carry * (target.hand.pitch - .064 * beat);
+        palm.spread = .11 + carry * (target.hand.spread + .12 * beat - .11);
+        palm.curl = .634 + .031 * rest + carry * carry * (target.hand.curl - .634);
+        palm.lead = carry * target.hand.lead;
+    }
+}
 } // namespace SeoulCast::Acting
