@@ -1,6 +1,103 @@
 """Run from the SeoulPlay Editor Python commandlet, sharing texture import helpers."""
 
 
+def granite_pavement(node, wire, color):
+    # RGB stores linear diffuse gain / 2 and the east / south slopes.
+    # Keep the roughness channel separate so it is never gamma corrected.
+    uv = node(ue.MaterialExpressionTextureCoordinate, -1460, 40)
+    scale = node(ue.MaterialExpressionMultiply, -1220, 240)
+    scale.set_editor_property("const_b", 16.0)
+    wire(uv, scale, port="A")
+    rock = node(ue.MaterialExpressionTextureSample, -970, 240)
+    rock.set_editor_property("texture", get_texture("Granite.png", False))
+    rock.set_editor_property(
+        "sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+    )
+    wire(scale, rock, port="UVs")
+    rain = node(ue.MaterialExpressionScalarParameter, -980, 630)
+    rain.set_editor_property("parameter_name", "Wetness")
+    rain.set_editor_property("default_value", 0.0)
+
+    # UV is local to a 500 m tile. 625 columns, 1,250 rows and 320
+    # mineral repeats are all integral, including the running-bond offset.
+    slab = """
+        float2 metres = StoneUV*25.0;
+        float2 aa = max(fwidth(metres)*.56, .0001);
+        float2 p = metres*float2(1.25,2.5);
+        p.x += .5*fmod(floor(p.y),2.);
+        float2 local = frac(p)-.5;
+        float3 h = frac(floor(p).xyx * float3(.1031,.103,.0973));
+        h += dot(h,h.yzx+33.33);
+        float id = frac((h.x+h.y)*h.z);
+        float3 tone = pow(max(PavingTint.rgb,.0001),1./2.2);
+        float delta = max(tone.r,max(tone.g,tone.b))-min(tone.r,min(tone.g,tone.b));
+        float hard = 1.-smoothstep(.09,.13,delta);
+        float fine = (1.-smoothstep(.02,.14,max(aa.x,aa.y)))*hard;
+        float chips = saturate(.6-Rock.r);
+        float2 edge = (.5-abs(local))*float2(.8,.4)-.006*chips;
+        float2 joint = (1.-smoothstep(.001-aa,.005+aa,edge))*min(1.,.005/aa);
+        float grout = max(joint.x,joint.y);
+        float film = hard*saturate(Wetness)*(1.-.91*grout*fine)
+            *saturate(.97-.32*id+.28*(.7-Dryness));
+    """
+
+    def finish(slot, code, order, scalar=False):
+        fx = node(ue.MaterialExpressionCustom, -550, order * 340)
+        inputs = (
+            ("StoneUV", uv, ""),
+            ("Rock", rock, ""),
+            ("Dryness", rock, "A"),
+            ("PavingTint", color, ""),
+            ("Wetness", rain, ""),
+        )
+        pins = []
+        for name, _, _ in inputs:
+            pin = ue.CustomInput()
+            pin.set_editor_property("input_name", name)
+            pins.append(pin)
+        fx.set_editor_property("inputs", pins)
+        types = ue.CustomMaterialOutputType
+        fx.set_editor_property(
+            "output_type", types.CMOT_FLOAT1 if scalar else types.CMOT_FLOAT3
+        )
+        fx.set_editor_property("code", slab + code)
+        for name, src, channel in inputs:
+            wire(src, fx, channel, name)
+        wire(fx, slot)
+
+    finish(
+        prop.MP_BASE_COLOR,
+        """
+        float dirt = 1.-smoothstep(.002,.048,min(edge.x,edge.y));
+        float3 tint = lerp(float3(.87,.95,1.03),float3(1.045,1.,.963),id);
+        float dust = .804+.23*id-.157*dirt;
+        float gain = clamp(Rock.r*1.04+.48,.45,1.54);
+        float3 color = lerp(float3(1.,1.,1.),gain*tint*dust*(1.-.84*grout),fine);
+        return PavingTint.rgb*color*(1.-.24*hard*Wetness-.35*film);
+    """,
+        0,
+    )
+    finish(
+        prop.MP_NORMAL,
+        """
+        float2 bevel = smoothstep(.001-aa,.004+aa,edge)
+            *(1.-smoothstep(.005-aa,.010+aa,edge))*min(1.,.006/aa);
+        float2 slope = (Rock.gb*2.-1.)*(.68-.61*film);
+        slope += sign(local)*bevel*.39*(1.-.37*film);
+        return normalize(float3(slope*fine,1.));
+    """,
+        1,
+    )
+    finish(
+        prop.MP_ROUGHNESS,
+        """
+        return lerp(lerp(.82,Dryness,fine),.085,film);
+    """,
+        2,
+        scalar=True,
+    )
+
+
 def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
     path = PACKAGE + "/" + key
     material = (
@@ -36,7 +133,10 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         wire(color, mul, port="A")
         wire(tex, mul, port="B")
         color = mul
-    wire(color, prop.MP_BASE_COLOR)
+    if key == "M_Metro_Ground":
+        granite_pavement(node, wire, color)
+    else:
+        wire(color, prop.MP_BASE_COLOR)
     if key == "M_Metro_Solid":
         # UV.x = -20, -21, -22 marks a red, amber or green LED.
         uv = node(ue.MaterialExpressionTextureCoordinate, -900, 1020)
@@ -134,7 +234,7 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         else:
             wire(tex, mix, "A", "Alpha")
         wire(mix, prop.MP_ROUGHNESS)
-    else:
+    elif key != "M_Metro_Ground":
         wire(scalar(rough, 540), prop.MP_ROUGHNESS)
     wire(scalar(metal, 810), prop.MP_METALLIC)
     edit.layout_material_expressions(material)

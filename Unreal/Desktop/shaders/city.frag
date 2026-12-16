@@ -6,7 +6,7 @@ uniform int featured, shelterEnding, appealPoster, servings;
 uniform float braking;
 uniform sampler2D normalMap;
 uniform float cycle;
-uniform sampler2D wall,office,asphalt,signs,trees;
+uniform sampler2D wall,office,asphalt,signs,trees,granite;
 uniform vec3 chassis,axis;
 uniform samplerCube environment;
 uniform sampler2DShadow shadow;
@@ -105,30 +105,45 @@ void main(){
         base*=vec3(.80,.92,1.04);
     }
  }else if(layer==0){
-    base*=.72+.33*noise(P.xy*.16)+.19*noise(P.xy*.61);
-    if(max(C.r,max(C.g,C.b))-min(C.r,min(C.g,C.b))<.117){
-        vec2 p=P.xy*vec2(1.18,2.36);p.x+=.5*mod(floor(p.y),2.);
-        vec2 edge=(.5-abs(fract(p)-.5))*vec2(1.,.5);
-        float joint=min(edge.x,edge.y);
-        float fine=1.-smoothstep(12.,43.,dist);
-        float grain=texture(asphalt,P.xy*.69).r;
-        float aa=length(fwidth(relativePos))*.41;
-        float grout=(1.-smoothstep(.001,.012+aa,joint))*min(1.,.014/max(aa,.001));
-        float bevel=smoothstep(.005,.012,joint)*(1.-smoothstep(.012,.02,joint))*(1.-smoothstep(.002,.019,aa));
+    // 500 m terrain tiles. Use interpolated local metres to keep the chips
+    // and bevels sharp at the eastern edge of the city, even at eye level.
+    vec2 metres=U*25.;
+    vec2 footprint=max(fwidth(metres),vec2(.0001));
+    vec4 rock=texture(granite,U*16.);
+    float mottling=noise(P.xy*.16)*.24+.19*noise(P.xy*.61);
+    base*=.78+mottling;
+    float hard=1.-smoothstep(.09,.13,max(C.r,max(C.g,C.b))-min(C.r,min(C.g,C.b)));
+    if(hard>0.){
+        vec2 p=metres*vec2(1.25,2.5);
+        p.x+=.5*mod(floor(p.y),2.);
+        vec2 uv=fract(p)-.5;
+        float fine=(1.-smoothstep(16.,63.,dist))*hard;
         float stone=hash(floor(p));
-        base*=mix(.74+.28*stone-.54*grout+.13*bevel+(.58*grain-.26),1.,1.-fine);
-        base*=mix(vec3(.90,.96,1.),vec3(1.04,1.,.96),stone);
+        float wear=noise(P.xy*5.1)*.43+noise(P.xy*1.1)*.57;
+        float chips=clamp(.88-rock.r-.56*wear,0.,1.);
+        vec2 edge=(.5-abs(uv))*vec2(.8,.4)-.006*chips;
+        vec2 aa=footprint*.56;
+        vec2 joint=(1.-smoothstep(vec2(.001)-aa,vec2(.005)+aa,edge))*min(vec2(1.),.005/aa);
+        vec2 bevel=smoothstep(vec2(.001)-aa,vec2(.004)+aa,edge)
+                 *(1.-smoothstep(vec2(.005)-aa,vec2(.010)+aa,edge))*min(vec2(1.),.006/aa);
+        float grout=max(joint.x,joint.y);
+        float dirt=(1.-smoothstep(.002,.048,min(edge.x,edge.y)))*(.36+.64*wear);
+        float gain=clamp(rock.r*1.04+.48,.45,1.54);
+        float dust=.73+.23*stone+.148*wear-.224*dirt;
+        vec3 tint=mix(vec3(.87,.95,1.03),vec3(1.045,1.,.963),stone);
+        base*=mix(vec3(1.),gain*tint*dust*(1.-.84*grout),fine);
+        float finish=1.-rock.a;
         if((weather==1||weather==2)&&n.z>.88){
-            // Residual water collects in low patches. Granite joints drain
-            // before the faces of the slabs. No moving rain in the sunset.
-            float low=noise(P.xy*.42)*.72+noise(P.xy*1.64)*.24+.11*grain-.08*stone;
-            float level=weather==1?.53:.36;
-            pool=smoothstep(level-.068,level+.056,low)*(1.-.75*grout);
-            vec2 bump=texture(normalMap,P.xy*.69).xy*2.-1.;
-            n=normalize(n+vec3(bump*(.23-.205*pool)*fine,0.));
-            base*=(weather==1?.90:.75)-.37*pool;
-            metal=(weather==1?.055:.17)+.53*pool;
+            float low=mottling+.46*noise(P.xy*.42)+.24*noise(P.xy*1.64)
+                      +.09*finish-.072*stone;
+            float level=weather==1?.61:.46;
+            pool=hard*smoothstep(level-.072,level+.045,low)*(1.-.91*grout*fine);
+            base*=1.-hard*(weather==1?.12:.29)-.35*pool;
+            metal=hard*(weather==1?.049:.123)+.58*pool+.084*finish*fine;
         }
+        vec2 bump=(rock.gb*2.-1.)*(.68-.61*pool);
+        bump+=sign(uv)*bevel*.39*(1.-.37*pool);
+        n=normalize(n+vec3(bump*fine,0.));
     }
  }else if(layer==5){
     n=normalize(n+vec3(.021*noise(P.xy*.67),.034*noise(P.xy*vec2(.22,1.3)+time*.12),0));

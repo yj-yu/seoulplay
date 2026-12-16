@@ -34,6 +34,7 @@ required = [
             "airwave",
             "rail",
             "SeoulWall",
+            "Granite",
             "SeoulMap",
             "SeoulOffice",
             "asphalt",

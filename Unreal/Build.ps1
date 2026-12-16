@@ -29,9 +29,9 @@ foreach ($file in @($landmarks.file) + @("trees.grid", "roadwork.bin", "navigati
 }
 foreach ($file in @("Content\Seoul\Cast\Heads.bin", "Content\Seoul\Cast\Wardrobe.bin", "Content\Seoul\Cast\Equipment.bin",
                      "Content\Seoul\Cast\Expressions.bin",
-                     "Art\Cast\Portrait.png", "Art\Cast\SkinNormal.png", "Art\Cast\Epidermis.png",
+                     "Art\Granite.png", "Art\Cast\Portrait.png", "Art\Cast\SkinNormal.png", "Art\Cast\Epidermis.png",
                      "Art\Cast\Cloth.png", "Art\Cast\ClothNormal.png")) {
-    if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $file))) { throw "Missing character art $file" }
+    if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $file))) { throw "Missing source art $file" }
 }
 & $make SeoulPlayEditor Win64 Development "-Project=$uproject" -WaitMutex
 if ($LASTEXITCODE) { throw "UnrealBuildTool failed with code $LASTEXITCODE" }

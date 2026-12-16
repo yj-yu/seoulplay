@@ -48,6 +48,9 @@ def get_texture(file, normal):
             tex.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_NORMALMAP)
             tex.set_editor_property("flip_green_channel", True)
             tex.set_editor_property("srgb", False)
+        elif file == "Granite.png":
+            tex.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_BC7)
+            tex.set_editor_property("srgb", False)
         else:
             tex.set_editor_property("srgb", True)
         assets.save_loaded_asset(tex, False)
@@ -180,7 +183,7 @@ assets.save_directory(PACKAGE, only_if_is_dirty=False, recursive=True)
 for label in ["Ground", "Wall", "Office", "Solid", "Asphalt", "Water", "StreetSigns", "SeoulTrees"]:
     if not assets.does_asset_exist(PACKAGE + "/M_Metro_" + label):
         raise RuntimeError("Missing metro material " + label)
-for label in ("SeoulMap", "PhoneHud", "StreetSigns", "SeoulTrees"):
+for label in ("SeoulMap", "PhoneHud", "StreetSigns", "SeoulTrees", "Granite"):
     if not assets.does_asset_exist(PACKAGE + "/T_" + label):
         raise RuntimeError("Missing texture " + label)
 (ROOT / "Saved" / "CityImported.txt").write_text(str(len(palette["meshes"])), encoding="ascii")

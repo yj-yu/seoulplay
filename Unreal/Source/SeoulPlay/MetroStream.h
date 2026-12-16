@@ -157,6 +157,9 @@ struct FSeoulStream
                 const FVector Axis = FMath::Abs(Normal.Z) > .9 ? FVector::RightVector : FVector::UpVector;
                 if (Layer == Metro::Asphalt)
                     Tangents.Emplace(FVector::RightVector, false);
+                else if (Layer == Metro::Ground)
+                    Tangents.Emplace(FVector::VectorPlaneProject(FVector::RightVector, Normal).GetSafeNormal(),
+                                     false);
                 else
                     Tangents.Emplace(FVector::CrossProduct(Axis, Normal).GetSafeNormal(), false);
             }

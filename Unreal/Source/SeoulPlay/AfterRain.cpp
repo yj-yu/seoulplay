@@ -383,6 +383,7 @@ void ARainPawn::Climate(float Delta)
         .16 + .25 * Golden - .15 * Night, .26 + .025 * Golden - .24 * Night, .39 - .2 * Golden - .33 * Night));
     if (Stream)
     {
+        Surfaces[Metro::Ground]->SetScalarParameterValue(TEXT("Wetness"), float(Rain + .5 * Golden));
         Surfaces[Metro::Asphalt]->SetScalarParameterValue(TEXT("Wetness"), float(Rain + .57 * Night));
         for (int32 Layer : {Metro::Wall, Metro::Office})
             Surfaces[Layer]->SetScalarParameterValue(TEXT("Night"), float(Night + .26 * Golden));

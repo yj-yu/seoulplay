@@ -26,6 +26,7 @@ struct Renderer
     Outfits clothes;
     std::map<std::string, Model> models;
     GLuint sunmap = 0, frame = 0, color = 0, z = 0, blank = 0;
+    GLuint granite = 0, plate = 0;
     GLuint lensFrame = 0, farColor = 0;
     int farWidth = 0, farHeight = 0;
     // Four geometry samples per output pixel. Keep post and the interface
@@ -49,7 +50,8 @@ struct Renderer
         GenVertexArrays(1, &blank);
         asset(0, "SeoulWall");
         asset(1, "SeoulOffice");
-        asset(5, "Plate");
+        granite = asset(5, "Granite");
+        plate = asset(5, "Plate");
         asset(6, "asphalt");
         asset(7, "signs");
         asset(15, "prints");
@@ -244,6 +246,7 @@ struct Renderer
         {
             prepare(scene, g);
             lightStreet(scene);
+            bind(5, plate);
             scene.set("plate", 5);
             scene.set("environment", 12);
         }
