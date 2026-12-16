@@ -1902,7 +1902,7 @@ struct Game
         // clear, pull the lens in proportion to the available space and
         // leave room in front of the speaker's gaze.
         auto conversation = [&](Pos target, Pos away, double size, double distance, int key,
-                                double tilt, double framing) {
+                                double tilt, double framing, bool canopy) {
             Pos side{-away.y, away.x};
             double sign = key % 2 ? 1. : -1.;
             double orbit = std::min(.34, .25 + .018 * (key % 6));
@@ -1916,7 +1916,23 @@ struct Game
                         return false;
                 return true;
             };
-            if (!clear(orbit * sign) || !clear((orbit + .022) * sign))
+            // A right-handed umbrella crosses the eyes from one shoulder.
+            // Keep the canopy and hand pose intact. Frame from the free
+            // shoulder, narrowing the arc only if a wall blocks the view.
+            if (weather == 2 && canopy)
+            {
+                angle = 0.;
+                for (double factor : {1., .67, .34})
+                {
+                    auto arc = factor * orbit;
+                    if (clear(arc - .019) && clear(arc) && clear(arc + .019))
+                    {
+                        angle = arc + drift;
+                        break;
+                    }
+                }
+            }
+            else if (!clear(orbit * sign) || !clear((orbit + .022) * sign))
                 angle = 0.;
             Pos offset = back(angle) * distance;
             double height = 1.625 + .008 * std::sin(expressionTime * .87 + key);
@@ -1941,7 +1957,7 @@ struct Game
                 }
             bool robot = actor.person == SeoulCast::Robot;
             conversation(p0, away, Encounters::scale(actor.seed()), distance, source.site,
-                         robot ? 1.479 : 1.504, robot ? 2.25 : 2.62);
+                         robot ? 1.479 : 1.504, robot ? 2.25 : 2.62, !robot);
             return;
         }
         if (!gig.open() && (visits.open() || studioConversation()))
@@ -1952,7 +1968,7 @@ struct Game
             Pos away = Welcome::axis(id);
             double size = Encounters::scale(Encounters::seed(id));
             bool letter = post.page == Post::Scene || post.page == Post::Receipt;
-            conversation(target, away, size, 1.79, id, letter ? 1.45 : 1.518, supper.shared(id) ? 2.04 : 2.72);
+            conversation(target, away, size, 1.79, id, letter ? 1.45 : 1.518, supper.shared(id) ? 2.04 : 2.72, true);
             return;
         }
         if (relay.modal() || request.phase == Request::Offer)
@@ -1975,7 +1991,7 @@ struct Game
             {
                 bool robot = relay.kind == Request::courier;
                 conversation(target, away, Encounters::scale(relay.giver.seed), std::min(1.79, distance),
-                             relay.kind + 3, robot ? 1.488 : 1.496, robot ? 2.28 : 2.56);
+                             relay.kind + 3, robot ? 1.488 : 1.496, robot ? 2.28 : 2.56, !robot);
             }
             else
                 camera.view(at(target + away * distance, city.world.elevation(target) + 1.12),
@@ -1998,7 +2014,8 @@ struct Game
             double scale = Encounters::scale(Shelter::seeds[shelter.speaker]);
             bool robot = shelter.speaker == Shelter::Robot;
             conversation(target, away, scale, std::min(1.80, distance), shelter.speaker + 3,
-                         robot ? 1.479 : 1.495, robot ? 2.25 : 2.56);
+                         robot ? 1.479 : 1.495, robot ? 2.25 : 2.56,
+                         !robot && !(shelter.speaker == Shelter::Guest && shelter.ending >= 2));
             return;
         }
         if (shelter.open() || visits.open() || studioConversation())

@@ -4,6 +4,57 @@
 #undef main
 #include <cassert>
 #include <tuple>
+
+// Project the moving umbrella shaft and sliding collar in the same
+// camera as the speaker. Measure the clear view across the face back
+// in metres at the eye plane, so that the bound is resolution independent.
+static void rainFraming(Game& g, Pos point, Pos forward, unsigned key, unsigned seed)
+{
+    const auto savedWeather = g.weather;
+    const auto clock = g.expressionTime;
+    const auto camera = g.camera;
+    g.weather = 2;
+    const double size = Encounters::scale(seed);
+    const auto style = SeoulCast::outfitFor(key);
+    const auto grip = SeoulCast::Rainwear::grip(style & 1);
+    const auto location = at(point, g.city.world.elevation(point));
+    const auto place = [&](SeoulCast::Point p) {
+        return location + at(forward * p.x + Pos{forward.y, -forward.x} * p.y, p.z) * size;
+    };
+    for (double elapsed : {0., .32, 1.2, 3.1, 5.8, 10.9})
+    {
+        g.expressionTime = clock + elapsed;
+        const double t = g.expressionTime + key;
+        auto walk = SeoulCast::Motion::sample(0, 0, 1.44, 2.85, size, t, style, 0.);
+        SeoulCast::Acting::stand(walk, key, t, 1.);
+        SeoulCast::Acting::Hands hands;
+        auto speech = SeoulCast::Speech::sample(Performance::line(g), elapsed, seed);
+        SeoulCast::Acting::tell(walk, hands, key, speech.cue, true);
+        const auto body = SeoulCast::pose(walk, true);
+        const auto center = SeoulCast::pivots[11] + grip.offset;
+        const auto face = place(body[1].apply({.13f, 0.f, 1.61f}));
+        for (double aspect : {4. / 3., 16. / 9., 21. / 9.})
+        {
+            g.aim(aspect);
+            const auto& c = g.camera;
+            const auto eyes = face - c.eye;
+            const double depth = eyes.dot(c.front);
+            assert(depth > .3);
+            for (float h : {.28f, .35f, .433f, .50f, .57f})
+            {
+                const auto pole = place(body[11].apply(center + grip.axisZ * h)) - c.eye;
+                assert(pole.dot(c.front) > .10);
+                double gap =
+                    std::abs(pole.dot(c.across) * depth / pole.dot(c.front) - eyes.dot(c.across)) / size;
+                assert(gap > .102);
+            }
+        }
+    }
+    g.weather = savedWeather;
+    g.expressionTime = clock;
+    g.camera = camera;
+}
+
 static void checkStreetSun()
 {
     StreetSun local;
@@ -777,6 +828,12 @@ int main(int argc, char** argv)
                 assert(std::abs(ray.dot(g.camera.across) * g.camera.scale / (depth * ratio)) < .4);
                 assert(std::abs(ray.dot(g.camera.up) * g.camera.scale / depth) < .58);
             }
+            if (face.person != SeoulCast::Robot)
+            {
+                auto away = g.sim.walker - point;
+                away = away.length() > .1 ? away * (1. / away.length()) : SeoulCast::FieldContact::facing(id);
+                rainFraming(g, point, away, face.person, face.seed());
+            }
             if (id == 16 || id == 31)
                 snap(id == 16 ? "mira" : "freight");
             auto initial = Performance::direction(g);
@@ -813,6 +870,7 @@ int main(int argc, char** argv)
             assert(heard[0] == DistrictJournal::entry(id).line1 && heard[1] == DistrictJournal::entry(id).line2 &&
                    heard[2] == Encounters::story(id).question);
             assert(SeoulCast::Speech::sample(heard, 0., Encounters::seed(id)).duration > 3.15);
+            rainFraming(g, g.welcome.point(id), Welcome::axis(id), id, Encounters::seed(id));
             // Keep every resident inside the speaking area as the lens
             // moves, including the tallest hair and hard-hat silhouettes.
             for (double ratio : {4. / 3., 16. / 9., 21. / 9.})
