@@ -490,6 +490,7 @@ void main(){
         color+=drops*(vault*.41+key*lit*(.013+.87*shine));
     }
     color+=shopFill(P,n,r,base,code==1?.129:.048,code==1?.071:.197);
+    color+=concourseLight(P,n,r,base,code==1?.13:.042,.04);
     if(code==4) color=pow(texture(plate,U).rgb,vec3(2.2))*(weather==3?.31:.88);
     if(code==13) color=base*1.9;
     if(code==60){

@@ -1,0 +1,52 @@
+#pragma once
+#include "gl.h"
+#include "StationShelter.h"
+
+// Baked in local east/south/up metres, with three independently sampled
+// layers. In a single draw, active sampler2D and sampler3D uniforms cannot
+// share a unit. The fine hair pass needs depth at 4, the city needs prints
+// at 11. The 3D bindings persist independently of the usual 2D textures.
+struct ConcourseLight
+{
+    static constexpr int Width = 112, Length = 92, Height = 28, Unit = 4, HairUnit = 11;
+    GLuint volume = 0;
+    V door{};
+
+    ConcourseLight()
+    {
+        auto data = bytes("Desktop/Concourse.vol");
+        if (data.size() != 4 + Width * Length * Height * 3 * 4 || std::memcmp(data.data(), "SPL1", 4))
+            throw std::runtime_error("Invalid Gangnam light field");
+        glGenTextures(1, &volume);
+        ActiveTexture(GL_TEXTURE0 + HairUnit);
+        glBindTexture(GL_TEXTURE_3D, volume);
+        ActiveTexture(GL_TEXTURE0 + Unit);
+        glBindTexture(GL_TEXTURE_3D, volume);
+        TexImage3D(GL_TEXTURE_3D, 0, GL_RGBA8, Width, Length, Height * 3, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                   data.data() + 4);
+        for (int param : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER})
+            glTexParameteri(GL_TEXTURE_3D, param, GL_LINEAR);
+        for (int axis : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R})
+            glTexParameteri(GL_TEXTURE_3D, axis, GL_CLAMP_TO_EDGE);
+    }
+    ~ConcourseLight() { glDeleteTextures(1, &volume); }
+    ConcourseLight(const ConcourseLight&) = delete;
+    ConcourseLight& operator=(const ConcourseLight&) = delete;
+
+    void locate(const Surface& world, bool outside)
+    {
+        door = {};
+        if (outside)
+            if (const auto* tile = world.find(tileOf(ShelterDoor)))
+            {
+                auto height =
+                    tile->sample(float(ShelterDoor.x - tile->east), float(-ShelterDoor.y - tile->south));
+                door = at(ShelterDoor, height);
+            }
+    }
+    void apply(Program& p, bool portrait) const
+    {
+        p.set("concourse", portrait ? HairUnit : Unit);
+        p.set("concourseDoor", door);
+    }
+};

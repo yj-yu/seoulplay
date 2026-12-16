@@ -12,6 +12,7 @@
 #include "rainfield.h"
 #include "street_sky.h"
 #include "street_bounce.h"
+#include "concourse.h"
 struct Renderer
 {
     Program folio{"folio", false};
@@ -26,6 +27,7 @@ struct Renderer
     StreetSun streetSun;
     StreetSky streetSky;
     StreetBounce bounce;
+    ConcourseLight concourse;
     Portraits cast;
     LensEdges edges;
     Outfits clothes;
@@ -202,6 +204,7 @@ struct Renderer
         shader.set("shadow", 2);
         streetSun.apply(shader);
         streetSky.apply(shader);
+        concourse.apply(shader, &shader == &cast.program);
     }
     void actorShadows(const Game& g)
     {
@@ -819,6 +822,7 @@ struct Renderer
         glEnable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
         const bool exterior = !g.fm.inside() && !g.rail.inside() && !g.show.inside();
+        concourse.locate(g.city.world, exterior && !g.workshop.open && !g.room.inside() && !g.garden.inside());
         bounce.active = false;
         spill.clear();
         if (exterior)

@@ -67,6 +67,7 @@ with zipfile.ZipFile(opt.output, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as 
     add(root / "Content/Seoul/Attribution.txt", "Licenses/Seoul.txt")
     add(root.parent / "NOTICE.txt", "Licenses/Assets.txt")
     add(here / "PLAY.txt", "PLAY.txt")
+    add(here / "Concourse.vol", "Desktop/Concourse.vol")
     for name in required:
         add(here / "data" / name, "Desktop/data/" + name)
     for section in ("Heads", "Hair", "Expressions"):

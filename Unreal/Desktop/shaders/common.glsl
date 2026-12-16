@@ -18,6 +18,38 @@ vec3 street(vec3 pos,vec3 n,vec3 r,vec3 base,float gloss){
     }
     return lightSum;
 }
+// Three local fields on the same lattice. Use the diffuse receiver normal
+// to keep points on the front and back of thin walls in different cells.
+uniform sampler3D concourse;
+uniform vec3 concourseDoor;
+vec3 concourseLight(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float wrap){
+    if(concourseDoor.x==0.)return vec3(0.);
+    vec3 cell=(pos-concourseDoor+n*.137+vec3(11.2,8.,.6))*5.;
+    const vec3 size=vec3(112.,92.,28.);
+    vec3 edge=min(cell,size-cell);
+    if(any(lessThanEqual(edge,vec3(0.))))return vec3(0.);
+    float fade=smoothstep(.0,9.,min(edge.x,edge.y))*smoothstep(.0,2.,edge.z);
+    vec3 uv=clamp(cell,vec3(.5),size-.5)/vec3(112.,92.,84.);
+    vec4 direct=textureLod(concourse,uv,0.);
+    vec4 bent=textureLod(concourse,uv+vec3(0.,0.,1./3.),0.);
+    vec3 bounce=textureLod(concourse,uv+vec3(0.,0.,2./3.),0.).rgb;
+    vec3 vector=bent.xyz*2.-1.;
+    float length1=min(1.,length(vector));
+    vec3 direction=vector/max(.02,length1);
+    float facing=dot(n,direction);
+    float spread=.10+wrap;
+    float diffuse=.25*(1.-length1)+length1*max(0.,(facing+spread)/(1.+spread));
+    float rim=max(0.,dot(reflected,direction));
+    float glint=pow(rim,8.+36.*length1)*length1;
+    float shadow=1.-.70*smoothstep(.18,.68,direct.a);
+    float fixture=weather==3?2.1:weather==1?1.46:weather==2?1.27:1.04;
+    float dim=weather==0?.6:weather==3?.08:.36;
+    vec3 incident=direct.rgb*direct.rgb*8.;
+    vec3 indirect=bounce*bounce*2.;
+    return fade*shadow*fixture*(1.-bent.w*dim)*
+           (incident*(base*diffuse+gloss*glint)+1.68*base*indirect);
+}
+
 // Window form factors. An oriented, metre-wide emitter stays soft across
 // the body instead of jumping from one nearest point light to the next.
 uniform int displayCount;

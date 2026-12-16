@@ -220,6 +220,7 @@ void main(){
     }
     if(kind!=2&&length(relative)<7.)
         shade+=windowRim(pos,n,v,vec3(0.),.0)*(.28+.19*fibre)*(1.-smoothstep(5.,7.,length(relative)));
+    if(!inside)shade+=contact*concourseLight(pos,n,reflect(-v,n),base,.024+.052*grazing+.082*wet,.068);
     if(late||gold)shade+=.32*street(pos,n,reflect(-v,n),base,.15);
     if(kind==5||kind==6||kind==8){
         vec3 sky=skyLight*(.22+1.2*smoothstep(-.2,.54,reflect(-v,n).z));

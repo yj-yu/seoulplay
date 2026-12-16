@@ -487,7 +487,10 @@ void main(){
         float filmMask=(1.-smoothstep(.18,.26,r))*(1.-action.x);
         float skyRef=smoothstep(-.05,.53,reflected.z);
         float visibilityFilm=.53+.47*smoothstep(-.088,.006,rest.y);
-        if(!indoor)film+=shopFill(P,cornea,reflected,vec3(0.),1.32,.016)*lid;
+        if(!indoor){
+            film+=shopFill(P,cornea,reflected,vec3(0.),1.32,.016)*lid;
+            film+=concourseLight(P,cornea,reflected,vec3(0.),.94,0.)*lid;
+        }
         color=lit+film*filmMask*(fresnel+.038*skyRef)*visibilityFilm;
         // Broaden an unresolved reflection and preserve its energy. A
         // secondary pinpoint sits on the shaded side of the wet cornea.
@@ -737,6 +740,7 @@ void main(){
     if(!indoor&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW||kind==BRISTLE)){
         bool strand=kind==HAIR||kind==BROW||kind==BRISTLE;
         color+=shopFill(P,n,refl,base,strand?.045+.083*edge:.032+.03*edge,strand?.21:.247);
+        color+=concourseLight(P,n,refl,base,strand?.052+.083*edge:.03+.024*edge,strand?.24:.19);
     }
     vec3 sensor=studio==1?pow(max(color,vec3(0.)),vec3(1./2.2)):color;
     frag=composite(vec4(sensor,fringePass!=0?coverage:studio==1?1.:1.+tissue));

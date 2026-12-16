@@ -410,6 +410,54 @@ static void checkGrove(Renderer& r)
     assert(glGetError() == GL_NO_ERROR);
 }
 
+// Read back the volume used by the street and resident passes.
+// The three bricks are direct illumination, incident direction and rebound.
+static void checkConcourse(Renderer& r)
+{
+    auto& field = r.concourse;
+    using Map = ConcourseLight;
+    ActiveTexture(GL_TEXTURE0 + Map::Unit);
+    GLint binding = 0, depth = 0, filter = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_3D, &binding);
+    assert(field.volume && GLint(field.volume) == binding);
+    glGetTexLevelParameteriv(GL_TEXTURE_3D, 0, GL_TEXTURE_DEPTH, &depth);
+    glGetTexParameteriv(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, &filter);
+    assert(depth == Map::Height * 3 && filter == GL_LINEAR);
+    std::vector<uint8_t> voxels(4 * Map::Width * Map::Length * depth);
+    glGetTexImage(GL_TEXTURE_3D, 0, GL_RGBA, GL_UNSIGNED_BYTE, voxels.data());
+    ActiveTexture(GL_TEXTURE0 + Map::HairUnit);
+    glGetIntegerv(GL_TEXTURE_BINDING_3D, &binding);
+    assert(GLint(field.volume) == binding && Map::HairUnit != 4);
+    auto read = [&](int x, int y, int z, int slab, int channel) {
+        size_t at = x + Map::Width * (y + Map::Length * (z + slab * Map::Height));
+        return voxels.at(4 * at + channel);
+    };
+    // Behind the desk, most light comes from overhead and the sky is occluded.
+    assert(read(56, 25, 10, 1, 2) > 180 && read(56, 25, 10, 1, 3) < 38);
+    assert(read(56, 25, 10, 0, 0) > read(56, 25, 10, 0, 2));
+    assert(read(56, 25, 10, 2, 0) > 22);
+    // Across the threshold under the open sky the sign sits to the north.
+    assert(read(56, 61, 10, 1, 1) < 92 && read(56, 61, 10, 1, 3) > 135);
+    assert(read(56, 61, 10, 0, 0) < read(56, 25, 10, 0, 0));
+    // A point behind the closed rear wall stays dark.
+    assert(read(56, 6, 10, 0, 0) < 10);
+    auto tile = std::make_shared<Tile>();
+    tile->key = tileOf(ShelterDoor);
+    tile->east = tile->key.first * Size;
+    tile->south = tile->key.second * Size;
+    Surface world;
+    field.locate(world, true);
+    assert(!field.door.x);
+    world.tiles[tile->key] = tile;
+    field.locate(world, true);
+    assert(field.door.x == ShelterDoor.x && field.door.y == -ShelterDoor.y);
+    field.locate(world, false);
+    assert(!field.door.x);
+    for (auto* program : {&r.city, &r.scene, &r.cast.program, &r.clothes.cloth})
+        assert(program->loc("concourseDoor") >= 0 && program->loc("concourse") >= 0);
+    assert(glGetError() == GL_NO_ERROR);
+}
+
 // Drive the shipping contact shader with known receiver elevations.
 // Keep coordinates far from the origin to exercise the camera-relative path.
 static void checkPavement(Session& app)
@@ -603,6 +651,7 @@ int main(int argc, char** argv)
         Session app(win, 1536);
         checkGrove(app.renderer);
         checkPavement(app);
+        checkConcourse(app.renderer);
         checkStreetSky(app.renderer);
         checkBounce(app.renderer);
         checkLocks(app.renderer);

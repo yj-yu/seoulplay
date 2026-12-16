@@ -146,7 +146,7 @@ std::vector<unsigned char> bytes(const std::string& name, bool required = true)
 }
 // SDL resolves modern OpenGL functions for both WGL and GLX.
 #define API_LIST(X)                                                                                            \
-    X(GenVertexArrays, GENVERTEXARRAYS)                                                                        \
+    X(TexImage3D, TEXIMAGE3D) X(GenVertexArrays, GENVERTEXARRAYS)                                              \
     X(BindVertexArray, BINDVERTEXARRAY) X(DeleteVertexArrays, DELETEVERTEXARRAYS) X(GenBuffers, GENBUFFERS)    \
         X(BindBuffer, BINDBUFFER) X(BufferData, BUFFERDATA) X(DeleteBuffers, DELETEBUFFERS)                    \
             X(VertexAttribDivisor, VERTEXATTRIBDIVISOR) X(DrawArraysInstanced, DRAWARRAYSINSTANCED)            \

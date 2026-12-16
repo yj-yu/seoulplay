@@ -154,7 +154,8 @@ struct Block
         boulevard(*t, block->signs);
         Civic::gallery(*t, t->meshes[Solid], block->signs);
         Civic::terraces(*t, t->meshes[Solid], block->trees, block->signs);
-        pavilion(*t, block->signs, block->trees);
+        // The local light field already includes the lamps under the canopy.
+        pavilion(*t, block->signs, block->trees, false);
         noodles(*t, block->signs);
         photoShop(*t, block->signs);
         return block;

@@ -273,6 +273,8 @@ void main(){
     rgb+=shopFill(P,n,r,base,.011+metal*.064,.36-.176*metal)*(1.-smoothstep(24.,34.,dist));
  if((weather==3||weather==1) && dist<140. && layer!=7)
     rgb+=street(P,n,r,base,layer==4?.27:metal*.46)*(weather==3?1.:.36);
+ if(layer!=7 && layer!=6)
+    rgb+=concourseLight(P,n,r,base,.014+.068*metal,0.);
  if(layer==3 && U.x>=-18.1 && U.x<=-16.99){
     // Narrow laminated timber on the station roof. The strip lights graze
     // each rib at a different angle as the eaves curl upwards.

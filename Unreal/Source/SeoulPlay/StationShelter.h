@@ -6,7 +6,7 @@
 namespace Metro
 {
 inline constexpr Pos ShelterDoor{4412, -7563};
-inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees)
+inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees, bool pointLights = true)
 {
     if (tileOf(ShelterDoor) != tile.key)
         return;
@@ -195,7 +195,8 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees)
             float atlas = .25f * (j + (side > 0 ? 2 : 0));
             Arbor::Tree{root, tall, .23f + j * 1.473f, atlas, true}.grow(m, trees);
         }
-        tile.bulbs.push_back(at(side * 2.9f, -1.5f, 3.07f));
+        if (pointLights)
+            tile.bulbs.push_back(at(side * 2.9f, -1.5f, 3.07f));
     }
     // Mount the station marker inside the left planter's existing footprint.
     // The column and its light strips leave the walking and collision paths intact.
@@ -207,7 +208,8 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees)
         box(edge - .009f, edge + .009f, -1.12f, -1.104f, .86f, 3.52f, 0xffde95, false, true);
     Civic::face(signs, at(mast - .332f, -1.11f, .86f), at(mast + .332f, -1.11f, .86f),
                 at(mast + .332f, -1.11f, 3.516f), at(mast - .332f, -1.11f, 3.516f), Civic::Station, 3584, 128);
-    tile.bulbs.push_back(at(0, 2.6f, 3.31f));
+    if (pointLights)
+        tile.bulbs.push_back(at(0, 2.6f, 3.31f));
     for (int j = 0; j < 4; ++j)
         box(-4.65f, 4.65f, j * 1.5f, j * 1.5f + .1f, 3.46f, 3.53f, 0xffe4bb, false, true);
     box(-1.38f, 1.38f, 4.7f, 5.5f, -.5f, 1.02f, steel, true);

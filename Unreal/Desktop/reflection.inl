@@ -224,6 +224,7 @@ void staffPass(const Game& g)
         // The street sky field measures the shadow cast by this building.
         // These characters are lit from within, behind the sampled wall.
         part->set("skyOrigin", V{});
+        part->set("concourseDoor", V{});
         part->set("displayCount", 0);
         part->set("lampCount", 0);
     }
