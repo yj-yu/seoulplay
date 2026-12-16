@@ -36,7 +36,7 @@ def trace(points, tri, starts, d, uv=None, alpha=None):
     return depth.reshape(d.shape[:-1])
 
 
-def fit(head, hair, alpha):
+def fit(head, hair, alpha, *, clearance=11.0):
     from materials import SKIN
 
     vertices, faces, fields = head
@@ -55,7 +55,7 @@ def fit(head, hair, alpha):
         alpha,
     )
     diff = front - scalp
-    contour = np.where((diff > -0.08) & (diff < 11), el, 99).min(axis=0)
+    contour = np.where((diff > -0.08) & (diff < clearance), el, 99).min(axis=0)
     return azimuth, contour, scalp, front
 
 
@@ -73,13 +73,22 @@ BANDS = {
 }
 
 
-def hairline(comb, head, hair, alpha):
+def hairline(comb, head, hair, alpha, *, far_temple=False):
     if comb.cut not in BANDS:
         return
     from scipy.ndimage import map_coordinates
 
-    az, edge, skin, front = fit(head, hair, alpha)
+    # On the swept side of the crop the shell can stand 15 mm off the
+    # scalp. Sample through that thickness while keeping the roots on skin.
+    lifted = far_temple and comb.cut == 1
+    az, edge, skin, front = fit(head, hair, alpha, clearance=18.0 if lifted else 11.0)
     start, end, count = BANDS[comb.cut]
+    if far_temple:
+        # Swept fringes can expose the other side in a profile or over
+        # the shoulder. Trace the actual second contour, since the part
+        # and the clipped sides of the stock cut are rarely symmetric.
+        assert start > 0
+        start, end = -end, -start
     usable = (az >= start) & (az <= end) & (edge < 90)
     if not usable.any():
         raise ValueError(f"No visible hairline in cut {comb.cut}")
@@ -119,7 +128,7 @@ def hairline(comb, head, hair, alpha):
     a = map_coordinates(skin, coord, order=1, mode="nearest")
     b = map_coordinates(front, coord, order=1, mode="nearest")
     v = rays(guide[:, :, 0], guide[:, :, 1])
-    rise = (b - a).clip(0, 12)
+    rise = (b - a).clip(0, 18 if lifted else 12)
     depth = a + np.array([-0.32, 0.78, 1.57, -1.1]) + rise * np.array([0.0, 0.0, 0.95, 1.0])
     paths = ORIGIN + v * depth[:, :, None]
     assert np.isfinite(paths).all() and np.max(np.abs(paths)) < 200

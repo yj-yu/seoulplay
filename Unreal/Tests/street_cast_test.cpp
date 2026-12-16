@@ -506,6 +506,25 @@ static void checkGroom(const Art& art, unsigned key)
     unsigned darkHair = 0, paleHair = 0;
     const auto hem = Fibres::Boundary(cut, fitted, actor.look);
     const bool cap = key == 26 || key == 33;
+    // A swept cut can expose either temple in profile. Each side has
+    // separate, surface-fitted guides. Count one root per UV strip.
+    std::array<unsigned, 2> frontRoots{};
+    for (size_t i = 0; i < fitted.size(); ++i)
+    {
+        if (!Fibres::guide(fitted, i))
+            continue;
+        if (fitted[i].u > .542f)
+        {
+            const auto p = (fitted[i].p + fitted[i + 1].p) * .5f;
+            if (std::abs(p.y) > .037f)
+                ++frontRoots[p.y > 0];
+        }
+        i += 2 * Fibres::Spans + 1;
+    }
+    if (actor.look.cut == 1 || actor.look.cut == 2 || actor.look.cut == 4)
+        assert(std::min(frontRoots[0], frontRoots[1]) > 37u);
+    if (actor.look.cut == 4)
+        assert(!hem.diagonal.empty());
     size_t strips = 0, sides = 0;
     std::vector<Point> centers;
     auto evaluate = [&](std::span<const Fibres::Sample> strand) {

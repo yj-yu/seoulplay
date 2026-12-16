@@ -313,6 +313,10 @@ def groom_cards(hair, cut, seed, head, alpha):
     comb.halo(points)
     root_hairs.hairline(comb, head, hair, alpha)
     partings.finish(comb, head, hair, alpha, seed)
+    # Append these roots last. Their new random samples and control points
+    # must leave the existing parting, fringe and long locks undisturbed.
+    if cut in (1, 2, 4):
+        root_hairs.hairline(comb, head, hair, alpha, far_temple=True)
     mesh = comb.mesh()
     shape_hair.finish(points, mesh[0], cut, seed)
     return mesh

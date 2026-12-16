@@ -111,7 +111,10 @@ void main(){
         float threshold=.53+.29*smoothstep(.04,.85,1.-rootDye);
         if(fibre.x>0.){
             float threads=noise(vec2((L.y*sign(L.y)-L.x*.72)*1827.,L.z*44.));
-            float ends=fibre.x*(.63+.98*threads);
+            // Resolve the diagonal temple edge as a continuous taper.
+            // A vertical strand mask here leaves a row of disconnected dots.
+            float temple=smoothstep(.001,.033,L.z)*smoothstep(.036,.054,L.x);
+            float ends=fibre.x*mix(.63+.98*threads,1.18+.156*threads,temple);
             swatch.a*=1.-smoothstep(.18,1.17,ends);
         }
         if(fineLock){

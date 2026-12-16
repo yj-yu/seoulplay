@@ -165,7 +165,7 @@ struct Boundary
         uint16_t a, b;
         uint32_t tag;
     };
-    std::vector<Edge> tips;
+    std::vector<Edge> tips, diagonal;
     std::vector<float> falloff;
     float edge(size_t i) const { return falloff.empty() ? 0.f : falloff[i]; }
     Boundary(const Surface& surface, std::span<const Vertex> vertices, const Shape& look)
@@ -201,10 +201,22 @@ struct Boundary
             const auto a = vertices[edge.a].p;
             const auto d = vertices[edge.b].p - a;
             const float lengthM = length(d);
-            if (lengthM < .0003f || lengthM > .026f || std::abs(d.z) > .89f * lengthM)
+            if (lengthM < .0003f || lengthM > .026f)
                 continue;
             Point p = a;
             p += d * .5f;
+            // Only thin the leading side of the swept bob. The full mesh
+            // includes transparent faces that can extend below the ear.
+            // Grow the visible roots from the traced contour in root_hairs.py.
+            if (bob && p.z >= -.004f && p.z <= .092f && p.x >= .048f && std::abs(p.y) >= .032f)
+            {
+                if (std::abs(d.z) > .54f * lengthM)
+                    diagonal.push_back(edge);
+                falloff[edge.a] = falloff[edge.b] = 1.f;
+                continue;
+            }
+            if (std::abs(d.z) > .89f * lengthM)
+                continue;
             if (bob)
             {
                 if (p.z > -.004f || p.z < -.11f || std::abs(p.y) < .032f)
@@ -231,9 +243,58 @@ struct Boundary
             }
         }
     }
+    // Feather the front edge of the swept bob along its actual diagonal.
+    // Each short arc grows from within a lock, never down a screen-space axis.
+    template <class Emit> void sweep(std::span<const Vertex> vertices, const Shape& look, Emit emit) const
+    {
+        for (auto edge : diagonal)
+        {
+            auto a = vertices[edge.a].p;
+            auto d = vertices[edge.b].p - a;
+            auto r = Random{edge.tag * 72864121u + look.id * 7489u};
+            const auto tangent = d.unit() * (d.z < 0.f ? 1.f : -1.f);
+            const int count = int(237.f * length(d) + r.choose(0.f, 1.f));
+            for (int j = 0; j < count; ++j)
+            {
+                auto p = a + d * ((j + r.choose(0.f, 1.f)) / count);
+                const auto out = Point{p.x + .006f, 1.1f * p.y, p.z - .034f}.unit();
+                const auto side = out.cross(tangent).unit();
+                const float wave = r.choose(-.0013f, .0013f);
+                const float curl = r.choose(.0003f, .0016f);
+                const float span = r.choose(.010f, .026f);
+                const float scatter = r.choose(-.21f, .21f);
+                const float shade = r.choose(.46f, 1.15f);
+                const float width = r.choose(.000059f, .000128f);
+                const float ambient = std::max(.16f, vertices[edge.a].ambient);
+                std::array<Sample, 8> strand;
+                for (int i = 0; i <= 7; ++i)
+                {
+                    const float t = float(i) / 7.f;
+                    const float arc = 4.f * (1.f - t) * t;
+                    auto q = p + tangent * ((t - .51f) * span);
+                    q += out * (arc * curl + .0034f * t - .0029f) + side * (scatter * span * t + arc * wave);
+                    q.z -= .0027f * t * t;
+                    strand[i] = {q, {}, out, t, width * (1.f - .85f * t * t), shade, ambient, edge.a};
+                }
+                finish(strand, out);
+                emit(std::span<const Sample>(strand));
+            }
+        }
+    }
+    template <size_t Count> static void finish(std::array<Sample, Count>& strand, Point out)
+    {
+        for (size_t i = 0; i < Count; ++i)
+        {
+            auto& p = strand[i];
+            const auto before = i > 0 ? i - 1 : 0;
+            p.tangent = (strand[std::min(Count - 1, i + 1)].center - strand[before].center).unit();
+            p.radial = p.tangent.cross(out).cross(p.tangent).unit();
+        }
+    }
     template <class Emit> void extend(std::span<const Vertex> vertices, const Shape& look, Emit emit) const
     {
         const bool bob = look.cut == 4;
+        sweep(vertices, look, emit);
         for (auto edge : tips)
         {
             const auto a = vertices[edge.a].p;
@@ -269,18 +330,58 @@ struct Boundary
                     q += out * ((-1.f + t) * .008f + lift * std::sin(3.f * t) + .0015f * t);
                     strand[h] = {q, {}, out, t, width * (1.f - .9f * t * t), shade, .84f, edge.a};
                 }
-                for (int h = 0; h <= steps; ++h)
-                {
-                    auto& v = strand[h];
-                    v.tangent =
-                        (strand[std::min(steps, h + 1)].center - strand[std::max(0, h - 1)].center).unit();
-                    v.radial = v.tangent.cross(out).cross(v.tangent).unit();
-                }
+                finish(strand, out);
                 emit(std::span<const Sample>(strand));
             }
         }
     }
 };
+
+// The opaque outline of an atlas island need not be the boundary of the
+// surface. Start temple wisps on the fitted forehead roots, not on the
+// triangle rim. Each root may fall on a different part of a cheek.
+template <class Emit> void temples(std::span<const Vertex> hair, size_t first, const Shape& look, Emit emit)
+{
+    auto center = [&](size_t segment) {
+        return (hair[first + segment * 2].p + hair[first + segment * 2 + 1].p) * .5f;
+    };
+    const auto root = center(0);
+    if (std::abs(root.y) < .057f || root.z > .068f || root.z < .008f || root.x < .010f)
+        return;
+    const auto back = center(7);
+    const auto axis = root - back;
+    if (length(axis) < .001f)
+        return;
+    Point out = Point{root.x + .006f, 1.19f * root.y, (root.z - .044f) * .52f}.unit();
+    Point side = Point{out.y, -out.x, .0f} * (root.y < .0f ? -1.f : 1.f);
+    const bool low = root.z < .039f;
+    Random r{uint32_t(first * 2654435769u + look.id * 298471u)};
+    const int count = low ? 5 : 3;
+    for (int k = 0; k < count; ++k)
+    {
+        const auto offset = side * r.choose(-.0011f, .0011f);
+        const float drop = r.choose(.0014f, .0047f) * (low ? 1.35f : .68f);
+        const float sweep = r.choose(-.26f, .56f);
+        const float arch = r.choose(.00065f, .0019f);
+        const float width = r.choose(.000066f, .000136f);
+        const float shade = r.choose(.58f, 1.22f);
+        const float bend = r.choose(-.0007f, .0008f);
+        const auto path = root + offset + side * (sweep * drop) + Point{0, 0, -drop};
+        const uint16_t source = uint16_t(first + k * 2);
+        const float ambient = std::clamp(.07f + hair[source].ambient, .37f, 1.f);
+        std::array<Sample, 8> strand;
+        for (int i = 0; i < 8; ++i)
+        {
+            const float t = float(i) / 7.f;
+            const float arc = t * (1.f - t) * 4.f;
+            Point point = (back - out * .0027f) * (1.f - t) + path * t;
+            point += out * (arch * arc + .00088f * t) + side * (arc * bend);
+            strand[i] = {point, {}, out, t, width * (1.f - .89f * t * t), shade, ambient, source};
+        }
+        Boundary::finish(strand, out);
+        emit(std::span<const Sample>(strand));
+    }
+}
 
 // The callback sees one complete strand, root first. Lengths in metres.
 // Work only on the current person's fitted hair. No world-space randomness
@@ -303,6 +404,8 @@ void trace(const Surface& surface, std::span<const Vertex> vertices, const Shape
         const size_t first = k;
         k += 2 * Spans + 1;
         const bool root = vertices[first].u > .542f;
+        if (root)
+            temples(vertices, first, look, emit);
         const bool light = vertices[first].u * 4096.f > 1040.f;
         Random r{uint32_t((first + 581u) * 2654435769u ^ (look.id + 3u) * 2246822519u)};
         const auto firstPoint = vertices[first].p;
