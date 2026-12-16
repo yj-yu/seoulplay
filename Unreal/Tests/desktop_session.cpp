@@ -194,6 +194,68 @@ static void checkStreetSun()
     }
 }
 
+// Feed the GPU a constant cube, then isolate three different cardinal
+// directions. This checks the normalization, handedness and signed
+// coefficients without depending on a particular sky or neighbourhood.
+static void checkBounce(Renderer& r)
+{
+    auto& bounce = r.bounce;
+    GLuint cube = 0;
+    ActiveTexture(GL_TEXTURE0 + 12);
+    GLint original = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP, &original);
+    glGenTextures(1, &cube);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    auto read = [&](bool isolated) {
+        ActiveTexture(GL_TEXTURE0 + 12);
+        for (int face = 0; face < 6; face++)
+        {
+            std::array<float, 4> c{.40f, .65f, .90f, 1.f};
+            if (isolated)
+                c = {float(face == 0), float(face == 3), float(face == 4), 1.f};
+            std::vector<std::array<float, 4>> tile(24 * 24, c);
+            glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, GL_RGBA16F, 24, 24, 0, GL_RGBA, GL_FLOAT,
+                         tile.data());
+        }
+        GenerateMipmap(GL_TEXTURE_CUBE_MAP);
+        bounce.project(r.blank, {0., 0., 1.}, 0, .5);
+        assert(bounce.active);
+        BindFramebuffer(GL_FRAMEBUFFER, bounce.frame);
+        std::array<std::array<float, 4>, 9> coefficients{};
+        glReadPixels(0, 0, 3, 3, GL_RGBA, GL_FLOAT, coefficients.data());
+        BindFramebuffer(GL_FRAMEBUFFER, 0);
+        for (auto rgb : coefficients)
+        {
+            for (auto c : rgb)
+                assert(std::isfinite(c));
+            assert(std::abs(rgb[3]) < 1.e-5f);
+        }
+        return coefficients;
+    };
+    auto flat = read(false);
+    auto split = read(true);
+    for (int c = 0; c < 3; c++)
+    {
+        assert(std::abs(flat[0][c] - (.4f + .25f * c)) < .001f);
+        assert(std::abs(split[0][c] - 1.f / 6.f) < .001f);
+        for (int i = 1; i < 9; i++)
+            assert(std::abs(flat[i][c]) < .0001f);
+        for (int i = 0; i < 3; i++)
+            if (i == c)
+                assert(split[1 + i][c] * (c == 1 ? -1 : 1) > .26f);
+            else
+                assert(std::abs(split[1 + i][c]) < .0001f);
+    }
+    assert(split[7][0] > .074f && split[7][1] < -.074f && split[8][2] > .046f);
+    ActiveTexture(GL_TEXTURE0 + 12);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, GLuint(original));
+    glDeleteTextures(1, &cube);
+    bounce.active = false;
+    assert(glGetError() == GL_NO_ERROR);
+}
+
 // An off-camera tower east of the origin blocks almost half the sky.
 // Adding an artificial street tree lets us distinguish a crown from a slab.
 static void checkStreetSky(Renderer& r)
@@ -314,6 +376,7 @@ int main(int argc, char** argv)
     {
         Session app(win, 1536);
         checkStreetSky(app.renderer);
+        checkBounce(app.renderer);
         app.sound.open();
         assert(app.sound.device);
         app.sound.mix(app.game, 0);
@@ -334,11 +397,13 @@ int main(int argc, char** argv)
             return id;
         };
         const GLint atlas = bound(StreetSun::Unit), phone = bound(StreetSky::Unit);
-        assert(atlas && phone && atlas != phone);
+        const GLint prints = bound(StreetBounce::Unit);
+        assert(atlas && phone && atlas != phone && prints);
         auto snap = [&](std::string name) {
             app.display();
             assert(!app.renderer.streetSun.active && bound(StreetSun::Unit) == atlas);
             assert(!app.renderer.streetSky.active && bound(StreetSky::Unit) == phone);
+            assert(bound(StreetBounce::Unit) == prints);
             assert(glGetError() == 0);
             std::vector<char> px(1280 * 720 * 3);
             glReadPixels(0, 0, 1280, 720, GL_RGB, GL_UNSIGNED_BYTE, px.data());

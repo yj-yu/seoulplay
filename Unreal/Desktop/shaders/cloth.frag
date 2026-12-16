@@ -167,6 +167,16 @@ void main(){
     float wet=weather==2&&!inside?max(0.,n.z)*.46:0.;
     vec3 bounce=skyLight*(.72+.41*n.z)+vec3(.057,.04,.023)*max(0.,-n.z);
     bounce+=pavementLight(field,n,v,1.-shadowKey)*.68;
+    if(hasBounce!=0){
+        float near=1.-smoothstep(3.,15.,length(relative));
+        vec4 indirect=streetIrradiance(n);
+        vec3 walls=indirect.rgb*(.74+.22*shadowKey);
+        bounce=mix(bounce,mix(walls,skyLight,.25),near*(late?.39:.57));
+        if(gold){
+            sunRGB*=mix(vec3(1.),vec3(.78,1.02,1.23),near);
+            key*=mix(vec3(1.),vec3(.68,1.02,1.39),near);
+        }
+    }
     vec3 energy=bounce+lit*sunRGB*max(0.,dot(n,sun))+key*diffuse;
     vec3 shade=base*energy*(1.-.34*wet)+key*(fibre+(.018+.16*wet)*grazing);
     if(late||gold)shade+=.32*street(pos,n,reflect(-v,n),base,.15);

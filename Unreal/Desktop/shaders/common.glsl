@@ -202,3 +202,20 @@ vec3 pavementLight(vec3 field,vec3 n,vec3 view,float shade){
     float energy=.52+.48*field.x;
     return bounce*energy*(.42+.21*shade)*facing;
 }
+
+// Three-band diffuse irradiance, signed before reconstruction. The DC
+// term and directional moments use the same order as irradiance.frag.
+uniform sampler2D irradianceField;
+uniform int hasBounce;
+vec4 streetIrradiance(vec3 n){
+    vec4 value=texelFetch(irradianceField,ivec2(0,0),0)
+              +texelFetch(irradianceField,ivec2(1,0),0)*n.x
+              +texelFetch(irradianceField,ivec2(2,0),0)*n.y
+              +texelFetch(irradianceField,ivec2(0,1),0)*n.z
+              +texelFetch(irradianceField,ivec2(1,1),0)*(n.x*n.y)
+              +texelFetch(irradianceField,ivec2(2,1),0)*(n.y*n.z)
+              +texelFetch(irradianceField,ivec2(0,2),0)*(n.z*n.x)
+              +texelFetch(irradianceField,ivec2(1,2),0)*(n.x*n.x-n.y*n.y)
+              +texelFetch(irradianceField,ivec2(2,2),0)*(3.*n.z*n.z-1.);
+    return max(vec4(0.),value);
+}

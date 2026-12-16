@@ -175,6 +175,24 @@ void main(){
     vec3 skyLight=ambientSky*(.71+.41*n.z)+vec3(.048,.028,.017)*max(0.,-n.z);
     skyLight*=.916+.084*shadowKey;
     skyLight+=pavementLight(field,n,view,1.-shadowKey);
+    if(hasBounce!=0){
+        // The skyline field still controls distant figures. On the near
+        // side of the street use the colour of the actual open sky and
+        // facing walls. Keep sunset off the blue skylight in the shade.
+        vec4 reflected=streetIrradiance(n);
+        float near=1.-smoothstep(3.,15.,length(relative));
+        float local=near*(night?.44:.71);
+        float openness=clamp(reflected.a,0.,1.);
+        vec3 walls=mix(reflected.rgb*(.60+.32*shadowKey),ambientSky,.16+.095*(1.-openness));
+        skyLight=mix(skyLight,walls,local);
+        if(sunset){
+            float sunlit=max(.0,dot(n,sun))*visibility*shadowSun;
+            direct*=mix(vec3(1.),vec3(.722,.94,1.21),near);
+            vec3 cool=mix(vec3(.845,.851,.923),vec3(.66,.756,.91),openness);
+            warm=mix(warm,cool*mix(siteLight,vec3(1.),.72),near);
+            fill*=1.-near*(.022+.43*sunlit);
+        }
+    }
     float key=max(0.,dot(n,soft)), daylight=max(0.,dot(n,sun));
     float contour=max(0.,dot(n,kicker));
     vec3 irradiance=skyLight+direct*daylight+warm*fill*key+.46*back*contour;
@@ -325,7 +343,13 @@ void main(){
         vec3 nd=normalize(mix(n,bump,.38));
         vec3 nn=normalize(mix(n,bump,.93));
         vec3 diffuse=skyLight+warm*fill*skinWrap(dot(nd,soft))+direct*skinWrap(dot(nd,sun));
-        diffuse+=back*.50*skinWrap(dot(nd,kicker));
+        // Reflected sky across the forehead and upper cheek falls off
+        // towards the chin. Preserve the direction of the bounce when
+        // the subject turns away from the opening.
+        float lift=hasBounce!=0?1.-smoothstep(3.,15.,length(relative)):0.;
+        diffuse+=back*(.50-.18*lift)*skinWrap(dot(nd,kicker));
+        float downward=1.-smoothstep(-.43,.35,nd.z);
+        diffuse*=1.-downward*lift*.151;
         diffuse+=vec3(.16,.043,.012)*ear*(.6+.4*max(.0,-dot(nd,sun)));
         float oilLayer=clamp(oil+.09*capillary-.16*pore,0.,1.);
         float rough=clamp(.46+.371*pore-.135*oilLayer+.041*(1.-fine)-.032*float(rain),.29,.64);
@@ -333,7 +357,7 @@ void main(){
         shine+=back*gloss(nn,v,kicker,rough+.055);
         vec3 broad=warm*fill*gloss(nd,v,soft,.643)+direct*gloss(nd,v,sun,.657);
         vec3 fuzz=back*pow(edge,1.3)*(.061+.054*contour)*(.33+.67*max(n.z,0.));
-        vec3 lipid=shine*(.48+.62*oilLayer+.195*float(rain))+.485*broad;
+        vec3 lipid=shine*(.48+.62*oilLayer+.195*float(rain)+.155*lift)+(.485+.167*lift)*broad;
         // The open sky is an area light. Model the bright upper edge of
         // the street as one wide reflection, fixed in the subject frame.
         vec3 skyWindow=normalize(soft+vec3(0.,0.,.27));
@@ -348,7 +372,7 @@ void main(){
         float streak=reflection*(.018+.06*shadowKey)*(.65+.50*float(rain)) +
                      loose*(.028+.029*shadowKey)*(.42+.65*highCheek);
         float finish=.75+.42*hash(vec2(identity,5.149));
-        lipid+=warm*streak*specMask*(.46+.54*fine)*finish;
+        lipid+=warm*streak*specMask*(.46+.54*fine)*finish*(1.+.53*lift);
         float line=dot(pane,normalize(view+vec3(0.,0.,1.28)));
         float vault=pow(max(0.,line),7.)*(.82+.18*smoothstep(.03,.51,pane.z));
         float schlick=.022+.109*edge;

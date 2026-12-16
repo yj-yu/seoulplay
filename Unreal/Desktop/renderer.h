@@ -9,6 +9,7 @@
 #include "street_sun.h"
 #include "rainfield.h"
 #include "street_sky.h"
+#include "street_bounce.h"
 struct Renderer
 {
     Program interior{"room"}, city{"city"}, scene{"actor"}, sky{"sky"}, depth{"shadow", false};
@@ -21,6 +22,7 @@ struct Renderer
     SubjectLight subjectLight;
     StreetSun streetSun;
     StreetSky streetSky;
+    StreetBounce bounce;
     Portraits cast;
     LensEdges edges;
     Outfits clothes;
@@ -258,7 +260,7 @@ struct Renderer
         };
         auto locals = [&]() {
             // Borrow city samplers for the duration of the batch only.
-            constexpr int slots[] = {0, 1, 3, 6, 9, SubjectLight::Unit};
+            constexpr int slots[] = {0, 1, 3, 6, 9, SubjectLight::Unit, StreetBounce::Unit};
             GLint previous[std::size(slots)]{};
             for (size_t i = 0; i < std::size(slots); ++i)
             {
@@ -284,6 +286,9 @@ struct Renderer
                 portrait.set("epidermis", 3);
                 portrait.set("studio", studio);
                 subjectLight.apply(portrait, false);
+                if (bounce.active)
+                    bind(StreetBounce::Unit, bounce.coefficients);
+                bounce.apply(portrait);
             }
             auto& cloth = clothes.cloth;
             prepare(cloth, g);
@@ -297,6 +302,7 @@ struct Renderer
             if (portraitDepth)
                 cloth.set("light", subjectLight.map[tile]);
             subjectLight.apply(cloth, shadow);
+            bounce.apply(cloth);
             shader.use();
             // Submit both eyes after all wearers. They read the same
             // environment probe as the frames but never write depth.
@@ -697,7 +703,7 @@ struct Renderer
             edges.active = false;
             return;
         }
-        constexpr int slots[] = {0, 3, 9, SubjectLight::Unit, StreetSun::Unit};
+        constexpr int slots[] = {0, 3, 9, SubjectLight::Unit, StreetSun::Unit, StreetBounce::Unit};
         GLint previous[std::size(slots)]{};
         for (size_t i = 0; i < std::size(slots); ++i)
         {
@@ -711,6 +717,8 @@ struct Renderer
             bind(SubjectLight::Unit, subjectLight.atlas);
         if (nearSun)
             bind(StreetSun::Unit, streetSun.atlas);
+        if (bounce.active)
+            bind(StreetBounce::Unit, bounce.coefficients);
         edges.draw(cam, cast, w, h);
         for (size_t i = 0; i < std::size(slots); ++i)
             bind(slots[i], GLuint(previous[i]));
@@ -783,11 +791,15 @@ struct Renderer
         glEnable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
         const bool exterior = !g.fm.inside() && !g.rail.inside() && !g.show.inside();
+        bounce.active = false;
         if (exterior)
         {
             sunlight(g, false);
             findLamps(g);
             reflectCity(g);
+            if (!g.sim.driving && !g.map && !g.flying && !g.workshop.open && !g.room.inside() &&
+                !g.garden.inside())
+                bounce.project(blank, sun, g.weather, g.time);
         }
         actorShadows(g);
         const bool nearSun = exterior && g.weather <= 1 && !g.flying && !g.map && !g.workshop.open &&
