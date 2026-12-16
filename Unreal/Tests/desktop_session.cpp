@@ -4026,7 +4026,7 @@ int main(int argc, char** argv)
                     assert(g.city.center == tileOf(g.drone));
                     const auto [anchor, span] = Renderer::shadowArea(g);
                     assert(anchor.x == p.view().east && anchor.y == p.view().south);
-                    assert((span < 200.) == (i == 1 || i == 2 || i == 3 || i == 5));
+                    assert((span < 200.) == (i == 1 || i == 2 || i == 3 || i == 5 || i == 9));
                     const auto error = g.camera.eye - at(g.drone, g.altitude);
                     assert(error.dot(error) < .0001);
                     Pos uv;
@@ -4075,7 +4075,7 @@ int main(int argc, char** argv)
                 assert((g.sim.player() - street).length() < .001 && !fs::exists(g.save));
                 g.show = exhibition;
                 g.save = original;
-                std::cout << "Verified eight live viewpoints, paused shutter, controller, exhibition and "
+                std::cout << "Verified ten live viewpoints, paused shutter, controller, exhibition and "
                              "street return"
                           << std::endl;
             }

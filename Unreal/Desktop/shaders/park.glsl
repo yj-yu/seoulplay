@@ -58,3 +58,24 @@ if(grass>.001){
         Hard=mix(Hard,1.,paving*grass);
     }
 }
+
+// The court crosses four 500 m cells. Build the brass inlay in survey
+// space, on the actual walking surface, without a separate raised slab.
+vec2 lobby=Site-vec2(10985.55,5991.30);
+float span=max(abs(lobby.x),abs(lobby.y));
+if(span<39.){
+    float width=max(.004,Foot*.51);
+    float r=length(lobby);
+    float track=min(abs(lobby.x),abs(lobby.y));
+    float ring=min(abs(r-4.96),abs(r-6.73));
+    float rail=min(abs(track-4.96),abs(track-5.15));
+    float vein=min(ring,max(6.73-r,rail));
+    float inlay=(1.-smoothstep(.021-width,.021+width,vein))*min(1.,.046/width);
+    float inset=smoothstep(4.96-width,4.96+width,min(track,r))*(1.-smoothstep(5.15-width,5.15+width,track));
+    float well=1.-smoothstep(4.96-width,4.96+width,r);
+    vec3 paving=mix(vec3(.261,.241,.218),vec3(.052,.074,.091),max(well,inset));
+    paving=mix(paving,vec3(.75,.515,.215),inlay);
+    float edge=1.-smoothstep(37.92,38.7,span);
+    Stone=mix(Stone,paving,edge);
+    Hard=mix(Hard,1.,edge);
+}

@@ -22,6 +22,7 @@
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "PalaceGate.h"
+#include "Spire.h"
 #include "boulevard.h"
 #include "FootTraffic.h"
 #include "airwave.h"
@@ -146,7 +147,7 @@ struct Block
         t->greenery(trees.data(), trees.size(), &block->trees, &block->saplings);
         auto hero =
             bytes(base + "h_" + std::to_string(k.first) + "_" + std::to_string(k.second) + ".bin", false);
-        if (!hero.empty() && !t->landmark(hero.data(), hero.size()))
+        if (!hero.empty() && !Architecture::install(*t, hero.data(), hero.size()))
             throw std::runtime_error("Invalid landmark");
         block->tile = t;
         block->center = {t->east + 250., t->south + 250., 120.};

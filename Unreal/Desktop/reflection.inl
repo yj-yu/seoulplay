@@ -432,9 +432,11 @@ template <typename Visible> void shopWindows(const Game& g, const Mat& vp, V eye
 }
 void reflectCity(const Game& g)
 {
-    if (g.flying)
-        return;
-    V p = g.sim.driving ? at(g.sim.car, g.sim.carZ + 1.42) : at(g.sim.walker, g.sim.walkerZ + 1.58);
+    // On the observation flight the player's body can be many kilometres
+    // away. Anchor the cube at the lens instead of reusing that street.
+    V p = g.flying        ? g.camera.eye
+          : g.sim.driving ? at(g.sim.car, g.sim.carZ + 1.42)
+                          : at(g.sim.walker, g.sim.walkerZ + 1.58);
     if ((p - lastCapture).dot(p - lastCapture) < .00001 && lastWeather == g.weather && face % 6 == 0 &&
         g.paused)
         return;

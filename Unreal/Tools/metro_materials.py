@@ -387,6 +387,10 @@ def street_trees(node, wire, paint):
     )
     layer(
         """
+        if(abs(LensUV.x-120.)<.1) return .241;
+        if(abs(LensUV.x-121.)<.1) return .436;
+        if(abs(LensUV.x-122.)<.1) return .298;
+        if(abs(LensUV.x-124.)<.1) return .264;
         if(abs(LensUV.x-90.5)<.51) return .52;
         if(abs(LensUV.x-92.5)<.51) return lerp(.296,.184,Wetness);
         if(abs(LensUV.x-94.5)<.51) return .157;
@@ -402,6 +406,9 @@ def street_trees(node, wire, paint):
     )
     layer(
         """
+        if(abs(LensUV.x-120.)<.1) return .83;
+        if(abs(LensUV.x-121.)<.1) return .37;
+        if(abs(LensUV.x-122.)<.1) return .74;
         if(abs(LensUV.x-92.5)<.51) return .78;
         return abs(LensUV.x-80.)<1.01?.34*smoothstep(.396,.46,length(LensUV-float2(80.,0.))):0.;
         """,
@@ -611,6 +618,8 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         leds.set_editor_property(
             "code",
             """
+            if(abs(LensUV.x-123.)<.1) return TrimColor.rgb*.52;
+            if(abs(LensUV.x-125.)<.1) return TrimColor.rgb*(1.+5.*pow(saturate(cos(CycleSeconds*3.41)),6.));
             if(abs(LensUV.x-102.5)<.51) {
                 float rib=.82+.18*smoothstep(.0,.18,abs(frac(LensUV.y*4.)-.5));
                 return TrimColor.rgb*2.45*rib;

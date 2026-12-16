@@ -42,6 +42,34 @@ vec3 bay(vec2 BayUV,vec3 ToViewer,float Clock,float Office,float NightLevel,
 #include "bay.glsl"
 }
 
+// Below a tall curtain wall the reflected ray can miss every loaded
+// parcel. Intersect the roof survey along that ray. The same river and
+// avenues as the distant view stay in the glass when the probe fades.
+vec3 belowGlass(vec3 origin,vec3 ray,vec3 skyColor){
+    float aim=-ray.z;
+    if(hasDistricts==0||aim<.009||origin.z<34.||origin.x>23500.)return skyColor;
+    float span=clamp((origin.z-23.)/max(.036,aim),32.,12900.);
+    float lod=clamp(log2(.00093*span),.0,3.3);
+    vec2 farPoint=origin.xy+ray.xy*span;
+    float rim=160.*district(farPoint,lod+.65).r;
+    float nearer=clamp((origin.z-24.-rim)/aim,22.,span);
+    vec2 hit=origin.xy+ray.xy*mix(span,nearer,.77);
+    vec4 land=district(hit,lod);
+    float mass=smoothstep(.014,.133,land.r);
+    float water=smoothstep(.2,.82,land.b);
+    float wood=smoothstep(.19,.64,land.g);
+    vec3 field=mix(vec3(.16,.149,.142),vec3(.27,.306,.34),mass);
+    field=mix(field,vec3(.058,.099,.063),wood);
+    field=mix(field,vec3(.133,.218,.283),water);
+    field*=.75+.47*noise(hit*.032);
+    if(weather==3)field=field*vec3(.051,.079,.138)+streetGrid(hit,land)*2.27;
+    if(weather==1)field=field*vec3(.75,.58,.51)+streetGrid(hit,land)*1.62;
+    if(weather==2)field*=vec3(.38,.44,.53);
+    float distanceFog=1.-exp(-span*(weather==2?.00079:.00026));
+    field=mix(field,skyColor*.71,distanceFog);
+    return mix(skyColor,field,smoothstep(.009,.109,aim)*smoothstep(34.,74.,origin.z));
+}
+
 void main(){
  vec4 leaf=vec4(1.);
  if(layer==7){leaf=texture(trees,U);if(leaf.a<.42)discard;}
@@ -103,6 +131,11 @@ void main(){
         float activeSide=step(.53,set)*step(.0,uv.y)*smoothstep(13.,27.,P.z);
         vec3 accent=mix(vec3(.273,.41,.58),vec3(.62,.409,.241),step(.61,set));
         glow+=accent*activeSide*glazingLip*min(1.,.007/(trimAA+.0001))*(weather==3?.31:.054);
+        if(scheme>=2 && scheme<=8){
+            glow*=weather==3?.8:.37;
+            base*=.72;
+            metal=max(metal,(.72+.27*paneID)*(1.-.86*mullion*fine));
+        }
         metal=max(metal,.39);
         base*=vec3(.80,.92,1.04);
     }
@@ -350,6 +383,17 @@ void main(){
     facadeGain=clamp(detail,.14,1.55);
     base=finishSite.rgb;
     metal=(scheme==11||scheme==2||scheme==10?.156:.008)+(weather==2?.103:0.);
+    // Extruded aluminium, dark anodised returns and warm brass. Their
+    // chart numbers are constant on each face, including the end caps.
+    if(U.x>119.9 && U.x<126.1){
+        int trim=int(round(U.x));
+        metal=trim==120?.83:trim==121?.37:trim==122?.74:trim==124?.32:.08;
+        base*=1.-.52*metal;
+        facadeGain=trim==121?.216:trim==123?1.:trim==125?1.:.506;
+        if(scheme==3 && P.z<27.1 && trim!=123)facadeGain=.0;
+        if(trim==123)glow+=base*(weather==3?.86:weather==1?.36:.094);
+        if(trim==125&&weather!=3)glow+=base*(1.+5.*pow(max(.0,cos(3.41*time)),6.));
+    }
  }
  vec3 r=reflect(-v,n);
  vec3 directColor=weather==0?vec3(1.09,.972,.812):weather==1?vec3(2.04,1.11,.48):vec3(.21,.24,.26);
@@ -366,18 +410,50 @@ void main(){
  }
  if(weather>=2)directColor*=openLight;
  vec3 rgb=glow+base*(directColor*lit*max(0.,dot(n,sun))+indirect*(.76+.24*n.z));
- if(metal>.01){
-    vec3 env=sky(r);
-    if(captureEnv==0 && (layer==1||layer==2||layer==6)){
-        vec4 sampleCity=textureLod(environment,r,layer==1?2.3:1.35);
-        vec3 local=sampleCity.rgb+env*(1.-clamp(sampleCity.a,0.,1.));
-        env=mix(env,local,.86*(1.-smoothstep(90.,320.,dist)));
+ // Shade beneath the projecting court and a soft pool from the pendant.
+ if((layer==0 || (scheme==3 && (layer==2||layer==3))) && P.z<27.1){
+    vec2 local=P.xy-vec2(10985.55,5991.30);
+    float radius=length(local);
+    float span=max(abs(local.x),abs(local.y));
+    if(span<45.){
+        float cover=1.-smoothstep(29.,38.,span);
+        float lamp=exp(-.023*radius*radius);
+        float fixture=weather==3?1.:weather==1?.71:.47;
+        if(layer==0){
+            vec2 q=abs(local)-16.8;
+            vec2 box=abs(q)-6.33;
+            float pier=length(max(box,0.))+min(max(box.x,box.y),0.)-3.32;
+            float aisle=abs(min(abs(local.x),abs(local.y))-4.96);
+            float edge=exp(-.204*aisle*aisle);
+            float falloff=exp(-.35*max(0.,pier));
+            vec3 amber=vec3(1.,.601,.292)*fixture;
+            rgb+=base*amber*(.184*edge*cover+.81*lamp+.261*falloff);
+            rgb*=.41+.59*smoothstep(.0,1.71,pier);
+            metal=max(metal,.12*cover);
+        }else if(layer==3){
+            rgb+=base*vec3(1.,.58,.26)*(.073+lamp*.351)*fixture;
+        }
     }
-    float b=pow(1.-max(.0,dot(n,v)),4.);
-    float glint=pow(max(0.,dot(r,sun)),260.);
-    float reflectance=layer==2?.19+.43*b:.08+.28*b;
+ }
+ if(metal>.01){
+    bool tower=layer==2 && scheme>=2 && scheme<=8;
+    bool cap=layer==3 && U.x>=119.9 && U.x<=122.1 && scheme>=2 && scheme<=13;
+    vec3 env=sky(r);
+    if(layer==2||cap)env=belowGlass(P,r,env);
+    if(captureEnv==0 && (layer==1||layer==2||layer==6||cap)){
+        vec4 sampleCity=textureLod(environment,r,layer==1?2.3:cap?2.5:1.19);
+        vec3 local=sampleCity.rgb+env*(1.-clamp(sampleCity.a,0.,1.));
+        float reach=.87*(1.-smoothstep(70.,282.,dist))*(1.-smoothstep(133.,249.,P.z));
+        env=mix(env,local,reach);
+    }
+    float b=pow(1.-clamp(dot(n,v),.0,1.),4.);
+    float glint=pow(clamp(dot(r,sun),.0,1.),260.);
+    float reflectance=layer==2?(tower?.414+.41*b:.206+.45*b):cap?.54+.29*b:.08+.28*b;
     env*=mix(vec3(1.),openLight,.62);
-    rgb+=metal*(env*reflectance*(r.z<0.?.25:1.)+vec3(.94,.74,.52)*lit*glint*1.47);
+    if(tower)env*=vec3(.73,.91,1.);
+    if(cap)env*=mix(vec3(1.),C,.67);
+    float ground=(layer==2||cap)?mix(.31,1.,smoothstep(22.,78.,P.z)):0.25;
+    rgb+=metal*(env*reflectance*mix(ground,1.,smoothstep(-.159,.062,r.z))+vec3(.94,.74,.52)*lit*glint*1.47);
     if(pool>0.)rgb+=pool*lit*vec3(1.,.64,.32)*glint*1.9;
  }
  if(dist<34. && layer!=7 && layer!=2)
@@ -575,6 +651,7 @@ void main(){
  }
  if(scheme>=2 && scheme<=13 && (layer==2||layer==3)){
     float lamps=weather==3?1.:weather==1?.26:0.;
+    if(scheme==3 && layer==2 && P.z>496.)facadeGain*=.64;
     rgb+=facadeGain*facadeLight(P,C,dist,layer==2?1.:0.,lamps,time);
  }
  rgb=aerial(rgb,relativePos);

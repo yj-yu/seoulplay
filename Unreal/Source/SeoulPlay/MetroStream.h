@@ -6,6 +6,7 @@
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "PalaceGate.h"
+#include "Spire.h"
 #include "ShopCounter.h"
 #include "StationShelter.h"
 #include "StationKitchen.h"
@@ -104,7 +105,8 @@ struct FSeoulStream
             FPaths::ProjectContentDir() / FString::Printf(TEXT("Seoul/Metro/h_%d_%d.bin"), K.first, K.second);
         if (IFileManager::Get().FileExists(*File))
         {
-            if (!FFileHelper::LoadFileToArray(Hero, *File) || !T->landmark(Hero.GetData(), Hero.Num()))
+            if (!FFileHelper::LoadFileToArray(Hero, *File) ||
+                !Metro::Architecture::install(*T, Hero.GetData(), Hero.Num()))
                 return {};
             Metro::Gates::finish(*T);
         }
