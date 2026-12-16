@@ -4,6 +4,8 @@ import argparse
 import zipfile
 from pathlib import Path
 
+from lettering import check as check_lettering
+
 here = Path(__file__).resolve().parent
 root = here.parent
 args = argparse.ArgumentParser()
@@ -18,6 +20,7 @@ if win and not (opt.sdl and opt.zig):
 assert len(list((root / "Content/Seoul/Metro").glob("m_*.bin"))) == 68
 assert (root / "Content/Seoul/Metro/roadwork.bin").read_bytes()[:4] == b"SPR3"
 assert (root / "Content/Seoul/Metro/navigation.bin").read_bytes()[:4] == b"SPN1"
+check_lettering()
 required = [
     "glyphs.bin",
     "vehicles.bin",

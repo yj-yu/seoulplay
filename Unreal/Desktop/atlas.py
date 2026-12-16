@@ -1,10 +1,10 @@
 """Bake the Korean glyph set, sign material and existing textures for the native build."""
 
-import os
 import struct
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
+from lettering import bake, kr
 from exhibition import signage
 from airwave import air_sign
 from prints import print_roll
@@ -30,14 +30,6 @@ save(Image.open(here.parents[1] / "assets/asphalt_02_Diffuse.jpg").convert("RGBA
 
 save(Image.open(here.parents[1] / "assets/asphalt_02_nor_gl.jpg").convert("RGBA"), "roadNormal")
 save(Image.open(here.parent / "Art/PhoneHud.png").getchannel("A"), "phone")
-
-
-def kr(size):
-    return ImageFont.truetype(
-        os.environ.get("SEOUL_FONT", "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"),
-        size,
-        index=int(os.environ.get("SEOUL_FONT_INDEX", "1")),
-    )
 
 
 shops = [
@@ -121,24 +113,7 @@ save(signage(kr), "gallery")
 save(air_sign(kr), "airwave")
 save(rail, "rail")
 save(print_roll(), "prints")
-en = ImageFont.truetype(
-    os.environ.get("LATIN_FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"), 54
-)
-ko = kr(51)
-chars = {chr(c) for c in range(32, 127)}
-sources = [file for ext in ("*.h", "*.cpp", "*.inl") for file in here.glob(ext)]
-for file in sources + [here.parent / "Source/SeoulPlay/Casebook.h"]:
-    chars.update(c for c in file.read_text(encoding="utf8") if ord(c) > 127)
-img = Image.new("L", (2048, 64 * ((len(chars) + 31) // 32)))
-draw = ImageDraw.Draw(img)
-with (out / "glyphs.bin").open("wb") as file:
-    for i, c in enumerate(sorted(chars)):
-        f = en if ord(c) < 127 else ko
-        x = i % 32 * 64
-        y = i // 32 * 64
-        draw.text((x + 32, y + 50), c, font=f, anchor="ms", fill=255)
-        file.write(struct.pack("<II", ord(c), round(f.getlength(c))))
-save(img, "font")
+bake()
 from foliage import grove
 
 save(grove(), "trees")

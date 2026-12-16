@@ -119,7 +119,14 @@ struct HUD
                               : (code << 6) + (c & 63);
             if (i + 1 < str.size() && (str[i + 1] & 192) == 128)
                 continue;
-            auto g = glyphs.at(code);
+            // Old installations can have an earlier font alongside a new
+            // executable. One missing character must not end a street visit.
+            auto found = glyphs.find(code);
+            if (found == glyphs.end())
+                found = glyphs.find('?');
+            if (found == glyphs.end())
+                continue;
+            auto g = found->second;
             list.push_back(g);
             w += g.width * k + spacing;
         }

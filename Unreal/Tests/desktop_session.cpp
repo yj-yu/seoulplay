@@ -4029,6 +4029,16 @@ int main(int argc, char** argv)
                 assert(p.index == 0);
                 press(SDLK_q);
                 assert(p.index == Panorama::count - 1);
+                // A title introduced after the last atlas bake used to
+                // terminate the game only when the guide was visible.
+                auto& ui = app.hud;
+                assert(ui.glyphs.count(U'돛'));
+                auto sail = ui.glyphs.extract(U'돛');
+                auto pending = ui.vertices.size();
+                ui.text("돛", 0, 0, 16);
+                assert(ui.vertices.size() == pending + 6);
+                ui.vertices.resize(pending);
+                ui.glyphs.insert(std::move(sail));
                 for (int i = 0; i < Panorama::count; ++i)
                 {
                     press(SDLK_e);
@@ -4047,6 +4057,8 @@ int main(int argc, char** argv)
                     assert(!g.framed(uv, z));
                     assert(g.visits.answer(p.view().resident) == 1);
                     assert(std::string(p.view().note[1]) != p.view().note[2]);
+                    if (i == 8)
+                        snap("jamsilSailGuide");
                 }
                 press(SDLK_e);
                 press(SDLK_r);
