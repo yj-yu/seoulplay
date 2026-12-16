@@ -2257,14 +2257,18 @@ int main(int argc, char** argv)
                 for (int stage = 0; stage < 3; ++stage)
                 {
                     assert(q.page == Supper::Cooking && q.step == stage);
+                    const double beforeServe = g.expressionTime;
                     for (int f = 0; f < 120 && q.cursor() < q.center(); ++f)
                         g.tick({}, 0, 1. / 60);
+                    assert(g.expressionTime > beforeServe);
                     if (!q.total())
                         snap(stage == 0 ? "emptyBowls" : stage == 1 ? "cook" : "noodles");
+                    const double animation = g.expressionTime;
                     if (stage % 2)
                         press(SDLK_RETURN);
                     else
                         button(SDL_CONTROLLER_BUTTON_A);
+                    assert(g.expressionTime >= animation && q.clock == 0.);
                 }
                 assert(q.page == Supper::Bill);
             };

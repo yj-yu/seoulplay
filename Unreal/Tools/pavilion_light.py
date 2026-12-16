@@ -17,7 +17,7 @@ from embreex.rtcore_scene import EmbreeScene
 
 ROOT = Path(__file__).resolve().parents[1]
 # Metres east, south, up relative to the door. Centre samples in each cell.
-SIZE = np.array([112, 92, 28], dtype=np.int32)
+SIZE = np.array([176, 92, 28], dtype=np.int32)
 START = np.array([-11.2, -8.0, -0.6], dtype=np.float32)
 STEP = np.float32(0.2)
 TRIANGLE = np.dtype([("p", "<f4", (3, 3)), ("rgb", "<u4"), ("source", "<i4")])
@@ -51,6 +51,7 @@ def lights(triangles):
         12: (0.18, 0.31, 0.42),
         14: (0.21, 0.34, 0.39),
         16: (0.30, 0.43, 0.45),
+        18: (0.36, 0.204, 0.108),
         20: (0.42, 0.36, 0.30),
         22: (0.27, 0.51, 0.43),
     }
@@ -65,7 +66,8 @@ def lights(triangles):
         tint = int(one["rgb"])
         if one["source"] > 0:
             flux = screens[int(one["source"])]
-            normal = (0.0, 1.0, 0.0)
+            if one["source"] != 18 or abs(normal[0]) < 0.9:
+                normal = (0.0, 1.0, 0.0)
         elif tint in (0xFFE4BB, 0xFFE8BE, 0xFFCA89):
             if abs(normal[2]) < 0.8 or (tint != 0xFFCA89 and normal[2] > 0):
                 continue
@@ -75,6 +77,10 @@ def lights(triangles):
                 flux = (6.65, 5.55, 4.08)
             else:
                 flux = (6.09, 4.98, 3.11)
+        elif tint in (0xFFDFA6, 0xFFDFAC, 0xFFDA8B):
+            if normal[2] > 0.5:
+                continue
+            flux = (8.0, 5.05, 2.9) if tint == 0xFFDFA6 else (4.0, 2.73, 1.37)
         elif tint == 0xFFDFA2:
             if normal[2] > 0.5:
                 continue

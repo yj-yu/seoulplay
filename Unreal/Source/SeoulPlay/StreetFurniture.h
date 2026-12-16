@@ -15,7 +15,10 @@ enum Finish
     Weave = 98,
     Enamel = 100,
     Paper = 102,
-    Foliage = 104
+    Foliage = 104,
+    Broth = 106,
+    Noodles = 108,
+    Garnish = 110
 };
 
 struct Builder

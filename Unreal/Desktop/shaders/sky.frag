@@ -329,6 +329,43 @@ vec3 lensBlur(vec3 sharp,float amount,inout float inFocus){
     return mix(sharp,sum.rgb/max(.001,sum.a),fade);
 }
 
+// Steam above the two servings, integrated only inside a 40 cm volume.
+// The scene depth clips each ray at a hand, bowl rim or the table.
+uniform vec3 brothOrigin;
+vec3 steam(vec3 inputColor,vec3 ray,float distanceLimit){
+    if(brothOrigin.x==0.)return inputColor;
+    float optical=0.;
+    for(int bowl=0;bowl<2;bowl++){
+        float side=bowl==0?-1.:1.;
+        vec3 root=brothOrigin+vec3(.19*side,-1.96-.244*side,.939);
+        vec3 origin=eye-root;
+        vec3 delta=origin-vec3(.0,.0,.194);
+        float nearest=-dot(delta,ray);
+        float chord=.246*.246-dot(delta,delta)+nearest*nearest;
+        if(chord<=0.)continue;
+        float halfRange=sqrt(chord);
+        float near=max(0.,nearest-halfRange);
+        float far=min(distanceLimit,nearest+halfRange);
+        if(far<=near)continue;
+        float dt=(far-near)/11.;
+        float t=rainClock+3.7*side;
+        for(int j=0;j<11;j++){
+            vec3 p=origin+ray*(near+(float(j)+.5)*dt);
+            if(p.z<=0.||p.z>=.396)continue;
+            vec2 drift=vec2(sin(11.*p.z-1.7*t),cos(7.*p.z-2.3*t));
+            vec2 local=p.xy+p.z*(drift*.087+vec2(-.09,.015));
+            float cloud=1.-smoothstep(.018,.119+p.z*.067,length(local));
+            vec2 sheet=vec2(30.*local.x+9.*local.y,14.*p.z-1.35*t);
+            float curl=noise(sheet+drift*1.05);
+            float ripple=noise(sheet*1.8+vec2(7.,-.91*t)+curl*2.6);
+            float heat=smoothstep(.0,.068,p.z)*(1.-smoothstep(.091,.395,p.z));
+            optical+=cloud*heat*smoothstep(.285,.79,curl*.64+.36*ripple)*dt;
+        }
+    }
+    vec3 tint=weather==3?vec3(.93,.70,.47):vec3(.78,.704,.606);
+    return mix(inputColor,tint,1.-exp(-optical*1.05));
+}
+
 void main(){
  float z=texture(depth,U).r;
  vec3 d=normalize(front+across*(U.x*2.-1.)+up*(U.y*2.-1.));
@@ -399,6 +436,7 @@ void main(){
         a=e.rgb+a*(1.-clamp(e.a,0.,1.));
     }
  }
+ if(brothOrigin.x!=0.)a=steam(a,d,linear(z)/max(.01,dot(d,front)));
  if(precipitating!=0){
     float signal=textureLod(streaks,U,0.).r;
     vec3 drops=mix(vec3(.44,.52,.58),vec3(.69,.81,.93),smoothstep(.0,.53,d.z));

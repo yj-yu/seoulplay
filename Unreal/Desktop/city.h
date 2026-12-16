@@ -1595,7 +1595,7 @@ struct Game
         }
         touch.notice = std::max(0., touch.notice - dt);
         supper.tick(dt);
-        if (mirror.open || !paused || source.open() || shelter.open() || visits.open() ||
+        if (mirror.open || !paused || source.open() || shelter.open() || visits.open() || supper.seated() ||
             studioConversation() || freq.closeup() || friendWalk.pair() || bonds.scene())
             expressionTime += dt;
         if (freq.page == Frequency::Result)

@@ -1,11 +1,12 @@
 #pragma once
 #include "encounters.h"
+#include "StationKitchen.h"
 
 // One shared supper per resident. Only the receipt persists. A cancelled
 // invitation (even one with food ready) never spends money or shares a record.
 struct Supper
 {
-    static constexpr Pos door{4427, -7563}, seat{4427, -7560.15};
+    static constexpr Pos door = Metro::KitchenDoor, seat{4427, -7560.15};
     static constexpr int price = 2000;
     enum Page
     {

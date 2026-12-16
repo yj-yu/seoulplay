@@ -1028,6 +1028,8 @@ struct Renderer
         sky.set("indoors", int(inside));
         sky.set("precipitating", int(precipitating));
         sky.set("rainClock", g.expressionTime);
+        const bool hot = g.supper.seated() && g.supper.step > 0;
+        sky.set("brothOrigin", hot ? at(Supper::door, g.city.world.elevation(Supper::door)) : V{});
         showers.puddles.upload(sky);
         edges.upload(sky);
         sky.set("streaks", RainField::Unit);

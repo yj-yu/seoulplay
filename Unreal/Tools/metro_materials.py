@@ -298,6 +298,8 @@ def street_trees(node, wire, paint):
         if(abs(LensUV.x-96.5)<.51) return lerp(.68,.36,Wetness);
         if(abs(LensUV.x-100.5)<.51) return .38;
         if(abs(LensUV.x-104.5)<.51) return lerp(.63,.28,Wetness);
+        if(abs(LensUV.x-106.5)<.51) return .132;
+        if(LensUV.x>107.99 && LensUV.x<111.01) return .346;
         return abs(LensUV.x-80.)<1.01?lerp(.51,.24,Wetness):abs(LensUV.x-71.5)<.51?lerp(.92,.66,Wetness):.82;
         """,
         prop.MP_ROUGHNESS,
@@ -459,7 +461,7 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         wire(tex, prop.MP_OPACITY_MASK, "A")
     elif key == "M_Metro_Pavilion":
         shelter_displays(node, wire, tex)
-    elif key == "M_Metro_StreetSigns":
+    elif key in ("M_Metro_StreetSigns", "M_Metro_Diner"):
         light = node(ue.MaterialExpressionMultiply, -370, -330)
         light.set_editor_property("const_b", 0.58)
         wire(tex, light, port="A")
@@ -529,6 +531,7 @@ metro_material("M_Metro_StreetSigns", "StreetSigns.png", rough=0.43)
 metro_material("M_Metro_SeoulTrees", "SeoulTrees.png")
 metro_material("M_Metro_Shoprooms", rough=0.146, wet=0.103)
 metro_material("M_Metro_Pavilion", "Pavilion.png", rough=0.34)
+metro_material("M_Metro_Diner", "Diner.png", rough=0.37)
 metro_material("M_Metro_Folios", "Folios.png", rough=0.56)
 get_texture("SeoulMap.png", False)
 get_texture("PhoneHud.png", False)

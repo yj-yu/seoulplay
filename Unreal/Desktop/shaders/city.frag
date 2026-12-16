@@ -198,7 +198,8 @@ void main(){
     }else base=pow(texture(signs,vec2(U.x/4.,U.y)).rgb,vec3(2.2));
     metal=.1;
  }
- int finish=(layer==3&&U.x>89.99&&U.x<105.01)?int(floor(U.x*.5))*2:0;
+ int finish=(layer==3&&U.x>89.99&&U.x<111.01)?int(floor(U.x*.5))*2:0;
+ if(finish>=106&&(finish-104)/2>servings)discard;
  if(finish>0){
     // Triplanar coordinates in metres keep the joints and the finish in
     // scale on long rails, short handles and the horizontal surfaces.
@@ -241,6 +242,14 @@ void main(){
     }else if(finish==100){
         base*=.932+.14*scratch;
         metal=.44;
+    }else if(finish==106){
+        float oil=noise(raw*96.+.4*noise(raw*21.));
+        base*=.92+.37*oil;
+        glow+=base*vec3(.22,.139,.061)*smoothstep(.51,.82,oil);
+        metal=.61;
+    }else if(finish==108||finish==110){
+        base*=.93+.14*scratch;
+        metal=finish==108?.23:.19;
     }else if(finish==104){
         base*=mix(.12,1.54,smoothstep(.02,1.,U.y))*(.73+.49*noise(P.xy*29.));
         glow+=base*vec3(.139,.181,.048)*(.23+.77*U.y);
@@ -399,9 +408,7 @@ void main(){
     float lamp=mix(.46,inset*(1.-smoothstep(.29,.42,edge)),fine);
     rgb=rgb*.12+tint*lamp*(.37+1.55*pulse)*(weather==3?.54:1.);
  }
- if(layer==3 && U.x < -29.5){
-    if(int(round(-29.-U.x))>servings)discard;
- }else if(layer==3 && U.x < -19.){
+ if(layer==3 && U.x < -19.){
     int lens=int(round(-20.-U.x));
     float phase=mod(cycle+U.y,36.);
     int live=phase<13.5?2:phase<16.5?1:0;

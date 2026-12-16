@@ -25,11 +25,11 @@ uniform vec3 concourseDoor;
 vec3 concourseLight(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float wrap){
     if(concourseDoor.x==0.)return vec3(0.);
     vec3 cell=(pos-concourseDoor+n*.137+vec3(11.2,8.,.6))*5.;
-    const vec3 size=vec3(112.,92.,28.);
+    const vec3 size=vec3(176.,92.,28.);
     vec3 edge=min(cell,size-cell);
     if(any(lessThanEqual(edge,vec3(0.))))return vec3(0.);
     float fade=smoothstep(.0,9.,min(edge.x,edge.y))*smoothstep(.0,2.,edge.z);
-    vec3 uv=clamp(cell,vec3(.5),size-.5)/vec3(112.,92.,84.);
+    vec3 uv=clamp(cell,vec3(.5),size-.5)/vec3(176.,92.,84.);
     vec4 direct=textureLod(concourse,uv,0.);
     vec4 bent=textureLod(concourse,uv+vec3(0.,0.,1./3.),0.);
     vec3 bounce=textureLod(concourse,uv+vec3(0.,0.,2./3.),0.).rgb;

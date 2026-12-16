@@ -84,11 +84,14 @@ for src, dst, size in (("signs", "StreetSigns", (512, 4096)), ("trees", "SeoulTr
     buf = (base / f"Desktop/data/{src}.raw").read_bytes()
     im = Image.frombytes("RGBA", struct.unpack("<II", buf[:8]), buf[8:])
     if src == "signs":
-        # Keep texel offsets shared with Signs.h and CivicDisplay.h. The second
-        # column is for desktop storefronts, not part of either Unreal atlas.
+        # Keep texel offsets shared with Signs.h and CivicDisplay.h.
         if im.size != (2048, 4096):
             raise ValueError("Rebuild Desktop/data/signs.raw with Desktop/atlas.py")
         im.crop((1024, 0, 2048, 4096)).save(art / "Pavilion.png", optimize=True)
+        # The final five rows of the second column are the noodle bar.
+        diner = Image.new("RGBA", (512, 1024), "#12222b")
+        diner.paste(im.crop((512, 3456, 1024, 4096)), (0, 384))
+        diner.save(art / "Diner.png", optimize=True)
         im = im.crop((0, 0, 512, 4096))
     elif im.size != size:
         im = im.resize(size, Image.Resampling.LANCZOS)

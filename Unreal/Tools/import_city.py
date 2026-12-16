@@ -184,10 +184,10 @@ for name, slots in palette["meshes"].items():
         mesh.set_material(idx, materials[slotname if slotname in slots else slots[0]])
     assets.save_loaded_asset(mesh, False)
 assets.save_directory(PACKAGE, only_if_is_dirty=False, recursive=True)
-for label in ["Ground", "Wall", "Office", "Solid", "Asphalt", "Water", "StreetSigns", "SeoulTrees", "Shoprooms", "Pavilion"]:
+for label in ["Ground", "Wall", "Office", "Solid", "Asphalt", "Water", "StreetSigns", "SeoulTrees", "Shoprooms", "Pavilion", "Diner"]:
     if not assets.does_asset_exist(PACKAGE + "/M_Metro_" + label):
         raise RuntimeError("Missing metro material " + label)
-for label in ("SeoulMap", "PhoneHud", "StreetSigns", "SeoulTrees", "Granite", "Shoprooms", "Pavilion", "Folios"):
+for label in ("SeoulMap", "PhoneHud", "StreetSigns", "SeoulTrees", "Granite", "Shoprooms", "Pavilion", "Diner", "Folios"):
     if not assets.does_asset_exist(PACKAGE + "/T_" + label):
         raise RuntimeError("Missing texture " + label)
 (ROOT / "Saved" / "CityImported.txt").write_text(str(len(palette["meshes"])), encoding="ascii")

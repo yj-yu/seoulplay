@@ -7,6 +7,7 @@
 #include "Signs.h"
 #include "ShopCounter.h"
 #include "StationShelter.h"
+#include "StationKitchen.h"
 #include "Async/Async.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -21,7 +22,7 @@ struct FSeoulStream
     using Key = Metro::Key;
     struct TileData : Metro::Tile
     {
-        Metro::Mesh Signs, Canopy, Shoprooms, Pavilion;
+        Metro::Mesh Signs, Canopy, Shoprooms, Pavilion, Diner;
         SeoulCast::Retail::Openings Counters;
     };
     using Result = std::shared_ptr<TileData>;
@@ -45,8 +46,10 @@ struct FSeoulStream
     static constexpr int Radius = 4;
     static constexpr int32 ShopLayer = Metro::Count + 2;
     static constexpr int32 PavilionLayer = ShopLayer + 1;
-    static Result Read(Key K, bool WithShops, bool WithPavilion)
+    static constexpr int32 DinerLayer = PavilionLayer + 1;
+    static Result Read(Key K, int32 SurfaceCount)
     {
+        const bool WithShops = SurfaceCount > ShopLayer;
         if (K == Metro::Neon::key)
         {
             auto Tile = std::make_shared<TileData>();
@@ -103,8 +106,18 @@ struct FSeoulStream
             if (!FFileHelper::LoadFileToArray(Hero, *File) || !T->landmark(Hero.GetData(), Hero.Num()))
                 return {};
         }
-        if (WithPavilion)
+        if (SurfaceCount > PavilionLayer)
             Metro::pavilion(*T, T->Pavilion, T->Canopy);
+        if (SurfaceCount > DinerLayer)
+        {
+            Metro::stationKitchen(*T, T->Diner);
+            // Only the last 1024 rows of the diner column are baked for UE.
+            for (auto& Vertex : T->Diner.vertices)
+            {
+                Vertex.u -= static_cast<float>(Civic::Diner);
+                Vertex.v = 4.f * Vertex.v - 3.f;
+            }
+        }
         return T;
     }
     void Add(AActor* Host, const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Mats, Result Data)
@@ -118,12 +131,13 @@ struct FSeoulStream
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetCanEverAffectNavigation(false);
         Part->bUseAsyncCooking = true;
-        for (int32 Layer = 0; Layer <= PavilionLayer && Mats.IsValidIndex(Layer); ++Layer)
+        for (int32 Layer = 0; Layer <= DinerLayer && Mats.IsValidIndex(Layer); ++Layer)
         {
             auto& Geo = Layer < Metro::Count     ? Data->meshes[Layer]
                         : Layer == Metro::Count  ? Data->Signs
                         : Layer == ShopLayer     ? Data->Shoprooms
                         : Layer == PavilionLayer ? Data->Pavilion
+                        : Layer == DinerLayer    ? Data->Diner
                                                  : Data->Canopy;
             if (Geo.indices.empty())
                 continue;
@@ -233,7 +247,7 @@ struct FSeoulStream
                     continue;
                 if (!World.find(K))
                 {
-                    auto T = Read(K, Mats.IsValidIndex(ShopLayer), Mats.IsValidIndex(PavilionLayer));
+                    auto T = Read(K, Mats.Num());
                     if (!T)
                         return false;
                     Add(Host, Mats, T);
@@ -265,11 +279,9 @@ struct FSeoulStream
                     Key K{Center.first + I, Center.second + J};
                     if (Range(K) != D || Components.count(K) || Jobs.count(K) || Missing.count(K))
                         continue;
-                    const bool WithShops = Mats.IsValidIndex(ShopLayer);
-                    const bool WithPavilion = Mats.IsValidIndex(PavilionLayer);
-                    Jobs.emplace(K, Async(EAsyncExecution::ThreadPool, [K, WithShops, WithPavilion]() {
-                                     return Read(K, WithShops, WithPavilion);
-                                 }));
+                    const int32 SurfaceCount = Mats.Num();
+                    Jobs.emplace(K, Async(EAsyncExecution::ThreadPool,
+                                          [K, SurfaceCount]() { return Read(K, SurfaceCount); }));
                 }
         }
     }

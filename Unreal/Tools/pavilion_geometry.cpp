@@ -1,6 +1,7 @@
 // Export the exact triangles under the Gangnam canopy for the desktop light bake.
 // Run from Unreal via Tools/pavilion_light.py. No UE headers required.
 #include "StationShelter.h"
+#include "StationKitchen.h"
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
@@ -19,6 +20,9 @@ int main(int argc, char** argv)
     tile.meshes[Solid] = {};
     Mesh boards, leaves;
     pavilion(tile, boards, leaves);
+    if (tileOf(KitchenDoor) != id)
+        throw std::runtime_error("Kitchen moved to another tile");
+    stationKitchen(tile, boards, true);
     if (argc != 2)
         return 1;
     std::ofstream out(argv[1], std::ios::binary);
@@ -30,7 +34,7 @@ int main(int argc, char** argv)
                 continue;
             const auto& b = mesh.vertices[mesh.indices[i + 1]];
             const auto& c = mesh.vertices[mesh.indices[i + 2]];
-            if (std::abs(a.p.x - x) > 25 || std::abs(a.p.z - z) > 25)
+            if (std::abs(a.p.x - x) > 36 || std::abs(a.p.z - z) > 25)
                 continue;
             bool lit = (a.u >= -8.1f && a.u < -6.9f) || a.u == float(Furniture::Paper);
             int32_t source = screens ? int32_t(a.u) : (lit ? -1 : 0);

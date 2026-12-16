@@ -243,7 +243,7 @@ for (int index = source ? -7 : firstLocal;
         {
             fixed.point = Supper::seat;
             fixed.h = g.city.world.elevation(Supper::door) + .565 - .946 * Encounters::scale(fixed.seed);
-            fixed.clock += g.supper.clock;
+            // expressionTime is continuous when the cooking cursor returns to zero.
             fixed.yaw = 3.14159265;
             fixed.glance = .06 * std::sin(fixed.clock * 1.8);
         }

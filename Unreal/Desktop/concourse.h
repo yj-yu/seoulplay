@@ -8,7 +8,7 @@
 // at 11. The 3D bindings persist independently of the usual 2D textures.
 struct ConcourseLight
 {
-    static constexpr int Width = 112, Length = 92, Height = 28, Unit = 4, HairUnit = 11;
+    static constexpr int Width = 176, Length = 92, Height = 28, Unit = 4, HairUnit = 11;
     GLuint volume = 0;
     V door{};
 

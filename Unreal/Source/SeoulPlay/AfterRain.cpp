@@ -221,11 +221,11 @@ bool ARainPawn::LoadDistrict()
         Stream = MakeShared<FSeoulStream>();
         for (const TCHAR* Label :
              {TEXT("Ground"), TEXT("Wall"), TEXT("Office"), TEXT("Solid"), TEXT("Asphalt"), TEXT("Water"),
-              TEXT("StreetSigns"), TEXT("SeoulTrees"), TEXT("Shoprooms"), TEXT("Pavilion")})
+              TEXT("StreetSigns"), TEXT("SeoulTrees"), TEXT("Shoprooms"), TEXT("Pavilion"), TEXT("Diner")})
         {
             FString AssetPath = FString::Printf(TEXT("/Game/Baked/M_Metro_%s.M_Metro_%s"), Label, Label);
             auto* Base = LoadObject<UMaterialInterface>(nullptr, *AssetPath);
-            // Older baked cities may end at the trees or the shop windows.
+            // Window and station layers are optional in earlier baked cities.
             if (!Base && Surfaces.Num() >= FSeoulStream::ShopLayer)
                 break;
             if (!Base)

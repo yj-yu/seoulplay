@@ -26,11 +26,11 @@ for name, digest in meta["packs"].items():
 heroes = json.loads((folder / "landmarks.json").read_text(encoding="utf8"))
 assert len({s["id"] for s in heroes}) == 41 and all(s["triangles"] > 0 for s in heroes)
 assert set(s["file"] for s in heroes) == {p.name for p in folder.glob("h_*.bin")}
-for name in ["SeoulWall", "SeoulOffice", "SeoulMap", "StreetSigns", "Pavilion", "SeoulTrees", "PhoneHud"]:
+for name in ["SeoulWall", "SeoulOffice", "SeoulMap", "StreetSigns", "Pavilion", "Diner", "SeoulTrees", "PhoneHud"]:
     assert (root / "Art" / (name + ".png")).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
-for name, width in (("StreetSigns", 512), ("Pavilion", 1024)):
+for name, width, height in (("StreetSigns", 512, 4096), ("Pavilion", 1024, 4096), ("Diner", 512, 1024)):
     header = (root / "Art" / (name + ".png")).read_bytes()[:24]
-    assert struct.unpack_from(">II", header, 16) == (width, 4096)
+    assert struct.unpack_from(">II", header, 16) == (width, height)
 print("Verified", len(heroes), "landmarks and", len(meta["packs"]), "packs.", flush=True)
 with tempfile.TemporaryDirectory() as work:
     exe = Path(work) / "metro"
@@ -47,6 +47,6 @@ with tempfile.TemporaryDirectory() as work:
         "-I",
         "Source/SeoulPlay",
     ]
-    for test in ("metro", "navigation", "street_tree", "station_shelter"):
+    for test in ("metro", "navigation", "street_tree", "station_shelter", "station_kitchen"):
         subprocess.run([*compile_flags, f"Tests/{test}.cpp", "-o", str(exe)], cwd=root, check=True)
         subprocess.run([exe], cwd=root, check=True)
