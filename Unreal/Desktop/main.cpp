@@ -1831,7 +1831,7 @@ struct Session
                 else if (!game.paused)
                 {
                     game.look += e.motion.xrel * .0029;
-                    game.pitch = std::clamp(game.pitch + e.motion.yrel * .0029, -.45, game.flying ? 1.49 : .85);
+                    game.tiltView(e.motion.yrel * .0029);
                     game.hold = 1.45;
                 }
                 break;
@@ -2445,6 +2445,16 @@ struct Session
                 }
             }
         }
+        if (mode == "wavehall" || mode == "sounding")
+        {
+            bool close = mode == "sounding";
+            Pos eye = close ? Pos{-17.67, .48} : Pos{-21., -12.4};
+            auto d = Pos{-1., 25.} - eye;
+            g.startWalk(Shelter::door + eye, std::atan2(d.x, d.y));
+            g.view = 2;
+            g.hide = true;
+            g.pitch = close ? -.56 : -.298;
+        }
         if (mode == "garden" || mode == "notice" || mode == "gallery")
         {
             bool notice = mode == "notice";
@@ -2976,6 +2986,7 @@ struct Session
                 bool stationary = every == 1 || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
+                                  mode == "wavehall" || mode == "sounding" ||
                                   mode == "avenue" || mode == "garden" || mode == "gallery" || mode == "notice";
                 g.tick({stationary ? 0. : gas, turn, g.look, mode == "boost",
                         mode == "slide" && frame >= 52 && frame < 71},

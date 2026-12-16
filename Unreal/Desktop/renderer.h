@@ -16,12 +16,14 @@
 #include "street_sky.h"
 #include "street_bounce.h"
 #include "concourse.h"
+#include "tide_pool.h"
 struct Renderer
 {
     Program folio{"folio", false};
     Program interior{"room"}, city{"city"}, scene{"actor"}, shop{"shop"}, sky{"sky"}, depth{"shadow", false};
     RainField showers;
     Bloom bloom;
+    TideDisplay tide;
     CloudDeck clouds;
     Horizon horizon;
     struct Model
@@ -874,6 +876,7 @@ struct Renderer
         concourse.locate(g.city.world, exterior && !g.workshop.open && !g.room.inside() && !g.garden.inside());
         bounce.active = false;
         spill.clear();
+        tide.update(blank, cam, exterior && blocks.count(WaveHall::tile), highQuality, g.time);
         if (exterior)
         {
             sunlight(g, false);
@@ -924,6 +927,7 @@ struct Renderer
                     m->draw(i);
                 }
             }
+            tide.draw(cam.vp, cam.eye, sun, g.weather);
             shopWindows(g, cam.vp, cam.eye, false, [&](V p) { return cam.visible(p, 490); });
         }
         showers.count = 0;

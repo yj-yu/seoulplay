@@ -712,7 +712,7 @@ struct Pad
         if (x != 0 || y != 0)
         {
             g.look += x * dt * 2.75;
-            g.pitch = std::clamp(g.pitch + y * dt * 1.55, -.45, g.flying ? 1.49 : .85);
+            g.tiltView(y * dt * 1.55);
             g.hold = 1.2;
             controls.view = g.look;
         }

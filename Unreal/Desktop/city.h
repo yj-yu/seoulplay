@@ -156,6 +156,7 @@ struct Block
         streetLevel(t.get(), block->signs, &block->rooms);
         block->rememberWindows();
         boulevard(*t, block->signs);
+        WaveHall::bezel(*t);
         Civic::gallery(*t, t->meshes[Solid], block->signs);
         Civic::terraces(*t, t->meshes[Solid], block->trees, block->signs);
         // The local light field already includes the lamps under the canopy.
@@ -1225,6 +1226,13 @@ struct Game
     int weather = 0, view = 0, site = 3, paint = 0, hover = 16;
     bool flying = false, paused = false, map = false, hide = false, brake = false, mute = false;
     fs::path save;
+    void tiltView(double delta)
+    {
+        // Give a pedestrian room to look up at a close tower. Keep the
+        // existing ground-facing and vehicle/drone limits on either device.
+        double skyline = sim.driving || flying ? -.45 : -1.14;
+        pitch = std::clamp(pitch + delta, skyline, flying ? 1.49 : .85);
+    }
     Pos positionNow() const
     {
         return flying ? drone : sim.player();

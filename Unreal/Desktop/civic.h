@@ -1,5 +1,6 @@
 #pragma once
 #include "CivicDisplay.h"
+#include "wave_hall.h"
 
 namespace Civic
 {
@@ -36,6 +37,8 @@ inline void gallery(const Tile& tile, Mesh& m, Mesh& signs)
     WallFace best;
     for (auto& b : tile.buildings)
     {
+        if (tile.key == WaveHall::tile && b.id == WaveHall::parcel)
+            continue;
         if (b.h < 33 || b.ring.size() < 3 || (b.kind & 127) == 1)
             continue;
         float area = 0;
@@ -70,12 +73,19 @@ inline void gallery(const Tile& tile, Mesh& m, Mesh& signs)
     float dx = best.b.x - best.a.x, dz = best.b.z - best.a.z, len = std::hypot(dx, dz);
     dx /= len;
     dz /= len;
+    // Shorten the hotel poster and shift it toward the junction. Leave a
+    // visible strip of curtain wall between it and the curved media facade.
+    bool besideHall = tile.key == WaveHall::tile && best.id == 98 && len > 28.f;
     auto at = [&](float side, float y, float out) {
+        if (besideHall)
+            side += 7.5f;
         return Point{(best.a.x + best.b.x) * .5f + dx * side - dz * out,
                      (best.a.z + best.b.z) * .5f + dz * side + dx * out, best.base + y};
     };
     float w = std::min({8.f, (len - 4.8f) * .5f, (best.a.h - best.base - 13.8f) / 3.5f});
-    float low = 12.8f, high = low + 3.5f * w;
+    if (besideHall)
+        w = 5.62f;
+    float low = besideHall ? 19.4f : 12.8f, high = low + 3.5f * w;
     auto panel = [&](float l, float r, float a, float b, float depth, uint32_t shade, float u = 0.f) {
         m.quad(at(l, a, depth), at(r, a, depth), at(r, b, depth), at(l, b, depth), shade, 1, 1, u);
     };
@@ -113,6 +123,8 @@ inline void terraces(const Tile& tile, Mesh& steel, Mesh& trees, const Mesh& sig
     int remaining = 36;
     for (const auto& b : tile.buildings)
     {
+        if (tile.key == WaveHall::tile && b.id == WaveHall::parcel)
+            continue;
         if (b.h < 29 || b.id % 3 == 0 || (b.kind & 127) == 1 || b.ring.size() < 3)
             continue;
         // Keep the district's art installation visible from the pavement.

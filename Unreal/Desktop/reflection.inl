@@ -483,6 +483,8 @@ void reflectCity(const Game& g)
                 m->draw(layer);
             }
         }
+        if ((WaveHall::centre - p).dot(dirs[side]) >= -19.)
+            tide.draw(vp, p, sun, g.weather);
         shopWindows(g, vp, p, true, [&](V center) { return (center - p).dot(dirs[side]) >= -384.; });
         city.use();
     }

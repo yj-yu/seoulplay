@@ -187,7 +187,11 @@ struct Rig
         const double distance = reach * ease((reach - .57) / .86);
         const double offset = lateral * distance / boom;
         const Pos eye = p + back * distance + rightward * offset;
-        const double z = floor + 1.67 - (.643 - .315 * engaged) * outer + distance * std::sin(pitch);
+        // Once the camera reaches the pavement, continue tilting the lens
+        // instead of cancelling the player's upward input with ground lift.
+        const double upward = ease((-pitch - .05) / .36);
+        const double z = floor + 1.67 - (.643 - .315 * engaged) * outer +
+                         distance * std::sin(pitch) * (1. - .88 * upward);
         const double height = std::max(z, city.heightAt(eye, floor) + .43);
         // Re-centre the ray at the other actor's plane. Orbiting the stick
         // still changes the control yaw directly, with no lock or snap.
@@ -196,7 +200,7 @@ struct Rig
         convergence = release(convergence, intent * std::clamp(pan, -.355, .355), 9.5);
         lift = release(lift, intent * std::clamp(subject.rise / (boom + subject.depth), -.14, .14), 8.);
         const double tilt = pitch - .13 + (.136 - .057 * engaged) * outer - lift * wall;
-        const double slope = distance > .24 ? (height - z) / distance : 0.;
+        const double slope = distance > .24 ? (height - z) * (1. - upward) / distance : 0.;
         const double down = std::atan2(std::sin(tilt) + slope, std::cos(tilt));
         const double lens = 1.73 + (scale - 1.73) * outer;
         const double depth = std::hypot(distance + subject.depth, subject.across - offset);
