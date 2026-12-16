@@ -21,6 +21,11 @@ LABELS = (
 # The head component carries the chart and individual traits. Interpolating
 # marks between vertices would make a birthmark vanish at a lower mesh LOD.
 # Chart is UV0, Tint is linear, Creases is the alpha of the portrait atlas.
+EPIDERMIS_UV = """
+float2 st = Chart*4096.0 - float2(736*AtlasRow.x,1392*AtlasRow.y+696.5);
+return st*(6./1024.) + AtlasRow.z*float2(.43438,.71932);
+"""
+
 SKIN_ZONES = """
 float2 st = Chart*4096.0 - float2(736*AtlasRow.x,1392*AtlasRow.y+696.5);
 float pixel = max(.1,length(fwidth(st)));
@@ -41,12 +46,28 @@ float cheek = exp(-dot(patch,patch));
 float squeeze = lerp(Folds.y,Folds.z,smoothstep(455,502,st.x));
 squeeze = lerp(squeeze,Folds.x,1-smoothstep(355,399,st.x));
 float pull=(1-Creases)*2.318*squeeze;
+float2 nose=float2(st.x-451,u)/float2(47,26);
+float2 orbit=float2(st.x-411,u-70)/float2(19,35);
+float bridge=exp(-dot(nose,nose));
+float socket=exp(-dot(orbit,orbit));
+float grain=(1-.83*lip)*(1-.68*socket)*lerp(.66,1.,max(cheek,bridge))*(1+.115*AtlasRow.x);
+float pore=(DetailMap.b-.5)*grain;
+float2 ala=float2(st.x-487,u-28)/float2(13,10);
+float noseWing=exp(-dot(ala,ala));
+float lipEdge=exp(-.27*abs(st.x-lipT+1))*(1-smoothstep(.68,.99,abs(arch)));
+float striation=sin(st.y*2.44+.72*sin(st.x*.44)+.029*st.y*(st.x-555));
+striation*=lip*(1-smoothstep(.61,1.51,pixel));
 """
 
 SKIN_ALBEDO = (
     SKIN_ZONES
     + """
 float3 pigment = SurfaceMap.rgb*CastTint.rgb*2;
+float capillary=(Blood-.5)*(.38+.48*cheek+.33*bridge+.18*socket);
+pigment *= (1-.122*pore)*(1+float3(.031,-.109,-.084)*capillary);
+float2 commissure=float2(st.x-554,u-41)/float2(8,5);
+pigment *= lerp(float3(1,1,1),float3(.93,.817,.788),noseWing);
+pigment *= 1-.31*exp(-dot(commissure,commissure))+.047*lipEdge-.034*striation;
 float seed = AtlasRow.z;
 float2 offset = seed*float2(11.7,7.43);
 float2 cell = float2(.38*st.x+.212*st.y,-.21*st.x+.384*st.y)+offset;
@@ -86,15 +107,18 @@ SKIN_RELIEF = (
     SKIN_ZONES
     + """
 float gain = 1.21+.05*AtlasRow.x+.71*pull;
+float2 ridges=(DetailMap.rg-.5)*float2(.85,-.85)*grain;
+ridges+=float2(.069*lipEdge,.045*arch*lipEdge-.081*striation);
 gain = lerp(1,gain,fine);
-return normalize(float3(PoreMap.xy*gain,max(.48,PoreMap.z)));
+return normalize(float3(PoreMap.xy*gain+ridges,max(.48,PoreMap.z)));
 """
 )
 
 SKIN_ROUGHNESS = (
     SKIN_ZONES
     + """
-float local = .043*(PoreMap.x+PoreMap.y)*fine;
+float local = .043*(PoreMap.x+PoreMap.y)*fine+.346*pore;
+local+=.024*noseWing-.018*lipEdge-.01*striation;
 return clamp(Amount+local-.093*wet-.158*water+.028*pull,.259,.64);
 """
 )
@@ -103,11 +127,14 @@ return clamp(Amount+local-.093*wet-.158*water+.028*pull,.259,.64);
 def import_cast(ue, tools, assets, edit, package, get_texture):
     prop = ue.MaterialProperty
     # Keep the source alpha for the lashes, brows and outer hair cards.
-    for file in ("Portrait", "Cloth"):
+    for file in ("Portrait", "Cloth", "Epidermis"):
         tex = get_texture("Cast/" + file + ".png", False)
         tex.set_editor_property(
             "compression_settings", ue.TextureCompressionSettings.TC_BC7
         )
+        if file == "Epidermis":
+            # Keep four independent linear channels in the PC texture.
+            tex.set_editor_property("srgb", False)
         assets.save_loaded_asset(tex, False)
 
     def material(label):
@@ -178,7 +205,7 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
             wire(b, n, pin="B")
             return n
 
-        def custom(code, pins, y, scalar=False):
+        def custom(code, pins, y, scalar=False, pair=False):
             n = node(ue.MaterialExpressionCustom, -630, y)
             fields = []
             for field in pins:
@@ -190,6 +217,8 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 "output_type",
                 ue.CustomMaterialOutputType.CMOT_FLOAT1
                 if scalar
+                else ue.CustomMaterialOutputType.CMOT_FLOAT2
+                if pair
                 else ue.CustomMaterialOutputType.CMOT_FLOAT3,
             )
             n.set_editor_property("code", code)
@@ -219,7 +248,25 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 p.set_editor_property("use_custom_primitive_data", True)
                 p.set_editor_property("primitive_data_index", i * 4)
                 pins[key] = (p, "")
+            # Keep the texture outside the custom expression. Unreal
+            # chooses the mip from the animated face's UV derivatives.
+            detail = node(ue.MaterialExpressionTextureSample, -880, 1830)
+            detail.set_editor_property(
+                "texture", get_texture("Cast/Epidermis.png", False)
+            )
+            detail.set_editor_property(
+                "sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+            )
+            coords = custom(
+                EPIDERMIS_UV,
+                {"Chart": pins["Chart"], "AtlasRow": pins["AtlasRow"]},
+                1910,
+                pair=True,
+            )
+            wire(coords, detail, pin="")
+            pins["DetailMap"] = (detail, "")
             zones = {k: v for k, v in pins.items() if k not in ("Traits", "Mole")}
+            pins["Blood"] = (detail, "A")
             zones["PoreMap"] = (normal, "")
             wire(custom(SKIN_RELIEF, zones, 680), prop.MP_NORMAL)
             wire(

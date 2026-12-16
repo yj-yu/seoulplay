@@ -252,7 +252,7 @@ struct Renderer
         };
         auto locals = [&]() {
             // Borrow city samplers for the duration of the batch only.
-            constexpr int slots[] = {0, 1, 6, 9, SubjectLight::Unit};
+            constexpr int slots[] = {0, 1, 3, 6, 9, SubjectLight::Unit};
             GLint previous[std::size(slots)]{};
             for (size_t i = 0; i < std::size(slots); ++i)
             {
@@ -261,6 +261,7 @@ struct Renderer
             }
             bind(0, cast.atlas);
             bind(1, clothes.fabric);
+            bind(3, cast.epidermis);
             bind(6, clothes.relief);
             bind(9, cast.pores);
             int studio = g.workshop.open ? 1 : g.fm.inside() ? 2 : g.rail.inside() || g.show.inside() ? 3 : 0;
@@ -274,6 +275,7 @@ struct Renderer
                 lightStreet(portrait);
                 portrait.set("atlas", 0);
                 portrait.set("pores", 9);
+                portrait.set("epidermis", 3);
                 portrait.set("studio", studio);
                 subjectLight.apply(portrait, false);
             }
@@ -689,7 +691,7 @@ struct Renderer
             edges.active = false;
             return;
         }
-        constexpr int slots[] = {0, 9, SubjectLight::Unit, StreetSun::Unit};
+        constexpr int slots[] = {0, 3, 9, SubjectLight::Unit, StreetSun::Unit};
         GLint previous[std::size(slots)]{};
         for (size_t i = 0; i < std::size(slots); ++i)
         {
@@ -697,6 +699,7 @@ struct Renderer
             glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous[i]);
         }
         bind(0, cast.atlas);
+        bind(3, cast.epidermis);
         bind(9, cast.pores);
         if (subjectLight.count)
             bind(SubjectLight::Unit, subjectLight.atlas);

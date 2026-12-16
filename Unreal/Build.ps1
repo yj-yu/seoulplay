@@ -29,7 +29,8 @@ foreach ($file in @($landmarks.file) + @("trees.grid", "roadwork.bin", "navigati
 }
 foreach ($file in @("Content\Seoul\Cast\Heads.bin", "Content\Seoul\Cast\Wardrobe.bin", "Content\Seoul\Cast\Equipment.bin",
                      "Content\Seoul\Cast\Expressions.bin",
-                     "Art\Cast\Portrait.png", "Art\Cast\SkinNormal.png", "Art\Cast\Cloth.png", "Art\Cast\ClothNormal.png")) {
+                     "Art\Cast\Portrait.png", "Art\Cast\SkinNormal.png", "Art\Cast\Epidermis.png",
+                     "Art\Cast\Cloth.png", "Art\Cast\ClothNormal.png")) {
     if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $file))) { throw "Missing character art $file" }
 }
 & $make SeoulPlayEditor Win64 Development "-Project=$uproject" -WaitMutex

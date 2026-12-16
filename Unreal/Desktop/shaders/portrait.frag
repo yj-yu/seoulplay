@@ -3,7 +3,7 @@ in vec3 P,N,L,relative,hairAcross,hairAlong;
 in vec2 U,irisRest;
 in float ambient,rootDye;
 flat in int kind;
-uniform sampler2D atlas,pores;
+uniform sampler2D atlas,pores,epidermis;
 uniform samplerCube environment;
 uniform mat4 model;
 uniform sampler2DShadow shadow;
@@ -200,7 +200,25 @@ void main(){
         float bridge=patch2(face-vec2(.002,.026),vec2(.012,.028))*front;
         float under=smoothstep(.015,.08,-L.z)*(1.-smoothstep(-.03,.07,L.x));
         float fringe=smoothstep(.062,.117,L.z);
-        float pore=(noise(st*mat2(.41,.296,-.32,.33)+identity)-.5)*fine;
+        // About 90 mm per repeat on a cheek. The atlas follows all facial
+        // motion. Ordinary trilinear mip filtering averages the signed
+        // slopes to zero before they get smaller than a screen pixel.
+        vec2 sampleAt=st*(6./1024.)+identity*vec2(.43438,.71932);
+        vec4 micro=texture(epidermis,sampleAt)-.5;
+        float poresVisible=(1.-.83*mouth)*(1.-.68*socket);
+        float grain=poresVisible*mix(.66,1.,max(cheek,bridge))*(1.+.115*ageMap);
+        float pore=micro.b*grain;
+        float capillary=micro.a*(.38+.48*cheek+.33*bridge+.18*socket);
+        float speckle=noise(st*.218+vec2(identity,-identity))-.5;
+        float pigment=(speckle-.23*micro.a)*(.19+.105*ageMap)*fine;
+        // At a lip the furrows run across the vermilion. Bend their axes
+        // as they approach the corners. Fade before the striae alias.
+        float archPhase=st.y*2.44+.72*sin(st.x*.44)+.029*st.y*(st.x-555.);
+        float striae=mouth*(1.-smoothstep(.61,1.51,pixel));
+        float filmLine=sin(archPhase+1.49*micro.a)*striae;
+        float lipEdge=exp(-.27*abs(st.x-upper+1.))*(1.-smoothstep(.68,.99,abs(lipX)))*front;
+        float noseWing=patch2(vec2(st.x-487.,unit-28.),vec2(13.,10.))*front;
+        float lipCorner=patch2(vec2(st.x-554.,unit-41.),vec2(8.,5.))*front;
         // Dynamic folds. The baked mask encodes narrow creases only.
         // The forehead, lip and eye areas respond to different channels.
         float side=smoothstep(-.021,.021,L.y);
@@ -223,7 +241,11 @@ void main(){
         // Preserve small scale contrast in pale skin without blowing out
         // the forehead when sunlight and the open sky hit the same plane.
         albedo=mix(albedo,min(albedo,vec3(1.24)),.58);
-        base=albedo*tone*vec3(.579,.633,.716);
+        base=albedo*tone*vec3(.579,.643,.734);
+        base*=1.+vec3(.031,-.109,-.084)*capillary+vec3(.18,.234,.27)*pigment;
+        base*=1.-.124*smoothstep(.25,.58,tone.g)*(.41+.59*visibility);
+        base*=mix(vec3(1.),vec3(.93,.817,.788),noseWing);
+        base*=1.-.31*lipCorner+.047*lipEdge-.034*filmLine;
         base*=mix(vec3(1.),vec3(1.039,.836,.864),cheek*(.54+.25*skinStyle.z));
         float lipFibre=noise(vec2(st.x*.174,st.y*.78+.51*sin(st.x*.28)+.043*lipX*st.x));
         float seam=exp(-pow(abs(st.x-555.)*.088,2.));
@@ -252,7 +274,7 @@ void main(){
         float whisker=noise(vec2(st.x*.77,st.y*1.45+st.x*.17*sign(st.y))+seed);
         float root=smoothstep(.57,.96,whisker)*fine;
         base*=mix(vec3(1.),vec3(.67,.76,.82),growth*(.70+.34*cloud));
-        base*=1.+pore*.076-.52*growth*root-contraction;
+        base*=1.-pore*.122-.52*growth*root-contraction;
         // The thinnest skin is below the lid and over the temples. Small
         // variations here matter at conversational distances.
         float tear=patch2(face-vec2(.031,.027),vec2(.018,.0042))*front;
@@ -266,27 +288,38 @@ void main(){
         float occlusion=ambient*(1.-.24*socket)*(1.-.29*under)*(1.-.18*fringe);
         float ear=smoothstep(.058,.075,face.x)*(1.-smoothstep(.043,.078,abs(L.x)));
         float knuckle=patch2(face-vec2(.018,.055),vec2(.027,.008))*front;
-        vec3 bump=microNormal(n,vec3(relief.xy*(1.49+.081*old+.89*foldWeight),relief.z));
-        vec3 nd=normalize(mix(n,bump,.34));
-        vec3 nn=normalize(mix(n,bump,.84));
+        float oil=.68*bridge+.38*knuckle+.46*mouth+.47*wet+.5*tear+.63*margin;
+        oil-=.41*growth;
+        oil+=.18*lipEdge+.097*filmLine-.23*noseWing;
+        // Fine relief changes specular lobes more strongly than the
+        // dermal bounce. Retain a soft sheen along the skin underneath.
+        vec2 slope=relief.xy*(1.23+.06*old+.83*foldWeight)+micro.rg*(.945*grain);
+        slope.y+=.081*filmLine-.045*lipX*lipEdge;
+        slope.x+=.069*lipEdge;
+        vec3 bump=microNormal(n,vec3(slope,relief.z));
+        vec3 nd=normalize(mix(n,bump,.38));
+        vec3 nn=normalize(mix(n,bump,.93));
         vec3 diffuse=skyLight+warm*fill*skinWrap(dot(nd,soft))+direct*skinWrap(dot(nd,sun));
         diffuse+=back*.50*skinWrap(dot(nd,kicker));
         diffuse+=vec3(.16,.043,.012)*ear*(.6+.4*max(.0,-dot(nd,sun)));
-        float oil=.60*bridge+.39*knuckle+.46*mouth+.49*wet+.47*tear+.63*margin;
-        oil-=.4*growth;
-        float rough=clamp(.443+.105*pore-.11*oil+.051*(1.-fine)-.048*float(rain),.29,.6);
+        float rough=clamp(.454+.373*pore-.104*oil+.038*(1.-fine)-.038*float(rain),.293,.64);
         vec3 shine=warm*fill*gloss(nn,v,soft,rough)+direct*gloss(nn,v,sun,rough);
         shine+=back*gloss(nn,v,kicker,rough+.055);
-        vec3 broad=warm*fill*gloss(n,v,soft,.65)+direct*gloss(n,v,sun,.64);
-        vec3 fuzz=back*pow(edge,1.3)*(.071+.06*contour)*(.33+.67*max(n.z,0.));
-        vec3 lipid=shine*(.56+.33*oil+.19*float(rain))+.69*broad;
+        vec3 broad=warm*fill*gloss(nd,v,soft,.643)+direct*gloss(nd,v,sun,.657);
+        vec3 fuzz=back*pow(edge,1.3)*(.061+.054*contour)*(.33+.67*max(n.z,0.));
+        vec3 lipid=shine*(.44+.51*oil+.19*float(rain))+.46*broad;
+        vec3 film=reflect(-v,nn);
+        float line=dot(film,normalize(view+vec3(0.,0.,1.28)));
+        float vault=pow(max(0.,line),7.)*(.82+.18*smoothstep(.03,.51,film.z));
+        float schlick=.022+.109*edge;
+        lipid+=ambientSky*(.32+vault)*schlick*(1.+.49*oil-.82*pore);
         // Thin moisture picks up the long open-sky reflection. Break the
         // line near creases and fade it when the upper lid closes.
         float water=(margin+.46*corner)*(1.-action.x)*(.18+.82*widthMask);
         water*=.25+.75*pow(clamp(dot(v,nd),.0,1.),2.);
         float gleam=.018+.17*pow(max(.0,dot(nn,normalize(v+soft))),25.);
         float sheen=.055*wet*pow(max(.0,dot(nd,normalize(v+soft))),8.);
-        sheen*=.46+.82*lipFibre*lipFibre;
+        sheen*=.44+.93*lipFibre*lipFibre+.158*filmLine;
         color=base*diffuse*occlusion+(lipid+fuzz)*(occlusion*occlusion);
         color+=warm*(gleam*water+sheen)*(.46+.54*shadowKey);
         // Values above one in the HDR material channel are reserved for

@@ -23,7 +23,7 @@ struct Portraits
         }
     };
     std::array<Mesh, SeoulCast::Last + 1> meshes;
-    GLuint atlas{}, pores{}, motion{};
+    GLuint atlas{}, pores{}, epidermis{}, motion{};
     GLsizei fineIndices{};
     GLuint indices[SeoulCast::StyleCount + 1][2]{};
 
@@ -76,6 +76,7 @@ struct Portraits
         detail.swap(solid);
         atlas = asset(0, "Portrait");
         pores = asset(9, "SkinNormal");
+        epidermis = asset(3, "Epidermis");
         GenBuffers(1, &motion);
         BindBuffer(GL_ARRAY_BUFFER, motion);
         std::vector<Performance> rig(art.head.poses.size());
@@ -87,6 +88,7 @@ struct Portraits
     {
         glDeleteTextures(1, &atlas);
         glDeleteTextures(1, &pores);
+        glDeleteTextures(1, &epidermis);
         DeleteBuffers(1, &motion);
         for (auto& pair : indices)
             DeleteBuffers(2, pair);

@@ -27,6 +27,7 @@ required = [
             "Plate",
             "Portrait",
             "SkinNormal",
+            "Epidermis",
             "Cloth",
             "ClothNormal",
             "gallery",

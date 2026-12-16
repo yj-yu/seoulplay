@@ -1,6 +1,6 @@
 # SeoulPlay character art
 
-The inputs for a game build are the four binaries in `Content/Seoul/Cast/` and four texture atlases in `Art/Cast/`. Building the game does not download anything. The desktop build unpacks the 4096² colour and normal maps into Desktop/data. Head positions are relative to the neck joint, in metres with X forward, Y right and Z up. See [CastGeometry.h](../../Source/SeoulPlay/CastGeometry.h) for decoding, validation, smooth seams and the CPU reference for animated positions and normals.
+The inputs for a game build are the four binaries in `Content/Seoul/Cast/` and four texture atlases plus a tiling skin map in `Art/Cast/`. Building the game does not download anything. The desktop build unpacks the 4096² colour and normal maps into Desktop/data. Head positions are relative to the neck joint, in metres with X forward, Y right and Z up. See [CastGeometry.h](../../Source/SeoulPlay/CastGeometry.h) for decoding, validation, smooth seams and the CPU reference for animated positions and normals.
 
 The cast has 25 district contacts, seven street contacts, two shelter residents, five player variants, 24 commuters (keys 49–72) and 23 new sources (keys 73–95). Duri and Maru retain their mechanical rigs. The player can still override the hair and skin colours independently. The visual keys are independent of the save format.
 
@@ -36,6 +36,8 @@ After a change to head topology, run `python3 Tools/cast/expressions.py /path/to
 [dentition.py](../../Tools/cast/dentition.py) fits the incisor edges to the model's neutral lip seam. Each upper arch stays fixed to the head, while the lower arch follows a jaw hinge. The tongue tip and the back of the tongue respond separately to Hangul onsets and finals. These are visual timing cues for the subtitled conversations. The portable tests check tooth motion, tongue lift and both site helmets against the moving forehead.
 
 After baking the colour atlas run `python3 Tools/cast/complexion.py` to build SkinNormal.png. [dermis.py](../../Tools/cast/dermis.py) supplies folds for both atlases. Rebuild both after a change to the folds. The face islands store a contraction mask in their alpha channel above the cutout threshold. The inside of the mouth has its own patch. Only the near mesh includes the tongue and teeth.
+
+[epidermis.py](../../Tools/cast/epidermis.py) builds the 1024² linear Epidermis.png tile. Run `python3 Tools/cast/epidermis.py` to regenerate it without a source archive. Its red and green channels store signed slopes around shallow follicles and furrows. Blue breaks up the oily surface, while alpha models broader changes in blood supply. Preserve alpha as data. Do not premultiply the colour. A repeat covers about 9 cm of cheek. Both renderers shift it per person in face UV space to follow muscle movement. The desktop shader samples it on unit 3 during the cast batch. Unreal uses a linear BC7 texture and a second UV calculation in M_Cast_Skin. Rerun the import commandlet after updating the character materials.
 
 In the hair islands red holds pigment and green and blue hold the doubled angle of the smoothed gradient. The two renderers can recover the local direction without flipping the highlights at a UV seam. The small grayscale tiles contain individual strands aligned with V. SkinNormal.png contains the corresponding scalp ridges as well as the face relief. [root_hairs.py](../../Tools/cast/root_hairs.py) uses Embree to trace a fitted hairline even for mesh previews. It samples the alpha of the assembled atlas before growing short fibres. Regenerate the atlas after any coverage change.
 
@@ -90,6 +92,7 @@ SeoulPlay.exe --capture taegyeong 29 0 1 1840 witnessHQ 33
 ## Verify
 
 ```sh
+python3 Tests/cast_skin_test.py
 python3 Tests/cast_groom_test.py
 python3 Tests/cast_visibility_test.py
 g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/speech_test.cpp -o /tmp/speech_test
