@@ -1018,15 +1018,15 @@ struct Renderer
         if (order.valid())
             order.get();
         resolvePortrait(cam, nearSun);
-        streetSky.restore();
         if (precipitating)
         {
             V travel{};
             if (!g.flying && !inside)
                 travel = g.sim.driving ? at(forward(g.sim.yaw)) * g.sim.velocity
                                        : at(forward(g.sim.heading)) * g.sim.walkSpeed;
-            showers.draw(cam, blank, z, w, h, g.expressionTime, focus, travel, inside);
+            showers.draw(cam, blank, z, w, h, g.expressionTime, focus, travel, inside, streetSky);
         }
+        streetSky.restore();
         glDisable(GL_DEPTH_TEST);
         BindFramebuffer(GL_FRAMEBUFFER, output);
         glViewport(0, 0, width, height);

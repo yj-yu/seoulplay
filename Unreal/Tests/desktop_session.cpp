@@ -585,6 +585,37 @@ static void checkStreetSky(Renderer& r)
         read(x, y);
         assert(rolled == all());
     }
+    // Use an isolated depth texture. Other tests exercise the renderer's
+    // first allocation and fallback to native resolution.
+    constexpr int width = 512, height = 288;
+    GLint before;
+    ActiveTexture(GL_TEXTURE0 + RainField::Unit);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &before);
+    const std::vector<float> clear(width * height, 1.f);
+    const GLuint depth = texture(RainField::Unit, width, height, GL_DEPTH_COMPONENT32F, clear.data());
+    bind(RainField::Unit, GLuint(before));
+    RainField shower;
+    auto rainPixels = [&](double x, double z, bool mapped) {
+        Camera view;
+        view.view({x, 0., z}, {0., 1., 0.}, 16. / 9., 1.77);
+        if (mapped)
+            sky.read(city, view.eye, r.blank, r.maxTexture);
+        glViewport(0, 0, width, height);
+        shower.draw(view, r.blank, depth, width, height, .72, 0., V{}, false, sky);
+        sky.restore();
+        std::vector<uint8_t> pixels(width * height);
+        glReadPixels(0, 0, width, height, GL_RED, GL_UNSIGNED_BYTE, pixels.data());
+        shower.restore();
+        assert(glGetError() == GL_NO_ERROR);
+        return std::count_if(pixels.begin(), pixels.end(), [](uint8_t red) { return red > 1; });
+    };
+    assert(rainPixels(65., 24., false) > 100);
+    assert(rainPixels(65., 24., true) == 0);
+    assert(rainPixels(65., 102., true) > 100);
+    assert(rainPixels(-80., 24., true) > 100);
+    assert(rainPixels(65., 24., false) > 100);
+    BindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteTextures(1, &depth);
     city.resident.clear();
     read(17., -21.);
     assert(sample(0, 0)[0] == 1.f && sample(0, 1)[1] == 0.f);

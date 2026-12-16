@@ -1,5 +1,6 @@
 #pragma once
 #include "puddle.h"
+#include "street_sky.h"
 
 // Resolve precipitation independently of the surface behind each drop.
 // A single R8 layer shares opaque depth. It never writes the depth used by
@@ -39,7 +40,7 @@ struct RainField
     }
 
     void draw(const Camera& cam, GLuint vao, GLuint depth, int w, int h, double clock, double focus, V travel,
-              bool inside)
+              bool inside, const StreetSky& roofs)
     {
         ActiveTexture(GL_TEXTURE0 + Unit);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
@@ -68,6 +69,14 @@ struct RainField
         program.set("focus", focus);
         program.set("indoors", int(inside));
         program.set("travel", travel);
+        // Keep the previous 2D binding until the sky pass restores it.
+        // The rain volume extends only 41 m, inside the cached 340 m span.
+        static_assert(StreetSky::Field * StreetSky::Pitch * .5 > 41 + 2 + StreetSky::Snap);
+        program.set("skyline", StreetSky::Unit);
+        program.set("rainGrid", V{cam.eye.x - roofs.center.x, cam.eye.y - roofs.center.y,
+                                  roofs.active ? 1. / StreetSky::Pitch : 0.});
+        if (roofs.active)
+            bind(StreetSky::Unit, roofs.map);
         program.set("covers", count);
         program.set("drops", Drops);
         puddles.collect(cam.eye);

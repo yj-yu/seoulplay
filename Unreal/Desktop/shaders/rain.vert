@@ -19,6 +19,35 @@ uint mixBits(uint x){
 }
 float random(uint k){return float(mixBits(k)>>8u)*(1./16777216.);}
 
+// The sky solver already rasterizes a world-space height field. Trace the
+// fall line, not the eye ray. A drop can enter under the windy edge of an
+// awning but it cannot keep falling through the middle of the same roof.
+uniform sampler2D skyline;
+uniform vec3 rainGrid; // camera minus map centre in metres, inverse cell width
+vec3 levels(vec2 p){
+    ivec2 cell=ivec2(floor(p*rainGrid.z))+textureSize(skyline,0)/2;
+    return texelFetch(skyline,cell,0).rgb-128.;
+}
+bool intercepted(vec3 p,vec3 v,uint seed){
+    if(rainGrid.z==0.)return false;
+    vec2 xy=p.xy+rainGrid.xy;
+    float z=p.z+eye.z;
+    vec2 lean=v.xy/v.z;
+    vec3 close=levels(xy+.62*lean);
+    float roof=max(close.r,close.g)-z;
+    if(roof>.012){
+        if(roof<1.1)return true;
+        // Confirm against the upwind surface. A facade beside the drop
+        // may rise far above the roof that is doing the shielding.
+        float reach=min(roof,9.);
+        vec3 upwind=levels(xy+reach*lean);
+        if(max(upwind.r,upwind.g)>=z+reach-.18)return true;
+    }
+    // Holes in a crown let part of the rain through. Choose per seed so
+    // motion of the camera does not switch a bead on and off.
+    return close.b>z+.12&&random(seed+20u)<.55;
+}
+
 void main(){
     const vec2 corners[6]=vec2[6](vec2(-1.,-1.),vec2(1.,-1.),vec2(1.,1.),
                                    vec2(1.,1.),vec2(-1.,1.),vec2(-1.,-1.));
@@ -76,6 +105,7 @@ void main(){
     phase=0.;
     gl_Position=vec4(-4.,-4.,1.,1.);
     if(z<.60||blend<.003)return;
+    if(!runoff&&intercepted(pos,velocity,seed))return;
     if(!runoff&&z<17.){
         // Follow the fall line back up to each moving sheet. Keep the
         // canopy's dry volume distinct from camera-depth occlusion.
