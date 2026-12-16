@@ -198,6 +198,55 @@ void main(){
     }else base=pow(texture(signs,vec2(U.x/4.,U.y)).rgb,vec3(2.2));
     metal=.1;
  }
+ int finish=(layer==3&&U.x>89.99&&U.x<105.01)?int(floor(U.x*.5))*2:0;
+ if(finish>0){
+    // Triplanar coordinates in metres keep the joints and the finish in
+    // scale on long rails, short handles and the horizontal surfaces.
+    vec3 local=P-concourseDoor;
+    vec2 raw=abs(n.z)>.72?local.xy:vec2(abs(n.x)>.71?local.y:local.x,local.z);
+    float high=1.-smoothstep(5.,25.,dist);
+    float scratch=noise(raw*vec2(113.,97.));
+    float wet=float(weather==2);
+    if(finish==90){
+        vec2 board=raw*vec2(4.2,92.);
+        float warp=noise(raw*vec2(1.4,4.))*5.9+noise(raw*vec2(2.9,13.))*1.41;
+        float grain=noise(board+vec2(0.,warp));
+        base*=.69+.37*grain+.143*scratch+.15*noise(raw*vec2(2.,23.));
+        metal=.26+.12*grain;
+    }else if(finish==92){
+        float streak=noise(raw*vec2(5.5,244.));
+        base*=.52+.39*streak+.18*high*scratch;
+        metal=.87+.18*wet;
+    }else if(finish==94){
+        // Laminated flutes behind the anti-collision privacy band.
+        float rib=fract(raw.x*23.);
+        float arc=high*sin(rib*6.2831853);
+        float strip=1.-smoothstep(.014,.026,abs(local.z-1.32));
+        float dots=smoothstep(.37,.41,fract(raw.x*24.));
+        float blind=.57+.28*smoothstep(1.4,2.7,local.z)+.09*arc;
+        n=normalize(n+vec3(-n.y,n.x,0.)*(.068*arc));
+        base=mix(base*blind,vec3(.48,.58,.54),.64*strip*dots);
+        glow+=base*vec3(.43,.58,.45)*(.31+.69*float(weather==3));
+        metal=1.13-strip*.61;
+    }else if(finish==96){
+        float fleck=noise(raw*vec2(81.,109.));
+        vec3 aggregate=texture(granite,raw*.64).rgb;
+        base*=mix(vec3(1.02),vec3(.43+.33*fleck)+aggregate*.88,high);
+        base*=.76+.24*smoothstep(.04,.59,local.z);
+        metal=.172+wet*.48;
+    }else if(finish==98){
+        float weave=(sin(raw.x*370.)+cos(raw.y*350.))*.5;
+        base*=.82+.33*scratch+.103*weave*high;
+        metal=.13;
+    }else if(finish==100){
+        base*=.932+.14*scratch;
+        metal=.44;
+    }else if(finish==104){
+        base*=mix(.12,1.54,smoothstep(.02,1.,U.y))*(.73+.49*noise(P.xy*29.));
+        glow+=base*vec3(.139,.181,.048)*(.23+.77*U.y);
+        metal=.12+.51*wet;
+    }
+ }
  if(layer==3 && U.x>=78.99 && U.x<=81.01){
     vec2 q=vec2(U.x-80.,U.y);
     vec2 e=abs(q);
@@ -275,6 +324,28 @@ void main(){
     rgb+=street(P,n,r,base,layer==4?.27:metal*.46)*(weather==3?1.:.36);
  if(layer!=7 && layer!=6)
     rgb+=concourseLight(P,n,r,base,.014+.068*metal,0.);
+ if(finish==92||finish==94||finish==100){
+    vec3 capture=sky(r);
+    if(captureEnv==0){
+       float blur=finish==94?1.18:finish==92?2.1:3.2;
+       vec4 hit=textureLod(environment,r,blur);
+       capture=mix(capture,hit.rgb,clamp(hit.a,0.,1.));
+    }
+    float fresnel=pow(1.-clamp(dot(n,v),0.,1.),4.);
+    float coating=finish==92?.46:finish==94?.27:.075;
+    vec3 sheen=finish==92?mix(vec3(.28),pow(base,vec3(.5)),.83):vec3(.66,.79,.85);
+    rgb+=min(capture,vec3(2.6))*sheen*(coating+.42*fresnel);
+ }
+ if(finish==102){
+    float wrap=.75+.25*dot(n,v);
+    float paper=.89+.10*noise(P.xy*152.)+.064*noise(P.yz*84.);
+    float seam=.78+.22*smoothstep(.00,.16,abs(fract(P.z*27.)-.5));
+    rgb=base*(weather==3?2.62:weather==0?.74:1.71)*paper*seam*wrap;
+ }
+ if(finish==104){
+    float back=max(0.,dot(v,-sun));
+    rgb+=base*directColor*(.124+.54*lit*pow(back,3.));
+ }
  if(layer==3 && U.x>=-18.1 && U.x<=-16.99){
     // Narrow laminated timber on the station roof. The strip lights graze
     // each rib at a different angle as the eaves curl upwards.
@@ -350,6 +421,15 @@ void main(){
  if(layer==6 && U.x>9.5){
     float grain=1.-.12*(1.-smoothstep(4.,12.,dist))*pow(abs(sin(U.y*12868.)),4.);
     rgb=base*grain*(weather==3?1.47:1.06);
+    // Over the printed art a laminated cover catches nearby windows.
+    // Keep a lid on peak radiance so an angled reflection cannot erase a choice.
+    if(captureEnv==0 && dist<24.){
+       vec4 ray=textureLod(environment,r,1.54);
+       vec3 panes=ray.rgb+sky(r)*(1.-clamp(ray.a,0.,1.));
+       float rim=pow(1.-clamp(dot(n,v),0.,1.),4.);
+       float glass=(.022+.31*rim)*(1.-smoothstep(10.,24.,dist));
+       rgb=mix(rgb,min(panes,vec3(1.3)),glass);
+    }
     if(U.x<11.5){
         float y=fract(U.y*4096./896.);
         float scan=smoothstep(.74,.77,y)*(1.-smoothstep(.85,.88,y));

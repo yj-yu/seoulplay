@@ -32,7 +32,8 @@ int main(int argc, char** argv)
             const auto& c = mesh.vertices[mesh.indices[i + 2]];
             if (std::abs(a.p.x - x) > 25 || std::abs(a.p.z - z) > 25)
                 continue;
-            int32_t source = screens ? int32_t(a.u) : (a.u >= -8.1f && a.u < -6.9f ? -1 : 0);
+            bool lit = (a.u >= -8.1f && a.u < -6.9f) || a.u == float(Furniture::Paper);
+            int32_t source = screens ? int32_t(a.u) : (lit ? -1 : 0);
             for (auto* v : {&a, &b, &c})
             {
                 float p[3] = {v->p.x - x, v->p.z - z, v->p.h - h};

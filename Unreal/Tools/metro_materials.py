@@ -234,6 +234,30 @@ def street_trees(node, wire, paint):
 
     layer(
         """
+        if (LensUV.x > 89.99 && LensUV.x < 105.01) {
+            float tag=2.*floor(.5*LensUV.x);
+            float2 uv=LensUV-float2(tag,0.);
+            float fade=1.-smoothstep(.012,.18,max(fwidth(uv.x),fwidth(uv.y)));
+            float warp=sin(uv.x*21.7+sin(uv.y*5.9));
+            if(tag==90.){
+                float grain=sin(uv.y*80.+warp)*.068+sin(uv.y*173.-warp*5.)*.106;
+                return TrimColor.rgb*(.96+grain*fade);
+            }
+            if(tag==92.)
+                return TrimColor.rgb*(.85+.14*fade*cos(uv.y*231.));
+            if(tag==94.){
+                float rib=sin(uv.x*144.5);
+                float dots=smoothstep(.32,.40,frac(uv.x*24.));
+                float band=1.-smoothstep(.007,.011,abs(uv.y-.777));
+                return lerp(TrimColor.rgb*(.75+.084*fade*rib),float3(.44,.51,.53),band*dots);
+            }
+            if(tag==96. || tag==98.){
+                float grain=frac(sin(dot(floor(uv*89.),float2(44.74,91.39)))*448.71);
+                return TrimColor.rgb*(1.+fade*.35*(grain-.5))*(1.-.18*Wetness);
+            }
+            if(tag==104.)
+                return TrimColor.rgb*lerp(.18,1.34,smoothstep(.02,1.,uv.y))*(1.-.19*Wetness);
+        }
         float2 q = LensUV - float2(80,0);
         float2 cell = abs(q);
         float edge = max(cell.x,cell.y);
@@ -267,12 +291,23 @@ def street_trees(node, wire, paint):
         False,
     )
     layer(
-        "return abs(LensUV.x-80.)<1.01?lerp(.51,.24,Wetness):abs(LensUV.x-71.5)<.51?lerp(.92,.66,Wetness):.82;",
+        """
+        if(abs(LensUV.x-90.5)<.51) return .52;
+        if(abs(LensUV.x-92.5)<.51) return lerp(.296,.184,Wetness);
+        if(abs(LensUV.x-94.5)<.51) return .157;
+        if(abs(LensUV.x-96.5)<.51) return lerp(.68,.36,Wetness);
+        if(abs(LensUV.x-100.5)<.51) return .38;
+        if(abs(LensUV.x-104.5)<.51) return lerp(.63,.28,Wetness);
+        return abs(LensUV.x-80.)<1.01?lerp(.51,.24,Wetness):abs(LensUV.x-71.5)<.51?lerp(.92,.66,Wetness):.82;
+        """,
         prop.MP_ROUGHNESS,
         -120,
     )
     layer(
-        "return abs(LensUV.x-80.)<1.01?.34*smoothstep(.396,.46,length(LensUV-float2(80.,0.))):0.;",
+        """
+        if(abs(LensUV.x-92.5)<.51) return .78;
+        return abs(LensUV.x-80.)<1.01?.34*smoothstep(.396,.46,length(LensUV-float2(80.,0.))):0.;
+        """,
         prop.MP_METALLIC,
         260,
     )
@@ -388,6 +423,10 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         leds.set_editor_property(
             "code",
             """
+            if(abs(LensUV.x-102.5)<.51) {
+                float rib=.82+.18*smoothstep(.0,.18,abs(frac(LensUV.y*4.)-.5));
+                return TrimColor.rgb*2.45*rib;
+            }
             if (LensUV.x >= -8.1 && LensUV.x < -6.9) return TrimColor.rgb * 4.0;
             float t = fmod(CycleSeconds + LensUV.y, 36.0);
             if (abs(LensUV.x + 12.0) < .1) {

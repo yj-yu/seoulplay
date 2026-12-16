@@ -1,5 +1,6 @@
 #pragma once
 #include "CivicDisplay.h"
+#include "StreetFurniture.h"
 
 // Shared street geometry. The desktop uses its live story atlas for the six
 // panels. The Unreal stream sends the same chart to its own material layer.
@@ -14,6 +15,16 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees, bool pointLights = tr
     float x = float(ShelterDoor.x - tile.east), z = float(-ShelterDoor.y - tile.south);
     float h = tile.sample(x, z);
     auto at = [&](float u, float v, float y) { return Point{x + u, z - v, h + y}; };
+    const Furniture::Builder craft{m, at(0, 0, 0)};
+    auto barrier = [&](float l, float r, float a, float b) {
+        Parcel p{};
+        p.x0 = x + l;
+        p.x1 = x + r;
+        p.z0 = z - b;
+        p.z1 = z - a;
+        p.ring = {at(l, a, 0), at(r, a, 0), at(r, b, 0), at(l, b, 0)};
+        tile.buildings.push_back(std::move(p));
+    };
     auto box = [&](float l, float r, float a, float b, float low, float high, uint32_t shade,
                    bool solid = false, bool lit = false) {
         Point floor[] = {at(l, a, low), at(r, a, low), at(r, b, low), at(l, b, low)};
@@ -27,15 +38,7 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees, bool pointLights = tr
         m.quad(top[0], top[1], top[2], top[3], shade, 1, 1, phase);
         m.quad(floor[3], floor[2], floor[1], floor[0], shade, 1, 1, phase);
         if (solid)
-        {
-            Parcel p{};
-            p.x0 = x + l;
-            p.x1 = x + r;
-            p.z0 = z - b;
-            p.z1 = z - a;
-            p.ring.assign(floor, floor + 4);
-            tile.buildings.push_back(std::move(p));
-        }
+            barrier(l, r, a, b);
     };
     const uint32_t steel = 0x203843, oak = 0xbb8152, tileWhite = 0xe7dfcc;
     // Recessed timber lobby and two waiting benches. Leave both paths to the desk clear.
@@ -44,6 +47,35 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees, bool pointLights = tr
     {
         float edge = sign * 4.9f;
         box(edge - .1f, edge + .1f, 0, 5.8, -1, 3.6, steel, true);
+        // A steel reveal protects each laminated side pane. Set the outside
+        // glass and the inside joinery on opposite faces of the same firewall.
+        for (int pane = 0; pane < 5; ++pane)
+        {
+            float a = .294f + pane * 1.057f, b = a + 1.026f;
+            auto wallFace = [&](float depth, float low, float high, uint32_t color, Furniture::Finish finish) {
+                float u = sign * depth;
+                craft.face(at(u, a, low), at(u, b, low), at(u, b, high), at(u, a, high), color, finish);
+            };
+            wallFace(5.016f, .19f, .795f, 0x59696c, Furniture::Stone);
+            wallFace(5.018f, .805f, 3.10f, 0x345260, Furniture::Glazing);
+            wallFace(5.023f, .78f, .826f, 0xccaa7b, Furniture::Metal);
+            wallFace(4.791f, .08f, .751f, 0xa37352, Furniture::Timber);
+            wallFace(4.789f, .769f, 3.113f, 0x405155, Furniture::Glazing);
+            for (float t : {a, b})
+            {
+                float u = sign * 5.045f;
+                box(u - .03f, u + .03f, t - .022f, t + .022f, .093f, 3.2f, 0x876b4f);
+            }
+            for (int bar = 0; bar < 4; bar++)
+            {
+                float u = sign * 5.052f, t = a + .12f + bar * .258f;
+                box(u - .032f, u + .032f, t - .025f, t + .025f, .82f,
+                    1.84f - .22f * std::cos(pane * .93f + bar * .23f), 0xab7646);
+            }
+        }
+        float lintel = sign * 5.03f;
+        box(lintel - .073f, lintel + .073f, .145f, 5.79f, 3.084f, 3.12f, 0xffdb98, false, true);
+        box(lintel - .088f, lintel + .088f, .125f, 5.81f, 3.124f, 3.27f, 0x344347);
         float wall = sign * 3.25f;
         box(wall - 1.55f, wall + 1.55f, 0, .24f, -1, 3.6, 0x296266, true);
         for (int k = 0; k < 10; k++)
@@ -52,14 +84,22 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees, bool pointLights = tr
             box(u - .057f, u + .057f, -.11f, 0, .1f, 3.45f, oak);
         }
         box(wall - 1.53f, wall + 1.53f, -.15f, -.1f, 2.35f, 2.42f, 0xffcc91, false, true);
-        box(wall - .95f, wall + .95f, 3.3f, 3.85f, -.6f, .5f, oak, true);
-        box(wall - .95f, wall + .95f, 3.83f, 3.92f, .5f, .99f, oak);
-        box(wall - .95f, wall + .95f, 3.26f, 3.87f, .47f, .55f, 0x549fa0);
+        barrier(wall - .95f, wall + .95f, 3.3f, 3.85f);
+        craft.bench(wall);
         for (int i = 0; i < 6; ++i)
         {
             float u = sign * (1.7f + .51f * i);
-            box(u - .22f, u + .22f, 5.52f, 5.8f, .15f, 2.42f, i % 2 ? 0x85a3a3 : tileWhite);
-            box(u - .11f, u + .11f, 5.48f, 5.52f, 1.25f, 1.29f, steel);
+            craft.slab(u - .235f, u + .235f, 5.52f, 5.797f, .11f, 2.392f, .03f, i % 2 ? 0x85a3a3 : tileWhite,
+                       Furniture::Enamel);
+            craft.slab(u - .112f, u + .112f, 5.491f, 5.53f, 1.24f, 1.316f, .012f, 0x122532);
+            craft.slab(u - .086f, u + .086f, 5.478f, 5.506f, 1.251f, 1.28f, .011f, 0xb39c70);
+            for (int k = 0; k < 5; ++k)
+            {
+                float vent = 2.102f + k * .031f;
+                box(u - .129f, u + .129f, 5.513f, 5.521f, vent, vent + .014f, 0x26363f);
+            }
+            box(u - .088f, u - .029f, 5.486f, 5.492f, 1.291f, 1.301f, (i + sign) % 3 ? 0xc9844a : 0x69bba5,
+                false, true);
         }
     }
     // Laminated timber ribs under a photovoltaic canopy. The two sweeps
@@ -157,31 +197,16 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees, bool pointLights = tr
         // A row of pendant lanterns under each wing.
         for (int j = 0; j < 3; ++j)
         {
-            float q = side * (5.42f + j * .65f), top = 3.07f + .12f * j;
-            box(q - .014f, q + .014f, -1.53f, -1.5f, top, 4.08f, steel);
-            box(q - .118f, q + .118f, -1.63f, -1.41f, top - .4f, top, 0xffdfa2, false, true);
-            for (float z0 : {top - .44f, top - .028f})
-                box(q - .13f, q + .13f, -1.65f, -1.39f, z0, z0 + .057f, steel);
+            float q = side * (6.022f + j * .55f), top = 3.19f + .148f * j;
+            box(q - .014f, q + .014f, -1.53f, -1.5f, top, canopy(q, -1.52f, .031f).h - h, steel);
+            craft.pendant(q, -1.52f, top);
         }
         // Raised rain gardens stay beside the entrance. Collision follows
         // the granite basin, leaving the counter, door and side paths open.
         float x0 = u * .71f;
-        box(x0 - 1.35f, x0 + 1.35f, -1.12f, -.19f, -.5f, .42f, 0x536361, true);
-        box(x0 - 1.4f, x0 + 1.4f, -1.17f, -.18f, .41f, .49f, 0xb7b3a1);
-        box(x0 - 1.29f, x0 + 1.29f, -1.08f, -.26f, .49f, .5f, 0x382e26);
-        box(x0 - 1.28f, x0 + 1.28f, -1.14f, -1.12f, .29f, .318f, 0xffce81, false, true);
-        for (int k = 0; k < 265; ++k)
-        {
-            float a = x0 - 1.22f + 2.44f * ((k * 173) % 263) / 263.f;
-            float b = -1.02f + .69f * ((k * 53) % 197) / 197.f;
-            float rise = .18f + .29f * ((k * 47) % 131) / 131.f;
-            float dx = .15f * std::sin(1.71f * k), dz = .17f * std::cos(1.71f * k);
-            uint32_t palette[] = {0x547a42, 0xaabb51, 0x36735b, 0x89a957};
-            auto p = m.add(at(a - .034f, b, .49f), palette[k % 4]);
-            m.add(at(a + .034f, b + .045f, .49f), palette[k % 4]);
-            m.add(at(a + dx, b + dz, .49f + rise), palette[(k + 1) % 4]);
-            m.tri(p, p + 1, p + 2);
-        }
+        barrier(x0 - 1.35f, x0 + 1.35f, -1.12f, -.19f);
+        craft.basin(x0);
+        box(x0 - 1.24f, x0 + 1.24f, -1.14f, -1.119f, .29f, .313f, 0xffce81, false, true);
         // Two overlapping trees form a green frame against the office walls.
         for (int j = 0; j < 2; ++j)
         {
@@ -198,22 +223,32 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees, bool pointLights = tr
         if (pointLights)
             tile.bulbs.push_back(at(side * 2.9f, -1.5f, 3.07f));
     }
-    // Mount the station marker inside the left planter's existing footprint.
-    // The column and its light strips leave the walking and collision paths intact.
-    constexpr float mast = -4.38f;
-    box(mast - .397f, mast + .397f, -1.105f, -.81f, .45f, 3.56f, 0x26373b);
-    box(mast - .41f, mast + .41f, -1.118f, -.79f, .5f, .825f, 0x73827e);
-    box(mast - .413f, mast + .413f, -1.12f, -.79f, 3.55f, 3.61f, 0xbda785);
-    for (float edge : {mast - .372f, mast + .372f})
-        box(edge - .009f, edge + .009f, -1.12f, -1.104f, .86f, 3.52f, 0xffde95, false, true);
-    Civic::face(signs, at(mast - .332f, -1.11f, .86f), at(mast + .332f, -1.11f, .86f),
-                at(mast + .332f, -1.11f, 3.516f), at(mast - .332f, -1.11f, 3.516f), Civic::Station, 3584, 128);
+    // The exit marker has its own pedestal beside the rain garden. Keep
+    // the audit graphic legible on a diagonal approach from the avenue.
+    constexpr float mast = -5.42f;
+    barrier(mast - .405f, mast + .405f, -.594f, -.226f);
+    craft.slab(mast - .411f, mast + .411f, -.596f, -.222f, -.417f, .492f, .105f, 0x354443, Furniture::Stone);
+    craft.slab(mast - .378f, mast + .378f, -.556f, -.25f, .469f, 3.576f, .071f, 0x20353d);
+    craft.slab(mast - .39f, mast + .39f, -.564f, -.235f, .49f, .825f, .073f, 0x73827e);
+    craft.slab(mast - .38f, mast + .38f, -.561f, -.241f, 3.55f, 3.61f, .075f, 0xcaa97b);
+    for (float edge : {mast - .337f, mast + .337f})
+        box(edge - .009f, edge + .009f, -.575f, -.553f, .85f, 3.532f, 0xffde95, false, true);
+    Civic::face(signs, at(mast - .329f, -.564f, .86f), at(mast + .329f, -.564f, .86f),
+                at(mast + .329f, -.564f, 3.516f), at(mast - .329f, -.564f, 3.516f), Civic::Station, 3584, 128);
     if (pointLights)
         tile.bulbs.push_back(at(0, 2.6f, 3.31f));
     for (int j = 0; j < 4; ++j)
         box(-4.65f, 4.65f, j * 1.5f, j * 1.5f + .1f, 3.46f, 3.53f, 0xffe4bb, false, true);
-    box(-1.38f, 1.38f, 4.7f, 5.5f, -.5f, 1.02f, steel, true);
-    box(-1.4f, 1.4f, 4.66f, 5.55f, 1.02f, 1.1f, oak);
+    barrier(-1.38f, 1.38f, 4.7f, 5.5f);
+    craft.slab(-1.38f, 1.38f, 4.7f, 5.5f, -.5f, 1.02f, .116f, steel, Furniture::Stone);
+    craft.slab(-1.4f, 1.4f, 4.66f, 5.55f, 1.02f, 1.10f, .111f, oak, Furniture::Timber);
+    craft.slab(-1.391f, 1.391f, 4.674f, 5.531f, .998f, 1.02f, .11f, 0xeac87e);
+    for (int i = -17; i <= 17; ++i)
+    {
+        float u = i * .071f;
+        box(u - .024f, u + .024f, 4.672f, 4.709f, .131f, .971f, i % 5 ? 0x915b40 : 0xad6c45);
+    }
+    box(-1.23f, 1.23f, 4.662f, 4.697f, .964f, .982f, 0xeeb667, false, true);
     box(-.38f, .38f, 4.7f, 5.23f, 1.1f, 1.16f, tileWhite);
     box(-.012f, .012f, 4.7f, 5.23f, 1.16f, 1.17f, steel);
     // Ruled pages, cover, pen and an under-cabinet reading light.
@@ -237,7 +272,9 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees, bool pointLights = tr
             box(u - .17f, u + .14f, 5.73f, 5.74f, 1.55f + .07f * k, 1.56f + .07f * k, 0x536071);
     }
     auto display = [&](float l, float r, float y0, float y1, Civic::Display type, int row, int height) {
-        box(l - .055f, r + .055f, -.31f, .06f, y0 - .055f, y1 + .055f, 0x122732);
+        craft.slab(l - .059f, r + .059f, -.294f, .06f, y0 - .057f, y1 + .057f, .045f, 0x253840);
+        craft.slab(l - .033f, r + .033f, -.304f, -.283f, y0 - .033f, y1 + .033f, .007f, 0xab9061);
+        craft.slab(l - .023f, r + .023f, -.32f, -.299f, y0 - .023f, y1 + .023f, .007f, 0x0f1c25);
         Civic::face(signs, at(l, -.325f, y0), at(r, -.325f, y0), at(r, -.325f, y1), at(l, -.325f, y1), type,
                     row, height);
     };

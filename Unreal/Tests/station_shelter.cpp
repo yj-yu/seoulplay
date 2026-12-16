@@ -26,14 +26,33 @@ int main()
     assert(open(0, 5.1) && open(-3, .1) && open(3, .1));
     const auto& solid = tile->meshes[Solid];
     auto start = solid.vertices.size();
+    auto firstIndex = solid.indices.size();
     auto lights = tile->bulbs.size();
     pavilion(*tile, boards, leaves);
     assert(!leaves.vertices.empty() && start < solid.vertices.size() && lights < tile->bulbs.size());
+    std::set<int> finishes;
     for (size_t i = start; i < solid.vertices.size(); ++i)
     {
         const auto& v = solid.vertices[i];
         assert(std::isfinite(v.p.x + v.p.z + v.p.h + v.u + v.v));
+        if (v.u >= float(Furniture::Timber) && v.u <= Furniture::Foliage + 1)
+            finishes.insert((int(v.u) / 2) * 2);
     }
+    using namespace Furniture;
+    assert(finishes == std::set<int>({Timber, Metal, Glazing, Stone, Weave, Enamel, Paper, Foliage}));
+    for (size_t i = firstIndex; i < solid.indices.size(); i += 3)
+    {
+        const auto& a = solid.vertices.at(solid.indices[i]);
+        if (a.u < 90.f)
+            continue;
+        auto b = solid.vertices.at(solid.indices.at(i + 1)).p;
+        auto c = solid.vertices.at(solid.indices.at(i + 2)).p;
+        float u = (b.z - a.p.z) * (c.h - a.p.h) - (b.h - a.p.h) * (c.z - a.p.z);
+        float v = (b.h - a.p.h) * (c.x - a.p.x) - (b.x - a.p.x) * (c.h - a.p.h);
+        float w = (b.x - a.p.x) * (c.z - a.p.z) - (b.z - a.p.z) * (c.x - a.p.x);
+        assert(u * u + v * v + w * w > 1.e-14f);
+    }
+    assert(!open(-5.42, -.4) && open(-6.5, -.4) && open(-5.42, -1.6));
     for (int i = -65; i <= 41; ++i)
         for (double offset : {-.9, 0., .9})
             assert(open(offset, i * .1));
@@ -57,6 +76,18 @@ int main()
     }
     assert(charts == std::set<int>({Civic::Notice, Civic::Print, Civic::Audit, Civic::Forecast, Civic::Station,
                                     Civic::Name}));
+    // The baked desktop path uses the identical mesh and no proxy street lamps.
+    Tile pc;
+    pc.key = id;
+    pc.east = tile->east;
+    pc.south = tile->south;
+    pc.height = tile->height;
+    Mesh panels, crowns;
+    pavilion(pc, panels, crowns, false);
+    assert(pc.bulbs.empty() && pc.meshes[Solid].vertices.size() == solid.vertices.size() - start);
+    assert(pc.meshes[Solid].indices.size() == solid.indices.size() - firstIndex);
+    assert(panels.vertices.size() == boards.vertices.size() &&
+           crowns.vertices.size() == leaves.vertices.size());
     std::cout << "Gangnam shelter: " << solid.vertices.size() - start
               << " vertices, six displays and walkable paths through the lobby\n";
 }
