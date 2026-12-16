@@ -11,18 +11,22 @@ struct Outfits
     using Matrices = std::array<Mat, SeoulCast::JointCount>;
     Program cloth{"cloth"};
     SeoulCast::Wardrobe art;
-    std::array<Geometry, SeoulCast::Sections> buffers;
+    // Lazy meshes are shared by every person who wears the same grade.
+    // Generate both LODs on the same fitted surface. No per-frame re-fit.
+    static constexpr unsigned Variants = SeoulCast::Sections * SeoulCast::Cut::Count;
+    std::array<Geometry, Variants> buffers;
     GLuint fabric{}, relief{};
-    std::array<std::unique_ptr<SeoulCast::Drape>, SeoulCast::Sections> collars;
-    const SeoulCast::Drape* collar(unsigned cut, unsigned style, SeoulCast::Kit kit)
+    std::array<std::unique_ptr<SeoulCast::Drape>, Variants> collars;
+    const SeoulCast::Drape* collar(unsigned cut, unsigned style, SeoulCast::Kit kit, unsigned person)
     {
         if (!SeoulCast::Drape::needed(cut))
             return nullptr;
-        auto& hull = collars[SeoulCast::section(style, kit)];
+        const unsigned grade = SeoulCast::Cut::forPerson(person);
+        auto& hull = collars[grade * SeoulCast::Sections + SeoulCast::section(style, kit)];
         if (!hull)
         {
             hull = std::make_unique<SeoulCast::Drape>();
-            hull->fit(art, style, kit);
+            hull->fit(art, style, kit, grade);
         }
         return hull.get();
     }
@@ -43,13 +47,22 @@ struct Outfits
         auto p = SeoulCast::pivots[bone];
         return transform * Mat::axes({1, 0, 0}, {0, 1, 0}, Up, {-p.x, -p.y, -p.z});
     }
-    void upload(unsigned outfit)
+    void upload(unsigned outfit, unsigned grade, Geometry& geo)
     {
         using Vertex = SeoulCast::ClothVertex;
-        auto& geo = buffers[outfit];
         const auto& src = art.sets[outfit];
+        std::vector<Vertex> fitted;
+        const auto* data = src.vertices.data();
+        if (grade)
+        {
+            fitted = src.vertices;
+            const auto pattern = SeoulCast::Cut::measure(grade);
+            for (auto& v : fitted)
+                pattern.fit(v);
+            data = fitted.data();
+        }
         geo.start();
-        BufferData(GL_ARRAY_BUFFER, src.vertices.size() * sizeof(Vertex), src.vertices.data(), GL_STATIC_DRAW);
+        BufferData(GL_ARRAY_BUFFER, src.vertices.size() * sizeof(Vertex), data, GL_STATIC_DRAW);
         geo.attrib(0, 3, offsetof(Vertex, p), sizeof(Vertex), GL_SHORT);
         geo.attrib(1, 3, offsetof(Vertex, n), sizeof(Vertex), GL_SHORT);
         geo.attrib(2, 2, offsetof(Vertex, u), sizeof(Vertex), GL_UNSIGNED_SHORT);
@@ -97,10 +110,11 @@ struct Outfits
             }
         }
         UniformMatrix4fv(cloth.loc("bones[0]"), GLsizei(bones.size()), GL_TRUE, bones.front().v);
+        const unsigned grade = SeoulCast::Cut::forPerson(person);
         auto submit = [&](unsigned id) {
-            auto& geo = buffers.at(id);
+            auto& geo = buffers.at(grade * SeoulCast::Sections + id);
             if (!geo.vao)
-                upload(id);
+                upload(id, grade, geo);
             const auto& shape = art.sets[id];
             BindVertexArray(geo.vao);
             auto offset = detailed ? size_t(0) : shape.detail.size() * sizeof(uint16_t);

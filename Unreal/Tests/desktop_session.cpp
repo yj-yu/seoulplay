@@ -215,7 +215,7 @@ static void checkLocks(Renderer& renderer)
         SeoulCast::Expression face;
         face.hair = SeoulCast::HairMotion::sample(1.93, actor.look.id, 2., .84, 1.61, 3.7);
         SeoulCast::bindCollar(face, .17, -.43, -.08);
-        auto collar = renderer.clothes.collar(cut, 3, SeoulCast::Kit::Pack);
+        auto collar = renderer.clothes.collar(cut, 3, SeoulCast::Kit::Pack, actor.look.id);
         cast.queue.push_back({head, actor.look.id, face, false, {}, {}, 1. + cut, collar});
     }
     assert(cast.queue.size() == seen.size());

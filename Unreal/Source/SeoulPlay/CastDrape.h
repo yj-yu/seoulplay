@@ -1,5 +1,5 @@
 #pragma once
-#include "Wardrobe.h"
+#include "CastCut.h"
 
 // A collar is fixed to the upper body. Sample actual shoulders, lapels,
 // hoods and straps in a set of parallel sagittal slices. The upper hull of
@@ -20,7 +20,7 @@ struct Drape
     static constexpr bool needed(unsigned cut) { return cut == 4 || cut == 5 || cut == 7; }
     static float height(Point v, Point n) { return v.x * n.x + v.z * n.z; }
 
-    void fit(const Wardrobe& wardrobe, unsigned outfit, Kit kit)
+    void fit(const Wardrobe& wardrobe, unsigned outfit, Kit kit, unsigned grade = 0)
     {
         planes.fill(-1.f);
         auto add = [&](Point a, Point b) {
@@ -41,14 +41,19 @@ struct Drape
                 }
             }
         };
+        const auto pattern = Cut::measure(grade);
         auto sectionHull = [&](unsigned part) {
             const auto& mesh = wardrobe.sets[part];
+            std::vector<Point> fitted;
+            fitted.reserve(mesh.vertices.size());
+            for (const auto& v : mesh.vertices)
+                fitted.push_back(grade ? pattern.at(v) : v.position());
             for (size_t i = 0; i < mesh.detail.size(); i += 3)
             {
                 const auto* ids = mesh.detail.data() + i;
-                auto a = mesh.vertices[ids[0]].position();
-                auto b = mesh.vertices[ids[1]].position();
-                auto c = mesh.vertices[ids[2]].position();
+                auto a = fitted[ids[0]];
+                auto b = fitted[ids[1]];
+                auto c = fitted[ids[2]];
                 if (std::max({a.z, b.z, c.z}) < headPivot.z - .354f)
                     continue;
                 add(a, b);

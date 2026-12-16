@@ -202,6 +202,12 @@ class Tailor(Gear):
             n[:, 0] = n[:, -1] = normalized(n[:, 0] + n[:, -1])
         self.grid(p, uv(swatch, u, v), kind, n, outward, step=step)
         w = arm_weights(p, side) if side else torso_weights(p)
+        # The storm flap spans the armhole. Different bone blends between
+        # layers let a folded sleeve break through it during a gesture.
+        # Fade all three layers into the same continuous skin field here.
+        if self.cut in (DOWN, WIND) and np.max(p[..., 2]) > 1.19:
+            h = ease((p[..., 2] - 1.19) / 0.09)
+            w += h[..., None] * (self.yoke_weights(p) - w)
         self.weights.append(w.reshape(-1, 12))
         self.cover.append(np.broadcast_to(dye, p.shape[:-1]).ravel())
 
@@ -502,6 +508,14 @@ class Tailor(Gear):
         u, v = lattice(64, 2)
         self.sheet(bridge[:3] + [0.0, 0.0, 0.002], u, v, "rib", 0.81, repeat=True)
 
+    @staticmethod
+    def yoke_weights(p):
+        binder = ease((np.abs(p[..., 1]) - 0.088) / 0.139)[..., None]
+        sleeve = np.where(
+            (p[..., 1] < 0)[..., None], arm_weights(p, -1), arm_weights(p, 1)
+        )
+        return torso_weights(p) * (1 - binder) + sleeve * binder
+
     def yoke(self):
         # The yoke crosses the chest and wraps over the sleeve. Probe
         # both shells so it bridges their join without following every
@@ -550,14 +564,9 @@ class Tailor(Gear):
             )
             p = origin + axis * radius[..., None]
 
-            def attach(cloth, u, v, swatch, dye, sign=sign):
+            def attach(cloth, u, v, swatch, dye):
                 self.sheet(cloth, u, v, swatch, dye, outward=[0, 0, 1])
-                binder = ease((abs(cloth[..., 1]) - 0.088) / 0.139)[..., None]
-                w = (
-                    torso_weights(cloth) * (1 - binder)
-                    + arm_weights(cloth, sign) * binder
-                )
-                self.weights[-1] = w.reshape(-1, 12)
+                self.weights[-1] = self.yoke_weights(cloth).reshape(-1, 12)
 
             attach(
                 p,

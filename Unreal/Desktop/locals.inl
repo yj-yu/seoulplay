@@ -653,8 +653,8 @@ for (int index = source ? -7 : firstLocal;
         cast.draw(shader, head, person, mood,
                   (!shadow || portraitDepth) && (dist < 5.5 || closeUp || closeClient || pose || fitting),
                   shadow, self, pigment(Mirror::Skin), pigment(Mirror::Hair),
-                  clothes.collar(cast.art.cast[person].look.cut, style, gear), Portraits::Pass::All, passLight,
-                  damp);
+                  clothes.collar(cast.art.cast[person].look.cut, style, gear, person), Portraits::Pass::All,
+                  passLight, damp);
     }
     using SeoulCast::Prop;
     if (self || client || hostFace || witness || (informant && !bot) || (commuter && detailed))

@@ -281,7 +281,7 @@ void staffPass(const Game& g)
             glDrawArrays(GL_TRIANGLES, 0, 36);
         }
         cast.draw(scene, head, pose.person, pose.face, high, false, false, {}, {},
-                  clothes.collar(performer.look.cut, pose.style, counter.kit));
+                  clothes.collar(performer.look.cut, pose.style, counter.kit, pose.person));
     }
     for (size_t i = 0; i < std::size(slots); ++i)
         bind(slots[i], previous[i]);

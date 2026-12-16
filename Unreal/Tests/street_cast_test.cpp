@@ -807,7 +807,7 @@ static void checkDrape(const Library& lib, const Look& look)
     if (!Drape::needed(cut))
         return;
     Drape collar;
-    collar.fit(lib.clothes, look.outfit, look.kit);
+    collar.fit(lib.clothes, look.outfit, look.kit, Cut::forPerson(look.person));
     for (float h : collar.planes)
         assert(std::isfinite(h) && h > -.45f && h < .38f);
     auto clearance = [&](Point p) {
@@ -1112,7 +1112,7 @@ int main()
                     if (Drape::needed(panel.cut))
                     {
                         Drape fitted;
-                        fitted.fit(lib.clothes, look.outfit, look.kit);
+                        fitted.fit(lib.clothes, look.outfit, look.kit, Cut::forPerson(look.person));
                         assert(fitted.planes == panel.collar.planes);
                     }
                     const auto& cut = lib.heads.styles[panel.cut];

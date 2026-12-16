@@ -562,6 +562,7 @@ struct Mesh
     {
         const Point skin = rgb(actor.complexion);
         const Point cloth = rgb(look.color);
+        const auto fit = Cut::measure(Cut::forPerson(look.person));
         const unsigned pattern = look.outfit / 2;
         constexpr float finish[] = {.71f, .71f, .71f, .71f, .71f, .34f, .44f, .81f};
         constexpr float chart[] = {.064f, .047f, .065f, .019f, .098f, .098f, .098f, .098f};
@@ -584,6 +585,7 @@ struct Mesh
             const auto& c = outfit.vertices[i];
             Vertex v{c.position(),  c.normal(),    c.u / 65535.f,
                      c.v / 65535.f, float(c.type), c.occlusion / 255.f};
+            fit.adjust(c, v.p, &v.normal);
             Point tint{1.f, 1.f, 1.f};
             // Each quarter of the alpha range encodes roughness for one
             // material response (undyed rubber/fabric, coat, denim, twill).
@@ -734,7 +736,7 @@ struct Mesh
             auto& style = panels[unsigned(Layer::Hair)];
             style.cut = actor.look.cut;
             if (Drape::needed(style.cut))
-                style.collar.fit(lib.clothes, look.outfit, look.kit);
+                style.collar.fit(lib.clothes, look.outfit, look.kit, Cut::forPerson(look.person));
             for (unsigned i = 0; i <= unsigned(Layer::Fringe); ++i)
                 panels[i].blink = actor.blink;
             const auto accessory = look.atWork ? Prop::None : headgear(look.person);

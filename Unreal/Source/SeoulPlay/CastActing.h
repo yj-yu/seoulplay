@@ -1,5 +1,6 @@
 #pragma once
 #include "CastHands.h"
+#include "CastCut.h"
 
 namespace SeoulCast::Acting
 {
@@ -111,6 +112,19 @@ inline void tell(Motion& walk, Hands& hands, unsigned person, const Speech::Cue&
         walk.bendBias[i] += elbow * (k.fold - .168 * beat - walk.elbow(i));
         walk.spread[i] += power * rise * (sign * (k.out + .047 * beat) - walk.spread[i]);
         walk.inward[i] += power * hold * (-sign * (k.cross + .122 * rise - .26 * beat) - walk.inward[i]);
+        if (style == Style::Appeal)
+        {
+            // The open palm comes closest to the placket here. Ease out
+            // at all three joints as the hand approaches a padded chest.
+            // Clearance in metres at the inward turn, in coat order.
+            constexpr float ease[Outfits / 2] = {.022f, .060f, .049f, .025f, .046f, .041f, .014f, .031f};
+            const auto fit = Cut::measure(Cut::forPerson(person));
+            const double room =
+                std::max(.007f, ease[outfitFor(person) / 2] + .82f * fit.chest + .18f * fit.waist);
+            walk.armBias[i] += rise * room;
+            walk.inward[i] += sign * hold * 1.47 * room;
+            walk.bendBias[i] -= elbow * hold * 2.95 * room;
+        }
         Palm& hand = hands.palm[i];
         hand.twist += power * hold * sign * (k.hand.twist + .17 * beat);
         hand.pitch += power * hold * (k.hand.pitch - .11 * beat);
