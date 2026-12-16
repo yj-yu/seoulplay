@@ -4,6 +4,7 @@
 #include "CastFeatures.h"
 #include "CastFibres.h"
 #include "CastWhiskers.h"
+#include "CastDrape.h"
 
 // Mesh preparation for Unreal's procedural mesh component. Kept portable so
 // seam winding, compact LODs, tangents and animated attributes can be tested
@@ -156,6 +157,7 @@ inline Point opticalNormal(const Vertex& rest, const Vertex& moved)
 struct Panel
 {
     unsigned cut{};
+    Drape collar;
     std::span<const Delta> blink;
     bool holding{}, carrying{}, slim{};
     const HandRig* handRig{};
@@ -243,7 +245,16 @@ struct Panel
                 out = {pos.p, pos.normal, orthogonal(pos.normal, node.tangent), pos.u, pos.v};
             }
             else if (layer == Layer::Hair)
+            {
                 out.p = expression.hair.apply(v.p, cut);
+                if (Drape::needed(cut) && v.p.z < -.016f)
+                {
+                    out.p = collar.slide(expression, v.p, out.p);
+                    float hold = Drape::anchor(v.p.z);
+                    out.normal = expression.counter(v.normal, hold).unit();
+                    out.tangent = orthogonal(out.normal, expression.counter(node.tangent, hold));
+                }
+            }
             else if (layer == Layer::Solid)
             {
                 const auto& rigid = bones[node.joint];
@@ -663,7 +674,10 @@ struct Mesh
             const auto& actor = lib.heads.cast[look.person];
             head(lib.heads.head, actor, close);
             head(lib.heads.styles[actor.look.cut], actor, close);
-            panels[unsigned(Layer::Hair)].cut = actor.look.cut;
+            auto& style = panels[unsigned(Layer::Hair)];
+            style.cut = actor.look.cut;
+            if (Drape::needed(style.cut))
+                style.collar.fit(lib.clothes, look.outfit, look.kit);
             for (unsigned i = 0; i <= unsigned(Layer::Fringe); ++i)
                 panels[i].blink = actor.blink;
             prop(lib.gear, headgear(look.person));

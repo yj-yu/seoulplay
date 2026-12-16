@@ -3,6 +3,7 @@
 #include "CastFeatures.h"
 #include "CastFibres.h"
 #include "CastWhiskers.h"
+#include "CastDrape.h"
 
 // Geometry is uploaded on the first sighting of a person. Blend streams and
 // detail/street index buffers are shared by every face with the same topology.
@@ -237,6 +238,7 @@ struct Portraits
         bool self;
         V tone, dye;
         double depth;
+        const SeoulCast::Drape* collar;
     };
     std::vector<Subject> queue;
     V viewer, forwardAxis;
@@ -257,7 +259,7 @@ struct Portraits
         program.set("optical", 1);
         program.set("opaqueDepth", 4);
         for (const auto& s : queue)
-            draw(program, s.model, s.id, s.performance, true, false, s.self, s.tone, s.dye, Pass::Coverage);
+            draw(program, s.model, s.id, s.performance, true, false, s.self, s.tone, s.dye, s.collar, Pass::Coverage);
         program.set("opaqueDepth", 0);
         program.set("optical", 0);
     }
@@ -422,7 +424,7 @@ struct Portraits
     }
 
     void draw(Program& current, const Mat& model, unsigned id, const SeoulCast::Expression& e, bool high,
-              bool shadow, bool self, V tone, V dye, Pass pass = Pass::All)
+              bool shadow, bool self, V tone, V dye, const SeoulCast::Drape* collar = nullptr, Pass pass = Pass::All)
     {
         if (pass == Pass::All && high && !shadow && sharpLimit > 0.)
         {
@@ -430,7 +432,7 @@ struct Portraits
             const auto depth = (center - viewer).dot(forwardAxis);
             if (depth > .18 && depth <= sharpLimit)
             {
-                queue.push_back({model, id, e, self, tone, dye, depth});
+                queue.push_back({model, id, e, self, tone, dye, depth, collar});
                 pass = Pass::Opaque;
             }
         }
@@ -473,6 +475,9 @@ struct Portraits
         if (shadow)
             active.set("posed", 1);
         submit(mesh.face, actor, 0, high, shadow, pass);
+        active.set("draped", collar ? 1 : 0);
+        if (collar)
+            Uniform1fv(active.loc("hull[0]"), static_cast<GLsizei>(collar->planes.size()), collar->planes.data());
         active.set("ends", point(e.hair.ends));
         active.set("part", point(e.hair.part));
         active.set("flutter", point(e.hair.flutter));

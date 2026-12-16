@@ -158,7 +158,8 @@ std::vector<unsigned char> bytes(const std::string& name, bool required = true)
                                     X(GetUniformLocation, GETUNIFORMLOCATION)                                  \
                                         X(UniformMatrix4fv, UNIFORMMATRIX4FV) X(Uniform1i, UNIFORM1I)          \
                                             X(Uniform1f, UNIFORM1F) X(Uniform2f, UNIFORM2F)                    \
-                                                X(Uniform3f, UNIFORM3F) X(ActiveTexture, ACTIVETEXTURE)        \
+                                                X(Uniform3f, UNIFORM3F) X(Uniform1fv, UNIFORM1FV)              \
+                                                X(ActiveTexture, ACTIVETEXTURE)                                \
                                                     X(GenerateMipmap, GENERATEMIPMAP)                          \
                                                         X(GenFramebuffers, GENFRAMEBUFFERS)                    \
                                                         X(DeleteFramebuffers, DELETEFRAMEBUFFERS)              \
@@ -196,9 +197,12 @@ struct Program
                                    : (common ? load("common.glsl") : "") + load(name + ".frag");
             if (kind == GL_VERTEX_SHADER)
             {
-                const std::string include = "#include \"face_pose.glsl\"";
-                if (auto at = code.find(include); at != std::string::npos)
-                    code.replace(at, include.size(), load("face_pose.glsl"));
+                for (const char* file : {"face_pose.glsl", "drape.glsl"})
+                {
+                    const std::string include = std::string("#include \"") + file + "\"";
+                    if (auto at = code.find(include); at != std::string::npos)
+                        code.replace(at, include.size(), load(file));
+                }
             }
             auto str = code.c_str();
             ShaderSource(shader, 1, &str, nullptr);

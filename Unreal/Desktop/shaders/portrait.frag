@@ -420,7 +420,9 @@ void main(){
             vec2 across=vec2(cos(angle),sin(angle));
             vec3 flow=hairAlong*across.x-hairAcross*across.y;
             vec3 tangent=flow*inversesqrt(max(dot(flow,flow),1.e-20));
-            vec3 scalp=normalize(mat3(model)*vec3((L.x+.006)*.94,L.y*1.13,(L.z-.036)*.78));
+            // Below the ears the curtain hangs down the back. Its
+            // outward direction stays lateral past the base of the skull.
+            vec3 scalp=normalize(mat3(model)*vec3((L.x+.006)*.94,L.y*1.13,max(-.045,(L.z-.036)*.78)));
             vec3 macro=normalize(mix(n,scalp,.62));
             vec3 nh=normalize(macro*max(.48,relief.z)+hairAcross*relief.x-hairAlong*relief.y);
             float grain=noise(vec2(dot(L,vec3(117.,1367.,179.)),L.z*97.));

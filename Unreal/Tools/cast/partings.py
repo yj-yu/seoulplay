@@ -302,7 +302,9 @@ class Parting:
         k[:, 1:-1, 1] += tight[:, None] * np.sin((self.t[:, 1:-1] + 0.1) * 8.6)
         return k
 
-    def curtain(self):
+    def curtain(self, shell):
+        import lengths
+
         # A narrow central division, a forward curl over the forehead, then
         # two fans of hair breaking at the temples. The lowest locks sit in
         # front of the existing long side curtains.
@@ -348,60 +350,12 @@ class Parting:
                 size = r(0.65, 1.95) if layer else r(5.0, 10.0)
                 self.cast(a, e, h, size[:, None], layer)
             self.temples(side, part)
-        self.nape(part)
-
-    def nape(self, part):
-        # Follow the rounded back of the skull down past the collar with
-        # wavy outer strands. Strands spread out towards the nape.
-        for layer, n in enumerate([128, 218]):
-
-            def r(x, y, n=n):
-                return self.rand(x, y, n)
-
-            u = (np.arange(n) + r(0.0, 1.0)) / n
-            phi = (u - 0.5) * 3.28
-            bend = np.sin(phi * 13.0)
-            wave = np.cos(phi * 18.0)
-            lift = r(0.64, 2.4) + layer * 1.94 + wave * 1.54
-            turn = phi + r(-0.025, 0.025)
-            sn = np.sin(turn)
-            down = -196 + r(-23.0, 22.0) - 64 * np.cos(phi) + 30 * bend
-            x = -np.cos(turn)
-
-            def section(dx, dy, h, n=n):
-                return np.stack([dx, dy, np.zeros(n) + h], axis=1)
-
-            t = np.array(
-                [
-                    section(-32 + 6 * bend, part + 13 * sn, 148 + 3 * bend),
-                    section(
-                        -32 + x * 34 + 11 * sn**2,
-                        (44 + lift) * sn,
-                        156 + lift - 8 * x**2,
-                    ),
-                    section(-27 + (74 + lift) * x, (81 + lift) * sn, 118 + lift),
-                    section(-15 + (104 + lift) * x, (96 + lift) * sn, 51 + 4 * wave),
-                    section(-17 + (105 + lift) * x, (101 + lift) * sn, -39 + 6 * wave),
-                    section(
-                        -36 + (112 + lift) * x,
-                        (109 + lift) * sn + 8 * wave,
-                        down * 0.61,
-                    ),
-                    section(
-                        -60 + (128 + lift) * x + 16 * bend,
-                        (113 + lift) * sn + 17 * bend,
-                        down,
-                    ),
-                ]
-            )
-            center = CubicSpline([0, 0.093, 0.19, 0.34, 0.533, 0.74, 1.0], t)(
-                self.t[0]
-            ).swapaxes(0, 1)
-            center = gaussian_filter1d(center, 0.54, axis=1, mode="nearest")
-            norm = center - ORIGIN
-            norm[..., 2] = np.maximum(-28, norm[..., 2])
-            width = r(0.7, 2.74) if layer else r(6.0, 12.5)
-            self.ribbons(center, unit(norm), width[:, None], layer, 0.7)
+        style = lengths.STYLES[self.number]
+        style.body(shell)
+        cards = np.asarray(self.comb.locks)
+        style.ends(cards)
+        self.comb.locks = list(cards)
+        lengths.nape(self, part)
 
     def temples(self, side, part):
         for layer, n in enumerate([119, 216]):
@@ -762,7 +716,7 @@ def pigment_mask(head, positions):
 
 def finish(comb, head, hair, alpha, seed):
     if comb.cut == 7:
-        Parting(comb, head, hair, alpha, seed).curtain()
+        Parting(comb, head, hair, alpha, seed).curtain(hair[0])
     elif comb.cut == 5:
         Parting(comb, head, hair, alpha, seed).bob(head, hair, alpha)
     elif comb.cut in (0, 3, 6):

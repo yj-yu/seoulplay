@@ -2,7 +2,7 @@
 layout(location=0)in vec3 pos;
 layout(location=1)in vec2 uv;
 layout(location=3)in vec3 material;
-uniform mat4 neck;
+#include "drape.glsl"
 #include "face_pose.glsl"
 out vec2 U;
 uniform vec3 ends,part,flutter;
@@ -13,7 +13,7 @@ void main(){
     U=uv;
     vec3 p=pos;
     if(posed==2){
-        p+=ends*smile.x+part*smile.y+flutter*smile.z;
+        p=settle(pos,p+ends*smile.x+part*smile.y+flutter*smile.z);
     }else if(posed==1){
         vec3 move,slope;
         facePose(pos,int(material.x+.5),move,slope);

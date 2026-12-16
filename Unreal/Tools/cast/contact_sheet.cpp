@@ -98,7 +98,12 @@ int main(int argc, char** argv)
             auto sample = SeoulCast::pose(motion);
             if (moving)
                 head = asMat(sample[1]) * head * Mat::rotate(motion.headPitch);
-            cast.draw(p, head, id, expr, true, false, false, {}, {});
+            if (moving)
+                SeoulCast::bindCollar(expr, motion.headPitch, 0.);
+            auto kit = channel > 6 && channel <= 12 ? SeoulCast::Kit(channel - 6) : SeoulCast::serviceFor(id);
+            auto collar = clothes ? clothes->collar(cast.art.cast[id].look.cut, SeoulCast::outfitFor(id), kit)
+                                  : nullptr;
+            cast.draw(p, head, id, expr, true, false, false, {}, {}, collar);
             if (body)
             {
                 auto& w = clothes->cloth;
@@ -120,8 +125,7 @@ int main(int argc, char** argv)
                     {.05, .078, .098}, {.16, .28, .22}, {.31, .073, .035}, {.11, .17, .24}};
                 clothes->draw(p, SeoulCast::outfitFor(id), pose, palette[i % 4], tone, 0,
                               (channel >= 15 || id == SeoulCast::Client + 7) ? 4 : 0, true,
-                              channel > 6 && channel <= 12 ? SeoulCast::Kit(channel - 6)
-                                                           : SeoulCast::serviceFor(id),
+                              kit,
                               channel == 16 ? .95 : .17, .17, id);
             }
         }

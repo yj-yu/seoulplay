@@ -209,6 +209,7 @@ void trace(const Surface& surface, std::span<const Vertex> vertices, const Shape
         if (!root && !hairPart && r.choose(0, 1) > (light ? .78f : .53f))
             continue;
         std::array<Point, Spans + 1> centers;
+        std::array<float, Spans + 1> arc{};
         float distance = 0.f;
         const float lean = r.choose(-.46f, .46f);
         for (int j = 0; j <= Spans; ++j)
@@ -219,6 +220,7 @@ void trace(const Surface& surface, std::span<const Vertex> vertices, const Shape
             centers[j] += (right.p - left.p) * (.5f + lean);
             if (j)
                 distance += length(centers[j] - centers[j - 1]);
+            arc[j] = distance;
         }
         if (distance < (root ? .0045f : .011f) || distance > .70f)
             continue;
@@ -250,7 +252,20 @@ void trace(const Surface& surface, std::span<const Vertex> vertices, const Shape
         for (int i = 0; i <= steps; ++i)
         {
             const float age = float(i) / steps;
-            const float position = (start + (finish - start) * age) * Spans;
+            const float along = start + (finish - start) * age;
+            float position = along * Spans;
+            // The long guides spend several spans turning over the crown.
+            // Sample their flyaways by distance so the shoulder bend and
+            // the last few centimetres are not spanned by a single line.
+            if (look.cut == 7 && distance > .18f && !onPart)
+            {
+                float target = along * distance;
+                int a = 0;
+                while (a + 1 < Spans && arc[a + 1] <= target)
+                    ++a;
+                float t = (target - arc[a]) / std::max(.0001f, arc[a + 1] - arc[a]);
+                position = a + std::min(1.28f, t);
+            }
             const int j = std::min(int(position), Spans - 1);
             auto point = curve(centers[std::max(0, j - 1)], centers[j], centers[j + 1],
                                centers[std::min(j + 2, Spans)], position - j);

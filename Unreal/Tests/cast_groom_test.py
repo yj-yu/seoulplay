@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools/cast"))
+import lengths
 import shape_hair
 from partings import Parting
 from profiles import PEOPLE
@@ -81,9 +82,41 @@ def test_layouts():
                 assert np.count_nonzero(sign * bangs[:, 1] > 0.021) > len(bangs) * 0.1
 
 
+def test_lengths():
+    assert set(lengths.STYLES) == {k for k, p in PEOPLE.items() if p.cut == 7}
+    heights = []
+    for key, style in lengths.STYLES.items():
+        shell = np.array([[-0.035, 0.019, 0.16], [-0.205, 0.067, -0.37]])
+        part = Parting.__new__(Parting)
+        part.cut = 7
+        part.comb = Comb(7, key, shell)
+        part.number = key
+        part.t = np.linspace(0.0, 1.0, STEPS + 1)[None, :]
+        part.bundle = np.sin(part.t * np.pi)
+        part.rand = np.random.default_rng(6851 + 72 * key).uniform
+        lengths.nape(part, 0.0)
+        points, _, near, street = part.comb.mesh()
+        shape_hair.soften(points)
+        assert np.isfinite(points).all()
+        style.body(shell)
+        np.testing.assert_array_equal(shell[0], [-0.035, 0.019, 0.16])
+        assert abs(shell[1, 2]) < style.length * 0.001
+        assert 0 < len(street) < len(near)
+        # Even the distant ribbons need all the spans over the shoulders.
+        active = np.unique(street // (2 * (STEPS + 1)))
+        assert len(np.unique(street)) == len(active) * 2 * (STEPS + 1)
+        centers = points.reshape(-1, STEPS + 1, 2, 3).mean(axis=2)
+        tip = centers[:, -1, 2]
+        assert np.std(tip) > 0.018
+        assert np.max(np.linalg.norm(np.diff(centers, axis=1), axis=-1)) < 0.123
+        heights.append(round(float(tip.mean()), 3))
+    assert len(set(heights)) >= 6
+
+
 if __name__ == "__main__":
     test_crown()
     test_layouts()
+    test_lengths()
     print(
-        f"Long locks and both mesh levels for {len(shape_hair.LAYOUT)} fringe layouts passed."
+        f"{len(lengths.STYLES)} long styles and both mesh levels for {len(shape_hair.LAYOUT)} fringe layouts passed."
     )

@@ -1,6 +1,7 @@
 #pragma once
 #include "gl.h"
 #include "CastActing.h"
+#include "CastDrape.h"
 
 // Keep the original joint transforms for gestures, instruments and props.
 // A single skinned draw interpolates the surface between those same pivots.
@@ -11,6 +12,19 @@ struct Outfits
     SeoulCast::Wardrobe art;
     std::array<Geometry, SeoulCast::Sections> buffers;
     GLuint fabric{}, relief{};
+    std::array<std::unique_ptr<SeoulCast::Drape>, SeoulCast::Sections> collars;
+    const SeoulCast::Drape* collar(unsigned cut, unsigned style, SeoulCast::Kit kit)
+    {
+        if (!SeoulCast::Drape::needed(cut))
+            return nullptr;
+        auto& hull = collars[SeoulCast::section(style, kit)];
+        if (!hull)
+        {
+            hull = std::make_unique<SeoulCast::Drape>();
+            hull->fit(art, style, kit);
+        }
+        return hull.get();
+    }
     Outfits()
     {
         if (!art.load(bytes("Content/Seoul/Cast/Wardrobe.bin")))

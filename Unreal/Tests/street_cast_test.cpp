@@ -526,6 +526,66 @@ static void checkGroom(const Art& art, unsigned key)
     assert(offset == centers.size());
 }
 
+// Sweep the actual long layers over the garment hull. A test at just the
+// endpoints misses the chord a reduced ribbon can cut through a hood.
+static void checkDrape(const Library& lib, const Look& look)
+{
+    const auto& actor = lib.heads.cast[look.person];
+    const auto cut = actor.look.cut;
+    if (!Drape::needed(cut))
+        return;
+    Drape collar;
+    collar.fit(lib.clothes, look.outfit, look.kit);
+    for (float h : collar.planes)
+        assert(std::isfinite(h) && h > -.45f && h < .38f);
+    auto clearance = [&](Point p) {
+        float lane = std::min(float(Drape::Lanes - 1), std::abs(p.y) / Drape::Step);
+        auto i = std::min(unsigned(lane), Drape::Lanes - 2);
+        float gap = -1.f;
+        for (unsigned j = 0; j < Drape::Rays; ++j)
+        {
+            auto k = i * Drape::Rays + j;
+            float support = std::lerp(collar.planes[k], collar.planes[k + Drape::Rays], lane - i);
+            gap = std::max(gap, dot(p, Drape::Axis[j]) - support);
+        }
+        return gap;
+    };
+    std::vector<Point> positions(actor.hair.size());
+    const auto& style = lib.heads.styles[cut];
+    for (int frame = 0; frame <= 10; ++frame)
+    {
+        Expression face;
+        if (frame)
+        {
+            bindCollar(face, .125 * std::cos(frame * 3.), .51 * std::sin(frame), .154 * std::sin(frame * .87));
+            face.hair = HairMotion::sample(.15 * frame, look.person, 2.91 * frame, 1., 2.2, 4.1);
+        }
+        for (size_t i = 0; i < positions.size(); ++i)
+        {
+            auto rest = actor.hair[i].point();
+            auto moving = face.hair.apply(rest, cut);
+            auto fit = collar.slide(face, rest, moving);
+            if (rest.z >= -.016f)
+                assert(dot(fit - moving, fit - moving) == 0.f);
+            const auto& c = face.collar;
+            auto p = c[0] * fit.x + c[1] * fit.y + c[2] * fit.z;
+            assert(dot(p, p) < .36f);
+            if (p.z < -.01f)
+                assert(clearance(p) > .001f);
+            positions[i] = p;
+        }
+        for (auto list : {std::span(style.detail), std::span(style.street)})
+        {
+            for (size_t i = 0; i < list.size(); i += 3)
+            {
+                auto a = positions[list[i]], b = positions[list[i + 1]], c = positions[list[i + 2]];
+                if (std::min({a.z, b.z, c.z}) < -.015f)
+                    assert(clearance((a + b + c) * (1.f / 3.f)) > 0.f);
+            }
+        }
+    }
+}
+
 int main()
 {
     checkFocus();
@@ -569,6 +629,18 @@ int main()
         checkGroom(lib.heads, key);
         checkWhiskers(lib.heads, key);
         auto look = costume(key, key);
+        if (key >= Player && key < Client)
+        {
+            for (int fit = 0; fit <= 4; ++fit)
+            {
+                auto alternate = look;
+                alternate.outfit = outfitFor(key, fit % 4);
+                alternate.kit = std::array{Kit::Pack, Kit::Pack, Kit::Guide, Kit::Sling, Kit::Sling}[fit];
+                checkDrape(lib, alternate);
+            }
+        }
+        else if (key != Robot)
+            checkDrape(lib, look);
         for (int detail : {0, 1})
         {
             Mesh mesh;
@@ -717,6 +789,12 @@ int main()
                 if (j == unsigned(Layer::Hair))
                 {
                     assert(panel.cut == lib.heads.cast[key].look.cut);
+                    if (Drape::needed(panel.cut))
+                    {
+                        Drape fitted;
+                        fitted.fit(lib.clothes, look.outfit, look.kit);
+                        assert(fitted.planes == panel.collar.planes);
+                    }
                     const auto& cut = lib.heads.styles[panel.cut];
                     size_t fine = 0, edges = 0;
                     for (const auto& vertex : panel.vertices)

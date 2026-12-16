@@ -10,7 +10,7 @@ layout(location=0)in vec3 pos;
 layout(location=1)in vec2 tex;
 layout(location=2)in vec3 normal;
 layout(location=3)in vec3 material;
-uniform mat4 neck;
+#include "drape.glsl"
 out vec3 P,N,L,relative,hairAcross,hairAlong;
 out vec2 U,irisRest;
 out float ambient,rootDye;
@@ -24,9 +24,10 @@ void main(){
         vec3 move=vec3(0.),slope=vec3(0.);
         if(beard)facePose(pos,kind,move,slope);
         L=pos+(beard?move/6400.:ends*smile.x+part*smile.y+flutter*smile.z);
+        if(!beard)L=settle(pos,L);
         P=(model*vec4(L,1.)).xyz;
         relative=mat3(model)*L+(model[3].xyz-eye);
-        hairAlong=normalize(mat3(model)*(beard?blink:normal));
+        hairAlong=normalize(mat3(model)*(beard?blink:drapeAxis(pos,normal)));
         vec3 d=cross(relative,hairAlong);
         vec3 wing=d*inversesqrt(max(1.e-12,dot(d,d)));
         vec3 surface=beard?normal+slope/63.:vec3(L.x+.006,L.y*1.12,(L.z-.041)*.87);
@@ -52,10 +53,12 @@ void main(){
     bool hair=kind==6;
     rootDye=hair?roundLips.x:1.;
     if(hair)fibre.x=roundLips.y;
-    hairAcross=hair?mat3(model)*blink:vec3(0.);
-    hairAlong=hair?mat3(model)*jaw:vec3(0.);
+    hairAcross=hair?mat3(model)*drapeAxis(pos,blink):vec3(0.);
+    hairAlong=hair?mat3(model)*drapeAxis(pos,jaw):vec3(0.);
     L=pos+(hair?ends*smile.x+part*smile.y+flutter*smile.z:move/6400.);
+    if(hair)L=settle(pos,L);
     vec3 shade=normal+slope/63.;
+    if(hair)shade=drapeAxis(pos,shade);
     if(material.z>0.){
         L=mix(L,L*mat3(neck),material.z);
         shade=mix(shade,shade*mat3(neck),material.z);

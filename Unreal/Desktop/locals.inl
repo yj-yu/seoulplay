@@ -565,6 +565,13 @@ for (int index = source ? -7 : firstLocal;
                               ? (district % 2 ? -.088 : .088) + .032 * std::sin(r.clock * 1.42)
                           : (talking || closeClient) ? 0.
                                                      : r.glance - .6 * walk.twist;
+    using SeoulCast::Kit;
+    Kit gear = (informant || witness || hostFace || client || commuter) ? SeoulCast::serviceFor(person) : Kit::None;
+    if (witness && strolling && district == Workshop::hiker)
+        gear = Kit::None;
+    if (self)
+        gear = carrying || outfit == Workshop::Quilt ? Kit::Sling
+             : outfit == Workshop::Guide ? Kit::Guide : Kit::Pack;
     Mat head = joint(slim ? "Head1" : (r.seed & 4) ? "Head2" : "Head0", torso, waist,
                      neckPitch, neckYaw, tilt);
     if (detailed)
@@ -603,7 +610,8 @@ for (int index = source ? -7 : firstLocal;
         SeoulCast::bindCollar(mood, neckPitch, neckYaw, tilt);
         cast.draw(shader, head, person, mood, (!shadow || portraitDepth) &&
                   (dist < 5.5 || closeUp || closeClient || pose || fitting),
-                  shadow, self, pigment(Mirror::Skin), pigment(Mirror::Hair));
+                  shadow, self, pigment(Mirror::Skin), pigment(Mirror::Hair),
+                  clothes.collar(cast.art.cast[person].look.cut, style, gear));
     }
     using SeoulCast::Prop;
     if (self || client || hostFace || witness || (informant && !bot) || (commuter && detailed))
@@ -769,13 +777,6 @@ for (int index = source ? -7 : firstLocal;
     if (detailed)
     {
         auto tone = self ? pigment(Mirror::Skin) : Portraits::linear(cast.art.cast[person].look.complexion);
-        using SeoulCast::Kit;
-        Kit gear = (informant || witness || hostFace || client || commuter) ? SeoulCast::serviceFor(person) : Kit::None;
-        if (witness && strolling && district == Workshop::hiker)
-            gear = Kit::None;
-        if (self)
-            gear = carrying || outfit == Workshop::Quilt ? Kit::Sling
-                 : outfit == Workshop::Guide ? Kit::Guide : Kit::Pack;
         clothes.draw(shader, style, poseMatrices, jacket, tone, weave, hiddenHands,
                      (!shadow || portraitDepth) && (dist < 5.5 || closeUp || closeClient || subject || fitting),
                      gear, grip[0], grip[1], person, hands);

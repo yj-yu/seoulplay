@@ -115,7 +115,10 @@ class Comb:
             c, d = grid[:, 1:, 0], grid[:, 1:, 1]
             return np.stack([a, b, d, d, c, a], axis=-1).reshape(-1, 3)
 
-        return verts, uv, faces(i), faces(i[self.coarse, ::2])
+        # Retain every bend of the few long guides left in the street LOD.
+        # Skipping a bend would cut a chord through the hood below it.
+        spacing = 1 if self.cut == 7 else 2
+        return verts, uv, faces(i), faces(i[self.coarse, ::spacing])
 
     def bangs(self, seed):
         # A soft, off-centre Korean see-through fringe. Layers diverge around
