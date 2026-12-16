@@ -1,6 +1,7 @@
 #pragma once
 #include "city.h"
 #include "lens_edges.h"
+#include "bloom.h"
 #include "shop_mirror.h"
 #include "counter_view.h"
 #include "performance.h"
@@ -18,6 +19,7 @@ struct Renderer
     Program folio{"folio", false};
     Program interior{"room"}, city{"city"}, scene{"actor"}, shop{"shop"}, sky{"sky"}, depth{"shadow", false};
     RainField showers;
+    Bloom bloom;
     struct Model
     {
         Geometry geo;
@@ -1028,9 +1030,12 @@ struct Renderer
         }
         streetSky.restore();
         glDisable(GL_DEPTH_TEST);
+        const bool scattered = bloom.filter(color, blank, width, height, supersampled, g.weather);
         BindFramebuffer(GL_FRAMEBUFFER, output);
         glViewport(0, 0, width, height);
         prepare(sky, g);
+        sky.set("lightPass", int(scattered));
+        sky.set("lightSpill", Bloom::Unit);
         sky.set("supersampled", int(supersampled));
         sky.set("indoors", int(inside));
         sky.set("precipitating", int(precipitating));
@@ -1064,5 +1069,7 @@ struct Renderer
         if (precipitating)
             showers.restore();
         edges.restore();
+        if (scattered)
+            bloom.restore();
     }
 };

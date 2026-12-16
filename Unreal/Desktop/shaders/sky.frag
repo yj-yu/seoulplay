@@ -2,6 +2,8 @@ in vec2 U;out vec4 frag;
 uniform vec3 front,across,up;
 uniform sampler2D frame,depth,background,streaks;
 uniform int precipitating;
+uniform sampler2D lightSpill;
+uniform int lightPass;
 uniform int resolveEdges;
 uniform sampler2D sharpEdges;
 uniform vec2 edgeOrigin;
@@ -442,21 +444,12 @@ void main(){
     vec3 drops=mix(vec3(.44,.52,.58),vec3(.69,.81,.93),smoothstep(.0,.53,d.z));
     a=mix(a,drops,min(.66,signal*1.31));
  }
- vec2 texel=(supersampled==0?1.:2.)/vec2(textureSize(frame,0));
- vec3 glow=vec3(0.);
- for(int j=0;j<12;j++){
-    float t=float(j)*2.4;
-    glow+=max(vec3(0),texture(frame,U+texel*vec2(cos(t),sin(t))*(1.+.65*float(j))).rgb-1.1);
- }
- a+=glow*.038*(1.-.84*softened);
- if(weather==3){
-    vec3 halo=vec3(0.);
-    for(int i=1;i<=16;i++){
-        float t=float(i)*2.4;
-        vec2 v=texel*vec2(cos(t),sin(t))*(1.1+float(i)*1.36);
-        halo+=min(vec3(4.),max(vec3(0.),texture(frame,U+v).rgb-.54));
-    }
-    a+=halo*.013*(1.-.72*softened);
+ if(lightPass!=0){
+    vec2 radius=.51/vec2(textureSize(lightSpill,0));
+    vec2 skew=vec2(radius.x,-radius.y);
+    vec3 glow=.25*(texture(lightSpill,U+radius).rgb+texture(lightSpill,U-radius).rgb+
+                   texture(lightSpill,U+skew).rgb+texture(lightSpill,U-skew).rgb);
+    a+=glow*(weather==3?.117:.076)*(1.-.72*softened);
  }
  a*=exposure*(1.04-.58*dot(U-.5,U-.5));
  a=(a*(2.51*a+.03))/(a*(2.43*a+.59)+.14);
