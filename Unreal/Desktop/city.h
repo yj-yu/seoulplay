@@ -6,7 +6,7 @@
 #include "mirror.h"
 #include "busking.h"
 #include "together.h"
-#include "streetlens.h"
+#include "panorama.h"
 #include "exhibition.h"
 #include "pavilion.h"
 #include "noodles.h"
@@ -325,6 +325,35 @@ struct Game
     }
     Exhibition show;
     StreetLens lens;
+    Panorama panorama;
+    void placeCamera()
+    {
+        const auto frame = panorama.frame();
+        drone = frame.eye;
+        altitude = frame.altitude;
+    }
+    void previewStop(int delta)
+    {
+        if (lens.page != StreetLens::Finder || lens.pending)
+            return;
+        panorama.select(lens, delta);
+        flying = true;
+        placeCamera();
+        city.prime(drone);
+        // Reach the subject's block as well as the nearby foreground.
+        const auto& stop = panorama.view();
+        auto target = tileOf({stop.east, -stop.south});
+        if (!city.resident.count(target) && !city.missing.count(target))
+            city.install(target, Block::decode(target));
+    }
+    void localCamera()
+    {
+        if (!panorama.active())
+            return;
+        panorama.leave(lens);
+        flying = false;
+        city.prime(sim.player());
+    }
     bool canPhotograph() const
     {
         return !paused && !map && walkingFree() && !home.active() && !friendWalk.active() && !freq.outside();
@@ -1475,6 +1504,7 @@ struct Game
         fm.page = Airwave::Outside;
         show.page = Exhibition::Outside;
         lens.page = StreetLens::Closed;
+        panorama = {};
         journal.cancel();
         replay.reset();
         race.cancel();
@@ -1579,6 +1609,11 @@ struct Game
     }
     void tick(AfterRain::Controls c, double up, double dt)
     {
+        if (panorama.active() && !lens.pending)
+        {
+            panorama.advance(dt);
+            placeCamera();
+        }
         city.pump(positionNow());
         if (together.open())
         {
@@ -1832,8 +1867,17 @@ struct Game
         }
         if (lens.open())
         {
-            V ray = at(forward(lens.yaw)) * std::cos(lens.pitch) - Up * std::sin(lens.pitch);
-            camera.view(at(sim.walker, sim.walkerZ + 1.58), ray, aspect, StreetLens::focal[lens.zoom] / 12.);
+            double yaw = lens.yaw, tilt = lens.pitch;
+            V eye = at(sim.walker, sim.walkerZ + 1.58);
+            if (panorama.active())
+            {
+                auto frame = panorama.frame();
+                yaw += frame.yaw;
+                tilt = std::clamp(tilt + frame.pitch, -1.52, 1.52);
+                eye = at(frame.eye, frame.altitude);
+            }
+            V ray = at(forward(yaw)) * std::cos(tilt) - Up * std::sin(tilt);
+            camera.view(eye, ray, aspect, StreetLens::focal[lens.zoom] / 12.);
             return;
         }
         V dir = at(forward(look)) * std::cos(pitch) - Up * std::sin(pitch);

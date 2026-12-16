@@ -383,6 +383,32 @@ struct Session
         auto& g = game;
         auto& l = g.lens;
         bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER;
+        if (l.page == StreetLens::Finder && g.panorama.active())
+        {
+            if (l.pending)
+                return;
+            if (code == SDLK_ESCAPE || code == SDLK_v || code == SDLK_F6 || code == SDLK_g)
+            {
+                g.localCamera();
+                if (code == SDLK_ESCAPE || code == SDLK_v)
+                    return;
+            }
+            else if (code == SDLK_q || code == SDLK_e)
+            {
+                g.previewStop(code == SDLK_q ? -1 : 1);
+                return;
+            }
+            else if (code == SDLK_r)
+            {
+                g.panorama.still = !g.panorama.still;
+                return;
+            }
+        }
+        else if (code == SDLK_v)
+        {
+            g.previewStop(0);
+            return;
+        }
         if (code == SDLK_ESCAPE || code == SDLK_F6 || (l.page == StreetLens::Receipt && enter))
         {
             if (l.page == StreetLens::Finder)
@@ -1658,14 +1684,18 @@ struct Session
             case SDL_CONTROLLERAXISMOTION:
                 if (pad.railPressed(e.caxis))
                 {
-                    if (game.notebookAvailable())
+                    if (game.panorama.active())
+                        key(SDLK_e);
+                    else if (game.notebookAvailable())
                         key(SDLK_j);
                     else if (game.canPhotograph())
                         key(SDLK_F6);
                 }
                 if (pad.wavePressed(e.caxis))
                 {
-                    if (game.notebookAvailable())
+                    if (game.panorama.active())
+                        key(SDLK_q);
+                    else if (game.notebookAvailable())
                         key(SDLK_k);
                     else
                         game.wave();
@@ -1855,14 +1885,27 @@ struct Session
         fs::create_directories(folder);
         auto& g = game;
         g.weather = weather;
-        if (mode == "race" || mode == "rewind")
+        const bool scenic = mode == "panorama" || mode == "panoramaUI";
+        if (scenic)
         {
-            g.travel(course(site).site, site);
+            if (site < 0 || site >= Panorama::count)
+                throw std::runtime_error("Unknown scenic camera");
+            g.onFoot();
+            key(SDLK_F6);
+            g.previewStop(site);
+            if (!g.panorama.active())
+                throw std::runtime_error("Scenic camera unavailable");
+            g.lens.guides = mode == "panoramaUI";
         }
         else
-            g.travel(site);
-        g.city.radius = mode == "flight" ? 4 : 2;
-        g.city.prime(g.sim.car, g.city.radius);
+        {
+            if (mode == "race" || mode == "rewind")
+                g.travel(course(site).site, site);
+            else
+                g.travel(site);
+            g.city.radius = mode == "flight" ? 4 : 2;
+            g.city.prime(g.sim.car, g.city.radius);
+        }
         if (mode == "inquiry" || mode == "papers" || mode == "proof" || mode == "hearing" ||
             mode == "pilot" || mode == "anonymous" || mode == "staff" || mode == "plaque")
         {

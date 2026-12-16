@@ -2485,8 +2485,57 @@ struct HUD
             text("ESC / B    나중에", x + 948, y + 230, 16, white, 1);
         }
     }
+    void panoramaHud(const Game& g, bool high, bool supported)
+    {
+        auto& p = g.panorama;
+        auto& l = g.lens;
+        double mid = width * .5;
+        const auto& shot = p.view();
+        const int answer = g.visits.answer(shot.resident);
+        if (l.guides)
+        {
+            // Keep the middle clear and the cutout free of text. The
+            // shutter reads the resolved scene before any overlay.
+            box(38, 32, 278, 85, 0x06101bdc);
+            box(38, 32, 4, 85, dialogueGold);
+            text(print("서울의 창     /     %02d  /  %02d", p.index + 1, Panorama::count), 60, 45, 16,
+                 dialogueGold);
+            text(shot.name, 59, 70, 26, white);
+            for (int j = 0; j < Panorama::count; ++j)
+                box(38 + j * 35., 122, 33, 3, j == p.index ? dialogueGold : 0xe5eaf255);
+            const char* films[] = {"자연색", "흑백", "온기", "은염", "청자", "살구"};
+            const char* quality = !supported ? "1x" : high ? "4x SSAA" : "FXAA";
+            box(width - 402, 32, 364, 75, 0x06101bdc);
+            text(print("%d mm    %+.1f EV    %s    %s", StreetLens::focal[l.zoom], l.ev * .5, films[l.film],
+                       l.focus ? print("%d m", StreetLens::planes[l.focus]).c_str() : "무한대"),
+                 width - 55, 43, 18, white, 1);
+            text(print("%s      /      R · RS   %s", quality, p.still ? "시점 이동" : "시점 고정"), width - 55,
+                 75, 16, cyan, 1);
+            box(mid - 527, height - 185, 1054, 64, 0x07121edf);
+            box(mid - 527, height - 185, 4, 64, dialogueGold);
+            text(answer ? Encounters::story(shot.resident).name : "서울 시민", mid - 499, height - 166, 19,
+                 dialogueGold);
+            text(shot.note[answer], mid - 373, height - 165, 18, white);
+            box(mid - 527, height - 113, 1054, 85, 0x07121ee8);
+            text("Q E / LT RT   장소     위아래   줌     좌우   노출     T / X   필름     F / Y   배경 흐림    "
+                 " G / VIEW   전시관",
+                 mid, height - 102, 16, dialogueFog, .5);
+            text("SPACE / LB    안내 숨기기", mid - 500, height - 63, 17, cyan);
+            text("ENTER / A    촬영", mid, height - 68, 21, white, .5);
+            text("ESC / B    거리로", mid + 500, height - 63, 17, cyan, 1);
+        }
+        if (l.notice > 0.)
+        {
+            box(mid - 194, 43, 388, 43, dark);
+            text(l.failed ? "저장 실패    /    저장 공간 확인" : "StreetPhotos    /    사진 저장됨", mid, 54,
+                 17, l.failed ? amber : cyan, .5);
+        }
+        flush();
+    }
     void streetLens(const Game& g, bool high, bool supported)
     {
+        if (g.panorama.active())
+            return panoramaHud(g, high, supported);
         const auto& l = g.lens;
         double mid = width * .5;
         if (l.page == StreetLens::Finder)
@@ -2507,6 +2556,8 @@ struct HUD
                      54, 79, 16, amber);
                 box(34, 119, 342, 39, 0x07131eef);
                 text("G / VIEW    물결 전시관 입장", 54, 129, 17, cyan);
+                box(34, 163, 342, 39, 0x07131eef);
+                text("V / LS    서울의 창    ·    전망 촬영", 54, 173, 17, dialogueGold);
                 box(width - 416, 32, 382, 53, 0x07131eef);
                 text(print("%d mm    %+.1f EV    %s    %s", StreetLens::focal[l.zoom], l.ev * .5,
                            films[l.film],

@@ -3964,11 +3964,11 @@ int main(int argc, char** argv)
             assert(!restored.lens.done && !restored.lens.mapped);
             assert(!StreetLens::store(g.save / "missing", 1279, 720));
             assert(!StreetLens::store({}, 1280, 720));
-            auto triggerCamera = [&]() {
+            auto triggerCamera = [&](Uint8 axis = SDL_CONTROLLER_AXIS_TRIGGERRIGHT) {
                 SDL_Event e{};
                 e.type = SDL_CONTROLLERAXISMOTION;
                 e.caxis.which = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(app.pad.pad));
-                e.caxis.axis = SDL_CONTROLLER_AXIS_TRIGGERRIGHT;
+                e.caxis.axis = axis;
                 for (int value : {0, 30000, 30000, 0})
                 {
                     e.caxis.value = value;
@@ -3976,6 +3976,109 @@ int main(int argc, char** argv)
                 }
                 app.events();
             };
+            // A shared view can be printed and exhibited, but it is never
+            // evidence for a portrait assignment, even when entered beside Bora.
+            {
+                auto original = g.save;
+                auto exhibition = g.show;
+                g.save = root / "Vista" / "records.txt";
+                fs::create_directories(g.save.parent_path());
+                g.fastTravel(19);
+                g.startWalk(Encounters::spot(19).resident + Welcome::axis(19) * 5., g.look);
+                const auto street = g.sim.player();
+                const auto balance = g.dispatch.balance;
+                const auto time = g.time;
+                triggerCamera();
+                press(SDLK_UP);
+                press(SDLK_f);
+                press(SDLK_LEFT);
+                lens.turn(.047, -.115);
+                const auto local = lens;
+                assert(local.id == 19 && g.paused && local.page == StreetLens::Finder);
+                auto& p = g.panorama;
+                button(SDL_CONTROLLER_BUTTON_LEFTSTICK);
+                assert(p.index == 0 && g.flying && lens.id == -1 && !p.still);
+                const auto start = g.drone;
+                g.tick({}, 0, .2);
+                assert((g.drone - start).length() > .02);
+                button(SDL_CONTROLLER_BUTTON_RIGHTSTICK);
+                const auto held = g.drone;
+                g.tick({}, 0, .2);
+                assert(p.still && (g.drone - held).length() < .001);
+                snap("boraStandard");
+                const auto answers = g.visits.second;
+                g.visits.second |= DistrictJournal::bit(19);
+                snap("boraVoice");
+                g.visits.second = answers;
+                triggerCamera();
+                assert(p.index == 1);
+                triggerCamera(SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+                assert(p.index == 0);
+                press(SDLK_q);
+                assert(p.index == Panorama::count - 1);
+                for (int i = 0; i < Panorama::count; ++i)
+                {
+                    press(SDLK_e);
+                    g.tick({1.}, 0, .1);
+                    g.aim(16. / 9);
+                    assert(p.index == i && p.still && g.flying && g.paused);
+                    assert(g.city.resident.count(tileOf({p.view().east, -p.view().south})));
+                    assert(g.city.center == tileOf(g.drone));
+                    const auto [anchor, span] = Renderer::shadowArea(g);
+                    assert(anchor.x == p.view().east && anchor.y == p.view().south);
+                    assert((span < 200.) == (i == 1 || i == 2 || i == 3 || i == 5));
+                    const auto error = g.camera.eye - at(g.drone, g.altitude);
+                    assert(error.dot(error) < .0001);
+                    Pos uv;
+                    double z;
+                    assert(!g.framed(uv, z));
+                    assert(g.visits.answer(p.view().resident) == 1);
+                    assert(std::string(p.view().note[1]) != p.view().note[2]);
+                }
+                press(SDLK_e);
+                press(SDLK_r);
+                assert(!p.still && p.index == 0);
+                button(SDL_CONTROLLER_BUTTON_X);
+                button(SDL_CONTROLLER_BUTTON_DPAD_UP);
+                button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+                assert(lens.film == 1 && lens.zoom == 2 && lens.ev == 0);
+                button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+                assert(!lens.guides);
+                button(SDL_CONTROLLER_BUTTON_A);
+                double phase = p.phase;
+                press(SDLK_e);
+                press(SDLK_ESCAPE);
+                g.tick({}, 0, .2);
+                assert(lens.pending && p.index == 0 && p.phase == phase);
+                snap("scenic");
+                assert(lens.page == StreetLens::Finder && !lens.pending && !lens.failed && !lens.done);
+                button(SDL_CONTROLLER_BUTTON_B);
+                assert(!p.active() && !g.flying && g.paused && g.city.center == tileOf(street));
+                assert(lens.id == local.id && lens.zoom == local.zoom && lens.film == local.film &&
+                       lens.guides == local.guides && lens.focus == local.focus && lens.ev == local.ev &&
+                       lens.yaw == local.yaw && lens.pitch == local.pitch);
+                press(SDLK_v);
+                button(SDL_CONTROLLER_BUTTON_BACK);
+                assert(!p.active() && !g.flying && !lens.open() && g.show.page == Exhibition::Floor);
+                assert(g.show.files.size() == 1);
+                g.show.feet = {0, 1.};
+                press(SDLK_e);
+                assert(g.show.page == Exhibition::Pick && g.show.preview.present());
+                button(SDL_CONTROLLER_BUTTON_B);
+                button(SDL_CONTROLLER_BUTTON_B);
+                press(SDLK_F6);
+                press(SDLK_v);
+                assert(p.active());
+                press(SDLK_F6);
+                assert(!p.active() && !g.flying && !g.paused && !lens.open());
+                assert(g.time == time && g.dispatch.balance == balance && !lens.done && !lens.mapped);
+                assert((g.sim.player() - street).length() < .001 && !fs::exists(g.save));
+                g.show = exhibition;
+                g.save = original;
+                std::cout << "Verified eight live viewpoints, paused shutter, controller, exhibition and "
+                             "street return"
+                          << std::endl;
+            }
             g.travel(3);
             triggerCamera();
             press(SDLK_F6);

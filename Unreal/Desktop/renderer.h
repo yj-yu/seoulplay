@@ -240,6 +240,19 @@ struct Renderer
         }
         depth.set("origin", V{});
     }
+    // Anchor the sun map to the subject of a tracking shot. Its texels stay
+    // on the same stones as the camera moves across the face of a gate.
+    static std::pair<V, double> shadowArea(const Game& g)
+    {
+        Pos focus = g.positionNow();
+        if (g.panorama.active())
+        {
+            const auto& stop = g.panorama.view();
+            focus = {stop.east, -stop.south};
+        }
+        const bool wide = g.flying && !g.panorama.streetLevel();
+        return {at(focus, g.city.world.elevation(focus)), wide ? 1024. : 153.};
+    }
     void sunlight(const Game& g, bool local)
     {
         if (local)
@@ -258,8 +271,7 @@ struct Renderer
         depth.set("origin", local ? g.camera.eye : V{});
         depth.set("light", local ? streetSun.map : light);
         depth.set("model", Mat::axes());
-        const double span = g.flying ? 1024. : 153.;
-        V center = at(g.positionNow(), g.city.world.elevation(g.positionNow()));
+        const auto [center, span] = shadowArea(g);
         auto visible = [&](V p, double radius) {
             if (local)
                 return streetSun.includes(p, radius);
@@ -835,11 +847,10 @@ struct Renderer
         g.aim(double(w) / h);
         auto& cam = g.camera;
         auto& blocks = g.city.resident;
-        V center = at(g.positionNow(), g.city.world.elevation(g.positionNow()));
+        const auto [center, span] = shadowArea(g);
         sun = (g.weather == 1 ? V{-.84, -.34, .31} : V{-.61, -.57, .91}).norm();
         clouds.update(blank, cam.eye, sun, g.weather, g.time, width, maxTexture);
         V r = sun.cross(Up).norm();
-        double span = g.flying ? 1024. : 153.;
         light = Mat::rows(r * (1 / span), r.cross(sun) * (1 / span), sun * (-1. / 1300), center);
         glEnable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
@@ -862,7 +873,9 @@ struct Renderer
                              !g.room.inside() && !g.garden.inside();
         if (nearSun)
             sunlight(g, true);
-        if (exterior && !g.flying && !g.map && !g.workshop.open && !g.room.inside() && !g.garden.inside())
+        if (g.panorama.streetLevel())
+            streetSky.read(g.city, center, blank, maxTexture);
+        else if (exterior && !g.flying && !g.map && !g.workshop.open && !g.room.inside() && !g.garden.inside())
             streetSky.read(g.city, cam.eye, blank, maxTexture);
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         glViewport(0, 0, w, h);

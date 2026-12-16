@@ -1,8 +1,8 @@
 """Exercise the complete desktop session against baked assets on Linux."""
 
 import os
-from pathlib import Path
 import subprocess
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
@@ -72,6 +72,15 @@ with TemporaryDirectory() as work:
     from PIL import Image
 
     with Image.open(photos[1]) as photo, Image.open(Path(work) / "freeShot.ppm") as screen:
+        assert photo.size == screen.size == (1280, 720)
+        assert photo.crop((0, 120, 1280, 720)).tobytes() == screen.crop((0, 120, 1280, 720)).tobytes()
+        assert photo.crop((0, 0, 1280, 120)).tobytes() != screen.crop((0, 0, 1280, 120)).tobytes()
+    # The same paused Namsan frame carries a different note for Bora's other choice.
+    assert display_patch("boraStandard", 230, 443) == display_patch("boraVoice", 230, 443)
+    assert display_patch("boraStandard", 560, 600) != display_patch("boraVoice", 560, 600)
+    scenic = list((Path(work) / "Vista/StreetPhotos").glob("*/Seoul.bmp"))
+    assert len(scenic) == 1
+    with Image.open(scenic[0]) as photo, Image.open(Path(work) / "scenic.ppm") as screen:
         assert photo.size == screen.size == (1280, 720)
         assert photo.crop((0, 120, 1280, 720)).tobytes() == screen.crop((0, 120, 1280, 720)).tobytes()
         assert photo.crop((0, 0, 1280, 120)).tobytes() != screen.crop((0, 0, 1280, 120)).tobytes()

@@ -227,6 +227,10 @@ struct Pad
         {
             switch (event.button)
             {
+            case SDL_CONTROLLER_BUTTON_LEFTSTICK:
+                return SDLK_v;
+            case SDL_CONTROLLER_BUTTON_RIGHTSTICK:
+                return game.panorama.active() ? SDLK_r : SDLK_UNKNOWN;
             case SDL_CONTROLLER_BUTTON_BACK:
                 return SDLK_g;
             case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
