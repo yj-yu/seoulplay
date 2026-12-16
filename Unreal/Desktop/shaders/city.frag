@@ -3,7 +3,8 @@ uniform int indoors,layer,captureEnv,streetPhoto,walkLights,locationPath;
 uniform vec3 walkStart,walkEnd,walkPair;
 uniform sampler2D prints,portraits;
 uniform int featured, shelterEnding, appealPoster, servings;
-uniform float braking;
+uniform float braking,heat;
+uniform vec3 served,pot;
 uniform sampler2D normalMap;
 uniform float cycle;
 uniform sampler2D wall,office,asphalt,signs,trees,granite;
@@ -243,13 +244,36 @@ void main(){
         base*=.932+.14*scratch;
         metal=.44;
     }else if(finish==106){
-        float oil=noise(raw*96.+.4*noise(raw*21.));
-        base*=.92+.37*oil;
-        glow+=base*vec3(.22,.139,.061)*smoothstep(.51,.82,oil);
-        metal=.61;
+        float side=sign(P.x-pot.x);
+        vec2 bowl=(relativePos.xy-(pot.xy-eye.xy))-vec2(.19*side,-1.96-.244*side);
+        float radius=length(bowl);
+        // Damp a radial wave after pouring the broth. Further ripples travel
+        // outwards from the noodles and from each cut half of egg.
+        float rise=max(0.,served.x-.18);
+        float ripple=.19*sin(111.*radius-23.*rise)*exp(-4.6*rise);
+        float splash=max(0.,served.y-.132);
+        ripple+=.24*sin(172.*radius-39.*splash)*exp(-5.7*splash)*smoothstep(.132,.208,served.y);
+        vec2 off=bowl+vec2(.048,.019*side);
+        float front=served.z-.115-length(off)*1.78;
+        float ring=.26*sin(53.*front)*exp(-6.2*max(0.,front))*smoothstep(.0,.044,front);
+        vec2 wave=(ripple-.19*smoothstep(.125,.141,radius))*bowl/max(.003,radius)+ring*off/max(.003,length(off));
+        vec2 drift=bowl*104.+vec2(sin(heat*2.1+radius*75.),cos(heat*1.83+bowl.x*53.))*.23;
+        float oil=noise(drift+noise(bowl*32.)*.51);
+        base*=.72+.23*oil+.31*smoothstep(.58,.66,oil);
+        glow+=base*vec3(.26,.151,.051)*smoothstep(.51,.66,oil);
+        n=normalize(n+vec3(wave+.075*vec2(noise(drift+.12),noise(drift-.13))-.0375,0.));
+        metal=.58;
     }else if(finish==108||finish==110){
-        base*=.93+.14*scratch;
-        metal=finish==108?.23:.19;
+        base*=.87+.15*scratch;
+        metal=finish==108?.12:.16;
+        if(finish==108){
+            // Wet vermicelli picks up a warm sheen from the overhead pendants.
+            float air=pot.x==0.?1.:smoothstep(-.0095,.0025,U.y);
+            base=mix(vec3(.207,.083,.021),base,air*air);
+            n=normalize(mix(vec3(0.,0.,1.),n,.12+.88*air));
+            float glint=pow(max(0.,dot(n,normalize(v+vec3(-.21,.37,1.)))),29.);
+            glow+=vec3(.115,.101,.076)*glint*air;
+        }
     }else if(finish==104){
         base*=mix(.12,1.54,smoothstep(.02,1.,U.y))*(.73+.49*noise(P.xy*29.));
         glow+=base*vec3(.139,.181,.048)*(.23+.77*U.y);

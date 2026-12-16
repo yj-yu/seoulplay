@@ -2300,8 +2300,22 @@ int main(int argc, char** argv)
                     else
                         button(SDL_CONTROLLER_BUTTON_A);
                     assert(g.expressionTime >= animation && q.clock == 0.);
+                    assert(q.portions() == stage + 1 && q.age[stage] == 0.);
+                    if (stage)
+                        assert(q.age[stage - 1] > 0.);
                 }
-                assert(q.page == Supper::Bill);
+                assert(q.page == Supper::Plating && !q.conversation());
+                auto meals = q.meals;
+                auto before = g.dispatch.balance;
+                button(SDL_CONTROLLER_BUTTON_A);
+                press(SDLK_2);
+                for (int f = 0; f < 23; ++f)
+                    g.tick({}, 0, 1. / 60);
+                button(SDL_CONTROLLER_BUTTON_X);
+                assert(q.page == Supper::Plating && q.meals == meals && g.dispatch.balance == before);
+                for (int f = 0; f < 4; ++f)
+                    g.tick({}, 0, 1. / 60);
+                assert(q.page == Supper::Bill && q.conversation() && q.clock < .05);
             };
             serve();
             snap("bill");
@@ -2391,11 +2405,15 @@ int main(int argc, char** argv)
                             meal.tick(.125);
                         meal.cook();
                     }
-                    assert(meal.clock == 0.);
+                    assert(meal.page == Supper::Plating && !meal.pay(pass, cash));
+                    meal.tick(Supper::platingTime);
+                    assert(meal.page == Supper::Bill && meal.clock == 0.);
                     checkGuest(meal);
                     meal.tick(1.42);
+                    assert(meal.age[2] == Supper::platingTime + 1.42);
                     assert(meal.pay(pass, cash) && cash == (pass ? 2000 : 0));
                     assert(meal.clock == 0. && meal.line(g.visits) == meal.later(id));
+                    assert(meal.age[2] == Supper::platingTime + 1.42 && meal.portions() == 3);
                     checkGuest(meal);
                     assert(!meal.pay(!pass, cash));
                     assert(meal.later(id) == Supper::stories[id - DistrictStart].later[pass ? 0 : 1]);

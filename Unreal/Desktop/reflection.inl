@@ -176,9 +176,10 @@ void surfacePass(const Game& g)
     city.set("portraits", 11);
     city.set("featured", g.album.featured);
     auto& meal = g.supper;
-    city.set("servings", meal.page == Supper::Cooking                                  ? meal.step
-                         : meal.page == Supper::Welcome || meal.page == Supper::Guests ? 0
-                                                                                       : 3);
+    city.set("servings", meal.portions());
+    city.set("served", meal.seated() ? V{meal.age[0], meal.age[1], meal.age[2]} : V{4., 4., 4.});
+    city.set("pot", meal.seated() ? at(Supper::door, g.city.world.elevation(Supper::door)) : V{});
+    city.set("heat", g.expressionTime);
     city.set("shelterEnding", g.shelter.ending);
     city.set("appealPoster", g.appeal.ending);
     city.set("streetPhoto", g.studio.stage == 2 ? g.visits.answer(Studio::district) : 0);

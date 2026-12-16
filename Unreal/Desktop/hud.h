@@ -1527,6 +1527,8 @@ struct HUD
             text("ESC / B   나가기", x + 904, y + 481, 18, muted, 1);
             return;
         }
+        if (q.page == Supper::Plating)
+            return;
         const double x = mid - 452, y = height - 178;
         dialogueShade(y);
         const char* stage[] = {"육수 불 끄기", "면 건지기", "고명 올리기"};

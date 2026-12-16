@@ -2367,8 +2367,8 @@ struct Session
                     key(SDLK_RETURN);
             }
         }
-        if (mode == "diner" || mode == "invite" || mode == "supper" || mode == "cook" || mode == "receipt" ||
-            mode == "mealPass" || mode == "mealCash")
+        if (mode == "diner" || mode == "invite" || mode == "supper" || mode == "broth" || mode == "cook" ||
+            mode == "receipt" || mode == "mealPass" || mode == "mealCash")
         {
             g.visitDiner();
             if (mode != "diner")
@@ -2383,7 +2383,7 @@ struct Session
                 if (mode != "invite" && mode != "supper")
                 {
                     key(SDLK_RETURN);
-                    int hits = mode == "cook" ? 2 : 3;
+                    int hits = mode == "broth" ? 1 : mode == "cook" ? 2 : 3;
                     for (int i = 0; i < hits; ++i)
                     {
                         for (int f = 0; f < 120 && g.supper.cursor() < g.supper.center(); ++f)
@@ -2391,7 +2391,10 @@ struct Session
                         key(SDLK_RETURN);
                     }
                     if (mode == "mealPass" || mode == "mealCash")
+                    {
+                        g.supper.tick(Supper::platingTime);
                         key(mode == "mealPass" ? SDLK_1 : SDLK_2);
+                    }
                 }
             }
         }

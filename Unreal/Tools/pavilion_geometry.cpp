@@ -30,6 +30,10 @@ int main(int argc, char** argv)
         for (size_t i = 0; i < mesh.indices.size(); i += 3)
         {
             const auto& a = mesh.vertices[mesh.indices[i]];
+            // The food is served during play. Keep its shadow off the
+            // empty bowls and allow the strips of fresh noodles to move.
+            if (!screens && a.u >= float(Furniture::Broth) && a.u < float(Furniture::Garnish) + 2.f)
+                continue;
             if ((a.rgb & 0xff000000u) == Mesh::Inlay)
                 continue;
             const auto& b = mesh.vertices[mesh.indices[i + 1]];

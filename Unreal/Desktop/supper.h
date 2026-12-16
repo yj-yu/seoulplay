@@ -14,6 +14,7 @@ struct Supper
         Guests,
         Welcome,
         Cooking,
+        Plating,
         Bill,
         Memory
     };
@@ -21,6 +22,10 @@ struct Supper
     unsigned meals = 0, passes = 0;
     int guest = DistrictStart, step = 0;
     double clock = 0, missed = 0;
+    // Separate clocks let the liquid settle under the noodles even
+    // when two consecutive targets are hit at the earliest opportunity.
+    std::array<double, 3> age{4., 4., 4.};
+    int portions() const { return page == Cooking ? step : page == Welcome || page == Guests ? 0 : 3; }
     struct Story
     {
         const char* news[2];  // follows the answer given on the original street
@@ -177,6 +182,7 @@ struct Supper
             return;
         page = shared(guest) ? Memory : Welcome;
         step = 0;
+        age.fill(4.);
         clock = missed = 0;
     }
     double cursor() const
@@ -188,13 +194,24 @@ struct Supper
     {
         return .24 + .065 * ((guest * 3 + step * 5) % 9);
     }
+    // The last garnish lands at 0.277 s. Stay overhead until the stock
+    // settles. A repeated A press from the last cooking step must not
+    // accept the data-sharing voucher before its terms are visible.
+    static constexpr double platingTime = .425;
     static constexpr double tolerance = .122;
     void tick(double dt)
     {
         if (!seated())
             return;
         clock += dt;
+        for (auto& t : age)
+            t = std::min(4., t + dt);
         missed = std::max(0., missed - dt);
+        if (page == Plating && age.back() >= platingTime)
+        {
+            page = Bill;
+            clock = 0.;
+        }
     }
     void cook()
     {
@@ -212,8 +229,9 @@ struct Supper
             return;
         }
         clock = missed = 0;
+        age[step] = 0.;
         if (++step == 3)
-            page = Bill;
+            page = Plating;
     }
     bool pay(bool pass, int64_t& cash, bool donated = false)
     {

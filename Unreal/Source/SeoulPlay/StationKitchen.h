@@ -5,6 +5,64 @@
 namespace Metro
 {
 inline constexpr Pos KitchenDoor{4427, -7563};
+// Each skein is a narrow tube. The ends dip below the broth, and the
+// centre folds back over itself at a different angle in each of the two
+// bowls. UVs retain the strand number and travel along it for serving.
+inline void somyeon(const Furniture::Builder& craft, float u, float v, float side)
+{
+    constexpr int Strands = 56, Segments = 36, Facets = 5;
+    constexpr float tau = 6.28318531f;
+    auto& mesh = craft.mesh;
+    for (int i = 0; i < Strands; i++)
+    {
+        const float phase = i * 2.399963f + .71f * side;
+        const float turn = i * 1.30341f - .38f * side;
+        const float angle = phase + .32f * std::sin(turn);
+        const float radius = .00176f + .00031f * std::sin(i * 4.9f + side);
+        const float base = .036f + .059f * (float((i * 17) % Strands) / Strands);
+        const float lead = .025f * std::sin(phase * 2.f);
+        const float span = (i % 7) * .45f + 3.61f;
+        const float cx = .017f * std::cos(phase), cy = .018f * std::sin(turn);
+        const uint32_t dye = i % 5 == 0 ? 0xd4aa62 : i % 3 == 0 ? 0xebcc8b : 0xe1bd76;
+        auto first = uint32_t(mesh.vertices.size());
+        for (int j = 0; j <= Segments; j++)
+        {
+            float t = float(j) / Segments;
+            float a = angle + t * span;
+            float f = .012f * std::sin(2.6f * a + turn) + .0054f * std::sin(5.2f * a + phase);
+            float r = base + f + lead * (t - .5f);
+            float h = .9349f + .0051f * std::sin(3.87f * a + phase) + .0031f * std::cos(a + turn);
+            float end = std::max(0.f, 1.f - std::min(t, 1.f - t) * 7.f);
+            h -= .018f * end * end;
+            for (int k = 0; k < Facets; k++)
+            {
+                float phi = tau * k / Facets;
+                float q = r + radius * std::cos(phi);
+                float x = q * std::cos(a) + cx, y = q * std::sin(a) + cy;
+                if (i % 3 == 0)
+                {
+                    // The loose ends laid across the bundle.
+                    float s = (t - .5f) * .212f;
+                    float across = f + 1.65f * lead + radius * std::cos(phi);
+                    x = s * std::cos(angle) - across * std::sin(angle);
+                    y = s * std::sin(angle) + across * std::cos(angle);
+                }
+                mesh.add(craft.at(u + x, v + y, h + radius * std::sin(phi)), dye,
+                         float(Furniture::Noodles) + (float(i) + .5f) / Strands, t);
+            }
+        }
+        for (int j = 0; j < Segments; j++)
+            for (int k = 0; k < Facets; k++)
+            {
+                auto a = first + j * Facets + k, b = first + j * Facets + (k + 1) % Facets;
+                if (i % 3 == 0)
+                    std::swap(a, b);
+                mesh.tri(a, b, b + Facets);
+                mesh.tri(a, b + Facets, a + Facets);
+            }
+    }
+}
+
 inline void placeSetting(const Furniture::Builder& craft, float u, float v, float side)
 {
     using namespace Furniture;
@@ -34,33 +92,22 @@ inline void placeSetting(const Furniture::Builder& craft, float u, float v, floa
 
     // The three courses keep their own finish, so steam, oily broth
     // highlights and the cooking visibility all advance at the same beat.
-    disc(u, v, .932f, .141f, 0x9b5623, Broth);
-    for (int strand = 0; strand < 16; strand++)
-    {
-        float row = (strand - 7.5f) * .0144f;
-        float span = std::sqrt(.122f * .122f - row * row);
-        auto noodle = [&](int section, int facet) {
-            float t = section / 24.f;
-            float angle = t * 10.73f + .5f * strand;
-            float curl = std::cos(angle * 1.3f);
-            float x = (2 * t - 1) * span;
-            float y = row + .011f * std::sin(angle) + .008f * curl;
-            float turn = facet * 1.2566371f;
-            float radius = .0032f + .00046f * std::cos(strand * 1.75f);
-            float h = .937f + .0061f * std::sin(angle * 2.f + strand) + .004f * std::sin(strand * 1.43f);
-            return craft.at(u + x, v + y + radius * std::cos(turn), h + radius * std::sin(turn));
-        };
-        for (int seg = 0; seg < 24; ++seg)
-            for (int k = 0; k < 5; ++k)
-                craft.face(noodle(seg, k), noodle(seg + 1, k), noodle(seg + 1, k + 1), noodle(seg, k + 1),
-                           strand % 4 == 0 ? 0xe5af5f : 0xefce82, Noodles);
-    }
+    disc(u, v, .932f, .141f, 0x865325, Broth);
+    somyeon(craft, u, v, side);
+    // Every vertex on one piece travels together, even across the seam
+    // between the outer ring and the cut face of a spring onion.
+    size_t tagged = craft.mesh.vertices.size();
+    auto mark = [&](float ordinal) {
+        for (; tagged < craft.mesh.vertices.size(); ++tagged)
+            craft.mesh.vertices[tagged].v = ordinal;
+    };
     float egg = u - .048f, top = v + .019f * side;
     craft.ring(egg, top, .938f, .954f, .039f, .047f, 0xefe2bd, Garnish, 28);
     craft.ring(egg, top, .954f, .963f, .047f, .041f, 0xfff0ce, Garnish, 28);
     disc(egg, top, .963f, .041f, 0xffedc3, Garnish);
     craft.ring(egg, top, .963f, .971f, .027f, .023f, 0xe89922, Garnish, 28);
     disc(egg, top, .971f, .023f, 0xe9a12d, Garnish);
+    mark(0.f);
     for (int i = 0; i < 22; ++i)
     {
         float angle = i * 2.399963f, r = .0109f * std::sqrt(float(i));
@@ -69,6 +116,7 @@ inline void placeSetting(const Furniture::Builder& craft, float u, float v, floa
         auto dye = i % 5 == 0 ? 0x9d3526 : i % 3 ? 0x598b43 : 0x92a948;
         craft.ring(a, b, h - .009f, h, .009f, .009f, dye, Garnish, 9);
         craft.ring(a, b, h, h + .002f, .009f, .0045f, i % 5 ? 0xa9be56 : 0xe1602e, Garnish, 9);
+        mark((i + 1) / 33.f);
     }
     for (int i = 0; i < 11; i++)
     {
@@ -77,6 +125,7 @@ inline void placeSetting(const Furniture::Builder& craft, float u, float v, floa
         craft.face(craft.at(a - x, b - y, .942f), craft.at(a + x, b + y, .948f),
                    craft.at(a + x + .004f, b + y - .004f, .951f), craft.at(a - x + .004f, b - y - .004f, .947f),
                    0x243a27, Garnish);
+        mark((i + 23) / 33.f);
     }
     // A pair of stainless chopsticks on a ceramic rest and a tea cup.
     craft.slab(u + .18f, u + .266f, v + .073f, v + .101f, .815f, .833f, .008f, 0x819992, Enamel);

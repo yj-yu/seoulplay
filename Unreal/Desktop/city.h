@@ -1982,7 +1982,7 @@ struct Game
         if (supper.open())
         {
             V table = at(Supper::door, city.world.elevation(Supper::door));
-            if (supper.page == Supper::Cooking)
+            if (supper.page == Supper::Cooking || supper.page == Supper::Plating)
                 camera.view(table + V{0, -1.63, 2.34}, {0, -.18, -1.4}, aspect, 2.08);
             else if (supper.conversation())
             {

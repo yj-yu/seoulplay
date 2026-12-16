@@ -38,6 +38,11 @@ int main()
     }
     assert(!open(0, 1.91) && !open(0, 2.84));
     std::array<int, 3> items{};
+    std::array<std::set<int>, 2> strands, herbs;
+    int submerged = 0, visible = 0;
+    const float east = float(KitchenDoor.x - tile->east);
+    const float south = float(-KitchenDoor.y - tile->south);
+    const float floorZ = tile->sample(east, south);
     for (size_t i = first; i < solid.vertices.size(); ++i)
     {
         const auto& v = solid.vertices[i];
@@ -47,9 +52,25 @@ int main()
             int course = (int(v.u) - 106) / 2;
             assert(course >= 0 && course < 3);
             ++items[course];
+            int bowl = v.p.x > east;
+            float side = bowl ? 1.f : -1.f;
+            float x = v.p.x - east - side * .19f, y = v.p.z - south + 1.96f + side * .244f;
+            assert(std::hypot(x, y) < .145f && v.v >= 0 && v.v <= 1);
+            if (course == 1)
+            {
+                assert(v.u > 108.f && v.u < 109.f);
+                strands[bowl].insert(int(v.u * 1024));
+                submerged += v.p.h - floorZ < .923f;
+                visible += v.p.h - floorZ > .935f;
+            }
+            if (course == 2)
+                herbs[bowl].insert(int(v.v * 1024));
         }
     }
     assert(items[0] > 50 && items[1] > 1000 && items[2] > 200);
+    assert(strands[0] == strands[1] && strands[0].size() >= 40);
+    assert(herbs[0] == herbs[1] && herbs[0].size() == 34);
+    assert(submerged > 100 && visible > 1000);
     for (size_t i = index0; i < solid.indices.size(); i += 3)
     {
         auto point = [&](int j) { return solid.vertices.at(solid.indices.at(i + j)).p; };
