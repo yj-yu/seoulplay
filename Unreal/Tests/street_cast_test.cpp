@@ -623,6 +623,7 @@ int main()
         gear[i] ^= 255;
     }
     size_t total[2]{};
+    unsigned silks = 0;
     std::array<unsigned, Count> layers{};
     for (unsigned key = 9; key <= Last; ++key)
     {
@@ -665,6 +666,23 @@ int main()
             else
             {
                 const auto& actor = lib.heads.cast[key].look;
+                size_t silk = 0;
+                for (const auto& node : mesh.panels[unsigned(Layer::Cloth)].vertices)
+                {
+                    const auto& v = node.base;
+                    if (v.u > .875f && v.v > .125f && v.v < .25f)
+                    {
+                        assert(look.outfit / 2 == 3 && node.cloth && v.kind == 0);
+                        auto swatch = tieSilk(key);
+                        assert(unsigned(v.u * 32.f) == 28 + swatch);
+                        assert(v.u == node.cloth->u / 65535.f + swatch / 32.f);
+                        assert(node.color.value == 24);
+                        silks |= 1u << swatch;
+                        ++silk;
+                    }
+                }
+                if (look.outfit / 2 == 3)
+                    assert(silk >= (detail ? 2000 : 600));
                 const auto profile = Complexion::from(actor);
                 assert(int(profile.chart.x) + 3 * int(profile.chart.y) == actor.skin);
                 assert(profile.chart.z == float(key));
@@ -828,6 +846,7 @@ int main()
     for (auto n : layers)
         assert(n > 0);
     assert(total[0] * 2 < total[1]);
+    assert(silks == 15);
     std::cout << Faces << " people and two service robots. Vertices before/after street compaction " << total[1]
               << "/" << total[0] << "\n";
     checkHandContacts(lib);

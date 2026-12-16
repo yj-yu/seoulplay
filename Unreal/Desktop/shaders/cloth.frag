@@ -71,6 +71,10 @@ void main(){
         base*=1.+.18*grain;
         float depth=1.25;
         if(kind==1){rough=.43;fuzz=.18;}
+        else if(pattern==3&&U.x>.875&&U.y>.125&&U.y<.25){
+            rough=.37;fuzz=.54;
+            depth=.86;
+        }
         else if(mask>.12){
             if(pattern==5){rough=.34;fuzz=.2;depth=.73;}
             if(pattern==6){rough=.44;fuzz=.24;depth=.84;}
@@ -114,8 +118,26 @@ void main(){
         rough=kind==4?.70:kind==5||kind==8?.35:kind==6?.16:.56;
         fuzz=kind==4?.35:.02;
     }else{
-        float rib=cos(atan(rest.y,rest.x)*117.)*.11*near;
-        base=vec3(.031,.037,.046)*(1.+rib);
+        // The return under the neckline is part of the same fabric.
+        // The U channel is the reflectance profile around the rolled
+        // edge. V crosses the row of stitches and the inner facing.
+        float a=atan(rest.y,rest.x-.0105);
+        float arc=101.*a+1.5*sin(4.*a);
+        float thread=exp(-34.*abs(U.y-.51))+exp(-44.*abs(U.y-.76));
+        float stitch=thread*(.58+.42*cos(arc*1.44))*near;
+        float ribs=cos(arc*1.26+.48*U.y)*(.5+.5*smoothstep(.28,.49,U.y));
+        vec3 cotton=pattern==3?vec3(.67,.678,.733):pattern==0?vec3(.088,.106,.118):vec3(.051,.062,.076);
+        float fibre=(noise(rest.yz*1045.+rest.x*312.)-.5)*near;
+        if(pattern==3){
+            // A smooth poplin facing tucked behind the formal collar.
+            // Only the turn of the fabric should show next to the tie.
+            ribs*=.11;
+            stitch*=.28;
+            fibre*=.63;
+        }
+        base=cotton*(1.1*U.x)*(.91+near*.117*ribs+.42*stitch+.17*fibre);
+        rough=.76-.08*thread;
+        fuzz=.82+.51*thread;
     }
     bool inside=studio!=0;
     bool late=weather==3&&!inside, gold=weather==1&&!inside;

@@ -7,6 +7,32 @@ namespace SeoulCast
 constexpr unsigned Tailored = 8;
 constexpr unsigned Outfits = Tailored + 8;
 
+// Four 128-pixel silk swatches below the first shoe. Pick once per
+// wearer so the pattern follows the character between shots and LODs.
+constexpr unsigned tieSilk(unsigned person)
+{
+    switch (person)
+    {
+    case 11:
+    case 41:
+    case 77:
+    case 89:
+        return 0;
+    case 24:
+    case 35:
+    case 59:
+    case 87:
+        return 1;
+    case 16:
+    case 34:
+    case 63:
+    case 81:
+        return 2;
+    default:
+        return 3;
+    }
+}
+
 // Keep the denim folds and the twill seams while changing the wash. The
 // shaders use the two patterns' measured neutral reflectance.
 constexpr unsigned trouserColor(unsigned person)

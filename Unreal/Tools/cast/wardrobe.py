@@ -6,6 +6,7 @@ import struct
 from io import BytesIO
 from itertools import pairwise
 
+import neckwear
 import numpy as np
 import outerwear
 import streetwear
@@ -89,6 +90,7 @@ def fabrics(a, rig):
                 relief.paste(image("normal"), (x + 4, y + 4))
     streetwear.atlas(diffuse)
     outerwear.atlas(diffuse, relief)
+    neckwear.atlas(diffuse, relief)
     diffuse.save(ROOT / "Art/Cast/Cloth.png")
     relief.save(ROOT / "Art/Cast/ClothNormal.png")
 
@@ -341,35 +343,70 @@ class Fit:
             np.stack([along, nails], axis=1)[mesh.source],
         )
 
-    def collar(self):
-        # Rib-knit undershirt. The closed neckline remains under the moving
-        # neck even with a low, open jacket, a greeting or a head turn.
-        rings = [
-            (1.29, 0.042, 0.048, 0.006),
-            (1.36, 0.046, 0.054, 0.004),
-            (1.411, 0.048, 0.059, 0.004),
-            (1.44, 0.05, 0.061, 0.004),
-            (1.46, 0.055, 0.062, 0.003),
-            (1.469, 0.055, 0.061, 0.003),
-            (1.471, 0.052, 0.060, 0.003),
-            (1.472, 0.047, 0.053, 0.003),
-            (1.454, 0.031, 0.040, 0.003),
-        ]
-        n = 40
+    def collar(self, style):
+        # Shape the inner garment around the throat. Front and back
+        # heights are independent of the shoulder width. The shirt stand
+        # rises behind the tie. The open cuts have a lower, bound edge.
+        formal = style == 3
+        slim = float(self.slim)
+        front = [1.448, 1.444, 1.444, 1.458, 1.443, 1.452, 1.452, 1.450][style]
+        front += slim * (0.011 if style in (1, 2, 3) else 0.004)
+        back = [1.488, 1.486, 1.486, 1.517, 1.480, 1.482, 1.482, 1.478][style]
+        n = 72
         angle = np.arange(n) * 2 * np.pi / n
-        pts = np.vstack(
-            [
-                np.c_[x + r * np.cos(angle), w * np.sin(angle), np.full(n, z)]
-                for z, r, w, x in rings
-            ]
+        c, s = np.cos(angle), np.sin(angle)
+        rise = (0.5 + 0.5 * c) ** (1.83 if formal else 1.34)
+        seam = back + (front - back) * rise
+        seam += 0.00053 * np.sin(angle * 6 + 1.1) + 0.00037 * np.cos(angle * 9 - 0.9)
+        centre = 0.0105 + 0.0011 * c
+        depth = (
+            0.0525
+            - slim * 0.0027
+            + 0.0041 * np.clip(c, 0, 1)
+            + formal * 0.005 * np.clip(-c, 0, 1)
         )
+        width = 0.0564 - slim * 0.0046 + 0.0065 * formal
+        # Drop below the neckline, stand-off, reflectance and stitch UV.
+        # Twin tubular seams sit just below a rolled lip. The inner ring
+        # returns inside the neck so no sky is visible behind the throat.
+        rings = [
+            (0.149, 0.014, 0.65, 0.0),
+            (0.088, 0.014, 0.84, 0.10),
+            (0.042, 0.009, 0.89, 0.21),
+            (0.019, 0.003, 0.98, 0.29),
+            (0.013, 0.001, 0.92, 0.38),
+            (0.011, 0.000, 0.50, 0.43),
+            (0.010, 0.0012, 1.08, 0.49),
+            (0.009, 0.0013, 1.0, 0.55),
+            (0.008, 0.0001, 0.79, 0.61),
+            (0.0045, 0.0002, 0.91, 0.68),
+            (0.0034, 0.0000, 0.66, 0.72),
+            (0.0024, 0.0008, 1.07, 0.76),
+            (0.0012, 0.0009, 1.03, 0.81),
+            (0.0003, 0.0001, 0.96, 0.86),
+            (0.0000, -0.0012, 0.83, 0.90),
+            (0.0008, -0.0035, 0.65, 0.93),
+            (0.0062, -0.012, 0.42, 0.97),
+            (0.0170, -0.026, 0.24, 1.0),
+        ]
+        sections, chart = [], []
+        for drop, stand, light, v in rings:
+            grain = 0.0008 * np.sin(angle * 15 + drop * 28) + 0.00067 * np.cos(
+                angle * 12 - drop * 40
+            )
+            radius = stand + grain
+            sections.append(
+                np.c_[centre + (depth + radius) * c, (width + radius) * s, seam - drop]
+            )
+            chart.append(np.tile([light / 1.1, v], (n, 1)))
+        pts = np.vstack(sections)
         grid = np.arange(len(pts)).reshape(-1, n)
         faces = np.stack(
             [grid[:-1], np.roll(grid[:-1], -1, 1), np.roll(grid[1:], -1, 1), grid[1:]],
             axis=2,
         )
         faces = faces.reshape(-1, 4)
-        mesh = Patch(np.stack([faces, faces], axis=2), np.zeros((len(pts), 2)), KNIT)
+        mesh = Patch(np.stack([faces, faces], axis=2), np.vstack(chart), KNIT)
         weights = np.zeros((len(pts), JOINTS))
         weights[:, 1] = 1.0
         return mesh, pts, weights, mesh.coords
@@ -405,14 +442,19 @@ def encode(fit, style, a, rays):
         fit.clothing(a, trousers, False),
         fit.clothing(a, shoe, True),
         fit.hands(a),
-        fit.collar(),
+        fit.collar(style),
     ]
+    if style == 3:
+        batches.extend(neckwear.tie(fit.slim, knot, JOINTS) for knot in (False, True))
     pos, uv, normal, mat, weights, near, far = [], [], [], [], [], [], []
     total = 0
     cover = []
     for idx, (mesh, p, w, tex) in enumerate(batches):
         v = p[mesh.source]
         dye = cloth_panels(mesh, p, trousers) if idx == 0 else np.zeros(len(v))
+        if style == 3 and idx == 0:
+            dye[neckwear.facing(mesh, tex, p, fit.slim)] = 0.0
+            v = p[mesh.source]
         mask = dye < 0.01 if extra and idx == 0 else np.ones(len(v), bool)
         if extra and idx == 0:
             # Take in the hidden waistband under the closer-fitting uppers.

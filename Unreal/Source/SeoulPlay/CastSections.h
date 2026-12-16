@@ -557,7 +557,12 @@ struct Mesh
             // material response (undyed rubber/fabric, coat, denim, twill).
             // Decoded in Tools/cast_materials.py without another UV channel.
             float alpha = .25f * (c.type == 1 ? .43f : .71f);
-            if (!c.type && c.dye >= 128)
+            if (!c.type && v.u > .875f && v.v > .125f && v.v < .25f)
+            {
+                v.u += tieSilk(look.person) / 32.f;
+                alpha = .25f * .37f;
+            }
+            else if (!c.type && c.dye >= 128)
             {
                 tint = cloth * (1.f / (32.f * chart[pattern]));
                 alpha = .25f * (1.f + finish[pattern]);
@@ -590,7 +595,10 @@ struct Mesh
             }
             if (c.type == 3)
             {
-                tint = {.021f, .029f, .037f};
+                auto facing = pattern == 3   ? Point{.67f, .678f, .733f}
+                              : pattern == 0 ? Point{.088f, .106f, .118f}
+                                             : Point{.051f, .062f, .076f};
+                tint = facing * (1.1f * v.u);
                 alpha = .75f;
             }
             if (c.type >= 4)

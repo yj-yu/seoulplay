@@ -6,6 +6,7 @@ layout(location=3)in vec4 joint;
 layout(location=4)in vec4 weight;
 layout(location=5)in vec3 material;
 uniform mat4 vp,light,bones[44];
+uniform int silk;
 uniform vec3 eye;
 uniform int casting;
 out vec3 relative,N,rest;
@@ -20,6 +21,7 @@ void main(){
     N=mat3(m)*(normal/32767.);
     U=tex/65535.;
     kind=int(material.x*255.+.5);
+    if(kind==0&&U.x>.875&&U.y>.125&&U.y<.25)U.x+=float(silk)/32.;
     ambient=material.y;
     dyeAmount=material.z;
     forearm=dot(weight,vec4(equal(matIndex,ivec4(6))));

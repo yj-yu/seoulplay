@@ -246,6 +246,28 @@ struct Surface
         v.p += (rim - v.p) * (u * u);
         v.collar = u * u * (3.f - 2.f * u);
         v.ambient *= 1.f - .47f * u * u;
+        // The throat transfers its weight to the upper body around the
+        // garment opening. Leave the shared jaw seam and lower rim fixed.
+        // A tilted head can otherwise drag the front of the neck through
+        // a bound T-shirt or into the knot of a tie.
+        if (u > 0.f && u < 1.f)
+        {
+            auto ease = [](float t) {
+                t = std::clamp(t, 0.f, 1.f);
+                return t * t * (3.f - 2.f * t);
+            };
+            float z = v.p.z + headPivot.z;
+            float sit = ease((1.506f - z) / .054f) * ease(u / .35f);
+            float flare = ease((z - 1.416f) / .033f);
+            float dx = v.p.x + headPivot.x - .0105f;
+            float forward = dx / .044f, across = v.p.y / .048f;
+            float length = std::max(.1f, std::sqrt(forward * forward + across * across));
+            float ratio = .84f * sit * flare * (1.f / length - 1.f);
+            v.p.x += ratio * dx;
+            v.p.y += ratio * v.p.y;
+            v.collar += (.997f - v.collar) * sit;
+            v.ambient *= 1.f - .16f * sit;
+        }
     }
 
     // Normals are area weighted across UV and material seams. Each actor

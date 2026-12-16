@@ -44,6 +44,96 @@ static void fingerChains(const Wardrobe& art)
     }
 }
 
+// Each side of the neckline needs a rolled lip and an inward return.
+// The two shirt blocks must also keep both silk charts clear of the
+// undyed placket at street and conversation detail.
+static void checkNeckwear(unsigned cut, const Outfit& outfit)
+{
+    const bool formal = cut / 2 == 3;
+    auto chart = [](const ClothVertex& v) {
+        if (v.type != 0 || v.u < 57344)
+            return 0;
+        if (v.v > 8192 && v.v < 16384)
+            return 1;
+        return v.v > 24576 && v.v < 32768 ? 2 : 0;
+    };
+    for (auto indices : {&outfit.detail, &outfit.street})
+    {
+        float back = 0, front = 0;
+        int rolled = 0, inside = 0;
+        constexpr int Height = 146, Width = 5;
+        float cover[2][Width][Height]{};
+        for (size_t i = 0; i < indices->size(); i += 3)
+        {
+            auto& v = outfit.vertices[(*indices)[i]];
+            int island = chart(v);
+            Point p[3];
+            for (int j = 0; j < 3; ++j)
+            {
+                auto& w = outfit.vertices[(*indices)[i + j]];
+                auto pos = w.position();
+                p[j] = pos * 1000.f;
+                assert(chart(w) == island);
+                if (w.type == 3)
+                {
+                    assert(w.joints[0] == 1 && w.weights[0] == 255);
+                    if (pos.x < -.033f)
+                        back = std::max(back, pos.z);
+                    if (pos.x > .05f)
+                        front = std::max(front, pos.z);
+                    if (w.v > 64000)
+                    {
+                        ++inside;
+                        assert(std::abs(pos.y) < .041f);
+                    }
+                    rolled += w.v > 29000 && w.v < 54000;
+                }
+                if (island)
+                {
+                    assert(formal && !w.dye);
+                    if (island == 1)
+                    {
+                        assert(w.u > 57470 && w.u < 59265);
+                        assert(w.joints[0] == 1 && w.weights[0] == 255);
+                    }
+                }
+            }
+            if (!island)
+                continue;
+            // Orthographic depth in millimetres. The jacket covers the
+            // bottom of the tie, so check the exposed centre of the blade,
+            // the pinch immediately below the knot and the knot itself.
+            auto a = p[0], b = p[1] - a, c = p[2] - a;
+            float area = b.y * c.z - c.y * b.z;
+            if (std::abs(area) < 1.e-5f)
+                continue;
+            int start = std::max(0, int(std::floor(std::min({a.z, p[1].z, p[2].z}))) - 1300);
+            int end = std::min(Height, 1 + int(std::max({a.z, p[1].z, p[2].z})) - 1300);
+            for (int y = 0; y < Width; ++y)
+                for (int z = start; z < end; ++z)
+                {
+                    float u = 4 * y - 8 - a.y, d = 1300 + z - a.z;
+                    float s = (u * c.z - d * c.y) / area;
+                    float t = (d * b.y - u * b.z) / area;
+                    if (s >= -1.e-5f && t >= -1.e-5f && s + t <= 1.00001f)
+                    {
+                        auto& depth = cover[island - 1][y][z];
+                        depth = std::max(depth, a.x + s * b.x + t * c.x);
+                    }
+                }
+        }
+        assert(rolled > 70 && inside > 30);
+        assert(front > 1.44f && back > front + .013f);
+        if (formal)
+            for (int y = 0; y < Width; ++y)
+                for (int z = 0; z < Height; ++z)
+                {
+                    assert(cover[1][y][z] > 70.f);
+                    assert(cover[0][y][z] > cover[1][y][z] + 1.f);
+                }
+    }
+}
+
 static void measureSoles(unsigned id, const Outfit& outfit)
 {
     // Exercise an entire stride in both directions at extremes of actor height.
@@ -158,6 +248,7 @@ int main()
         assert(outfit.street.size() < outfit.detail.size());
         if (i < Outfits)
         {
+            checkNeckwear(i, outfit);
             assert(mixed > 800 && recessed > 150);
             for (int k : {0, 1, 2, 3, 8})
                 assert(materials[k] > 0);

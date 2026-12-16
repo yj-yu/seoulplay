@@ -71,6 +71,7 @@ struct Outfits
         cloth.set("wash", V{channel(16), channel(8), channel(0)});
         cloth.set("skinTone", skin);
         cloth.set("weave", weave);
+        cloth.set("silk", int(SeoulCast::tieSilk(person)));
         cloth.set("pattern", int(outfit / 2));
         cloth.set("hiddenHands", hiddenHands);
         static_assert(sizeof(Mat) == 16 * sizeof(float));
