@@ -30,8 +30,15 @@ struct FSeoulCastRenderer
             return FFileHelper::LoadFileToArray(Bytes, *File) &&
                    Art.load(std::span<const uint8>(Bytes.GetData(), size_t(Bytes.Num())));
         };
-        if (!Read(TEXT("Heads.bin"), Library->heads) ||
-            !Read(TEXT("Expressions.bin"), Library->heads.head.muscles) ||
+        auto ReadFaces = [&]() {
+            const FString Folder = FPaths::ProjectContentDir() / TEXT("Seoul/Cast");
+            TArray<uint8> Heads, Hair;
+            return FFileHelper::LoadFileToArray(Heads, *(Folder / TEXT("Heads.bin"))) &&
+                   FFileHelper::LoadFileToArray(Hair, *(Folder / TEXT("Hair.bin"))) &&
+                   Library->heads.load(std::span<const uint8>(Heads.GetData(), size_t(Heads.Num())),
+                                       std::span<const uint8>(Hair.GetData(), size_t(Hair.Num())));
+        };
+        if (!ReadFaces() || !Read(TEXT("Expressions.bin"), Library->heads.head.muscles) ||
             !Library->heads.head.muscles.matches(Library->heads.head.corners) ||
             !Read(TEXT("Wardrobe.bin"), Library->clothes) || !Read(TEXT("Equipment.bin"), Library->gear))
             return false;

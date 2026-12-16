@@ -1,6 +1,7 @@
 """Offline art bake. Input archives are optional for players and UE packaging."""
 
 import argparse
+import hashlib
 import struct
 
 import cartilage
@@ -214,8 +215,19 @@ def assemble(group, members, convert, pieces, poses, shapes, alpha=None):
 
 
 def sculpt_features(archive, cage, skin, convert, look):
+    eyelids.open_rim(archive, cage, convert, skin)
     eyelids.sculpt_rim(cage, convert, skin, look)
     cartilage.sculpt(archive, cage, skin, look)
+
+
+def write_cast(folder, head, styles, blink):
+    """Separate high-detail hairstyles from the face and animation streams."""
+    # If a running game reloads between writes, the shared generation tag
+    # rejects the mismatched pair before any of the live actors are replaced.
+    tag = hashlib.sha256(styles).digest()[:16]
+    (folder / "Hair.bin").write_bytes(struct.pack("<4sI", b"SPG1", len(CUTS)) + tag + styles)
+    header = struct.pack("<4sI", b"SPH5", len(CUTS) + 1)
+    (folder / "Heads.bin").write_bytes(header + head + tag + blink)
 
 
 def bake(archive, rays):
@@ -226,7 +238,6 @@ def bake(archive, rays):
         sculpt_features(archive, cage, skin, rigging[key], PEOPLE[key])
     poses = actions(archive)
     shapes = {}
-    chunks = [struct.pack("<4sI", b"SPH4", 1 + len(CUTS))]
     parts = [
         (skin, lambda p: p),
         accessory(archive, "eyes/high-poly", EYE, high=True),
@@ -236,7 +247,8 @@ def bake(archive, rays):
         dentition.arches(archive),
         accessory(archive, "tongue/tongue01", TONGUE, high=True),
     ]
-    chunks.extend(assemble(0, members, rigging, parts, poses, shapes))
+    head = list(assemble(0, members, rigging, parts, poses, shapes))
+    grooms = []
     total = sum(len(q.kind) for q, _ in parts[:4])
     channels = {}
     for key, rest in members.items():
@@ -250,13 +262,14 @@ def bake(archive, rays):
         hair = accessory(archive, "hair/" + style, HAIR, high=True, index=i)
         styles = {k: p for k, p in members.items() if PEOPLE[k].cut == i}
         assert styles
-        chunks.extend(assemble(1 + i, styles, rigging, [hair], [], shapes, alpha))
-    chunks.append(eyelids.pack(channels))
+        grooms.extend(assemble(1 + i, styles, rigging, [hair], [], shapes, alpha))
     if rays:
         occlusion(shapes, rays)
     for key, (_, _, face_ao, _) in shapes.items():
         cartilage.lining(skin, face_ao, PEOPLE[key])
-    (ROOT / "Content/Seoul/Cast/Heads.bin").write_bytes(b"".join(chunks))
+    write_cast(
+        ROOT / "Content/Seoul/Cast", b"".join(head), b"".join(grooms), eyelids.pack(channels)
+    )
 
 
 if __name__ == "__main__":

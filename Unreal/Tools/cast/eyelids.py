@@ -20,6 +20,31 @@ LIDS = [
 ]
 
 
+def open_rim(archive, cage, convert, skin):
+    """Recover space for upward gaze in the narrower resting poses.
+
+    Measure the aperture above each globe independently. Preserve the lid
+    fold, outer corner and residual asymmetry. All shifts use the matching
+    facial unit so the margin rolls back onto the eyeball.
+    """
+    face = convert(skin.points(cage)) * 1000
+    for i, (top, bottom) in enumerate(LIDS):
+        side = -1 if i == 0 else 1
+        name = "r" if side < 0 else "l"
+        orbit = archive.group("helper-" + name + "-eye")
+        centre = abs(convert(cage[orbit])[:, 1].mean()) * 1000
+
+        def height(controls, side=side, centre=centre):
+            points = face[np.searchsorted(skin.ids, controls)]
+            order = np.argsort(points[:, 1] * side)
+            return np.interp(centre, points[order, 1] * side, points[order, 2])
+
+        opening = height(top) - height(bottom)
+        amount = np.clip(0.104 * (10.22 - opening), 0.0, 0.36)
+        unit = archive.target("eyeWide" + ("Left" if side > 0 else "Right"))
+        cage += unit * amount
+
+
 def sculpt_rim(cage, convert, skin, look):
     """Give the lower rim a continuous bow, with a slight rise by the duct."""
     keys = skin.ids

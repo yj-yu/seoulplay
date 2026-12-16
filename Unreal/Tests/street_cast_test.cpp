@@ -623,7 +623,7 @@ int main()
 {
     checkFocus();
     Library lib;
-    assert(lib.heads.load(readFile("Cast/Heads.bin")));
+    assert(lib.heads.load(readFile("Cast/Heads.bin"), readFile("Cast/Hair.bin")));
     assert(lib.heads.head.muscles.load(readFile("Cast/Expressions.bin")));
     assert(lib.heads.head.muscles.matches(lib.heads.head.corners));
     assert(lib.clothes.load(readFile("Cast/Wardrobe.bin")));

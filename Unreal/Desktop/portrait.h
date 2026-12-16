@@ -55,7 +55,7 @@ struct Portraits
 
     Portraits()
     {
-        if (!art.load(bytes("Content/Seoul/Cast/Heads.bin")) ||
+        if (!art.load(bytes("Content/Seoul/Cast/Heads.bin"), bytes("Content/Seoul/Cast/Hair.bin")) ||
             !art.head.muscles.load(bytes("Content/Seoul/Cast/Expressions.bin")) ||
             !art.head.muscles.matches(art.head.corners))
             throw std::runtime_error("Invalid cast geometry");

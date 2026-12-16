@@ -230,7 +230,7 @@ vec3 skinLight(vec3 sharp,float z,ivec2 pixel,float amount){
         mass+=weight;
     }
     float resolved=1.-smoothstep(.0014,.0024,stepM);
-    vec3 bounced=sharp+change/mass*vec3(.48,.36,.25)*amount*resolved;
+    vec3 bounced=sharp+change/mass*vec3(.386,.29,.207)*amount*resolved;
     return max(bounced,vec3(0.));
 }
 

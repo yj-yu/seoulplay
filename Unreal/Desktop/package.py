@@ -67,7 +67,7 @@ with zipfile.ZipFile(opt.output, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as 
     add(here / "PLAY.txt", "PLAY.txt")
     for name in required:
         add(here / "data" / name, "Desktop/data/" + name)
-    for section in ("Heads", "Expressions"):
+    for section in ("Heads", "Hair", "Expressions"):
         path = f"Content/Seoul/Cast/{section}.bin"
         add(root / path, path)
     add(root / "Content/Seoul/Cast/Wardrobe.bin", "Content/Seoul/Cast/Wardrobe.bin")

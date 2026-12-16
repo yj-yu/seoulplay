@@ -18,11 +18,11 @@ uniform vec2 edgeOrigin;
 // The focused crop has no depth attachment. Use the exact opaque
 // supersample at the corresponding sensor pixel. Delay the comparison
 // until after texture gradients and strand derivatives have been used.
-void composite(){
-    if(optical==0)return;
+vec4 composite(vec4 sampleColor){
+    if(optical==0)return sampleColor;
     ivec2 px=ivec2(gl_FragCoord.xy+edgeOrigin);
     if(gl_FragCoord.z>=texelFetch(opaqueDepth,px,0).x)discard;
-    frag.rgb*=frag.a;
+    return vec4(sampleColor.rgb*sampleColor.a,sampleColor.a);
 }
 const int SKIN=0,EYE=1,BROW=2,LASH=3,TEETH=4,MOUTH=5,HAIR=6,NECK=7,TONGUE=8,TEAR=9,BRISTLE=10;
 
@@ -98,8 +98,7 @@ void main(){
         }
         vec3 result=(body+glint*bright*vec3(1.,.936,.825))*ambient*(night?.65:1.);
         result*=mix(vaultLight(streetExposure(P,normal),normal),vec3(1.),.32);
-        frag=vec4(studio==1?pow(result,vec3(1./2.2)):result,clamp(a*.94,0.,1.));
-        composite();
+        frag=composite(vec4(studio==1?pow(result,vec3(1./2.2)):result,clamp(a*.94,0.,1.)));
         return;
     }
     vec4 swatch=texture(atlas,U);
@@ -294,10 +293,24 @@ void main(){
         base*=mix(vec3(1.),vec3(1.074,1.09,1.12),tear*.81);
         base*=mix(vec3(1.),vec3(.82,.95,1.),temple*.36);
         base*=mix(vec3(1.),vec3(.72,.57,.49),fleck*fine*(.18*cheek+.068*front));
+        // Medium scale pigmentation survives the normal map mip filter.
+        float bloom=noise(st*.18+identity*.19)-.5;
+        float mottled=(.78*bloom+.22*speckle)*fine*(.071+.048*cheek+.017*ageMap);
+        base*=1.+vec3(.69,1.13,1.18)*mottled*(1.-.75*mouth);
         float occlusion=ambient*(1.-.24*socket)*(1.-.29*under)*(1.-.18*fringe);
+        float creaseAla=patch2(vec2(st.x-486.,unit-32.+.017*(st.x-484.)*(st.x-484.)),vec2(10.8,3.75))*front;
+        float notch=patch2(vec2(st.x-493.5-.125*(unit-16.),unit-16.),vec2(6.13,7.45))*front;
+        occlusion*=1.-.18*creaseAla-.37*notch;
         float ear=smoothstep(.058,.075,face.x)*(1.-smoothstep(.043,.078,abs(L.x)));
         float knuckle=patch2(face-vec2(.018,.055),vec2(.027,.008))*front;
-        float oil=.68*bridge+.38*knuckle+.46*mouth+.47*wet+.5*tear+.63*margin;
+        // Distinct oil film on the T-zone, cheekbones and lower eyelid.
+        // Evaluate the broad lobe on filtered normals. The narrow lobe
+        // follows the pores while the projected area is large enough.
+        float ridge=patch2(vec2(st.x-465.,unit-6.),vec2(29.,11.))*front;
+        float highCheek=patch2(face-vec2(.044,.016),vec2(.021,.011))*front;
+        float templeOil=patch2(vec2(st.x-340.,unit-13.),vec2(31.,62.))*front;
+        float oil=.51*bridge+.43*knuckle+.44*mouth+.59*wet+.48*tear+.51*margin;
+        oil+=.285*ridge+.565*highCheek+.365*templeOil;
         oil-=.41*growth;
         oil+=.18*lipEdge+.097*filmLine-.23*noseWing;
         // Fine relief changes specular lobes more strongly than the
@@ -311,15 +324,30 @@ void main(){
         vec3 diffuse=skyLight+warm*fill*skinWrap(dot(nd,soft))+direct*skinWrap(dot(nd,sun));
         diffuse+=back*.50*skinWrap(dot(nd,kicker));
         diffuse+=vec3(.16,.043,.012)*ear*(.6+.4*max(.0,-dot(nd,sun)));
-        float rough=clamp(.454+.373*pore-.104*oil+.038*(1.-fine)-.038*float(rain),.293,.64);
+        float oilLayer=clamp(oil+.09*capillary-.16*pore,0.,1.);
+        float rough=clamp(.46+.371*pore-.135*oilLayer+.041*(1.-fine)-.032*float(rain),.29,.64);
         vec3 shine=warm*fill*gloss(nn,v,soft,rough)+direct*gloss(nn,v,sun,rough);
         shine+=back*gloss(nn,v,kicker,rough+.055);
         vec3 broad=warm*fill*gloss(nd,v,soft,.643)+direct*gloss(nd,v,sun,.657);
         vec3 fuzz=back*pow(edge,1.3)*(.061+.054*contour)*(.33+.67*max(n.z,0.));
-        vec3 lipid=shine*(.44+.51*oil+.19*float(rain))+.46*broad;
-        vec3 film=reflect(-v,nn);
-        float line=dot(film,normalize(view+vec3(0.,0.,1.28)));
-        float vault=pow(max(0.,line),7.)*(.82+.18*smoothstep(.03,.51,film.z));
+        vec3 lipid=shine*(.48+.62*oilLayer+.195*float(rain))+.485*broad;
+        // The open sky is an area light. Model the bright upper edge of
+        // the street as one wide reflection, fixed in the subject frame.
+        vec3 skyWindow=normalize(soft+vec3(0.,0.,.27));
+        vec3 pane=reflect(-v,nn);
+        vec3 along=normalize(vec3(skyWindow.y+.0001,-skyWindow.x,0.));
+        vec3 top=cross(along,skyWindow);
+        vec2 d=vec2(dot(pane,along),dot(pane,top));
+        float breadth=1.+rough*1.88;
+        float reflection=patch2(d,vec2(.43,.15)*breadth)*max(.0,dot(pane,skyWindow));
+        float specMask=clamp((.13+.87*oilLayer)*(.74+.5*grain)-1.39*pore,.0,1.5);
+        float loose=pow(max(.0,dot(pane,normalize(view+vec3(0.,0.,.325)))),5.);
+        float streak=reflection*(.018+.06*shadowKey)*(.65+.50*float(rain)) +
+                     loose*(.028+.029*shadowKey)*(.42+.65*highCheek);
+        float finish=.75+.42*hash(vec2(identity,5.149));
+        lipid+=warm*streak*specMask*(.46+.54*fine)*finish;
+        float line=dot(pane,normalize(view+vec3(0.,0.,1.28)));
+        float vault=pow(max(0.,line),7.)*(.82+.18*smoothstep(.03,.51,pane.z));
         float schlick=.022+.109*edge;
         lipid+=ambientSky*(.32+vault)*schlick*(1.+.49*oil-.82*pore);
         // Thin moisture picks up the long open-sky reflection. Break the
@@ -333,7 +361,7 @@ void main(){
         color+=warm*(gleam*water+sheen)*(.46+.54*shadowKey);
         // Values above one in the HDR material channel are reserved for
         // diffusion. Suppress the kernel on wet highlights and lip folds.
-        float dielectric=max(lipid.r,max(lipid.g,lipid.b));
+        float dielectric=max(lipid.r,max(lipid.g,lipid.b))+.06*creaseAla+.09*notch;
         tissue=(1.-.59*mouth)*(1.-smoothstep(.019,.104,dielectric))*(1.-.64*margin);
     }else if(kind==EYE){
         // A 12 mm globe under a tighter corneal cap. The original UVs
@@ -587,6 +615,6 @@ void main(){
         color=vec3(.018,.003,.004)*(.5+.5*shadowKey);
     }
     if((night||sunset)&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW))color+=.32*street(P,n,refl,base,.08);
-    frag=vec4(studio==1?pow(max(color,vec3(0.)),vec3(1./2.2)):color,fringePass!=0?coverage:studio==1?1.:1.+tissue);
-    composite();
+    vec3 sensor=studio==1?pow(max(color,vec3(0.)),vec3(1./2.2)):color;
+    frag=composite(vec4(sensor,fringePass!=0?coverage:studio==1?1.:1.+tissue));
 }

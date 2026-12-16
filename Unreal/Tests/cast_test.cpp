@@ -17,7 +17,7 @@ float squared(Point v)
 
 // Orthographic visibility across the eyes or lip seam. Ignore makeup
 // and fine strands that would otherwise hide an opening.
-template <Material target = Eye>
+template <Material target = Eye, bool pupil = false>
 static std::array<unsigned, 2> aperture(const Surface& face, const std::vector<Vertex>& skin, float turn,
                                         float pitch)
 {
@@ -67,8 +67,27 @@ static std::array<unsigned, 2> aperture(const Surface& face, const std::vector<V
                     continue;
                 float x = a.x + j * u.x + k * v.x;
                 auto& hit = buf[z * width + y];
-                if (x > hit.depth)
-                    hit = {x, kind == target};
+                if (x <= hit.depth)
+                    continue;
+                hit = {x, kind == target};
+                if constexpr (pupil)
+                {
+                    if (kind != Eye)
+                        continue;
+                    // Match the rotated UV islands used by both renderers.
+                    // Only count the core of the pupil in daylight.
+                    const auto& s0 = skin[ia];
+                    const auto& s1 = skin[face.detail[i + 1]];
+                    const auto& s2 = skin[face.detail[i + 2]];
+                    const bool rightEye = s0.p.y > 0.f;
+                    const float u = (1.f - j - k) * s0.u + j * s1.u + k * s2.u;
+                    const float v0 = (1.f - j - k) * s0.v + j * s1.v + k * s2.v;
+                    const float du = (u * 4096.f - 4.f) / 760.f - (rightEye ? .295f : .704f);
+                    const float dv = (v0 * 4096.f - 2788.f) / 760.f - (rightEye ? .704f : .296f);
+                    const float slope = rightEye ? .13f : -.13f;
+                    const float p = du - slope * dv, q = .914f * (dv + slope * du);
+                    hit.visible = p * p + q * q < .032f * .032f;
+                }
             }
     }
     std::array<unsigned, 2> visible{};
@@ -153,10 +172,13 @@ static void nasalProfile(const Surface& face, const Actor& actor, const std::vec
 static void lids(const Surface& face, const Actor& actor, const std::vector<Vertex>& skin)
 {
     assert(actor.blink.size() == skin.size());
-    auto half = skin, closed = skin;
-    Expression e;
+    auto half = skin, closed = skin, looking = skin;
+    Expression e, glance;
+    glance.focus(1.48, 0.);
+    glance.attend(.04, .104);
     for (size_t i = 0; i < skin.size(); ++i)
     {
+        looking[i] = glance.apply(skin[i], face.poses[i], &actor.blink[i]);
         e.weight[Expression::Blink] = .5f;
         half[i] = e.apply(skin[i], face.poses[i], &actor.blink[i]);
         e.weight[Expression::Blink] = 1.f;
@@ -165,6 +187,11 @@ static void lids(const Surface& face, const Actor& actor, const std::vector<Vert
         if (kind != Skin && kind != Mouth && kind != Tear && kind != Lash)
             assert(squared(closed[i].p - skin[i].p) == 0.f);
     }
+    // A listener slightly above eye level must still see both pupils
+    // through the upper lids. The core is about 12 mm² before occlusion.
+    auto visible = aperture<Eye, true>(face, looking, .0f, .11f);
+    for (unsigned samples : visible)
+        assert(samples >= 11 * 5 * 5);
     for (float turn : {-.38f, 0.f, .38f})
     {
         auto full = aperture(face, skin, turn, .12f * turn);
@@ -344,16 +371,33 @@ int main()
     assert(file.good());
     std::vector<uint8_t> raw(std::istreambuf_iterator<char>(file), {});
     Art art;
-    assert(art.load(raw));
+    std::ifstream styleFile("Content/Seoul/Cast/Hair.bin", std::ios::binary);
+    assert(styleFile.good());
+    std::vector<uint8_t> groomPack(std::istreambuf_iterator<char>(styleFile), {});
+    assert(art.load(raw, groomPack));
+    assert(!art.load(raw));
+    const auto* previous = art.cast[Shelter].head.data();
+    for (size_t n : std::array<size_t, 5>{0, 7, 19, groomPack.size() / 2, groomPack.size() - 1})
+        assert(!art.load(raw, std::span(groomPack).first(n)));
+    for (auto field : {0, 4, 8, 23, 24, 28})
+    {
+        groomPack[field] ^= 1;
+        assert(!art.load(raw, groomPack));
+        groomPack[field] ^= 1;
+    }
+    groomPack.push_back(0);
+    assert(!art.load(raw, groomPack));
+    groomPack.pop_back();
+    assert(art.cast[Shelter].head.data() == previous);
     // Test corrupted counts, broken welds, truncation and an extra object.
     // A failed hot load must keep the previous good cast intact.
     for (size_t end : std::array<size_t, 5>{0, 7, 27, raw.size() / 2, raw.size() - 1})
-        assert(!art.load(std::span(raw).first(end)));
+        assert(!art.load(std::span(raw).first(end), groomPack));
     for (int offset : {0, 4, 12, 16, 24, 32, 34})
     {
         auto copy = raw;
         std::fill_n(copy.begin() + offset, 2, uint8_t(255));
-        assert(!art.load(copy));
+        assert(!art.load(copy, groomPack));
     }
     // A SPH3 pack ends after the group payloads. Its shared blink
     // channel must still work when no per-character stream follows.
@@ -362,30 +406,35 @@ int main()
                (s.detail.size() + s.street.size()) * sizeof(uint16_t);
     };
     size_t footer = 8 + bytes(art.head);
-    for (const auto& part : art.styles)
-        footer += bytes(part);
     for (const auto& a : art.cast)
         if (!a.head.empty())
-            footer += 2 * sizeof(Shape) + (a.head.size() + a.hair.size()) * (1 + sizeof(Packed));
-    assert(footer + 8 < raw.size() && raw[3] == '4');
-    {
-        Art legacy;
-        raw[3] = '3';
-        assert(legacy.load(std::span(raw).first(footer)));
-        assert(legacy.cast[Shelter].blink.empty());
-        raw[3] = '4';
-    }
-    for (auto byte : {footer, footer + 4, footer + 6})
+            footer += sizeof(Shape) + a.head.size() * (1 + sizeof(Packed));
+    assert(footer + 24 < raw.size() && raw[3] == '5');
+    for (auto byte : {footer, footer + 16, footer + 20, footer + 22})
     {
         auto broken = raw;
         std::fill_n(broken.begin() + byte, 2, uint8_t(255));
-        assert(!art.load(broken));
+        assert(!art.load(broken, groomPack));
     }
     auto duplicate = raw;
-    std::copy_n(raw.begin() + footer + 4, 2, duplicate.begin() + footer + 6);
-    assert(!art.load(duplicate));
+    std::copy_n(raw.begin() + footer + 20, 2, duplicate.begin() + footer + 22);
+    assert(!art.load(duplicate, groomPack));
     raw.push_back(0);
-    assert(!art.load(raw));
+    assert(!art.load(raw, groomPack));
+    raw.pop_back();
+    {
+        // Reassemble both original layouts from the very same geometry.
+        Art legacy;
+        raw.erase(raw.begin() + footer, raw.begin() + footer + 16);
+        raw.insert(raw.begin() + footer, groomPack.begin() + 24, groomPack.end());
+        raw[3] = '4';
+        assert(legacy.load(raw));
+        assert(legacy.cast[Shelter].blink.size() == art.cast[Shelter].blink.size());
+        assert(legacy.styles[0].detail == art.styles[0].detail);
+        raw[3] = '3';
+        assert(legacy.load(std::span(raw).first(footer + groomPack.size() - 24)));
+        assert(legacy.cast[Shelter].blink.empty());
+    }
     assert(art.head.detail.size() > art.head.street.size() * 2);
     extraRig(art.head);
     assert(art.head.poses.size() == art.head.corners.size());

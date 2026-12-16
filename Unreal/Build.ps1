@@ -27,7 +27,7 @@ $landmarks = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $metro "lan
 foreach ($file in @($landmarks.file) + @("trees.grid", "roadwork.bin", "navigation.bin")) {
     if (!(Test-Path -LiteralPath (Join-Path $metro $file))) { throw "Missing Seoul data $file" }
 }
-foreach ($file in @("Content\Seoul\Cast\Heads.bin", "Content\Seoul\Cast\Wardrobe.bin", "Content\Seoul\Cast\Equipment.bin",
+foreach ($file in @("Content\Seoul\Cast\Heads.bin", "Content\Seoul\Cast\Hair.bin", "Content\Seoul\Cast\Wardrobe.bin", "Content\Seoul\Cast\Equipment.bin",
                      "Content\Seoul\Cast\Expressions.bin",
                      "Art\Granite.png", "Art\Cast\Portrait.png", "Art\Cast\SkinNormal.png", "Art\Cast\Epidermis.png",
                      "Art\Cast\Cloth.png", "Art\Cast\ClothNormal.png")) {

@@ -86,7 +86,7 @@ def generate(archive):
     folder = ROOT / "Content/Seoul/Cast"
     with (folder / "Heads.bin").open("rb") as file:
         tag, _, group, n, *_ = struct.unpack("<4s6I", file.read(28))
-        assert tag == b"SPH4" and group == 0 and n <= 65535
+        assert tag in (b"SPH4", b"SPH5") and group == 0 and n <= 65535
         corners = file.read(n * 8)
     table = np.frombuffer(corners, "u1").reshape(-1, 8)
     deltas = np.zeros((n, len(axes), 6), dtype="i1")

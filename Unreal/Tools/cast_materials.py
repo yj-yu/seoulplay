@@ -66,10 +66,28 @@ float3 pigment = SurfaceMap.rgb*CastTint.rgb*2;
 float capillary=(Blood-.5)*(.38+.48*cheek+.33*bridge+.18*socket);
 pigment *= (1-.122*pore)*(1+float3(.031,-.109,-.084)*capillary);
 float2 commissure=float2(st.x-554,u-41)/float2(8,5);
+// Definition on the rolling alar crease and the sheltered nostril floor.
+float dy=st.x-484.;
+float2 creaseUV=float2(st.x-486.,u-32.+.017*dy*dy)/float2(10.8,3.75);
+float2 notchUV=float2(st.x-493.5-.125*(u-16.),u-16.)/float2(6.13,7.45);
+pigment*=1.-.18*exp(-dot(creaseUV,creaseUV))-.37*exp(-dot(notchUV,notchUV));
 pigment *= lerp(float3(1,1,1),float3(.93,.817,.788),noseWing);
 pigment *= 1-.31*exp(-dot(commissure,commissure))+.047*lipEdge-.034*striation;
 float seed = AtlasRow.z;
 float2 offset = seed*float2(11.7,7.43);
+// Retain larger pigment variations at dialogue distance after the
+// smaller pores mip out. Pin the pattern to the animated face chart.
+float2 spotUV=st*.18+seed*.19;
+float2 t=frac(spotUV);
+t=t*t*(3.-2.*t);
+float4 j=floor(spotUV).xyxy+float4(0,0,1,1);
+float4 m=frac(j.xzxz*.1031), k=frac(j.yyww*.103);
+float4 b=frac(j.xzxz*.0973);
+float4 d=m*(k+33.33)+k*(b+33.33)+b*(m+33.33);
+float4 v=frac((m+k+2.*d)*(b+d));
+float bloom=lerp(lerp(v.x,v.y,t.x),lerp(v.z,v.w,t.x),t.y)-.5;
+float mottled=bloom*.78*fine*(.071+.048*cheek+.017*AtlasRow.x);
+pigment*=1.+float3(.69,1.13,1.18)*mottled*(1.-.75*lip);
 float2 cell = float2(.38*st.x+.212*st.y,-.21*st.x+.384*st.y)+offset;
 float3 hash = frac(floor(cell).xyx*float3(.1031,.1030,.0973));
 hash += dot(hash,hash.yzx+33.33);
@@ -118,6 +136,15 @@ SKIN_ROUGHNESS = (
     SKIN_ZONES
     + """
 float local = .043*(PoreMap.x+PoreMap.y)*fine+.346*pore;
+float2 tip=float2(st.x-465.,u-6.)/float2(29.,11.);
+float2 forehead=float2(st.x-340.,u-13.)/float2(31.,62.);
+float2 cheekbone=float2(st.x-458.+.24*(u-90.),u-90.)/float2(18.,39.);
+float oil=.041*exp(-dot(tip,tip))+.069*exp(-dot(cheekbone,cheekbone))
+         +.047*exp(-dot(forehead,forehead));
+float3 id=frac(AtlasRow.zzz*float3(.1031,.103,.0973)+float3(.0,.53,.0));
+id+=dot(id,id.yzx+33.33);
+float finish=.75+.42*frac((id.x+id.y)*id.z);
+local-=oil*finish;
 local+=.024*noseWing-.018*lipEdge-.01*striation;
 return clamp(Amount+local-.093*wet-.158*water+.028*pull,.259,.64);
 """

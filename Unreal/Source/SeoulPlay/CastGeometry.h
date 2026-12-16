@@ -350,17 +350,31 @@ struct Art
         }
     };
 
-    bool load(std::span<const uint8_t> bytes)
+    bool load(std::span<const uint8_t> bytes, std::span<const uint8_t> hair = {})
     {
-        Cursor c{bytes};
+        // SPH3 and SPH4 keep all cuts inline. SPH5 pairs its face and lid
+        // data with a separate SPG1 groom pack. Avoid concatenating both
+        // allocations on startup, particularly during an editor reload.
+        Cursor faces{bytes}, grooms{hair};
         uint32_t magic{}, groups{};
-        if (!c.take(magic) || (magic != 0x33485053u && magic != 0x34485053u) || !c.take(groups) ||
-            groups != StyleCount + 1)
+        if (!faces.take(magic) || !faces.take(groups) || groups != StyleCount + 1)
+            return false;
+        const bool separate = magic == 0x35485053u;
+        std::array<uint8_t, 16> edition{};
+        if (separate)
+        {
+            uint32_t label{}, cuts{};
+            if (!grooms.take(label) || label != 0x31475053u || !grooms.take(cuts) || cuts != StyleCount ||
+                !grooms.take(edition))
+                return false;
+        }
+        else if ((magic != 0x33485053u && magic != 0x34485053u) || !hair.empty())
             return false;
         Art next;
         unsigned limit = Last;
         for (unsigned group = 0; group < groups; ++group)
         {
+            Cursor& c = separate && group ? grooms : faces;
             struct Counts
             {
                 uint32_t tag, vertices, detail, street, members;
@@ -381,8 +395,8 @@ struct Art
                 !c.read(part.detail, header.detail) || !c.read(part.street, header.street))
                 return false;
             for (const auto& v : part.corners)
-                if (v.weld >= header.vertices || part.corners[v.weld].weld != v.weld || v.kind >= MaterialCount ||
-                    (v.kind == Hair) != (group != 0))
+                if (v.weld >= header.vertices || part.corners[v.weld].weld != v.weld ||
+                    v.kind >= MaterialCount || (v.kind == Hair) != (group != 0))
                     return false;
             for (auto list : {&part.detail, &part.street})
                 for (auto idx : *list)
@@ -407,11 +421,17 @@ struct Art
         for (unsigned i = 9; i <= limit; ++i)
             if (i != Robot && next.cast[i].hair.empty())
                 return false;
-        if (magic == 0x34485053u)
+        if (separate)
+        {
+            std::array<uint8_t, 16> expected{};
+            if (!grooms.data.empty() || !faces.take(expected) || expected != edition)
+                return false;
+        }
+        if (magic == 0x34485053u || separate)
         {
             uint32_t count{};
             std::vector<uint16_t> indices;
-            if (!c.take(count) || !count || count > next.head.poses.size() || !c.read(indices, count))
+            if (!faces.take(count) || !count || count > next.head.poses.size() || !faces.read(indices, count))
                 return false;
             for (size_t i = 0; i < count; ++i)
                 if (indices[i] >= next.head.poses.size() || (i && indices[i] <= indices[i - 1]))
@@ -423,11 +443,11 @@ struct Art
                 auto& lids = next.cast[i].blink;
                 lids.resize(next.head.poses.size());
                 for (uint16_t j : indices)
-                    if (!c.take(lids[j]))
+                    if (!faces.take(lids[j]))
                         return false;
             }
         }
-        if (!c.data.empty())
+        if (!faces.data.empty())
             return false;
         // A hot reload can briefly pair an old, complete 63-head pack with
         // a newer executable. Retain valid fitted head and hair pairs until
