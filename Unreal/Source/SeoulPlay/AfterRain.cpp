@@ -219,10 +219,13 @@ bool ARainPawn::LoadDistrict()
     {
         Stream = MakeShared<FSeoulStream>();
         for (const TCHAR* Label : {TEXT("Ground"), TEXT("Wall"), TEXT("Office"), TEXT("Solid"), TEXT("Asphalt"),
-                                   TEXT("Water"), TEXT("StreetSigns"), TEXT("SeoulTrees")})
+                                   TEXT("Water"), TEXT("StreetSigns"), TEXT("SeoulTrees"), TEXT("Shoprooms")})
         {
             FString AssetPath = FString::Printf(TEXT("/Game/Baked/M_Metro_%s.M_Metro_%s"), Label, Label);
             auto* Base = LoadObject<UMaterialInterface>(nullptr, *AssetPath);
+            // Existing baked cities can keep their painted signs until reimport.
+            if (!Base && Surfaces.Num() == FSeoulStream::ShopLayer)
+                break;
             if (!Base)
                 return false;
             Surfaces.Add(UMaterialInstanceDynamic::Create(Base, this));
@@ -387,6 +390,12 @@ void ARainPawn::Climate(float Delta)
         Surfaces[Metro::Asphalt]->SetScalarParameterValue(TEXT("Wetness"), float(Rain + .57 * Night));
         for (int32 Layer : {Metro::Wall, Metro::Office})
             Surfaces[Layer]->SetScalarParameterValue(TEXT("Night"), float(Night + .26 * Golden));
+        if (Surfaces.IsValidIndex(FSeoulStream::ShopLayer))
+        {
+            auto* Glass = Surfaces[FSeoulStream::ShopLayer].Get();
+            Glass->SetScalarParameterValue(TEXT("Night"), float(Night + .37 * Golden + .21 * Rain));
+            Glass->SetScalarParameterValue(TEXT("Wetness"), float(Rain));
+        }
     }
     if (Delta < 1 &&
         std::max({std::abs(Previous - Rain), std::abs(PriorSun - Golden), std::abs(PriorNight - Night)}) <

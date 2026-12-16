@@ -1,8 +1,9 @@
 #pragma once
-#include "Metro.h"
+#include "Shopfront.h"
+#include <optional>
 namespace Metro
 {
-inline void streetLevel(const Tile* tile, Mesh& signs)
+inline void streetLevel(const Tile* tile, Mesh& signs, Mesh* windows, Mesh* trim)
 {
     for (const auto& light : tile->signals)
     {
@@ -24,6 +25,9 @@ inline void streetLevel(const Tile* tile, Mesh& signs)
         signs.tri(first, first + 1, first + 2);
         signs.tri(first, first + 2, first + 3);
     }
+    std::optional<Shopfront::Frontage> frontage;
+    if (windows && trim)
+        frontage.emplace(*tile);
     // Read signs in the direction an observer outside the building sees them.
     for (auto& b : tile->buildings)
     {
@@ -43,7 +47,7 @@ inline void streetLevel(const Tile* tile, Mesh& signs)
             a = p;
             ++seq;
             float dx = p.x - prev.x, dz = p.z - prev.z, len = std::hypot(dx, dz);
-            if (len < 4.3 || seq % 4 == 0)
+            if (len < 4.3 || (!frontage && seq % 4 == 0))
                 continue;
             float sign = area > 0 ? 1.f : -1.f;
             float half = std::min(len * .45f, 4.5f);
@@ -55,6 +59,12 @@ inline void streetLevel(const Tile* tile, Mesh& signs)
             };
             float row = float((seq * 31 + b.id * 3) % 16);
             float rise = half * .39f;
+            if (frontage)
+            {
+                frontage->consider(pt(-half, 0), pt(half, 0), unsigned(row), unsigned(seq));
+                if (seq % 4 == 0)
+                    continue;
+            }
             if (len > 13 && b.h > 19 && seq % 5 == 0)
             {
                 row = 25.f + float((b.id + seq / 5) % 6);
@@ -62,6 +72,8 @@ inline void streetLevel(const Tile* tile, Mesh& signs)
                 rise = half * .5f;
                 h += 6.f;
             }
+            else if (frontage)
+                continue;
             uint32_t i = signs.add(pt(-half, 0), 0xffffff, .002f, (row + .97f) / 32);
             signs.add(pt(half, 0), 0xffffff, .998f, (row + .97f) / 32);
             signs.add(pt(half, rise), 0xffffff, .998f, (row + .03f) / 32);
@@ -69,6 +81,17 @@ inline void streetLevel(const Tile* tile, Mesh& signs)
             signs.tri(i, i + 1, i + 2);
             signs.tri(i, i + 2, i + 3);
         }
+        if (frontage)
+            frontage->finish(*windows, *trim);
     }
+}
+
+inline void streetLevel(const Tile* tile, Mesh& signs)
+{
+    streetLevel(tile, signs, nullptr, nullptr);
+}
+inline void streetLevel(Tile* tile, Mesh& signs, Mesh* windows)
+{
+    streetLevel(tile, signs, windows, &tile->meshes[Solid]);
 }
 } // namespace Metro

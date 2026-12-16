@@ -1,0 +1,64 @@
+"""Pixel contract for the sixteen retail cells shared by Windows and Unreal."""
+
+from hashlib import sha256
+from pathlib import Path
+from struct import pack
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+BANDS = {
+    "rear": (0, 0, 1024, 384),
+    "counter": (0, 384, 1024, 384),
+    "near": (0, 768, 1024, 384),
+    "left": (0, 1152, 512, 320),
+    "right": (512, 1152, 512, 320),
+    "floor": (0, 1472, 512, 320),
+    "roof": (512, 1472, 512, 320),
+    "fascia": (0, 1792, 1024, 256),
+}
+
+
+def check_shoprooms():
+    digests = set()
+    with Image.open(ROOT / "Art/Shoprooms.png") as image:
+        assert image.size == (4096, 8192) and image.mode == "RGBA"
+        data = np.asarray(image)
+    for index in range(16):
+        x, y = index % 4 * 1024, index // 4 * 2048
+        for role, (u, v, w, h) in BANDS.items():
+            pixels = data[y + v : y + v + h, x + u : x + u + w]
+            label = (index, role)
+            for axis in (0, 1):
+                scan = pixels.swapaxes(0, axis)
+                assert (scan[:8] == scan[8]).all(), label
+                assert (scan[-8:] == scan[-9]).all(), label
+            rgb = pixels[:, :, :3]
+            alpha = pixels[:, :, 3]
+            if role in {"counter", "near"}:
+                assert 0.005 < alpha.mean() / 255 < 0.99, label
+                assert (rgb <= alpha[..., None]).all(), label
+            else:
+                assert alpha.min() == 255, label
+            if role in {"rear", "counter", "near", "fascia"}:
+                assert rgb.std() > 5, label
+                signature = sha256(pixels.tobytes()).digest()
+                assert signature not in digests, label
+                digests.add(signature)
+    print("Verified 128 padded cells, cutout alpha and 16 distinct sets and signs.")
+
+    # Desktop/data is generated locally. Verify its exact GPU upload order
+    # when following the build instructions or testing a staged binary.
+    path = ROOT / "Desktop/data/Shoprooms.raw"
+    if path.exists():
+        with path.open("rb") as raw:
+            assert raw.read(8) == pack("<II", 4096, 8192)
+            for rows in np.split(data, 32):
+                assert raw.read(rows.nbytes) == rows.tobytes()
+            assert not raw.read(1)
+        print("Windows upload and Unreal source atlas match byte for byte.")
+
+
+if __name__ == "__main__":
+    check_shoprooms()

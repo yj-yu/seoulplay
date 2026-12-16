@@ -98,6 +98,66 @@ def granite_pavement(node, wire, color):
     )
 
 
+def shop_projection(node, wire, color):
+    """Compile the same metre-scale glass projection in UE and Desktop."""
+    atlas = node(ue.MaterialExpressionTextureObject, -1220, 240)
+    atlas.set_editor_property("texture", get_texture("Shoprooms.png", False))
+    atlas.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    room = node(ue.MaterialExpressionCustom, -380, 145)
+    parameters = {
+        "ShopAtlas": atlas,
+        "Store": color,
+        "Pane": node(ue.MaterialExpressionTextureCoordinate, -1220, 420),
+        "SurfaceToEye": node(ue.MaterialExpressionCameraVectorWS, -1220, 580),
+        "SurfaceNormal": node(ue.MaterialExpressionPixelNormalWS, -1220, 740),
+        "DistanceCm": node(ue.MaterialExpressionPixelDepth, -1220, 900),
+        "WetClock": node(ue.MaterialExpressionTime, -1220, 1390),
+    }
+    for i, name in enumerate(("Night", "Wetness")):
+        p = node(ue.MaterialExpressionScalarParameter, -1220, 1060 + 165 * i)
+        p.set_editor_property("parameter_name", name)
+        p.set_editor_property("default_value", 0.0)
+        parameters[name] = p
+
+    pins = []
+    for name in parameters:
+        pin = ue.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    room.set_editor_property("inputs", pins)
+    room.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
+    body = (ROOT / "Desktop/shaders/shoproom.glsl").read_text(encoding="utf8")
+    for source, target in (
+        ("vec2", "float2"),
+        ("vec3", "float3"),
+        ("vec4", "float4"),
+        ("mix(", "lerp("),
+        ("fract(", "frac("),
+        ("READ_SHOP(", "Texture2DSampleLevel(ShopAtlas,ShopAtlasSampler,"),
+    ):
+        body = body.replace(source, target)
+
+    # The streamed X/Y axes are north/east. Recover the sign of the
+    # outward normal on two-sided quads before projecting the local ray.
+    room.set_editor_property(
+        "code",
+        """
+        float3 v=normalize(SurfaceToEye);
+        float3 n=normalize(SurfaceNormal);
+        n*=dot(v,n)<0.?-1.:1.;
+        float3 Sight=float3(dot(v.xy,float2(n.y,-n.x)),v.z,dot(n,v));
+        float DistanceM=max(.05,DistanceCm*.01);
+        float Rain=Wetness;
+        #define SHOP_FINISH(c,a) ((c)*(1.-saturate(a)))
+        """
+        + body
+        + "\n#undef SHOP_FINISH\n",
+    )
+    for name, source in parameters.items():
+        wire(source, room, port=name)
+    wire(room, prop.MP_EMISSIVE_COLOR)
+
+
 def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
     path = PACKAGE + "/" + key
     material = (
@@ -135,6 +195,9 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         color = mul
     if key == "M_Metro_Ground":
         granite_pavement(node, wire, color)
+    elif key == "M_Metro_Shoprooms":
+        wire(scalar(0.013, 0), prop.MP_BASE_COLOR)
+        shop_projection(node, wire, color)
     else:
         wire(color, prop.MP_BASE_COLOR)
     if key == "M_Metro_Solid":
@@ -251,5 +314,6 @@ metro_material("M_Metro_Water", rough=0.15, metal=0.36)
 
 metro_material("M_Metro_StreetSigns", "StreetSigns.png", rough=0.43)
 metro_material("M_Metro_SeoulTrees", "SeoulTrees.png")
+metro_material("M_Metro_Shoprooms", rough=0.146, wet=0.103)
 get_texture("SeoulMap.png", False)
 get_texture("PhoneHud.png", False)

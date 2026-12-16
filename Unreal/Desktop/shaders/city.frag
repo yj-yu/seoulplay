@@ -221,6 +221,8 @@ void main(){
     rgb+=metal*(env*reflectance*(r.z<0.?.25:1.)+vec3(.94,.74,.52)*lit*glint*1.47);
     if(pool>0.)rgb+=pool*lit*vec3(1.,.64,.32)*glint*1.9;
  }
+ if(dist<34. && layer!=7 && layer!=2)
+    rgb+=shopFill(P,n,r,base,.011+metal*.064,.36-.176*metal)*(1.-smoothstep(24.,34.,dist));
  if((weather==3||weather==1) && dist<140. && layer!=7)
     rgb+=street(P,n,r,base,layer==4?.27:metal*.46)*(weather==3?1.:.36);
  if(layer==3 && U.x>=-18.1 && U.x<=-16.99){
@@ -297,19 +299,6 @@ void main(){
     }
  }else if(layer==6 && U.x>7.5){
     if(!gl_FrontFacing)rgb=vec3(.028,.04,.055);
-    else if(U.y<.75){
-        float top=fract(U.y*4096./192.);
-        float pane=abs(fract(U.x*5.)-.5);
-        float frame=smoothstep(.464,.49,pane);
-        vec3 shop=base*(weather==3?1.25:weather==1?1.02:.62);
-        shop+=vec3(.54,.32,.155)*exp(-9.*top);
-        rgb=mix(shop,vec3(.032,.041,.05),frame);
-        if(captureEnv==0){
-            vec4 reflected=textureLod(environment,r,1.);
-            float fresnel=pow(1.-max(0.,dot(v,n)),3.);
-            rgb=mix(rgb,reflected.rgb+(1.-reflected.a)*sky(r),(.17+.52*fresnel)*(1.-frame));
-        }
-    }
     else rgb=base*(weather==3?1.36:1.);
  }else if(layer==6 && U.x>1.5)rgb=base*(weather==3?1.12:.92);
  if(layer==6 && U.x<1.5 && U.y<.78){

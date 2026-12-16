@@ -19,7 +19,7 @@ struct FSeoulStream
     using Key = Metro::Key;
     struct TileData : Metro::Tile
     {
-        Metro::Mesh Signs, Canopy;
+        Metro::Mesh Signs, Canopy, Shoprooms;
     };
     using Result = std::shared_ptr<TileData>;
     Metro::Surface World;
@@ -39,7 +39,8 @@ struct FSeoulStream
     std::set<Key> Missing;
     Key Center{0, 0};
     static constexpr int Radius = 4;
-    static Result Read(Key K)
+    static constexpr int32 ShopLayer = Metro::Count + 2;
+    static Result Read(Key K, bool WithShops)
     {
         if (K == Metro::Neon::key)
         {
@@ -86,7 +87,7 @@ struct FSeoulStream
             return Grid;
         }();
         T->greenery(Trees.GetData(), Trees.Num(), &T->Canopy);
-        Metro::streetLevel(T.get(), T->Signs);
+        Metro::streetLevel(T.get(), T->Signs, WithShops ? &T->Shoprooms : nullptr);
         TArray<uint8> Hero;
         const FString File =
             FPaths::ProjectContentDir() / FString::Printf(TEXT("Seoul/Metro/h_%d_%d.bin"), K.first, K.second);
@@ -108,10 +109,11 @@ struct FSeoulStream
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetCanEverAffectNavigation(false);
         Part->bUseAsyncCooking = true;
-        for (int32 Layer = 0; Layer < Metro::Count + 2; ++Layer)
+        for (int32 Layer = 0; Layer <= ShopLayer && Mats.IsValidIndex(Layer); ++Layer)
         {
             auto& Geo = Layer < Metro::Count    ? Data->meshes[Layer]
                         : Layer == Metro::Count ? Data->Signs
+                        : Layer == ShopLayer    ? Data->Shoprooms
                                                 : Data->Canopy;
             if (Geo.indices.empty())
                 continue;
@@ -129,9 +131,9 @@ struct FSeoulStream
             for (const auto& V : Geo.vertices)
             {
                 Points.Emplace(-V.p.z * 100, V.p.x * 100, V.p.h * 100);
-                Colors.Add(
-                    FLinearColor::FromSRGBColor(FColor(uint8(V.rgb >> 16), uint8(V.rgb >> 8), uint8(V.rgb)))
-                        .ToFColor(false));
+                const FColor Raw(uint8(V.rgb >> 16), uint8(V.rgb >> 8), uint8(V.rgb));
+                // Preserve the opening span and the exact shop and finish indices.
+                Colors.Add(Layer == ShopLayer ? Raw : FLinearColor::FromSRGBColor(Raw).ToFColor(false));
                 if (Layer == Metro::Asphalt)
                     UV.Emplace((Data->east + V.p.x) * .18, (Data->south + V.p.z) * .18);
                 else
@@ -218,7 +220,7 @@ struct FSeoulStream
                     continue;
                 if (!World.find(K))
                 {
-                    auto T = Read(K);
+                    auto T = Read(K, Mats.IsValidIndex(ShopLayer));
                     if (!T)
                         return false;
                     Add(Host, Mats, T);
@@ -250,7 +252,9 @@ struct FSeoulStream
                     Key K{Center.first + I, Center.second + J};
                     if (Range(K) != D || Components.count(K) || Jobs.count(K) || Missing.count(K))
                         continue;
-                    Jobs.emplace(K, Async(EAsyncExecution::ThreadPool, [K]() { return Read(K); }));
+                    const bool WithShops = Mats.IsValidIndex(ShopLayer);
+                    Jobs.emplace(
+                        K, Async(EAsyncExecution::ThreadPool, [K, WithShops]() { return Read(K, WithShops); }));
                 }
         }
     }

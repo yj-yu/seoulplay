@@ -25,6 +25,96 @@ void createProbe()
     validate();
     BindFramebuffer(GL_FRAMEBUFFER, 0);
 }
+// Project the colour of the actual art, rather than painting a row of
+// identical orange lamps on every building. Composite a sparse normal
+// view of the three depth slices, averaging in scene-linear space.
+V displayRadiance[16];
+GLuint displayAtlas(int slot)
+{
+    const std::string name = "Shoprooms";
+    auto data = bytes("Desktop/data/" + name + ".raw");
+    uint32_t size[2] = {};
+    if (data.size() >= 8)
+        std::memcpy(size, data.data(), 8);
+    if (size[0] != 4096 || size[1] != 8192 || data.size() != 8 + 4096 * 8192 * 4)
+        throw std::runtime_error("Invalid shop atlas");
+    for (int id = 0; id < 16; ++id)
+    {
+        V total{};
+        for (int y = 20; y < 372; y += 16)
+            for (int x = 16; x < 1008; x += 16)
+            {
+                V light{};
+                for (int layer = 0; layer < 3; ++layer)
+                {
+                    int row = y + layer * 384 + 2048 * (id / 4);
+                    const auto* pixel = data.data() + 8 + 4 * (row * 4096 + x + 1024 * (id % 4));
+                    double a = pixel[3] / 255.;
+                    auto linear = [&](int c) { return c * c / (65025. * std::max(a, .026)); };
+                    light = light * (1. - a) + V{linear(pixel[0]), linear(pixel[1]), linear(pixel[2])};
+                }
+                total = total + light;
+            }
+        displayRadiance[id] = total * (1. / (22 * 62));
+    }
+    return uploadAsset(slot, name, data);
+}
+
+// Keep lights on both sides of a tile seam, with a soft distance budget
+// so the last slot cannot suddenly turn on or off while walking past.
+struct Spill
+{
+    double distance;
+    Block::Display pane;
+};
+std::vector<Spill> spill;
+void displayLights(const Game& g)
+{
+    spill.clear();
+    if (g.room.inside() || g.garden.inside() || g.map || g.flying || g.workshop.open)
+        return;
+    V focus = at(g.positionNow(), g.sim.driving ? g.sim.carZ + 1. : g.sim.walkerZ + 1.38);
+    for (const auto& entry : g.city.resident)
+    {
+        const auto& block = *entry.second;
+        if (std::abs(block.center.x - focus.x) > 279. || std::abs(block.center.y - focus.y) > 279.)
+            continue;
+        for (const auto& pane : block.displays)
+        {
+            V delta = focus - pane.center;
+            if (std::abs(delta.x) > 23. || std::abs(delta.y) > 23. || std::abs(delta.z) > 8.)
+                continue;
+            double along =
+                std::max(0., std::abs(pane.normal.y * delta.x - pane.normal.x * delta.y) - pane.half);
+            double out = delta.dot(pane.normal);
+            if (out < -1.5)
+                continue;
+            double distance =
+                std::sqrt(out * out + along * along + delta.z * delta.z) + 3. * std::max(0., -out);
+            if (distance < 18.)
+                spill.push_back({distance, pane});
+        }
+    }
+    std::sort(spill.begin(), spill.end(), [](const auto& a, const auto& b) { return a.distance < b.distance; });
+}
+void uploadDisplays(Program& p)
+{
+    int count = int(std::min<size_t>(6, spill.size()));
+    p.set("displayCount", count);
+    double boundary = spill.size() > 6 ? spill[6].distance : 18.;
+    for (int j = 0; j < count; ++j)
+    {
+        auto& item = spill[j];
+        const auto& pane = item.pane;
+        std::string suffix = "[" + std::to_string(j) + "]";
+        double weight = std::clamp((boundary - item.distance) / std::min(5., .5 + boundary * .35), 0., 1.);
+        weight *= std::clamp((18. - item.distance) * .167, 0., 1.);
+        p.set(("displayOrigin" + suffix).c_str(), pane.center);
+        p.set(("displayFace" + suffix).c_str(), V{pane.normal.x, pane.normal.y, pane.half - .1});
+        p.set(("displayLight" + suffix).c_str(), displayRadiance[pane.room] * weight);
+    }
+}
+
 // Feed both passes the same lamp positions, including lights just over a tile boundary.
 std::vector<std::pair<double, V>> lamps;
 void findLamps(const Game& g)
@@ -48,6 +138,7 @@ void findLamps(const Game& g)
 }
 void lightStreet(Program& p)
 {
+    uploadDisplays(p);
     p.set("lampCount", int(lamps.size()));
     int i = 0;
     for (const auto& [d, l] : lamps)
@@ -97,6 +188,138 @@ void surfacePass(const Game& g)
     city.set("axis", at(forward(g.sim.yaw)));
     city.set("braking", g.brake ? 1. : 0.);
 }
+ShopMirror glazing;
+void reflectCrowd(Game& g)
+{
+    glazing.strength = 0.;
+    if (spill.empty())
+        return;
+    const Camera saved = g.camera;
+    double first = .0, second = .0;
+    const Block::Display* best = nullptr;
+    for (const auto& item : spill)
+    {
+        const auto& pane = item.pane;
+        double score = ShopMirror::score(saved, pane);
+        if (score > first)
+        {
+            second = first;
+            first = score;
+            best = &pane;
+        }
+        else
+            second = std::max(second, score);
+    }
+    if (!best || first < .007)
+        return;
+    const V n = best->normal;
+    const double distance = n.dot(saved.eye - best->center);
+    const double range = (saved.eye - best->center).dot(saved.eye - best->center);
+    glazing.strength = std::clamp((first - .007) * 26., 0., 1.) * std::clamp((156.25 - range) / 67., 0., 1.) *
+                       std::clamp((distance - .115) * 5., 0., 1.) *
+                       std::clamp(6. * (first - second) / first, 0., 1.);
+    if (glazing.strength < .001)
+    {
+        glazing.strength = 0.;
+        return;
+    }
+    glazing.observer = saved.eye;
+    glazing.plane = {n.x, n.y, distance};
+    glazing.target(w, h, supersampled);
+    g.camera = ShopMirror::reflected(saved, n, distance);
+    glazing.drawing = true;
+    // Both shadow atlases were built relative to the original lens.
+    // Shift their origins, preserving the original world-space light.
+    const Mat oldStreet = streetSun.map;
+    const Mat oldContact[] = {subjectLight.map[0], subjectLight.map[1]};
+    Mat translate = Mat::axes({1., 0., 0.}, {0., 1., 0.}, Up, g.camera.eye - saved.eye);
+    if (streetSun.active)
+        streetSun.map = oldStreet * translate;
+    for (int i = 0; i < subjectLight.count; ++i)
+        subjectLight.map[i] = oldContact[i] * translate;
+    glFrontFace(GL_CW);
+    auto nearby = [&](V center) {
+        V delta = center - best->center;
+        return std::abs(delta.x) < 284. && std::abs(delta.y) < 284.;
+    };
+    if (highQuality)
+    {
+        // Near buildings, terraces, sidewalks, trees and the opposite
+        // glazing need parallax too. Never reflect a second mirror.
+        surfacePass(g);
+        city.set("captureEnv", 1);
+        for (const auto& item : g.city.resident)
+        {
+            const auto& b = *item.second;
+            if (!nearby(b.center))
+                continue;
+            for (int layer = 0; layer <= Count + 1; ++layer)
+            {
+                city.set("layer", layer);
+                b.batches[layer].draw();
+            }
+        }
+        city.set("captureEnv", 0);
+        shopWindows(g, g.camera.vp, g.camera.eye, true, nearby);
+    }
+    else
+    {
+        // At the lighter setting preserve the cube behind the reflected
+        // actors. Opaque walls still hide people around the corner.
+        depth.use();
+        depth.set("origin", g.camera.eye);
+        depth.set("light", g.camera.vp);
+        depth.set("model", Mat::axes());
+        depth.set("posed", 0);
+        depth.set("cutout", 0);
+        for (const auto& item : g.city.resident)
+        {
+            const auto& b = *item.second;
+            if (!nearby(b.center))
+                continue;
+            for (int layer : {Wall, Office, Solid})
+                b.batches[layer].draw(true);
+        }
+        depth.set("origin", V{});
+    }
+    cast.beginLens(g.camera, 0.);
+    actors(g, false);
+    glFrontFace(GL_CCW);
+    g.camera = saved;
+    streetSun.map = oldStreet;
+    for (int i = 0; i < subjectLight.count; ++i)
+        subjectLight.map[i] = oldContact[i];
+    glazing.drawing = false;
+    contacts.clear();
+}
+
+// Cull the same streamed blocks as the exterior pass. Keeping the
+// projection shader on its own draw avoids its cost on every road pixel.
+template <typename Visible> void shopWindows(const Game& g, const Mat& vp, V eye, bool capture, Visible visible)
+{
+    prepare(shop, g);
+    shop.set("vp", vp);
+    shop.set("eye", eye);
+    shop.set("captureEnv", int(capture));
+    shop.set("rooms", 6);
+    shop.set("environment", 12);
+    shop.set("mirrorFilm", 5);
+    shop.set("mirrorPlane", glazing.plane);
+    shop.set("mirrorFrame", V{1. / w, 1. / h, capture ? 0. : glazing.strength});
+    if (!capture && glazing.strength > 0.)
+        bind(5, glazing.film);
+    bind(6, shopRooms);
+    for (const auto& [key, block] : g.city.resident)
+    {
+        V offset = block->center - eye;
+        double limit = capture ? 730. : 970.;
+        if (block->shopfronts.count && offset.dot(offset) < limit * limit && visible(block->center))
+            block->shopfronts.draw();
+    }
+    bind(6, asphalt);
+    if (!capture)
+        bind(5, granite);
+}
 void reflectCity(const Game& g)
 {
     if (g.flying)
@@ -132,7 +355,8 @@ void reflectCity(const Game& g)
         projection.v[10] = -1.0008f;
         projection.v[11] = -.36014f;
         projection.v[14] = -1;
-        city.set("vp", projection * Mat::rows(rightAxes[side], upAxes[side], dirs[side] * (-1)));
+        Mat vp = projection * Mat::rows(rightAxes[side], upAxes[side], dirs[side] * (-1));
+        city.set("vp", vp);
         for (const auto& [id, m] : g.city.resident)
         {
             V rel = m->center - p;
@@ -146,6 +370,8 @@ void reflectCity(const Game& g)
                 m->batches[layer].draw();
             }
         }
+        shopWindows(g, vp, p, true, [&](V center) { return (center - p).dot(dirs[side]) >= -384.; });
+        city.use();
     }
     city.set("captureEnv", 0);
     BindFramebuffer(GL_FRAMEBUFFER, 0);

@@ -182,6 +182,9 @@ void main(){
     vec3 oled=screenBounce(relative,n,contact);
     energy=energy*contact+oled;
     vec3 shade=base*energy*(1.-.34*wet)+key*(fibre+(.018+.16*wet)*grazing);
+    shade+=contact*shopFill(pos,n,reflect(-v,n),base,.013+.038*grazing+.058*wet,.37-.149*wet);
+    if(kind!=2&&length(relative)<7.)
+        shade+=windowRim(pos,n,v,vec3(0.),.0)*(.28+.19*fibre)*(1.-smoothstep(5.,7.,length(relative)));
     if(late||gold)shade+=.32*street(pos,n,reflect(-v,n),base,.15);
     if(kind==5||kind==6||kind==8){
         vec3 sky=skyLight*(.22+1.2*smoothstep(-.2,.54,reflect(-v,n).z));

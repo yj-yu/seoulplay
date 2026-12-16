@@ -36,6 +36,7 @@ required = [
             "rail",
             "SeoulWall",
             "Granite",
+            "Shoprooms",
             "SeoulMap",
             "SeoulOffice",
             "asphalt",

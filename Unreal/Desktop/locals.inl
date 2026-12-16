@@ -169,14 +169,14 @@ for (int index = source ? -7 : firstLocal;
     }
     else if (self)
     {
-        if (s.driving || (!posing && (!shadow || portraitDepth) &&
-                          (g.source.open() || g.home.open() || g.shelter.open() || g.visits.open() || g.studioConversation() ||
-                           g.request.phase == Request::Offer || g.relay.modal() ||
+        if (s.driving || (!glazing.drawing && !posing && (!shadow || portraitDepth) &&
+                          (g.source.open() || g.home.open() || g.shelter.open() || g.visits.open() ||
+                           g.studioConversation() || g.request.phase == Request::Offer || g.relay.modal() ||
                            (g.lens.open() || (!fitting && !g.flying && g.atEyeLevel())))))
             continue;
         fixed.point = s.walker;
         fixed.h = s.walkerZ;
-        fixed.yaw = s.heading;
+        fixed.yaw = g.view == 2 && !g.lens.open() && !g.flying && s.walkSpeed < .01 ? g.look : s.heading;
         fixed.seed = Encounters::walkerSeed;
         fixed.clock = g.time;
         fixed.gait = std::min(1., s.walkSpeed / 2.42);
@@ -295,11 +295,13 @@ for (int index = source ? -7 : firstLocal;
         continue;
     if (posing && index >= 0 && dist < 3.6)
         continue;
+    if (glazing.drawing && (dist > 27. || !g.camera.visible(at(r.point, r.h + 1.), 1.63)))
+        continue;
     if (dist > 108 || dist < .55 || (!shadow && offset.dot(g.camera.front) < -2.))
         continue;
     // A pedestrian between the follow camera and the player can fill the screen.
-    if (!posing && !radio && !gallery && !train && !shadow && !self && !s.driving && !g.flying &&
-        !g.atEyeLevel() && !g.paused)
+    if (!glazing.drawing && !posing && !radio && !gallery && !train && !shadow && !self && !s.driving &&
+        !g.flying && !g.atEyeLevel() && !g.paused)
     {
         auto relative = r.point - s.walker;
         if (Flow::dot(relative, forward(g.look)) < -.15 && dist < 3.45 &&
@@ -533,10 +535,12 @@ for (int index = source ? -7 : firstLocal;
     }
     // The head turns before the shoulders settle. Settle an inch to one
     // side of the lens and keep the eyes on the listener through the nod.
+    // The reflected performance still addresses the real listener.
+    const V listener = glazing.drawing ? glazing.observer : g.camera.eye;
     double gazeYaw = 0, nod = 0, tilt = walk.counterRoll;
     if (interview)
     {
-        double aim = std::atan2(g.camera.eye.x - r.point.x, -g.camera.eye.y - r.point.y);
+        double aim = std::atan2(listener.x - r.point.x, -listener.y - r.point.y);
         double toLens = std::remainder(aim - yaw, 6.28318530718);
         double beat = lineAge;
         double side = person % 2 ? -.014 : .014;
@@ -555,7 +559,7 @@ for (int index = source ? -7 : firstLocal;
         double beat = (informant || attendant) ? g.interviewAge : g.relay.age;
         double ease = std::exp(-beat * 3.4);
         auto step = [](double x) { return std::clamp(4. * std::sin(x), -1., 1.); };
-        double aim = std::atan2(g.camera.eye.x - r.point.x, -g.camera.eye.y - r.point.y);
+        double aim = std::atan2(listener.x - r.point.x, -listener.y - r.point.y);
         gazeYaw = .43 * std::remainder(aim - yaw, 6.28318530718) - walk.twist +
                   .038 * step(1.14 * beat + .95) - .26 * ease;
         nod = -.038 - .15 * ease + .018 * step(1.49 * beat + .06);
@@ -623,7 +627,7 @@ for (int index = source ? -7 : firstLocal;
         if (interview)
         {
             auto local = [&](int col) { return V{head.v[col], head.v[col + 4], head.v[col + 8]}; };
-            V toEye = g.camera.eye - local(3) - local(0) * .075 - local(2) * .035;
+            V toEye = listener - local(3) - local(0) * .075 - local(2) * .035;
             double depth = std::max(.06, toEye.dot(local(0)));
             double horizontal = std::atan2(toEye.dot(local(1)), depth);
             double vertical = std::atan2(toEye.dot(local(2)), depth);
@@ -693,7 +697,7 @@ for (int index = source ? -7 : firstLocal;
             poseMatrices[first+1] = Outfits::skinMatrix(knee, first+1);
             poseMatrices[first+2] = Outfits::skinMatrix(boot, first+2);
         }
-        if (!shadow && !fitting && !radio && !gallery && !train && !seated && dist < 44.)
+        if (!shadow && !glazing.drawing && !fitting && !radio && !gallery && !train && !seated && dist < 44.)
         {
             V axis = at(forward(yaw));
             V p{boot.v[3], boot.v[7], r.h + leg.ground * size + .025};
@@ -812,7 +816,8 @@ for (int index = source ? -7 : firstLocal;
             if (!shadow)
             {
                 scene.set("canopyTint", Portraits::linear(SeoulCast::Rainwear::dye(r.seed)));
-                showers.shelter(cover, g.camera.eye);
+                if (!glazing.drawing)
+                    showers.shelter(cover, g.camera.eye);
             }
             draw("LocalCanopy", cover);
         }

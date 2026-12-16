@@ -98,6 +98,7 @@ void main(){
         }
         vec3 result=(body+glint*bright*vec3(1.,.936,.825))*ambient*(night?.65:1.);
         result*=mix(vaultLight(streetExposure(P,normal),normal),vec3(1.),.32);
+        if(!interior)result+=windowRim(P,normal,v,axis,.93)*bright*ambient;
         frag=composite(vec4(studio==1?pow(result,vec3(1./2.2)):result,clamp(a*.94,0.,1.)));
         return;
     }
@@ -466,6 +467,7 @@ void main(){
         float filmMask=(1.-smoothstep(.18,.26,r))*(1.-action.x);
         float skyRef=smoothstep(-.05,.53,reflected.z);
         float visibilityFilm=.53+.47*smoothstep(-.088,.006,rest.y);
+        if(!indoor)film+=shopFill(P,cornea,reflected,vec3(0.),1.32,.016)*lid;
         color=lit+film*filmMask*(fresnel+.038*skyRef)*visibilityFilm;
         // Broaden an unresolved reflection and preserve its energy. A
         // secondary pinpoint sits on the shaded side of the wet cornea.
@@ -606,6 +608,10 @@ void main(){
             vec3 glint=(spec+back*rim)*(1.-.52*silver);
             vec3 diffuse=base*(bounce*.82+.18)*(.964+.51*striation);
             color=ao*(diffuse+glint+.026*silk*smoothstep(.015,.16,L.z));
+            if(!indoor){
+                float strandWrap=lock?.41*(1.-alpha):.077;
+                color+=windowRim(P,nh,v,tangent,strandWrap)*ao*(.64+.42*striation);
+            }
             if(root){
                 // A few short, differently pigmented fibres bridge the
                 // exposed scalp and the denser brushed-back hair.
@@ -666,6 +672,10 @@ void main(){
         color=vec3(.018,.003,.004)*(.5+.5*shadowKey);
     }
     if((night||sunset)&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW))color+=.32*street(P,n,refl,base,.08);
+    if(!indoor&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW||kind==BRISTLE)){
+        bool strand=kind==HAIR||kind==BROW||kind==BRISTLE;
+        color+=shopFill(P,n,refl,base,strand?.045+.083*edge:.032+.03*edge,strand?.21:.247);
+    }
     vec3 sensor=studio==1?pow(max(color,vec3(0.)),vec3(1./2.2)):color;
     frag=composite(vec4(sensor,fringePass!=0?coverage:studio==1?1.:1.+tissue));
 }

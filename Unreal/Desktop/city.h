@@ -40,7 +40,30 @@ inline Pos place(int i)
 struct Block
 {
     std::shared_ptr<Tile> tile;
-    Mesh signs, trees;
+    Mesh signs, trees, rooms;
+    struct Display
+    {
+        V center, normal;
+        float half;
+        unsigned room;
+    };
+    std::vector<Display> displays;
+    void rememberWindows()
+    {
+        // The GPU upload releases both quads. Keep one small record per
+        // real opening for light spill, reflection planes and QA cameras.
+        displays.reserve(rooms.vertices.size() / 8);
+        for (size_t i = 0; i + 7 < rooms.vertices.size(); i += 8)
+        {
+            const Vertex& v = rooms.vertices[i];
+            Point a = v.p, b = rooms.vertices[i + 1].p;
+            V mid{tile->east + .5 * (a.x + b.x), tile->south + .5 * (a.z + b.z), a.h + 1.59};
+            V side{b.x - a.x, b.z - a.z, 0.};
+            displays.push_back({mid, Up.cross(side).norm(), .5f * std::hypot(b.x - a.x, b.z - a.z),
+                                unsigned((v.rgb >> 8) & 255)});
+        }
+    }
+    Geometry shopfronts;
     Geometry batches[Count + 2];
     V center;
     static std::shared_ptr<Block> decode(Key k)
@@ -74,7 +97,8 @@ struct Block
             throw std::runtime_error("Invalid landmark");
         block->tile = t;
         block->center = {t->east + 250., t->south + 250., 120.};
-        streetLevel(t.get(), block->signs);
+        streetLevel(t.get(), block->signs, &block->rooms);
+        block->rememberWindows();
         boulevard(*t, block->signs);
         Civic::gallery(*t, t->meshes[Solid], block->signs);
         Civic::terraces(*t, t->meshes[Solid], block->trees, block->signs);
@@ -109,6 +133,7 @@ struct Block
             batches[layer].load(tile->meshes[layer], tile->east, tile->south, layer == Solid);
         batches[Count].load(signs, tile->east, tile->south);
         batches[Count + 1].load(trees, tile->east, tile->south);
+        shopfronts.load(rooms, tile->east, tile->south);
     }
 };
 struct CityStream

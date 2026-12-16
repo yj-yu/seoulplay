@@ -195,9 +195,9 @@ struct Program
             std::string code = kind == GL_VERTEX_SHADER
                                    ? load(name + ".vert")
                                    : (common ? load("common.glsl") : "") + load(name + ".frag");
-            if (kind == GL_VERTEX_SHADER)
+            if (kind == GL_VERTEX_SHADER || name == "shop")
             {
-                for (const char* file : {"face_pose.glsl", "drape.glsl"})
+                for (const char* file : {"face_pose.glsl", "drape.glsl", "shoproom.glsl"})
                 {
                     const std::string include = std::string("#include \"") + file + "\"";
                     if (auto at = code.find(include); at != std::string::npos)
@@ -331,9 +331,9 @@ inline GLuint texture(int slot, int w, int h, GLint internal, const void* data =
             glTexParameteri(GL_TEXTURE_2D, target, GL_CLAMP_TO_EDGE);
     return id;
 }
-inline GLuint asset(int slot, std::string name, bool grey = false)
+inline GLuint uploadAsset(int slot, const std::string& name, const std::vector<unsigned char>& buf,
+                          bool grey = false)
 {
-    auto buf = bytes("Desktop/data/" + name + ".raw");
     uint32_t dim[2];
     if (buf.size() < 8)
         throw std::runtime_error(name);
@@ -344,4 +344,8 @@ inline GLuint asset(int slot, std::string name, bool grey = false)
     if (!grey && SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic"))
         glTexParameterf(GL_TEXTURE_2D, 0x84FE, 4);
     return id;
+}
+inline GLuint asset(int slot, const std::string& name, bool grey = false)
+{
+    return uploadAsset(slot, name, bytes("Desktop/data/" + name + ".raw"), grey);
 }

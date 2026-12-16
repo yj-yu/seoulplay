@@ -23,7 +23,7 @@ def save(im, name):
 for piece in ("Portrait", "SkinNormal", "Epidermis", "Cloth", "ClothNormal", "Transit"):
     save(Image.open(here.parent / "Art/Cast" / (piece + ".png")).convert("RGBA"), piece)
 
-for key in ("SeoulWall", "SeoulOffice", "Plate", "SeoulMap", "Granite"):
+for key in ("SeoulWall", "SeoulOffice", "Plate", "SeoulMap", "Granite", "Shoprooms"):
     save(Image.open(here.parent / "Art" / (key + ".png")).convert("RGBA"), key)
 save(Image.open(here.parents[1] / "assets/asphalt_02_Diffuse.jpg").convert("RGBA"), "asphalt")
 
@@ -101,7 +101,7 @@ for i,(name,tag,tone) in enumerate([
         draw.polygon([(x,y+91),(x+16,y+33),(x+23,y+33),(x+7,y+91)],fill=tone)
     draw.text((277,y+46),name,font=kr(47),anchor="mm",fill="white")
     draw.text((277,y+94),tag,font=kr(24),anchor="mm",fill=tone)
-save(civic_atlas(avenue(img, shops, kr), kr), "signs")
+save(civic_atlas(avenue(img, kr), kr), "signs")
 # Bilingual line IDs and large Hangul destinations on the carriage end walls.
 stations = (
     "관악구 강남구 서초구 송파구 영등포구 용산구 종로구 중구 마포구 성동구 동작구 광진구 "

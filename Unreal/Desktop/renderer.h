@@ -1,6 +1,7 @@
 #pragma once
 #include "city.h"
 #include "lens_edges.h"
+#include "shop_mirror.h"
 #include "performance.h"
 #include "outfits.h"
 #include "CastAccessories.h"
@@ -12,7 +13,7 @@
 #include "street_bounce.h"
 struct Renderer
 {
-    Program interior{"room"}, city{"city"}, scene{"actor"}, sky{"sky"}, depth{"shadow", false};
+    Program interior{"room"}, city{"city"}, scene{"actor"}, shop{"shop"}, sky{"sky"}, depth{"shadow", false};
     RainField showers;
     struct Model
     {
@@ -28,6 +29,7 @@ struct Renderer
     Outfits clothes;
     std::map<std::string, Model> models;
     GLuint sunmap = 0, frame = 0, color = 0, z = 0, blank = 0;
+    GLuint shopRooms = 0, asphalt = 0;
     GLuint granite = 0, plate = 0, transferCards = 0;
     GLuint lensFrame = 0, farColor = 0;
     int farWidth = 0, farHeight = 0;
@@ -54,7 +56,8 @@ struct Renderer
         asset(1, "SeoulOffice");
         granite = asset(5, "Granite");
         plate = asset(5, "Plate");
-        asset(6, "asphalt");
+        shopRooms = displayAtlas(6);
+        asphalt = asset(6, "asphalt");
         asset(7, "signs");
         asset(15, "prints");
         asset(8, "font", true);
@@ -386,7 +389,7 @@ struct Renderer
         {
             double slope =
                 std::atan2(s.map.height(s.car + nose, s.carZ) - s.map.height(s.car - nose, s.carZ), 2.85);
-            if (shadow || g.view != 2 || !s.driving || g.flying)
+            if (shadow || glazing.drawing || g.view != 2 || !s.driving || g.flying)
                 car(Mat::model(s.car, s.map.height(s.car, s.carZ) + .018, s.yaw, std::clamp(slope, -.3, .3)),
                     g.paint, s.roll, s.steer, g.brake);
         }
@@ -796,10 +799,12 @@ struct Renderer
         glDisable(GL_BLEND);
         const bool exterior = !g.fm.inside() && !g.rail.inside() && !g.show.inside();
         bounce.active = false;
+        spill.clear();
         if (exterior)
         {
             sunlight(g, false);
             findLamps(g);
+            displayLights(g);
             reflectCity(g);
             if (!g.sim.driving && !g.map && !g.flying && !g.workshop.open && !g.room.inside() &&
                 !g.garden.inside())
@@ -817,6 +822,9 @@ struct Renderer
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         if (nearSun)
             streetSun.read();
+        reflectCrowd(g);
+        BindFramebuffer(GL_FRAMEBUFFER, frame);
+        glViewport(0, 0, w, h);
         if (exterior)
         {
             surfacePass(g);
@@ -833,6 +841,7 @@ struct Renderer
                     m->batches[i].draw();
                 }
             }
+            shopWindows(g, cam.vp, cam.eye, false, [&](V p) { return cam.visible(p, 490); });
         }
         showers.count = 0;
         showers.puddles.begin(g.expressionTime, g.weather == 2);

@@ -12,47 +12,7 @@ inline void boulevard(Tile& tile, Mesh& signs)
         signs.tri(k, k + 1, k + 2);
         signs.tri(k, k + 2, k + 3);
     };
-    // Reuse the facade orientation and shop type from streetLevel. Copy
-    // endpoints before growing the mesh. Never window a billboard or road sign.
-    const size_t end = signs.vertices.size();
     auto& m = tile.meshes[Solid];
-    for (size_t i = 0; i + 3 < end; i += 4)
-    {
-        auto v = signs.vertices[i];
-        if (v.v >= .5f)
-            continue;
-        auto a = v.p, b = signs.vertices[i + 1].p;
-        auto c = a, d = b;
-        c.h -= 3.18f;
-        d.h -= 3.18f;
-        panel(c, d, b, a, int(v.v * 32) * 192, 192);
-        float dx = b.x - a.x, dz = b.z - a.z;
-        float width = std::hypot(dx, dz);
-        if (width < .01f)
-            continue;
-        float w = .64f / width;
-        auto lip = [&](Point p, float up) { return Point{p.x - dz * w, p.z + dx * w, p.h + up}; };
-        m.quad(a, b, lip(b, 0), lip(a, 0), 0x1a252f);
-        m.quad(lip(a, 0), lip(b, 0), lip(b, .092f), lip(a, .092f), 0x827668);
-        // The depth of the frame stays within the existing canopy. Raised
-        // bronze jambs break up the flat glass and catch the evening sun.
-        auto pt = [&](float along, float out, float height) {
-            return Point{a.x + (along * dx - out * dz) / width, a.z + (along * dz + out * dx) / width,
-                         a.h + height};
-        };
-        unsigned bronze = int(v.v * 32) % 3 == 0 ? 0x967154 : 0x425263;
-        for (float x : {.0f, width - .105f})
-        {
-            m.quad(pt(x, .12f, -3.18f), pt(x + .105f, .12f, -3.18f), pt(x + .105f, .12f, 0), pt(x, .12f, 0),
-                   bronze);
-            for (float edge : {x, x + .105f})
-                m.quad(pt(edge, -.13f, -3.18f), pt(edge, .12f, -3.18f), pt(edge, .12f, 0), pt(edge, -.13f, 0),
-                       0x293341);
-        }
-        m.quad(pt(0, .063f, -3.18f), pt(width, .063f, -3.18f), pt(width, .063f, -2.94f), pt(0, .063f, -2.94f),
-               0x28323a);
-        m.quad(lip(a, -.038f), lip(b, -.038f), lip(b, -.014f), lip(a, -.014f), 0xffe4ae, 1, 1, -5);
-    }
     for (const auto& light : tile.signals)
     {
         if (light.half < 6.5)

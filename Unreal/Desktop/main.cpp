@@ -2653,6 +2653,70 @@ struct Session
             g.courier();
         if (mode == "walk")
             g.sim.interact();
+        bool storefront = mode.rfind("store", 0) == 0;
+        if (storefront)
+        {
+            // Inspect streamed geometry at human eye level. Choose the
+            // same entrance for a straight-on view and both oblique views.
+            int shift = mode.rfind("storeL", 0) == 0 ? -1 : mode.rfind("storeR", 0) == 0 ? 1 : 0;
+            bool closeWindow = mode.rfind("storeC", 0) == 0;
+            auto label = mode.substr(shift || closeWindow ? 6 : 5);
+            if (label.empty() || label.size() > 2 || label.find_first_not_of("0123456789") != std::string::npos)
+                throw std::runtime_error("Specify store0 through store15");
+            unsigned type = unsigned(std::stoi(label));
+            const Pos center = g.positionNow();
+            double best = 1.e9;
+            for (const auto& entry : g.city.resident)
+                for (const auto& shop : entry.second->displays)
+                {
+                    if (shop.room != type)
+                        continue;
+                    const Pos middle{shop.center.x, -shop.center.y};
+                    const Pos normal{shop.normal.x, -shop.normal.y}, right{-normal.y, normal.x};
+                    const double d = std::max(3.79, shop.half * 1.108);
+                    const double out = d * .464;
+                    double rank = (middle - center).length() + 52. * (4.5 - shop.half);
+                    if (rank >= best)
+                        continue;
+                    double floor = shop.center.z - 1.59;
+                    for (int side : {0, -1, 1})
+                    {
+                        Pos delta = normal * d + right * (side * out);
+                        if (std::abs(g.city.world.elevation(middle + delta) - floor) > .56)
+                        {
+                            rank = 1.e9;
+                            break;
+                        }
+                        for (double t = .09; t < 1.06; t += .06)
+                            if (!g.city.world.clear(middle + delta * std::min(t, 1.), .196, true))
+                            {
+                                rank = 1.e9;
+                                break;
+                            }
+                        if (rank >= best)
+                            break;
+                    }
+                    if (rank >= best)
+                        continue;
+                    auto ray =
+                        closeWindow ? normal * 1.217 + right * 1.521 : normal * d + right * (shift * out);
+                    if (closeWindow && !g.city.world.clear(middle + ray, .26, true))
+                        continue;
+                    best = rank;
+                    g.sim.driving = false;
+                    g.sim.walker = middle + ray;
+                    g.sim.walkerZ = g.sim.map.height(g.sim.walker);
+                    g.hold = 99;
+                    g.sim.heading = g.look =
+                        closeWindow ? std::atan2(-normal.x, -normal.y) : std::atan2(-ray.x, -ray.y);
+                    g.pitch = closeWindow ? .255
+                                          : .13 - std::atan2(floor + 2.31 - g.sim.walkerZ - 1.69, ray.length());
+                    g.view = 2;
+                    g.hide = true;
+                }
+            if (best == 1.e9)
+                throw std::runtime_error("No clear sightline to that shop");
+        }
         const bool transit = mode == "transit" || mode == "display";
         if (mode == "commute" || mode == "market" || mode == "case" || transit)
         {
@@ -2797,7 +2861,7 @@ struct Session
                     double target = g.race.limit();
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
-                bool stationary = every == 1 || transit || mode == "wave" || mode == "welcome" ||
+                bool stationary = every == 1 || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
                                   mode == "avenue" || mode == "garden" || mode == "gallery" || mode == "notice";

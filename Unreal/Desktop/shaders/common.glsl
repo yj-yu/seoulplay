@@ -18,6 +18,85 @@ vec3 street(vec3 pos,vec3 n,vec3 r,vec3 base,float gloss){
     }
     return lightSum;
 }
+// Window form factors. An oriented, metre-wide emitter stays soft across
+// the body instead of jumping from one nearest point light to the next.
+uniform int displayCount;
+uniform vec3 displayOrigin[6], displayFace[6], displayLight[6];
+vec3 solidEdge(vec3 a,vec3 b){
+    vec3 axis=cross(a,b);
+    float s=max(.0001,length(axis));
+    return axis*(atan(s,dot(a,b))*(.159154943/s));
+}
+vec3 shopFill(vec3 pos,vec3 n,vec3 r,vec3 base,float gloss,float roughness){
+    vec3 sum=vec3(0.);
+    for(int i=0;i<displayCount;++i){
+        vec3 org=displayOrigin[i]-pos;
+        vec3 outward=vec3(displayFace[i].xy,0.);
+        float forward=-dot(outward,org);
+        float d2=dot(org,org);
+        if(forward<=.024||d2>=190.)continue;
+
+        float w=displayFace[i].z;
+        vec3 u=vec3(outward.y,-outward.x,0.);
+        vec3 span=u*w, high=vec3(0.,0.,1.408);
+        vec3 a=normalize(org-span-high), b=normalize(org+span-high);
+        vec3 c=normalize(org+span+high), d=normalize(org-span+high);
+        // Normalised first moment of the solid angle subtended by the glass.
+        vec3 l=solidEdge(a,b)+solidEdge(b,c)+solidEdge(c,d)+solidEdge(d,a);
+        float area=length(l);
+        float incident=dot(n,l);
+        // Smoothly light the portion of a wide emitter above the local horizon.
+        float width=.011+.59*area*min(1.,2.*sqrt(area));
+        float direct=incident>width?incident:pow(max(0.,incident+width),2.)/(4.*width);
+
+        // Project the reflection cone onto the same rectangle. The transom
+        // and door jambs make a distinct catchlight on a wet surface.
+        float q=-dot(r,outward);
+        float spec=0.;
+        if(q>.016&&gloss>0.){
+            float travel=forward/q;
+            vec3 plane=travel*r-org;
+            vec2 local=abs(vec2(dot(plane,u),plane.z));
+            float band=.016+travel*roughness;
+            vec2 overlap=1.-smoothstep(vec2(w,1.41)-band,vec2(w,1.41)+band,local);
+            float tail=min(1.,(w*1.41)/max(.005,band*band));
+            float bar=min(abs(local.x-.947),min(local.x,abs(plane.z-.935)));
+            float fall=1.-.77*(1.-smoothstep(.02,.052,bar))*(1.-smoothstep(.02,.19,band));
+            spec=gloss*overlap.x*overlap.y*tail*fall*smoothstep(.016,.34,q);
+        }
+        float depth=(1.-smoothstep(39.,190.,d2))*smoothstep(.024,.214,forward);
+        float day=weather==3?1.42:weather==1?1.12:weather==2?1.05:.98;
+        sum+=displayLight[i]*(day*depth)*(base*(direct+.039*area)+spec);
+    }
+    return sum;
+}
+
+// Low angle transmission through fine strands and the thin pile of a
+// fabric. The lobe follows each window as the head turns. No camera light.
+vec3 windowRim(vec3 pos,vec3 n,vec3 view,vec3 axis,float wrap){
+    float edge=1.-clamp(dot(view,n),0.,1.);
+    vec3 sum=vec3(0.);
+    for(int i=0;i<displayCount;++i){
+        vec3 dir=displayOrigin[i]-pos;
+        float outM=-dot(dir.xy,displayFace[i].xy);
+        if(outM<.024||dot(dir,dir)>130.)continue;
+        vec2 u=vec2(displayFace[i].y,-displayFace[i].x);
+        float width=displayFace[i].z;
+        dir.xy-=u*clamp(.72*dot(dir.xy,u),-width,width);
+        dir.z+=.52;
+        float d2=dot(dir,dir);
+        vec3 l=normalize(dir);
+        float behind=smoothstep(-.21,.79,-dot(l,view));
+        float side=smoothstep(-.69,.51,dot(l,n));
+        float angle=dot(axis,normalize(l+view+vec3(0.,0.,.0001)));
+        float anisotropy=.29+.71*exp(-12.*angle*angle);
+        float through=side*(.023+.41*behind)*(.14+edge*edge);
+        float veil=(.096+.45*side)*wrap*behind;
+        float falloff=(1.-smoothstep(25.,108.,d2))*(width*2.)/(d2+width*2.+1.);
+        sum+=displayLight[i]*falloff*smoothstep(.024,.26,outM)*(through+veil)*anisotropy;
+    }
+    return sum*(weather==3?1.6:weather==1?1.31:1.04);
+}
 float hash(vec2 p){
  vec3 k=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
  k+=dot(k,k.yzx+33.33);return fract((k.x+k.y)*k.z);
