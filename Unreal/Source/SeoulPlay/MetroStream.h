@@ -155,7 +155,10 @@ struct FSeoulStream
             for (const auto& V : Geo.vertices)
             {
                 Points.Emplace(-V.p.z * 100, V.p.x * 100, V.p.h * 100);
-                const FColor Raw(uint8(V.rgb >> 16), uint8(V.rgb >> 8), uint8(V.rgb));
+                const uint8 Tag = uint8(V.rgb >> 24);
+                const FColor Raw(
+                    uint8(V.rgb >> 16), uint8(V.rgb >> 8), uint8(V.rgb),
+                    (Layer == Metro::Solid || Layer == Metro::Office) && Tag >= 2 && Tag <= 13 ? Tag : 255);
                 // Preserve the opening span and the exact shop and finish indices.
                 Colors.Add(Layer == ShopLayer ? Raw : FLinearColor::FromSRGBColor(Raw).ToFColor(false));
                 if (Layer == Metro::Asphalt)

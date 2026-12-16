@@ -8,6 +8,10 @@ uniform int stage,supersampled;
 // A continuous knee keeps a subpixel light stable as it traverses
 // the pixel grid. Preserve its chromaticity and limit extreme fireflies.
 vec3 spill(vec3 value){
+    // One invalid half-float would otherwise grow into a black rectangle
+    // across five bilinear reductions. Discard only that sample's glow.
+    if(any(isnan(value))||any(isinf(value)))return vec3(0.);
+    value=max(value,vec3(0.));
     float energy=max(value.r,max(value.g,value.b));
     float knee=threshold*.43;
     float a=clamp(energy-threshold+knee,0.,2.*knee);

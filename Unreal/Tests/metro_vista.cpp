@@ -37,6 +37,53 @@ int main()
     assert(vista.parts.size() == 3476 && vista.footprints == 659557 && vista.houses.size() > 570000);
     assert(vista.icons > 10000 && vista.crossings > 20000);
     assert(vista.land.vertices.size() < 3000000 && vista.land.indices.size() < 9950000);
+    // Compare both decoders face for face, including the new high-byte tags.
+    size_t landmarks = 0;
+    std::set<uint32_t> styles;
+    for (const auto& p : vista.parts)
+    {
+        auto path = root / ("h_" + std::to_string(p.key.first) + "_" + std::to_string(p.key.second) + ".bin");
+        const uint32_t lights = Landmarks::facadeLight(p.key);
+        bool exists = fs::exists(path);
+        assert(exists == (lights != 0));
+        if (!exists)
+            continue;
+        assert(lights >= (2u << 24) && lights <= (13u << 24));
+        styles.insert(lights);
+        std::ifstream data(path, std::ios::binary);
+        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(data)), {});
+        Tile tile;
+        tile.key = p.key;
+        assert(tile.landmark(bytes.data(), bytes.size()));
+        const auto& panes = tile.meshes[Office].vertices;
+        for (size_t j = 0; j < panes.size(); j += 3)
+        {
+            auto& a = panes[j];
+            auto& b = panes[j + 1];
+            auto& c = panes[j + 2];
+            assert(a.u != b.u || a.u != c.u || a.v != b.v || a.v != c.v);
+            assert(a.p.h != b.p.h || a.p.h != c.p.h);
+        }
+        size_t solid = 0, office = 0;
+        for (int i = p.first; i < p.end; ++i)
+        {
+            auto& v = vista.land.vertices.at(vista.land.indices[i]);
+            if (v.u > -9.f)
+            {
+                assert(!(v.rgb >> 24));
+                continue;
+            }
+            auto& face = v.u == -20.f ? tile.meshes[Office].vertices.at(office++)
+                                      : tile.meshes[Solid].vertices.at(solid++);
+            assert((v.rgb & 0xff000000u) == lights && v.rgb == face.rgb);
+            assert(v.p.h == face.p.h && v.p.x == p.key.first * Size + face.p.x &&
+                   v.p.z == p.key.second * Size + face.p.z);
+            assert(std::isfinite(face.u + face.v));
+        }
+        assert(office == tile.meshes[Office].vertices.size() && solid == tile.meshes[Solid].vertices.size());
+        landmarks += office + solid;
+    }
+    assert(landmarks == vista.icons * 3 && styles.size() == 12);
     std::map<Key, float> tops;
     int index = 0, building = 0;
     for (const auto& p : vista.parts)

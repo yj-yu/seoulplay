@@ -2,6 +2,11 @@ in vec3 delta,normal,base;
 in vec2 uv;
 flat in int material;
 flat in float seed;
+flat in int scheme;
+vec3 facadeLight(vec3 Site,vec3 Paint,float Range,float Glass,float NightLevel,float Clock){
+    int Design=scheme;
+#include "facade.glsl"
+}
 out vec4 frag;
 
 in float aboveStreet;
@@ -115,6 +120,8 @@ void main(){
             }
         }
     }
+    if((material==2||material==3)&&scheme>=2&&scheme<=13)
+        shine+=facadeLight(pos,base,dist,material==3?1.:0.,night?1.:dusk?.26:0.,time);
     if(material>=4)shade=skylineShadow(pos.xy,max(0.,aboveStreet),dist);
     vec3 direct=key*shade*max(.0,dot(n,sun))*skylightAt(pos);
     vec3 ambient=skyFill*(.74+.26*n.z);

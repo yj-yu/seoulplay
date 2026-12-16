@@ -410,7 +410,52 @@ def project_bays(node, wire, tex, office):
     rooms.set_editor_property("code", setup + body)
     for name, source in inputs.items():
         wire(source, rooms, "A" if name == "Glazing" else "", name)
-    wire(rooms, prop.MP_EMISSIVE_COLOR)
+    return rooms
+
+
+def add_facade_lights(node, wire, vertex, lights, office):
+    """Keep the street and room shaders intact. Both receive the same surveyed lighting as Desktop."""
+    pos = node(ue.MaterialExpressionWorldPosition, -1680, 1530)
+    camera = node(ue.MaterialExpressionCameraPositionWS, -1680, 1670)
+    dist = node(ue.MaterialExpressionDistance, -1270, 1590)
+    wire(pos, dist, port="A")
+    wire(camera, dist, port="B")
+    night = node(ue.MaterialExpressionScalarParameter, -1270, 1720)
+    night.set_editor_property("parameter_name", "Night")
+    night.set_editor_property("default_value", 0.0)
+    inputs = {
+        "FaceId": vertex,
+        "LinearPaint": vertex,
+        "PointCM": pos,
+        "SightCM": dist,
+        "NightLevel": night,
+        "Clock": node(ue.MaterialExpressionTime, -1270, 1850),
+    }
+    lamp = node(ue.MaterialExpressionCustom, -810, 1520)
+    pins = []
+    for name in inputs:
+        pin = ue.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    lamp.set_editor_property("inputs", pins)
+    lamp.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
+    setup = """
+        int Design=(int)round(255.*FaceId);
+        float3 Paint=sqrt(max(LinearPaint,0.));
+        float3 Site=float3(PointCM.y,-PointCM.x,PointCM.z)*.01;
+        float Range=SightCM*.01;
+    """
+    setup += "float Glass=" + ("1.;" if office else "0.;") + "\n"
+    body = (ROOT / "Desktop/shaders/facade.glsl").read_text(encoding="utf8")
+    for source, target in (("vec2", "float2"), ("vec3", "float3"), ("mix(", "lerp("), ("fract(", "frac(")):
+        body = body.replace(source, target)
+    lamp.set_editor_property("code", setup + body)
+    for name, source in inputs.items():
+        wire(source, lamp, "A" if name == "FaceId" else "", name)
+    total = node(ue.MaterialExpressionAdd, -230, 930)
+    wire(lights, total, port="A")
+    wire(lamp, total, port="B")
+    wire(total, prop.MP_EMISSIVE_COLOR)
 
 
 def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
@@ -440,7 +485,7 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         n.set_editor_property("r", float(v))
         return n
 
-    color = node(ue.MaterialExpressionVertexColor, -1024, 0)
+    vertex = color = node(ue.MaterialExpressionVertexColor, -1024, 0)
     if texture:
         tex = node(ue.MaterialExpressionTextureSample, -1000, 240)
         tex.set_editor_property("texture", get_texture(texture, False))
@@ -503,7 +548,7 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         wire(uv, leds, port="LensUV")
         wire(phase, leds, port="CycleSeconds")
         wire(color, leds, port="TrimColor")
-        wire(leds, prop.MP_EMISSIVE_COLOR)
+        add_facade_lights(node, wire, vertex, leds, False)
     if key == "M_Metro_SeoulTrees":
         material.set_editor_property("blend_mode", ue.BlendMode.BLEND_MASKED)
         material.set_editor_property("opacity_mask_clip_value", 0.42)
@@ -521,7 +566,12 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         detail.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_NORMAL)
         wire(detail, prop.MP_NORMAL)
     elif key in ("M_Metro_Wall", "M_Metro_Office"):
-        project_bays(node, wire, tex, key == "M_Metro_Office")
+        office = key == "M_Metro_Office"
+        rooms = project_bays(node, wire, tex, office)
+        if office:
+            add_facade_lights(node, wire, vertex, rooms, True)
+        else:
+            wire(rooms, prop.MP_EMISSIVE_COLOR)
     if wet is not None or key in ("M_Metro_Wall", "M_Metro_Office"):
         mix = node(ue.MaterialExpressionLinearInterpolate, -310, 520)
         mix.set_editor_property("const_a", rough)

@@ -397,7 +397,7 @@ void ARainPawn::Climate(float Delta)
             Boards->SetScalarParameterValue(TEXT("Weather"), float(Weather));
             Boards->SetScalarParameterValue(TEXT("Night"), float(Night));
         }
-        for (int32 Layer : {Metro::Wall, Metro::Office})
+        for (int32 Layer : {Metro::Wall, Metro::Office, Metro::Solid})
             Surfaces[Layer]->SetScalarParameterValue(TEXT("Night"), float(Night + .26 * Golden));
         if (Surfaces.IsValidIndex(FSeoulStream::ShopLayer))
         {

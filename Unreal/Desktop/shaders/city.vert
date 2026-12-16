@@ -5,7 +5,8 @@ uniform int layer;
 uniform vec3 served,pot;
 layout(location=0)in vec3 pos;
 layout(location=1)in vec2 uv;
-layout(location=2)in vec3 col;
+layout(location=2)in vec4 col;
+flat out int scheme;
 out vec3 P,C,relativePos;
 out vec2 U;
 
@@ -60,6 +61,7 @@ void main(){
         if(h<.0035)P.z+=.734*(.0035-h);
     }
     C=col.bgr;
+    scheme=int(round(col.a*255.));
     relativePos=P-eye;
     gl_Position=vp*vec4(relativePos,1);
 }

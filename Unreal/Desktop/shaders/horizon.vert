@@ -4,7 +4,8 @@ uniform mat4 vp;
 uniform int tower;
 layout(location=0) in vec3 pos;
 layout(location=1) in vec2 detail;
-layout(location=2) in vec3 paint;
+layout(location=2) in vec4 paint;
+flat out int scheme;
 layout(location=3) in vec4 crest;
 layout(location=4) in vec4 axes;
 out vec3 delta,normal,base;
@@ -24,6 +25,7 @@ vec3 roofPaint(float id){
 void main(){
     vec3 p=pos;
     base=paint.bgr;
+    scheme=tower==0?int(round(paint.a*255.)):0;
     uv=vec2(0.);
     aboveStreet=0.;
     normal=vec3(detail,1.);

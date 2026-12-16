@@ -73,6 +73,35 @@ void check()
     std::printf("25 districts: mean %.3f, day %.4f night %.4f, %zu roofs max, %zu lower sky samples\n",
                 green / (SiteCount - DistrictStart), day, night, maxRoofs, leaks);
     assert(day > night * 1.5 && maxRoofs > 5000 && maxRoofs < 200000 && leaks < 16);
+    // The two glass lanterns must remain identifiable through the
+    // distant-only pass with no streamed block behind them.
+    auto gallery = [&](V target, double distance) {
+        V eye = target + V{0., distance, 0.};
+        cam.view(eye, (target - eye).norm(), double(W) / H, 2.56);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        auto& p = distant.shader;
+        p.use();
+        p.set("vp", cam.vp);
+        p.set("eye", cam.eye);
+        p.set("weather", 3);
+        distant.draw(cam, city, 3);
+        glReadPixels(0, 0, W, H, GL_RGBA, GL_FLOAT, raw.data());
+        float brightest = 0.f;
+        size_t lit = 0;
+        for (int y = H / 2 - 13; y <= H / 2 + 13; ++y)
+            for (int x = W / 2 - 7; x <= W / 2 + 7; ++x)
+            {
+                auto pixel = &raw[(y * W + x) * 4];
+                assert(std::isfinite(pixel[0] + pixel[1] + pixel[2]));
+                brightest = std::max(brightest, pixel[2]);
+                if (pixel[2] > .18f)
+                    ++lit;
+            }
+        std::printf("Crown from %.0fm: %zu lights, %.3f peak blue\n", distance, lit, brightest);
+        assert(lit >= 5 && brightest > .26f);
+    };
+    gallery({900., 1697.52, 412.}, 480.);
+    gallery({10985.6, 5991.3, 544.}, 790.);
     BindFramebuffer(GL_FRAMEBUFFER, 0);
     glDeleteTextures(1, &color);
     glDeleteTextures(1, &z);

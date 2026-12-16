@@ -4,6 +4,10 @@
 
 2035년 서울의 건물 외장과 옥상 설비, 스카이라인 서킷을 생성하는 C++ 코드를 공유합니다. 이 변경은 UE 5.6 에디터에서 아직 검증하지 않았습니다. 두리와 연우의 거리 의뢰와 기록 대조는 [PC 독립 실행판](Desktop/README.md)에 구현했습니다.
 
+### 건축 조명
+
+`Build.ps1 -Play`로 `M_Metro_Solid`와 `M_Metro_Office`를 다시 가져오면 낮과 밤의 전환에 맞춰 주요 건축물에 조명이 켜집니다. `MetroStream.h`는 지도에 포함된 주요 건물의 정점 색상 알파에 조명 구분값을 전달합니다. `Tools/metro_materials.py`가 `Desktop/shaders/facade.glsl`의 수식을 HLSL로 변환합니다. 머티리얼 재생성과 실제 광량은 UE 에디터에서 확인해야 합니다.
+
 ### 강남역 광장과 심야 국수
 
 시간의 방 지붕과 안내판, 출구 표지, 식당 설비와 식기는 두 프로젝트가 같은 C++ 형상 데이터를 사용합니다. `Build.ps1 -Play`로 임포트를 다시 실행해 `Art/Pavilion.png`와 `Art/Diner.png`에 대응하는 `M_Metro_Pavilion`, `M_Metro_Diner`를 생성하세요. 기존 임포트만 사용하면 새 간판이 빠질 수 있습니다.

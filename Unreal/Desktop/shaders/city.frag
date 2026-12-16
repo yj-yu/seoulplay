@@ -11,6 +11,11 @@ uniform sampler2D wall,office,asphalt,signs,trees,granite;
 uniform vec3 chassis,axis;
 uniform samplerCube environment;
 uniform sampler2DShadow shadow;
+flat in int scheme;
+vec3 facadeLight(vec3 Site,vec3 Paint,float Range,float Glass,float NightLevel,float Clock){
+    int Design=scheme;
+#include "facade.glsl"
+}
 out vec4 frag;
 float direct(vec3 n){
  vec3 q=(light*vec4(P+n*.09,1.)).xyz*.5+.5;
@@ -531,6 +536,10 @@ void main(){
         }
         if(layer==5&&weather==3)rgb+=shoreLight(P,r,dist)*transition;
     }
+ }
+ if(scheme>=2 && scheme<=13 && (layer==2||layer==3)){
+    float lamps=weather==3?1.:weather==1?.26:0.;
+    rgb+=facadeLight(P,C,dist,layer==2?1.:0.,lamps,time);
  }
  rgb=aerial(rgb,relativePos);
  // Reserve HDR alpha for wet surfaces. Negative weights select river ripples.

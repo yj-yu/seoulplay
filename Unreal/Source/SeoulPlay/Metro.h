@@ -158,6 +158,97 @@ struct Reader
         return signedWord() * .1f;
     }
 };
+namespace Landmarks
+{
+// The 38 surveyed landmark cells have distinct architectural lighting.
+// Mark their faces once while decoding, before they reach either render
+// path. This keeps a neighbouring roof or a passing character dark.
+inline constexpr uint32_t facadeLight(Key cell)
+{
+    auto [x, z] = cell;
+    if (x == 1 && z == 3)
+        return 2u << 24; // Namsan
+    if (x == 21 && z == 11)
+        return 3u << 24; // Jamsil
+    if (x == -7 && z == 10)
+        return 4u << 24; // 63
+    if (x == -9 && z == 9)
+        return 5u << 24; // Parc 1
+    if (x == -10 && z == 9)
+        return 6u << 24; // IFC
+    if (x == 14 && z == 12)
+        return 7u << 24; // Trade Tower
+    if (cell == Key{13, 17} || cell == Key{-19, 8} || cell == Key{11, 4})
+        return 8u << 24;
+    if (cell == Key{-1, -3} || cell == Key{-1, -5} || cell == Key{2, -3} || cell == Key{1, -1} ||
+        cell == Key{17, 3} || cell == Key{-1, 1} || cell == Key{5, -2} || cell == Key{-7, -17})
+        return 9u << 24;
+    if (cell == Key{26, 10} || cell == Key{16, 11} || cell == Key{-15, -1} || cell == Key{-20, 15})
+        return 10u << 24;
+    if (cell == Key{5, 0} || cell == Key{3, 12} || cell == Key{-4, 10} || cell == Key{-26, -1})
+        return 11u << 24;
+    if (cell == Key{-1, 0} || cell == Key{1, 0} || cell == Key{-2, 2} || cell == Key{-4, -2} ||
+        cell == Key{-12, 7})
+        return 12u << 24;
+    if (cell == Key{0, 9} || cell == Key{-1, 6} || cell == Key{24, 10} || cell == Key{5, 19} ||
+        cell == Key{-16, -4} || cell == Key{10, -12} || cell == Key{10, 1} || cell == Key{10, 4})
+        return 13u << 24;
+    return 0;
+}
+
+// SPH1 holds individual triangles. Both the near and distant paths must
+// agree which faces are glazed. Caps with a single repeated UV (e.g. at
+// Seoul Station) have no texture gradient. Feeding them to anisotropic
+// filtering can produce NaNs which spread across the whole lens pyramid.
+template <class Emit> bool decode(Reader r, Key key, Emit put)
+{
+    const auto lights = facadeLight(key);
+    if (r.dword() != 0x31485053)
+        return false;
+    while (r.i < r.n)
+    {
+        const auto count = r.dword(), layer = r.byte();
+        if ((layer != Solid && layer != Office) || !count || count % 3 || count > 1500000 ||
+            r.i + count * (layer == Office ? 13 : 9) > r.n)
+            return false;
+        for (unsigned i = 0; i < count; i += 3)
+        {
+            Vertex face[3]{};
+            for (auto& v : face)
+            {
+                v.p = {r.signedWord() * .04f, r.signedWord() * .04f, r.signedWord() * .04f};
+                const auto red = r.byte(), green = r.byte(), blue = r.byte();
+                v.rgb = lights | (red << 16) | (green << 8) | blue;
+                if (layer == Office)
+                {
+                    v.u = r.signedWord() / 64.f;
+                    v.v = r.signedWord() / 64.f;
+                }
+            }
+            bool glass = layer == Office;
+            const auto& a = face[0];
+            const auto& b = face[1];
+            const auto& c = face[2];
+            if ((a.u == b.u && b.u == c.u && a.v == b.v && b.v == c.v) || (a.p.h == b.p.h && b.p.h == c.p.h))
+                glass = false;
+            for (auto& v : face)
+            {
+                if (!glass)
+                    v.u = v.v = 0.f;
+                // Wrapped setbacks start at the same UV every few floors.
+                // Register floors by elevation to avoid stacked clone offices.
+                else if (lights >= (3u << 24) && lights <= (8u << 24))
+                {
+                    const float interval = lights == (3u << 24) ? 3.60f : lights == (4u << 24) ? 4.f : 3.42f;
+                    v.v = (428.f - v.p.h) / (interval * 4.f);
+                }
+                put(glass ? Office : Solid, v);
+            }
+        }
+    }
+    return r.ok;
+}
+} // namespace Landmarks
 struct Junction
 {
     Point center;
@@ -603,27 +694,11 @@ struct Tile
     }
     bool landmark(const uint8_t* bytes, size_t n)
     {
-        Reader r{bytes, n};
-        if (r.dword() != 0x31485053)
-            return false;
-        while (r.i < n)
-        {
-            const auto count = r.dword(), layer = r.byte();
-            if ((layer != Solid && layer != Office) || !count || count % 3 || count > 1500000 ||
-                r.i + count * (layer == Office ? 13 : 9) > n)
-                return false;
-            Mesh& m = meshes[layer];
-            for (unsigned i = 0; i < count; i++)
-            {
-                Point p{r.signedWord() * .04f, r.signedWord() * .04f, r.signedWord() * .04f};
-                const auto red = r.byte(), green = r.byte(), blue = r.byte();
-                const float u = layer == Office ? r.signedWord() / 64.f : 0,
-                            v = layer == Office ? r.signedWord() / 64.f : 0;
-                auto idx = m.add(p, (red << 16) | (green << 8) | blue, u, v);
-                m.indices.push_back(idx);
-            }
-        }
-        return r.ok;
+        return Landmarks::decode({bytes, n}, key, [&](Layer layer, const Vertex& v) {
+            auto& m = meshes[layer];
+            auto idx = m.add(v.p, v.rgb, v.u, v.v);
+            m.indices.push_back(idx);
+        });
     }
     void grow(const Arbor::Tree& tree, Mesh& wood, Mesh& leaves) const
     {

@@ -199,7 +199,7 @@ struct Program
             if (code.find("#include") != std::string::npos)
             {
                 for (const char* file : {"face_pose.glsl", "drape.glsl", "shoproom.glsl", "fabric_rain.glsl",
-                                         "droplets.glsl", "bay.glsl"})
+                                         "droplets.glsl", "bay.glsl", "facade.glsl"})
                 {
                     const std::string include = std::string("#include \"") + file + "\"";
                     if (auto at = code.find(include); at != std::string::npos)
@@ -291,7 +291,7 @@ struct Geometry
         BufferData(GL_ARRAY_BUFFER, m.vertices.size() * 24, m.vertices.data(), GL_STATIC_DRAW);
         attrib(0, 3, 0, 24);
         attrib(1, 2, 12, 24);
-        attrib(2, 3, 20, 24, GL_UNSIGNED_BYTE);
+        attrib(2, 4, 20, 24, GL_UNSIGNED_BYTE);
         BindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1]);
         count = int(m.indices.size());
         casters = sortInlays ? int(m.orderCasters()) : count;

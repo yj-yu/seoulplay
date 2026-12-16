@@ -3,6 +3,7 @@
 #include "../Desktop/bloom.h"
 #include <cassert>
 #include <cstdio>
+#include <limits>
 
 namespace
 {
@@ -13,7 +14,7 @@ void check()
     GenVertexArrays(1, &vao);
     GLuint sign = texture(0, 1, 1, GL_RGBA8);
     Bloom bloom;
-    auto render = [&](int w, int h, int scale, bool lit) {
+    auto render = [&](int w, int h, int scale, bool lit, bool poison = false) {
         int ws = w * scale, hs = h * scale;
         std::vector<float> pixels(ws * hs * 4, .08f);
         if (lit)
@@ -27,6 +28,12 @@ void check()
                     dst[1] = 6.f;
                     dst[2] = 1.5f;
                 }
+        if (poison)
+        {
+            pixels[4 * ws + 4] = std::numeric_limits<float>::quiet_NaN();
+            pixels[4 * (ws + 5) + 1] = std::numeric_limits<float>::infinity();
+            pixels[4 * (ws + 9) + 2] = -std::numeric_limits<float>::infinity();
+        }
         GLuint source = texture(3, ws, hs, GL_RGBA16F);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ws, hs, GL_RGBA, GL_FLOAT, pixels.data());
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -78,6 +85,8 @@ void check()
     assert(base > 25. && base < 55.);
     assert(std::abs(render(W, H, 2, true) - base) < .01 * base);
     render(W, H, 2, false);
+    render(W, H, 1, false, true);
+    assert(std::abs(render(W, H, 2, true, true) - base) < .01 * base);
     assert(render(W + 1, H + 1, 1, true) > 0.);
     render(1, 1, 2, false);
     assert(bloom.count == 1);

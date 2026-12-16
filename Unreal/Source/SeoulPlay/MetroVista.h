@@ -280,27 +280,15 @@ struct City
 
     bool landmark(Reader& r, const Tile& t, Part& part)
     {
-        if (r.dword() != 0x31485053)
-            return false;
-        while (r.i < r.n)
-        {
-            auto count = r.dword(), layer = r.byte();
-            if ((layer != Solid && layer != Office) || !count || count % 3 || count > 1500000 ||
-                r.i + count * (layer == Office ? 13 : 9) > r.n)
-                return false;
-            for (unsigned i = 0; i < count; ++i)
-            {
-                Point p{t.east + r.signedWord() * .04f, t.south + r.signedWord() * .04f, r.signedWord() * .04f};
-                auto red = r.byte(), green = r.byte(), blue = r.byte();
-                if (layer == Office)
-                    r.i += 4;
-                part.maxHeight = std::max(part.maxHeight, p.h);
-                auto id = land.add(p, (red << 16) | (green << 8) | blue, layer == Office ? -20.f : -10.f);
-                land.indices.push_back(id);
-            }
-            icons += count / 3;
-        }
-        return r.ok;
+        const auto first = land.indices.size();
+        bool valid = Landmarks::decode(r, t.key, [&](Layer layer, const Vertex& v) {
+            Point p{t.east + v.p.x, t.south + v.p.z, v.p.h};
+            part.maxHeight = std::max(part.maxHeight, p.h);
+            auto id = land.add(p, v.rgb, layer == Office ? -20.f : -10.f);
+            land.indices.push_back(id);
+        });
+        icons += uint32_t((land.indices.size() - first) / 3);
+        return valid;
     }
 
     // Highest roofs remain visible longest. Partition each cell by
