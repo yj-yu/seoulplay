@@ -42,6 +42,22 @@ static void passage(const Gates::Gate& g, const Surface& world)
         assert(!world.clear(pos(u, g.face), .11, true));
         assert(world.clear(pos(u, -g.face - 1.45), .29, true));
     }
+    if (g.cell == Key{-1, 1})
+    {
+        // Follow the inlaid path past the west parcel to the far pavement.
+        for (int j = -74; j <= 404; j++)
+        {
+            const double d = j * .25;
+            const double a = std::clamp((d - 31.) / 45., 0., 1.);
+            const double bend = 8. * a * a * (3. - 2. * a);
+            for (double shift : {-1.5, 0., 1.5})
+            {
+                auto p = pos(bend + shift, d);
+                assert(world.clear(p, .40));
+                assert(world.freeAt(p, .38, world.elevation(p)));
+            }
+        }
+    }
     if (g.east)
     {
         // A direct path hits the outer wall. Turn around the north tip.
@@ -81,6 +97,29 @@ int main()
         size_t offset = mesh.indices.size(), geometry = t.buildings.size();
         size_t roads = t.roads.size(), signals = t.signals.size();
         assert(world.clear({g.x, -g.z}, .25));
+        // A clear path in the collision model also needs a clear render mesh.
+        // A sill touching the centre line above the floor would hide both shoes.
+        if (g.cell != Key{-1, -3})
+        {
+            for (size_t j = 0; j < offset; j += 3)
+            {
+                float lo = 1.e5f, hi = -1.e5f;
+                bool floor = true;
+                for (int i = 0; i < 3; ++i)
+                {
+                    auto p = mesh.vertices.at(mesh.indices.at(j + i)).p;
+                    if (std::abs(p.h - (g.crown - 3.42f)) > .65f)
+                        floor = false;
+                    float u = g.east ? p.z + t.south - g.z : p.x + t.east - g.x;
+                    float d = g.east ? p.x + t.east - g.x : p.z + t.south - g.z;
+                    if (std::abs(d) > 7.)
+                        floor = false;
+                    lo = std::min(lo, u);
+                    hi = std::max(hi, u);
+                }
+                assert(!floor || lo >= 0 || hi <= 0);
+            }
+        }
         Gates::finish(t);
         size_t count = (mesh.indices.size() - offset) / 3;
         assert(count > 1000 && count < 22000);

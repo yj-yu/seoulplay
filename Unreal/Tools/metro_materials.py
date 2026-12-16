@@ -14,6 +14,7 @@ def granite_pavement(node, wire, color):
         "sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
     )
     wire(scale, rock, port="UVs")
+    point = node(ue.MaterialExpressionWorldPosition, -1220, 480)
     rain = node(ue.MaterialExpressionScalarParameter, -980, 630)
     rain.set_editor_property("parameter_name", "Wetness")
     rain.set_editor_property("default_value", 0.0)
@@ -32,6 +33,13 @@ def granite_pavement(node, wire, color):
         float3 tone = pow(max(PavingTint.rgb,.0001),1./2.2);
         float delta = max(tone.r,max(tone.g,tone.b))-min(tone.r,min(tone.g,tone.b));
         float hard = 1.-smoothstep(.09,.13,delta);
+        float3 Stone=PavingTint.rgb, Tone=tone, Grain=Rock.rgb;
+        float2 Local=metres, Site=float2(PointCM.y,-PointCM.x)*.01;
+        float Hard=hard, Rain=Wetness, Foot=max(aa.x,aa.y)/.56;
+    """
+    slab += landmark_body("park")
+    slab += """
+        hard=Hard;
         float fine = (1.-smoothstep(.02,.14,max(aa.x,aa.y)))*hard;
         float chips = saturate(.6-Rock.r);
         float2 edge = (.5-abs(local))*float2(.8,.4)-.006*chips;
@@ -45,6 +53,7 @@ def granite_pavement(node, wire, color):
         fx = node(ue.MaterialExpressionCustom, -550, order * 340)
         inputs = (
             ("StoneUV", uv, ""),
+            ("PointCM", point, ""),
             ("Rock", rock, ""),
             ("Dryness", rock, "A"),
             ("PavingTint", color, ""),
@@ -73,7 +82,7 @@ def granite_pavement(node, wire, color):
         float dust = .804+.23*id-.157*dirt;
         float gain = clamp(Rock.r*1.04+.48,.45,1.54);
         float3 color = lerp(float3(1.,1.,1.),gain*tint*dust*(1.-.84*grout),fine);
-        return PavingTint.rgb*color*(1.-.24*hard*Wetness-.35*film);
+        return Stone*color*(1.-.24*hard*Wetness-.35*film);
     """,
         0,
     )
@@ -208,7 +217,7 @@ def shop_projection(node, wire, color):
 
 
 def landmark_body(stem):
-    """Keep the dimensions of individual courses and the night washes in sync."""
+    """Share surface dimensions, park cover and lighting with the PC renderer."""
     body = (ROOT / f"Desktop/shaders/{stem}.glsl").read_text(encoding="utf8")
     for source, target in (
         ("vec2", "float2"),

@@ -196,6 +196,26 @@ inline constexpr uint32_t facadeLight(Key cell)
     return 0;
 }
 
+// The old models filled the two single-arch passages with a floating
+// stone plinth. The terrain under each one is already the walking surface.
+// Discard only the sill footprint, leaving both jambs and the arch intact.
+inline bool raisedSill(Key key, const Vertex (&face)[3])
+{
+    const bool south = key == Key{-1, 1};
+    if (!south && key != Key{5, -2})
+        return false;
+    for (const auto& v : face)
+    {
+        const auto& p = v.p;
+        float across = south ? p.x - 261.76f : p.z - 483.75f;
+        float along = south ? p.z - 223.39f : p.x - 291.74f;
+        float level = south ? 45.88f : 28.18f;
+        if (std::abs(across) > 2.82f || std::abs(along) > 6.9f || std::abs(p.h - level) > .52f)
+            return false;
+    }
+    return true;
+}
+
 // SPH1 holds individual triangles. Both the near and distant paths must
 // agree which faces are glazed. Caps with a single repeated UV (e.g. at
 // Seoul Station) have no texture gradient. Feeding them to anisotropic
@@ -225,6 +245,8 @@ template <class Emit> bool decode(Reader r, Key key, Emit put)
                     v.v = r.signedWord() / 64.f;
                 }
             }
+            if (layer == Solid && raisedSill(key, face))
+                continue;
             bool glass = layer == Office;
             const auto& a = face[0];
             const auto& b = face[1];

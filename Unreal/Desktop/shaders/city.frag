@@ -20,6 +20,10 @@ vec4 fabricOfSite(vec3 Site,vec3 Axis,vec3 Paint,float Pixel,float Rain,float Gr
     int Design=scheme;
 #include "masonry.glsl"
 }
+vec4 parkSurface(vec2 Site,vec2 Local,vec3 Tone,vec3 Stone,vec3 Grain,float Hard,float Rain,float Foot){
+#include "park.glsl"
+    return vec4(Stone,Hard);
+}
 out vec4 frag;
 float direct(vec3 n){
  vec3 q=(light*vec4(P+n*.09,1.)).xyz*.5+.5;
@@ -109,8 +113,10 @@ void main(){
     vec2 footprint=max(fwidth(metres),vec2(.0001));
     vec4 rock=texture(granite,U*16.);
     float mottling=noise(P.xy*.16)*.24+.19*noise(P.xy*.61);
-    base*=.78+mottling;
     float hard=1.-smoothstep(.09,.13,max(C.r,max(C.g,C.b))-min(C.r,min(C.g,C.b)));
+    vec4 land=parkSurface(P.xy,metres,C,base,rock.rgb,hard,weather==2?1.:0.,max(footprint.x,footprint.y));
+    base=land.rgb*(.78+mottling);
+    hard=land.a;
     if(hard>0.){
         vec2 p=metres*vec2(1.25,2.5);
         p.x+=.5*mod(floor(p.y),2.);
