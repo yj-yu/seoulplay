@@ -423,6 +423,55 @@ void checkFocus()
     assert(std::isfinite(nearView.convergence) && nearView.convergence < .011f);
 }
 
+static void checkGroom(const Art& art, unsigned key)
+{
+    if (key == Robot)
+        return;
+    const auto& actor = art.cast[key];
+    const auto& cut = art.styles[actor.look.cut];
+    const auto fitted = cut.vertices(actor);
+    const auto hem = Fibres::Boundary(cut, fitted, actor.look);
+    const bool cap = key == 26 || key == 33;
+    size_t strips = 0, sides = 0;
+    std::vector<Point> centers;
+    auto evaluate = [&](std::span<const Fibres::Sample> strand) {
+        assert(strand.size() >= 8 && strand.size() <= Fibres::MaxSamples);
+        assert(strand.front().age == 0.f && strand.back().age == 1.f);
+        ++strips;
+        sides += 2 * strand.size();
+        for (size_t i = 0; i < strand.size(); ++i)
+        {
+            const auto& p = strand[i];
+            assert(p.source < cut.corners.size() && cut.corners[p.source].kind == Hair);
+            assert(Fibres::length(p.center) < .5f);
+            assert(std::abs(Fibres::length(p.tangent) - 1.f) < .0001f);
+            assert(std::abs(Fibres::length(p.radial) - 1.f) < .0001f);
+            assert(std::abs(dot(p.radial, p.tangent)) < .0001f);
+            assert(p.radius > 0.f && p.radius < .0003f && p.shade > .3f && p.shade < 1.7f);
+            assert(p.ambient >= 0.f && p.ambient <= 1.f);
+            if (i)
+            {
+                auto distance = Fibres::length(p.center - strand[i - 1].center);
+                assert(distance > .0000001f && distance < .04f && p.age > strand[i - 1].age);
+            }
+            centers.push_back(p.center);
+        }
+    };
+    Fibres::trace(cut, fitted, actor.look, evaluate, &hem);
+    assert(cap ? strips == 0 : strips > 900);
+    assert(sides < 100000);
+    // Unloading and reloading a resident must not rearrange their hair.
+    size_t offset = 0;
+    Fibres::trace(cut, fitted, actor.look, [&](std::span<const Fibres::Sample> strand) {
+        for (const auto& p : strand)
+        {
+            assert(offset < centers.size());
+            assert(Fibres::length(centers[offset++] - p.center) == 0.f);
+        }
+    });
+    assert(offset == centers.size());
+}
+
 int main()
 {
     checkFocus();
@@ -463,6 +512,7 @@ int main()
     std::array<unsigned, Count> layers{};
     for (unsigned key = 9; key <= Last; ++key)
     {
+        checkGroom(lib.heads, key);
         auto look = costume(key, key);
         for (int detail : {0, 1})
         {
@@ -595,12 +645,30 @@ int main()
                 {
                     assert(panel.cut == lib.heads.cast[key].look.cut);
                     const auto& cut = lib.heads.styles[panel.cut];
+                    size_t fine = 0, edges = 0;
                     for (const auto& vertex : panel.vertices)
                     {
+                        const auto value = vertex.color.value / 255.f;
+                        if (value < .4f)
+                        {
+                            assert(vertex.base.u == 0.f || vertex.base.u == 1.f);
+                            assert(vertex.base.v >= 0.f && vertex.base.v <= 1.f);
+                            ++fine;
+                            continue;
+                        }
+                        if (value > .6f)
+                        {
+                            assert(value > .647f && value < .995f);
+                            ++edges;
+                            continue;
+                        }
                         float root = 1.f - cut.corners[vertex.source].ao / 255.f;
                         float rough = .425f + .095f * root + .058f * (1.f - vertex.base.ambient);
                         assert(vertex.color.value == uint8_t(rough * 255.f + .5f));
                     }
+                    const bool detailed = detail && key != 26 && key != 33;
+                    assert((fine > 0) == detailed && fine <= 22000 && fine % 2 == 0);
+                    assert((edges > 0) == (detailed && (panel.cut == 1 || panel.cut == 2 || panel.cut == 4)));
                     assert(HairMotion::loose(panel.cut) ? moved > 15 : moved == 0);
                 }
             }

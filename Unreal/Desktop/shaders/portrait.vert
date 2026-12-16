@@ -1,5 +1,7 @@
 #version 330
 #include "face_pose.glsl"
+uniform vec2 pixels;
+out vec3 fibre;
 uniform vec3 ends,part,flutter;
 uniform mat4 vp,model;
 uniform vec3 eye;
@@ -16,11 +18,36 @@ flat out int kind;
 void main(){
     kind=int(material.x+.5);
     ambient=material.y;
+    fibre=vec3(0.);
+    if(kind==11){
+        L=pos+ends*smile.x+part*smile.y+flutter*smile.z;
+        P=(model*vec4(L,1.)).xyz;
+        relative=mat3(model)*L+(model[3].xyz-eye);
+        hairAlong=normalize(mat3(model)*normal);
+        vec3 d=cross(relative,hairAlong);
+        vec3 wing=d*inversesqrt(max(1.e-12,dot(d,d)));
+        N=normalize(mat3(model)*vec3(L.x+.006,L.y*1.12,(L.z-.041)*.87));
+        // The real filament can be much narrower than a sample. Raster
+        // at least one pixel on either side and integrate coverage below.
+        gl_Position=vp*vec4(relative,1.);
+        vec4 projected=vp*vec4(wing,0.);
+        float scale=length(projected.xy*pixels)*.5/max(.022,gl_Position.w);
+        float radius=blink.x*length(model[0].xyz)*scale;
+        float padded=radius+.93;
+        gl_Position.xy+=tex.x*projected.xy*(padded/max(.1,scale));
+        fibre=vec3(tex.x*padded,radius,blink.y);
+        U=tex;
+        irisRest=tex;
+        rootDye=1.;
+        hairAcross=wing;
+        return;
+    }
     vec3 move=vec3(0.),slope=vec3(0.);
     if(kind!=6)facePose(pos,kind,move,slope);
     // Hair uses slots 4-7 for the strand frame, guide weights and root pigment.
     bool hair=kind==6;
     rootDye=hair?roundLips.x:1.;
+    if(hair)fibre.x=roundLips.y;
     hairAcross=hair?mat3(model)*blink:vec3(0.);
     hairAlong=hair?mat3(model)*jaw:vec3(0.);
     L=pos+(hair?ends*smile.x+part*smile.y+flutter*smile.z:move/6400.);

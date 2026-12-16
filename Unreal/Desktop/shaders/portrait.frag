@@ -1,3 +1,4 @@
+in vec3 fibre;
 in vec3 P,N,L,relative,hairAcross,hairAlong;
 in vec2 U,irisRest;
 in float ambient,rootDye;
@@ -46,15 +47,65 @@ vec3 skinWrap(float nl){
     return clamp((vec3(nl)+wrap)/(1.+wrap),0.,1.);
 }
 void main(){
+    if(kind==11){
+        float h=max(.47,.51*length(vec2(dFdx(fibre.x),dFdy(fibre.x))));
+        float a=max(0.,min(fibre.x+h,fibre.y)-max(fibre.x-h,-fibre.y))/(2.*h);
+        a*=smoothstep(.0,.123,U.y)*(1.-smoothstep(.82,1.,U.y));
+        if(a<.008)discard;
+        vec3 axis=normalize(hairAlong),v=normalize(-relative),normal=normalize(N);
+        bool interior=studio!=0;
+        bool sunset=weather==1&&!interior;
+        bool night=weather==3&&!interior;
+        vec3 view=normalize(eye-model[3].xyz);
+        vec3 side=cross(view,vec3(0.,0.,1.));
+        vec3 key=contactCount>0?contactKey:normalize(view*.72+side*(interior?.84:.68)+vec3(0.,0.,.67));
+        vec3 back=normalize(-.42*view-side*.73+vec3(0.,0.,.52));
+        vec3 sky=normalize(vec3(0.,0.,1.)+.13*view-.37*side);
+        float k=dot(axis,normalize(v+key));
+        float r=dot(axis,normalize(v+back));
+        float t=dot(axis,normalize(v+sky));
+        vec3 fill=sunset?vec3(1.2,.83,.62):night?vec3(.54,.65,.83):vec3(1.,.96,.94);
+        vec3 edge=sunset?vec3(1.1,.62,.35):night?vec3(.98,.47,.28):vec3(.59,.73,.91);
+        float top=clamp(.43+.57*normal.z,.0,1.);
+        float factor=.27+.73*max(.0,dot(key,normal));
+        float rim=.13+.87*max(.0,dot(back,normal));
+        float bright=fibre.z*(.66+.34*ambient);
+        vec3 body=dye*(.226+bright*.63)*(.46+.46*top+.24*factor);
+        vec3 glint=fill*(.006+.141*exp(-105.*k*k))*factor;
+        glint+=edge*(.011+.132*exp(-43.*r*r))*rim;
+        glint+=vec3(.046,.068,.089)*exp(-46.*t*t)*(.21+.79*top);
+        glint+=edge*rim*.021;
+        vec3 result=(body+glint*bright*vec3(1.,.936,.825))*ambient*(night?.65:1.);
+        frag=vec4(studio==1?pow(result,vec3(1./2.2)):result,clamp(a*.94,0.,1.));
+        return;
+    }
     vec4 swatch=texture(atlas,U);
     float coverage=1.;
     if(kind==HAIR){
         // The opaque pass supplies the depth of the clumps. Let the
         // second pass resolve more of the thin, dark hairline as coverage.
-        float threshold=.36+.40*smoothstep(.04,.85,1.-rootDye);
+        vec2 texel=U*4096.;
+        bool fineLock=texel.y>3946.&&texel.x<2065.;
+        float threshold=.53+.29*smoothstep(.04,.85,1.-rootDye);
+        if(fibre.x>0.){
+            float threads=noise(vec2((L.y*sign(L.y)-L.x*.72)*1827.,L.z*44.));
+            float ends=fibre.x*(.63+.98*threads);
+            swatch.a*=1.-smoothstep(.18,1.17,ends);
+        }
+        if(fineLock){
+            // Thin the stock at the free end of a lock. Mipmapping a very
+            // narrow card otherwise bleeds neighbouring dark texels into it.
+            float t=clamp((texel.y-3948.5)/127.,0.,1.);
+            float along=fract((texel.x-16.)/128.);
+            float edge=min(along,1.-along);
+            float profile=smoothstep(.00,.15,edge)*smoothstep(.00,.079,t)
+                *(1.-smoothstep(.64,.987,t));
+            swatch.a*=profile;
+            threshold=texel.x<1040.?.46:.62;
+        }
         if(fringePass==2){
-            if(swatch.a>=threshold||swatch.a<.032)discard;
-            coverage=smoothstep(.018,threshold+.18,swatch.a)*.83;
+            if(swatch.a>=threshold||swatch.a<.016)discard;
+            coverage=smoothstep(.0,threshold+.2,swatch.a)*.96;
         }else if(swatch.a<threshold)discard;
     }else if((kind==BROW||kind==LASH)&&swatch.a<(fringePass!=0?.018:.23))discard;
     vec3 v=normalize(-relative);
@@ -353,7 +404,7 @@ void main(){
             float grain=noise(vec2(dot(L,vec3(117.,1367.,179.)),L.z*97.));
             float silver=smoothstep(.105,.35,dye.r);
             float bright=mix(luminance,smoothstep(.22,.91,luminance),.42*silver);
-            float depth=.184+2.4*bright*bright;
+            float depth=.138+2.29*bright*bright;
             float undercoat=mix(.64,1.,smoothstep(.42,.96,ambient));
             base=dye*depth*undercoat*(1.+fine*.34*(grain-.5));
             vec3 bounce=skyLight+direct*max(0.,dot(nh,sun))+warm*fill*max(0.,dot(nh,soft));
@@ -387,7 +438,7 @@ void main(){
             vec3 spec=(broad*keyMask+highlight+sky)*sheen*inversesqrt(width);
             float rim=pow(street,2.)*(.041+.182*scatter)*(.38+luminance);
             vec3 glint=(spec+back*rim)*(1.-.52*silver);
-            vec3 diffuse=base*(bounce*.82+.18)*(.918+.62*striation);
+            vec3 diffuse=base*(bounce*.82+.18)*(.964+.51*striation);
             color=ao*(diffuse+glint+.026*silk*smoothstep(.015,.16,L.z));
             if(root){
                 // A few short, differently pigmented fibres bridge the

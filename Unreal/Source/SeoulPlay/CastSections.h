@@ -2,6 +2,7 @@
 #include "CastHands.h"
 #include "CastAccessories.h"
 #include "CastFeatures.h"
+#include "CastFibres.h"
 
 // Mesh preparation for Unreal's procedural mesh component. Kept portable so
 // seam winding, compact LODs, tangents and animated attributes can be tested
@@ -407,6 +408,54 @@ struct Mesh
             return Node{v, {}, Color::from(color * v.ambient, rough), i};
         };
         append(vertices.size(), close ? surface.detail : surface.street, pick, node);
+        if (close && !surface.corners.empty() && surface.corners.front().kind == Hair)
+            edgeHair(surface, actor, vertices);
+    }
+
+    void edgeHair(const Surface& surface, const Actor& actor, std::span<const Vertex> fitted)
+    {
+        auto& panel = panels[unsigned(Layer::Hair)];
+        if (panel.vertices.empty())
+            return;
+        const auto& shape = actor.look;
+        const auto dye = rgb(shape.pigment);
+        const auto hem = Fibres::Boundary(surface, fitted, shape);
+        for (auto& node : panel.vertices)
+        {
+            const float taper = hem.edge(node.source);
+            if (taper > .001f)
+                node.color.value = uint8_t((.65f + .34f * taper) * 255.f + .5f);
+        }
+        unsigned sequence = shape.id;
+        const auto ordinary = panel.vertices.size();
+        // Keep CPU-skinned uploads bounded per nearby head. The temporal
+        // coverage mask combines a small cluster on each tapered ribbon.
+        Fibres::trace(
+            surface, fitted, shape,
+            [&](std::span<const Fibres::Sample> strand) {
+                if (++sequence % 5u != 0 || panel.vertices.size() - ordinary + 2 * strand.size() > 22000)
+                    return;
+                const float multiplier = std::clamp(.93f * strand.front().shade, .5f, 1.42f);
+                for (const auto& sample : strand)
+                {
+                    const int32_t start = int32_t(panel.vertices.size());
+                    if (sample.age > 0.f)
+                        panel.faces.insert(panel.faces.end(),
+                                           {start - 2, start - 1, start + 1, start + 1, start, start - 2});
+                    const auto lateral = sample.tangent.cross(sample.radial);
+                    const auto wing = lateral * (.000084f + 1.95f * sample.radius);
+                    const auto shade = dye * (sample.ambient * multiplier);
+                    for (int i = 0; i < 2; ++i)
+                    {
+                        auto center = sample.center;
+                        center += wing * (i ? 1.f : -1.f);
+                        Vertex base{center,      sample.radial,  float(i), sample.age,
+                                    float(Hair), sample.ambient, 0.f};
+                        panel.vertices.push_back({base, {}, Color::from(shade, .32f), sample.source});
+                    }
+                }
+            },
+            &hem);
     }
 
     void body(const Outfit& outfit, const Look& look, const Shape& actor, bool close)

@@ -1,6 +1,7 @@
 #pragma once
 #include "gl.h"
 #include "CastFeatures.h"
+#include "CastFibres.h"
 
 // Geometry is uploaded on the first sighting of a person. Blend streams and
 // detail/street index buffers are shared by every face with the same topology.
@@ -82,6 +83,95 @@ struct Portraits
             DeleteBuffers(2, pair);
     }
 
+    // Reuse a bounded set of GPU buffers around the camera. Distant and
+    // shadow meshes retain the original clump silhouette at no extra cost.
+    struct Detail
+    {
+        unsigned id{};
+        uint64_t touch{};
+        Geometry geometry;
+
+        void load(const SeoulCast::Surface& surface, const SeoulCast::Actor& actor)
+        {
+            struct Edge
+            {
+                SeoulCast::Point center;
+                float side, time;
+                SeoulCast::Point tangent;
+                float kind, ambient, reserved;
+                float radius, brightness;
+                SeoulCast::Point sway;
+            };
+            const auto fitted = surface.vertices(actor);
+            std::vector<Edge> strips;
+            std::vector<uint32_t> triangles;
+            strips.reserve(actor.look.cut == 4 ? 90000 : 54000);
+            triangles.reserve(strips.capacity() * 3);
+            SeoulCast::Fibres::trace(
+                surface, fitted, actor.look, [&](std::span<const SeoulCast::Fibres::Sample> strand) {
+                    uint32_t base = uint32_t(strips.size());
+                    for (const auto& s : strand)
+                    {
+                        auto bind = SeoulCast::HairMotion::bind(s.center, actor.look.cut);
+                        for (float side : {-1.f, 1.f})
+                            strips.push_back({s.center, side, s.age, s.tangent, 11.f, s.ambient, 0.f, s.radius,
+                                              s.shade, bind});
+                        if (s.age < 1.f)
+                            triangles.insert(triangles.end(),
+                                             {base, base + 1, base + 3, base + 3, base + 2, base});
+                        base += 2;
+                    }
+                });
+            if (!geometry.vao)
+            {
+                geometry.start();
+                geometry.attrib(0, 3, offsetof(Edge, center), sizeof(Edge));
+                geometry.attrib(1, 2, offsetof(Edge, side), sizeof(Edge));
+                geometry.attrib(2, 3, offsetof(Edge, tangent), sizeof(Edge));
+                geometry.attrib(3, 3, offsetof(Edge, kind), sizeof(Edge));
+                geometry.attrib(4, 2, offsetof(Edge, radius), sizeof(Edge));
+                geometry.attrib(6, 3, offsetof(Edge, sway), sizeof(Edge));
+            }
+            BindVertexArray(geometry.vao);
+            BindBuffer(GL_ARRAY_BUFFER, geometry.buffers[0]);
+            BufferData(GL_ARRAY_BUFFER, strips.size() * sizeof(Edge), strips.data(), GL_STATIC_DRAW);
+            BindBuffer(GL_ELEMENT_ARRAY_BUFFER, geometry.buffers[1]);
+            BufferData(GL_ELEMENT_ARRAY_BUFFER, triangles.size() * sizeof(uint32_t), triangles.data(),
+                       GL_STATIC_DRAW);
+            geometry.count = int(triangles.size());
+            id = actor.look.id;
+        }
+    };
+    std::array<Detail, 12> detailCache;
+    uint64_t stamp = 0;
+    void wisps(const SeoulCast::Actor& actor)
+    {
+        auto it = std::find_if(detailCache.begin(), detailCache.end(),
+                               [&](const auto& q) { return q.id == actor.look.id; });
+        if (it == detailCache.end())
+        {
+            it = std::min_element(detailCache.begin(), detailCache.end(),
+                                  [](const auto& a, const auto& b) { return a.touch < b.touch; });
+            it->load(art.styles[actor.look.cut], actor);
+        }
+        it->touch = ++stamp;
+        if (!it->geometry.count)
+            return;
+        GLint viewport[4]{};
+        glGetIntegerv(GL_VIEWPORT, viewport);
+        Uniform2f(program.loc("pixels"), float(viewport[2]), float(viewport[3]));
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+        program.set("fringePass", 3);
+        it->geometry.draw();
+        program.set("fringePass", 0);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+    }
+
     static V linear(unsigned color)
     {
         auto channel = [&](int shift) { return std::pow(((color >> shift) & 255) / 255., 2.2); };
@@ -130,19 +220,20 @@ struct Portraits
                 struct Guide
                 {
                     SeoulCast::Point across, along, bind;
-                    float pigment;
+                    float pigment, taper;
                 };
+                SeoulCast::Fibres::Boundary hem(surface, data, actor.look);
                 std::vector<Guide> guides(data.size());
                 for (size_t i = 0; i < data.size(); ++i)
                     guides[i] = {flow[i].across.unit(), flow[i].along.unit(),
                                  SeoulCast::HairMotion::bind(data[i].p, actor.look.cut),
-                                 surface.corners[i].ao / 255.f};
+                                 surface.corners[i].ao / 255.f, hem.edge(i)};
                 BindBuffer(GL_ARRAY_BUFFER, batch.buffers[1]);
                 BufferData(GL_ARRAY_BUFFER, guides.size() * sizeof(Guide), guides.data(), GL_STATIC_DRAW);
                 batch.attrib(4, 3, offsetof(Guide, across), sizeof(Guide));
                 batch.attrib(5, 3, offsetof(Guide, along), sizeof(Guide));
                 batch.attrib(6, 3, offsetof(Guide, bind), sizeof(Guide));
-                batch.attrib(7, 1, offsetof(Guide, pigment), sizeof(Guide));
+                batch.attrib(7, 2, offsetof(Guide, pigment), sizeof(Guide));
             }
             else
             {
@@ -253,6 +344,8 @@ struct Portraits
         if (shadow)
             active.set("posed", 2);
         submit(mesh.hair, actor, actor.look.cut + 1, high, shadow);
+        if (high && !shadow)
+            wisps(actor);
         if (shadow)
         {
             current.set("posed", 0);

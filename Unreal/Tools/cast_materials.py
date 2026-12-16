@@ -234,6 +234,51 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 70,
             )
 
+        def hair_mask(albedo, paint):
+            # Amount < .4 marks the extra analytic ribbons. Above .6 it
+            # carries distance from an open boundary of the stock cut.
+            chart = node(ue.MaterialExpressionTextureCoordinate, -1190, 1160)
+            threshold = custom(
+                """
+                if(Amount<.4){
+                    float tip=1-smoothstep(.61,1,Chart.y);
+                    float beam=saturate(1-abs(Chart.x*2-1)*1.28);
+                    return (.19+.74*beam)*smoothstep(0,.115,Chart.y)*tip;
+                }
+                float2 p=Chart*4096.;
+                float a=Density;
+                if(p.y>3946.&&p.x<2065.){
+                    float t=saturate((p.y-3948.5)/127.);
+                    float axis=frac((p.x-16.)/128.);
+                    a*=smoothstep(0,.15,min(axis,1-axis))
+                        *smoothstep(0,.079,t)*(1-smoothstep(.64,.987,t));
+                }
+                float fray=saturate((Amount-.65)/.34);
+                return a*(1-smoothstep(.19,1.16,fray));
+                """,
+                {
+                    "Chart": (chart, ""),
+                    "Amount": (paint, "A"),
+                    "Density": (albedo, "A"),
+                },
+                1280,
+                scalar=True,
+            )
+            wire(threshold, prop.MP_OPACITY_MASK)
+            gloss = custom(
+                "return Amount<.4?.427:Amount>.60?.48:Amount;",
+                {"Amount": (paint, "A")},
+                1570,
+                scalar=True,
+            )
+            wire(gloss, prop.MP_ROUGHNESS)
+            bump = custom(
+                "return Amount<.4?float3(0,0,1):PoreMap;",
+                {"PoreMap": (sample("SkinNormal", True), ""), "Amount": (paint, "A")},
+                660,
+            )
+            wire(bump, prop.MP_NORMAL)
+
         paint = node(ue.MaterialExpressionVertexColor, -1330, 340)
         base = paint
         if label in ("Skin", "Eyes", "Fringe", "Hair"):
@@ -242,9 +287,13 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 mat.set_editor_property(
                     "opacity_mask_clip_value", 0.30 if label == "Hair" else 0.23
                 )
-                wire(albedo, prop.MP_OPACITY_MASK, "A")
+                if label == "Hair":
+                    mat.set_editor_property("dither_opacity_mask", True)
+                    hair_mask(albedo, paint)
+                else:
+                    wire(albedo, prop.MP_OPACITY_MASK, "A")
                 base = surface(
-                    "return CastTint.rgb * (.184 + 2.4 * pow(max(SurfaceMap.r, .0001), .92));"
+                    "if(Amount<.4)return CastTint.rgb; return CastTint.rgb * (.138 + 2.29 * pow(max(SurfaceMap.r, .0001), .92));"
                     if label == "Hair"
                     else "return CastTint.rgb * (.82 + .44 * SurfaceMap.r);",
                     albedo,
@@ -303,12 +352,12 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 wire(subsurface, prop.MP_SUBSURFACE_COLOR)
                 wire(value(0.73, 1140), prop.MP_OPACITY)
             if label == "Hair":
-                wire(sample("SkinNormal", True), prop.MP_NORMAL)
                 # Atlas GB stores the gradient as a double angle. Recover
                 # the sRGB pair before decoding. Grayscale swatches are the
                 # explicitly combed ribbons whose fibres already follow V.
                 strand = surface(
                     """
+                    if(Amount<.4)return float3(0.,1.,0.);
                     float2 encoded = SurfaceMap.gb;
                     float2 high = 1.055 * pow(max(encoded, 1e-6), 1.0/2.4) - .055;
                     float2 srgb = lerp(12.92*encoded, high, step(.0031308, encoded));
@@ -357,7 +406,7 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 fraction = node(ue.MaterialExpressionFrac, -370, 980)
                 wire(scale, fraction, pin="")
                 wire(fraction, prop.MP_ROUGHNESS)
-            elif label != "Skin":
+            elif label not in ("Skin", "Hair"):
                 wire(paint, prop.MP_ROUGHNESS, "A")
             spec = {
                 "Skin": 0.36,
