@@ -55,6 +55,70 @@ static void rainFraming(Game& g, Pos point, Pos forward, unsigned key, unsigned 
     g.camera = camera;
 }
 
+// Check projection and collision in metres, across the normal walking
+// lens, its shoulder reversal, a narrowing alley and a wall at the back.
+static void checkWalkCamera()
+{
+    struct Lane final : AfterRain::Surface
+    {
+        double extent = 12., rear = 12.;
+        bool clear(Pos p, double radius, bool walls) const override
+        {
+            assert(walls);
+            return p.y + rear > radius && extent - std::abs(p.x) > radius;
+        }
+        double elevation(Pos) const override { return 23.; }
+        bool offRoad(Pos) const override { return true; }
+    } street;
+    Camera c;
+    WalkCamera frame;
+    auto line = [&](double t, double ratio = 1.78, double pitch = .16, double lobby = 0., double speed = 0.) {
+        frame.frame(c, street, {}, 23., 0., pitch, ratio, lobby, speed, t);
+        assert(street.clear({c.eye.x, -c.eye.y}, .25, true));
+        assert(c.eye.z >= 23.42 && frame.active);
+    };
+    for (double ratio : {4. / 3., 16. / 9., 21. / 9.})
+        for (double pitch : {.14, .19})
+            for (double lobby : {0., 1.})
+            {
+                frame = {};
+                line(0., ratio, pitch, lobby);
+                const auto vertical = [&](double z) {
+                    auto d = V{0., 0., 23. + z} - c.eye;
+                    return d.dot(c.up) * c.scale / d.dot(c.front);
+                };
+                assert(vertical(0.) > -.88 && vertical(1.82) < .81);
+                // The two head centres stay separated even with a third,
+                // stationary person only 2.8 m in front of the walker.
+                auto x = [&](double distance) {
+                    auto d = V{0., -distance, 24.6} - c.eye;
+                    return d.dot(c.across) / d.dot(c.front);
+                };
+                assert(std::abs(x(2.8) - x(0.)) > .12);
+            }
+    frame = {};
+    line(0.);
+    street.extent = .61;
+    line(.016);
+    assert(frame.reach > 2.8 && c.eye.x > .28 && c.eye.x < .36);
+    street.rear = .82;
+    line(.032);
+    assert(frame.close && std::abs(c.eye.y) < .01);
+    street.rear = street.extent = 12.;
+    double old = frame.reach;
+    for (int i = 1; i <= 48; ++i)
+    {
+        line(.032 + i / 60.);
+        assert(frame.reach >= old && frame.reach - old < .35);
+        old = frame.reach;
+    }
+    assert(!frame.close && frame.reach > 2.8 && c.eye.x > .8);
+    line(.85, 1.78, -.45, 0., 6.6);
+    assert(frame.pace > 0. && frame.pace < .5);
+    line(2., 1.78, .85, 0., 6.6);
+    assert(frame.pace == 1. && frame.reach > 3.36);
+}
+
 static void checkStreetSun()
 {
     StreetSun local;
@@ -201,6 +265,7 @@ int main(int argc, char** argv)
     assert(argc == 2);
     checkFootfalls();
     checkStreetSun();
+    checkWalkCamera();
     fs::path root(argv[1]);
     SDL_SetMainReady();
     assert(SDL_Init(SDL_INIT_VIDEO) == 0);
@@ -865,6 +930,25 @@ int main(int argc, char** argv)
             auto dir = SeoulCast::FieldContact::facing(id);
             auto face = SeoulCast::FieldContact::at(id);
             g.look = std::atan2(-dir.x, -dir.y);
+            // Measure the horizontal space between the two head envelopes
+            // at the other person's eye plane, including the last approach
+            // step before the interview camera takes over.
+            for (double distance : {1.57, 2.18, 3.45})
+                for (double ratio : {4. / 3., 16. / 9., 21. / 9.})
+                {
+                    Camera c;
+                    WalkCamera follow;
+                    auto p = point + dir * distance;
+                    const double height = g.city.world.elevation(p);
+                    follow.frame(c, g.city.world, p, height, g.look, .14, ratio, 0., 2.42, 0.);
+                    auto a = at(p, height + 1.6) - c.eye;
+                    auto b = at(point, g.city.world.elevation(point) + 1.6) - c.eye;
+                    auto x = [&](V delta) { return delta.dot(c.across) / delta.dot(c.front); };
+                    const double depth = b.dot(c.front);
+                    double gap = std::abs(x(a) - x(b)) * depth - .134 - .142 * depth / a.dot(c.front);
+                    assert(!follow.close && depth > 3. && gap > .035);
+                    assert(std::abs(b.dot(c.up) * c.scale / depth) < .65);
+                }
             for (int i = 0; i < 210 && g.nearbySource() != id; ++i)
                 g.tick({1., 0., g.look, true}, 0., 1. / 60.);
             if (g.nearbySource() != id)

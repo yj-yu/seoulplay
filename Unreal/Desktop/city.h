@@ -26,6 +26,7 @@
 #include "airwave.h"
 #include "hotteok.h"
 #include "testimony.h"
+#include "walk_camera.h"
 #include "appeal.h"
 #include "echo.h"
 #include "PhoneHud.h"
@@ -1099,6 +1100,7 @@ struct Game
         map = paused = false;
     }
     Camera camera;
+    WalkCamera follow;
     Pos drone;
     double altitude = 0, look = 0, pitch = .19, hold = 0, time = 0, flash = 0;
     int weather = 0, view = 0, site = 3, paint = 0, hover = 16;
@@ -1720,8 +1722,10 @@ struct Game
     {
         return studioConversation() ? Studio::district : visits.speaker;
     }
+    bool atEyeLevel() const { return view == 2 || (follow.active && follow.close); }
     void aim(double aspect)
     {
+        follow.active = false;
         if (posing())
         {
             together.aim(camera, sim.walker, sim.walkerZ, aspect);
@@ -1881,7 +1885,7 @@ struct Game
         Pos p = sim.player();
         double scale = 2.05 - .005 * std::abs(sim.velocity) - .16 * fovKick;
         double h = sim.ground(p);
-        double dist = sim.driving ? (view == 1 ? 11. : 7.16 + .52 * fovKick) : (view == 1 ? 5.7 : 3.6);
+        double dist = sim.driving ? (view == 1 ? 11. : 7.16 + .52 * fovKick) : 5.7;
         double focus = sim.driving ? 1.03 : 1.22;
         if (home.open())
         {
@@ -2066,6 +2070,12 @@ struct Game
             p = p + forward(look) * (sim.driving ? 1.83 : 0.);
             camera.view(at(p, h + (sim.driving ? 1.22 : 1.69)),
                         at(forward(look)) * std::cos(pitch - .13) - Up * std::sin(pitch - .13), aspect, 1.73);
+            return;
+        }
+        if (!sim.driving && view == 0)
+        {
+            const double lobby = (14. - (p - Shelter::door).length()) / 5.;
+            follow.frame(camera, city.world, p, h, look, pitch, aspect, lobby, sim.walkSpeed, time);
             return;
         }
         for (double i = .5; i < dist; i += .5)

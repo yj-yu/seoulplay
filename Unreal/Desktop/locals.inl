@@ -172,7 +172,7 @@ for (int index = source ? -7 : firstLocal;
         if (s.driving || (!posing && (!shadow || portraitDepth) &&
                           (g.source.open() || g.home.open() || g.shelter.open() || g.visits.open() || g.studioConversation() ||
                            g.request.phase == Request::Offer || g.relay.modal() ||
-                           (g.lens.open() || (!fitting && !g.flying && g.view == 2)))))
+                           (g.lens.open() || (!fitting && !g.flying && g.atEyeLevel())))))
             continue;
         fixed.point = s.walker;
         fixed.h = s.walkerZ;
@@ -299,7 +299,7 @@ for (int index = source ? -7 : firstLocal;
         continue;
     // A pedestrian between the follow camera and the player can fill the screen.
     if (!posing && !radio && !gallery && !train && !shadow && !self && !s.driving && !g.flying &&
-        g.view != 2 && !g.paused)
+        !g.atEyeLevel() && !g.paused)
     {
         auto relative = r.point - s.walker;
         if (Flow::dot(relative, forward(g.look)) < -.15 && dist < 3.45 &&

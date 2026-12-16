@@ -44,8 +44,8 @@ struct SubjectLight
         else
         {
             // First-person and street camera have no avatar to frame.
-            center = game.view == 2 || game.lens.open() ? c.eye + c.front * 2.25
-                                                        : at(game.sim.walker, game.sim.walkerZ + .96);
+            center = game.atEyeLevel() || game.lens.open() ? c.eye + c.front * 2.25
+                                                           : at(game.sim.walker, game.sim.walkerZ + .96);
             radius = 2.55;
         }
         count = !inside && game.weather < 2 ? 2 : 1;

@@ -234,6 +234,34 @@ vec3 skinLight(vec3 sharp,float z,ivec2 pixel,float amount){
     return max(bounced,vec3(0.));
 }
 
+// Keep nearby silhouettes and characters sharp. The walking lens has
+// a much smaller entrance pupil than the dedicated dialogue lens. Its
+// circle of confusion stays under three pixels at 1080p, so it can read
+// directly from the full-resolution HDR buffer without a mip chain.
+uniform float streetFocus;
+vec3 promenade(vec3 base,float range){
+    if(streetFocus<=0. || range<streetFocus+.33)return base;
+    float amount=1.-streetFocus/range;
+    vec2 size=vec2(textureSize(frame,0));
+    vec2 radius=.00275*amount*vec2(size.y/size.x,1.);
+    vec3 sum=base;
+    float total=1.;
+    const vec2 spiral[10]=vec2[10](
+        vec2(.263,.0),vec2(-.296,.271),vec2(.045,-.512),
+        vec2(.36,.47),vec2(-.666,-.118),vec2(.63,-.414),
+        vec2(-.211,.787),vec2(-.397,-.763),vec2(.881,.32),vec2(-.906,.384));
+    for(int i=0;i<10;++i){
+        vec2 uv=U+radius*spiral[i];
+        float d=textureLod(depth,uv,0.).r;
+        if(d>.999999)continue;
+        float weight=smoothstep(streetFocus+.25,streetFocus+1.5,linear(d));
+        weight*=1.-.033*float(i);
+        sum+=textureLod(frame,uv,0.).rgb*weight;
+        total+=weight;
+    }
+    return mix(base,sum/total,smoothstep(.022,.34,amount));
+}
+
 // The disc of confusion scales with inverse depth. Keep shoulder and ear
 // edges sharp. Prefilter *only* the visible background, retaining weights
 // in alpha so the reconstruction never mixes the speaker into the street.
@@ -312,7 +340,7 @@ void main(){
     float surface=texelFetch(frame,pixel,0).a;
     if(surface>2.)a=enamelLight(a,len,pixel,surface);
     else if(surface>1.001)a=skinLight(a,len,pixel,surface-1.);
-    else a=reflectedScene(a,d,len,surface);
+    else a=reflectedScene(promenade(a,len),d,len,surface);
     if(len<110.){
         float ao=mix(occlusion(len,pixel),1.,smoothstep(42.,110.,len));
         // The head already has short-range ray baked occlusion. Fill the
