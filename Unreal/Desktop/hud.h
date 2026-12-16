@@ -1,5 +1,6 @@
 #pragma once
 #include "city.h"
+#include "street_labels.h"
 #include <cstdio>
 #include <string>
 #include <string_view>
@@ -1597,6 +1598,7 @@ struct HUD
             text("L / LB    인물 촬영", x + 904, y + 140, 17, dialogueFog, 1);
         }
     }
+#include "streethud.inl"
     Pos meetingGuide(const Game& g, int id)
     {
         auto& entry = DistrictJournal::entry(id);
@@ -1610,46 +1612,38 @@ struct HUD
             p = inside ? Studio::table : Studio::door;
         else if (studio && inside && g.studio.stage == 1)
             p = Studio::door;
-        double x = width - 360;
-        box(x, 32, 324, 126, 0x07141dec, 9);
-        box(x, 32, 4, 126, cyan);
-        text(studio ? "두 번째 인화" : entry.title, x + 23, 46, 22);
-        text(names[id], x + 302, 50, 16, cyan, 1);
+        streetHeading(studio ? "두 번째 인화" : entry.title, seaGlass);
         bool playing = g.gig.source(g.sim.walker) == id;
-        text(playing                      ? Busking::title(g.song())
-             : id == Busking::club && met ? (g.gig.pending() ? "시온과 공연 결정하기" : "시온과 거리 합주")
-             : id == Busking::radio && g.gig.licence ? "유경의 공연 소식"
-             : studio                                ? g.studio.goal()
-             : g.lens.policy(id) == 1                ? "물결 기록실   /   AI 길 안내"
-             : g.lens.policy(id) == 2                ? "물결 기록실   /   위치 비공개"
-             : met                                   ? "대화 기록 저장됨"
-                                                     : print("%s 만나기", entry.speaker),
-             x + 23, 85, 19, lime);
-        text(playing ? (id == Busking::radio ? "새결FM   /   AI 편곡 방송" : "시온   /   현장 공연")
-             : work  ? "사진관 안 작업대에서 E / LB"
-                     : print("만난 주민  %02d / 25      M  서울 지도", g.visits.count()),
-             x + 23, 119, 16, muted);
+        shadow(playing                      ? Busking::title(g.song())
+               : id == Busking::club && met ? (g.gig.pending() ? "시온과 공연 결정하기" : "시온과 거리 합주")
+               : id == Busking::radio && g.gig.licence ? "유경의 공연 소식"
+               : studio                                ? g.studio.goal()
+               : g.lens.policy(id) == 1                ? "물결 기록실   /   AI 길 안내"
+               : g.lens.policy(id) == 2                ? "물결 기록실   /   위치 비공개"
+               : met                                   ? "대화 기록 저장됨"
+                                                       : print("%s 만나기", entry.speaker),
+               width - 36, 60, 23, ivory, 1);
+        shadow(playing ? (id == Busking::radio ? "새결FM   /   AI 편곡 방송" : "시온   /   현장 공연")
+               : work  ? "사진관 안 작업대에서 E / LB"
+                       : print("만난 주민  %02d / 25      M  서울 지도", g.visits.count()),
+               width - 36, 96, 16, ivory, 1);
         auto& c = g.camera;
         V d = at(p, g.city.world.elevation(p) + 2.12) - c.eye;
         double depth = c.front.dot(d), k = height * .5 * c.scale / std::max(.5, depth), dx = c.across.dot(d);
         double px =
             depth < .5 ? (dx > 0 ? width - 106. : 106.) : std::clamp(width * .5 + dx * k, 106., width - 106.);
-        double py = depth < .5 ? height * .55 : std::clamp(height * .5 - c.up.dot(d) * k, 202., height - 204.);
-        // Keep the resident marker below the right-hand activity list.
-        if (px + 82 > x - 6)
-            py = std::max(py, 414.);
+        double py = depth < .5 ? height * .55 : height * .5 - c.up.dot(d) * k;
         bool atShop = work && g.welcome.id != id;
-        U color = (atShop ? g.atTable() : g.canSpeak(id)) ? lime : cyan;
-        box(px - 82, py - 35, 164, 33, dark, 6);
-        text(print("%s    %.0f m",
-                   atShop                                    ? (inside ? "작업대" : "사진관")
-                   : studio && inside && g.studio.stage == 1 ? "출구"
-                                                             : Encounters::story(id).name,
-                   (p - g.sim.walker).length()),
-             px, py - 29, 17, color, .5);
-        for (double side : {-1., 1.})
-            line({px, py + 10}, {px + side * 8, py + 3}, 3, color);
-        return {px, py};
+        U color = (atShop ? g.atTable() : g.canSpeak(id)) ? lime : seaGlass;
+        Pos marker = tags.place({px, py}, true);
+        streetTag(marker,
+                  print("%s    %.0f m",
+                        atShop                                    ? (inside ? "작업대" : "사진관")
+                        : studio && inside && g.studio.stage == 1 ? "출구"
+                                                                  : Encounters::story(id).name,
+                        (p - g.sim.walker).length()),
+                  color);
+        return marker;
     }
     void walkingTogether(const Game& g)
     {
@@ -1815,51 +1809,39 @@ struct HUD
         int id = g.nearbyResident();
         if (id >= 0)
         {
-            auto marker = meetingGuide(g, id);
+            meetingGuide(g, id);
             if (!g.atCart(id))
-                streetClient(g, marker);
+                streetClient(g);
+            int row = 0;
             if (g.canPhotograph() && g.welcome.state == Welcome::Idle)
             {
                 auto delta = Hotteok::point(id) - g.sim.walker;
                 if (delta.length() < 18.)
-                {
-                    box(width - 360, 326, 324, 45, dark, 5);
-                    directionArrow({width - 331., 348}, delta, g.look, amber);
-                    text(print("%s 호떡    /    %.1f m", Hotteok::notes[id - DistrictStart].filling,
-                               delta.length()),
-                         width - 303, 337, 17, g.atCart(id) ? lime : amber);
-                }
+                    nearbyActivity(g, delta, row++,
+                                   print("%s 호떡", Hotteok::notes[id - DistrictStart].filling),
+                                   g.atCart(id) ? lime : honeyLight, g.atCart(id));
             }
             auto lift = Greenhouse::entrance(id);
             auto gap = (lift - g.sim.walker).length();
             if (gap < 25. && g.welcome.state == Welcome::Idle && g.walkingFree())
             {
-                box(width - 360, 219, 324, 44, dark, 5);
-                if (!g.atLift(id))
-                    directionArrow({width - 331., 241}, lift - g.sim.walker, g.look, lime);
-                text(print("새싹 표식    /    옥상 온실    %.1f m", gap), width - 303, 230, 17,
-                     g.atLift(id) ? lime : white);
+                nearbyActivity(g, lift - g.sim.walker, row++, "새싹 표식  ·  옥상 온실",
+                               g.atLift(id) ? lime : ivory, g.atLift(id));
             }
             if (g.onCatPath() && (g.cat.point() - g.sim.walker).length() < 22.)
             {
                 auto d = g.cat.point() - g.sim.walker;
-                U color = g.cat.policy(id) == 1 ? cyan : amber;
-                box(width - 360, 272, 324, 45, dark, 5);
-                if (!g.nearCat())
-                    directionArrow({width - 331., 294}, d, g.look, color);
-                else
-                    paw({width - 331., 296}, color);
-                text(print("골목 고양이    /    %s    %.1f m", g.cat.story().name, d.length()), width - 303,
-                     282, 17, color);
+                U color = g.cat.policy(id) == 1 ? seaGlass : honeyLight;
+                nearbyActivity(g, d, row++, print("골목 고양이 · %s", g.cat.story().name), color, g.nearCat(),
+                               true);
             }
             int range = g.greetingRange(id);
             auto& w = g.welcome;
             if (range && w.state == Welcome::Idle)
             {
                 bool ready = g.canWave(id);
-                box(width - 360, 165, 324, 45, dark, 6);
-                text(ready ? "Q / LT    손 흔들어 부르기" : print("마중    /    보행로 %d m 안에서", range),
-                     width - 337, 176, 17, ready ? lime : muted);
+                shadow(ready ? "Q / LT    손 흔들어 부르기" : print("마중    /    보행로 %d m 안에서", range),
+                       width - 36, 124, 16, ready ? lime : seaGlass, 1);
             }
             if (w.id == id && w.state != Welcome::Returning && w.wait < 6.)
             {
@@ -1880,38 +1862,17 @@ struct HUD
         }
         if (g.localWalk())
         {
-            double x = width - 360;
-            box(x, 32, 324, 126, 0x07141dec, 9);
-            box(x, 32, 4, 126, amber);
-            text("한 자리의 밤", x + 23, 46, 22, white);
-            double gap = (Supper::door - g.sim.walker).length();
-            if (gap < 38.)
-            {
-                box(x, 166, 324, 49, dark, 6);
-                auto delta = Supper::door - g.sim.walker;
-                Pos origin{x + 30, 190};
-                if (gap > 1.)
-                {
-                    Pos dir{Flow::dot(delta, right(g.look)) / gap, -Flow::dot(delta, forward(g.look)) / gap};
-                    Pos side{-dir.y, dir.x};
-                    line(origin - dir * 11, origin + dir * 11, 3, amber);
-                    for (double s : {-1., 1.})
-                        line(origin + dir * 11, origin + side * (s * 8), 3, amber);
-                }
-                else
-                    disk(origin, 5, lime);
-                text(print("두 그릇   ·   심야 국수     %.0f m", gap), x + 56, 179, 17, amber);
-            }
-            text(q.reported ? Shelter::results[q.ending] : "강남역", x + 302, 50, 16, amber, 1);
-            text(q.goal(), x + 23, 85, 19, lime);
-            text(q.reported    ? "M / VIEW    다른 동네 주민 만나기"
-                 : !q.accepted ? "WASD 이동    M / VIEW 지도·사잇선"
-                 : q.ending    ? "결과를 확인하면 의뢰 완료"
-                 : q.extra()   ? "수기 장부 확보"
-                               : "선택 조사   /   쉼터 안 장부",
-                 x + 23, 119, 16, muted);
-            Pos labels[Shelter::Count];
-            int used = 0;
+            streetHeading(q.reported ? Shelter::results[q.ending] : "한 자리의 밤", honeyLight);
+            auto delta = Supper::door - g.sim.walker;
+            if (delta.length() < 38.)
+                nearbyActivity(g, delta, 0, "두 그릇  ·  심야 국수", honeyLight, g.atDiner());
+            shadow(q.goal(), width - 36, 60, 23, ivory, 1);
+            shadow(q.reported    ? "M / VIEW    다른 동네 주민 만나기"
+                   : !q.accepted ? "WASD 이동    M / VIEW 지도·사잇선"
+                   : q.ending    ? "결과를 확인하면 의뢰 완료"
+                   : q.extra()   ? "수기 장부 확보"
+                                 : "선택 조사   /   쉼터 안 장부",
+                   width - 36, 96, 16, ivory, 1);
             for (int i = 0; i < Shelter::Count; ++i)
             {
                 Pos p = q.point(i);
@@ -1931,19 +1892,8 @@ struct HUD
                     px = dx > 0 ? width - 100. : 100.;
                     py = height * .55;
                 }
-                double step = py > height * .5 ? -53 : 53;
-                for (int j = 0; j < used; ++j)
-                    if (std::abs(labels[j].x - px) < 162 && std::abs(labels[j].y - py) < 50)
-                    {
-                        py += step;
-                        j = -1;
-                    }
-                labels[used++] = {px, py};
-                U tone = i == nearId ? lime : amber;
-                box(px - 78, py - 35, 156, 33, dark, 6);
-                text(print("%s   %.0f m", Shelter::names[i], dist), px, py - 29, 16, tone, .5);
-                for (double side : {-1., 1.})
-                    line({px, py + 10}, {px + side * 8, py + 3}, 3, tone);
+                U tone = i == nearId ? lime : honeyLight;
+                streetTag(tags.place({px, py}, true), print("%s   %.0f m", Shelter::names[i], dist), tone);
             }
         }
         if (id == Studio::district && g.album.featured >= 0 && (g.sim.walker - Studio::door).length() < 15)
@@ -1964,30 +1914,29 @@ struct HUD
         if (!g.dispatch.active && !g.dispatch.directions.live() && g.request.phase == Request::Idle)
         {
             int source = g.nearbySource();
-            box(mid - 220, height - 79, 440, 43, dark, 6);
-            text(g.welcome.id >= 0 && !g.canSpeak(id) && g.welcome.state != Welcome::Returning
-                     ? "잠시 기다리거나 마주 걸어가세요"
-                 : g.atDiner() ? "E / LB    두 그릇   ·   주민 초대하기"
-                 : (Supper::door - g.sim.walker).length() < 7 && g.walkingFree()
-                     ? "두 그릇    /    열린 입구로 걸어가세요"
-                 : id == Busking::club && g.song() && g.canSpeak(id) ? "E / LB    시온과 대화 및 합주"
-                 : g.atTable()                                       ? "E / LB    작업대에서 사진 인화"
-                 : g.canSpeak(id) ? print("E / LB    %s   대화", Encounters::story(id).name)
-                 : nearId >= 0    ? print("E / LB    %s   %s", Shelter::names[nearId],
-                                          nearId == Shelter::Book ? "조사" : "대화")
-                 : g.atLift(id)   ? "E / LB    옥상 온실로 올라가기"
-                 : g.atCart(id)   ? "E / LB    온기상회   ·   호떡 굽기"
-                 : g.nearCat()    ? print("E / LB    고양이 %s 만나기", g.cat.story().name)
-                 : source >= 0    ? print("E / LB    %s   ·   현장 이야기", Testimony::at(source).name)
-                 : id == Studio::district && g.visits.answer(id) && !g.studio.done()
-                     ? "하늘색 표식으로 걸어가세요"
-                 : id >= 0 && !g.visits.answer(id) ? "하늘색 표식으로 걸어가세요"
-                 : g.contact()                     ? "E / LB    주민과 대화"
-                 : g.localWalk()
-                     ? (q.reported ? "B    사건 기록     M    서울 지도" : "주황색 표식으로 걸어가세요")
-                     : "M / VIEW    동네 탐방    4    강남역",
-                 mid, height - 69, 19,
-                 nearId >= 0 || source >= 0 || g.canSpeak(id) || g.atTable() ? lime : cyan, .5);
+            shadow(g.welcome.id >= 0 && !g.canSpeak(id) && g.welcome.state != Welcome::Returning
+                       ? "잠시 기다리거나 마주 걸어가세요"
+                   : g.atDiner() ? "E / LB    두 그릇   ·   주민 초대하기"
+                   : (Supper::door - g.sim.walker).length() < 7 && g.walkingFree()
+                       ? "두 그릇    /    열린 입구로 걸어가세요"
+                   : id == Busking::club && g.song() && g.canSpeak(id) ? "E / LB    시온과 대화 및 합주"
+                   : g.atTable()                                       ? "E / LB    작업대에서 사진 인화"
+                   : g.canSpeak(id) ? print("E / LB    %s   대화", Encounters::story(id).name)
+                   : nearId >= 0    ? print("E / LB    %s   %s", Shelter::names[nearId],
+                                            nearId == Shelter::Book ? "조사" : "대화")
+                   : g.atLift(id)   ? "E / LB    옥상 온실로 올라가기"
+                   : g.atCart(id)   ? "E / LB    온기상회   ·   호떡 굽기"
+                   : g.nearCat()    ? print("E / LB    고양이 %s 만나기", g.cat.story().name)
+                   : source >= 0    ? print("E / LB    %s   ·   현장 이야기", Testimony::at(source).name)
+                   : id == Studio::district && g.visits.answer(id) && !g.studio.done()
+                       ? "하늘색 표식으로 걸어가세요"
+                   : id >= 0 && !g.visits.answer(id) ? "하늘색 표식으로 걸어가세요"
+                   : g.contact()                     ? "E / LB    주민과 대화"
+                   : g.localWalk()
+                       ? (q.reported ? "B    사건 기록     M    서울 지도" : "주황색 표식으로 걸어가세요")
+                       : "M / VIEW    동네 탐방    4    강남역",
+                   mid, height - 58, 20,
+                   nearId >= 0 || source >= 0 || g.canSpeak(id) || g.atTable() ? seaGlass : ivory, .5);
         }
     }
     void griddleView(const Game& g)
@@ -2320,7 +2269,7 @@ struct HUD
              mid, height - 71, 19, ready ? lime : white, .5);
         radar(g);
     }
-    void streetClient(const Game& g, Pos resident)
+    void streetClient(const Game& g)
     {
         if (!g.canPhotograph() || g.welcome.id >= 0 || g.canSpeak(g.nearbyResident()) || g.neighbour() >= 0)
             return;
@@ -2339,15 +2288,14 @@ struct HUD
             {
                 double k = height * .5 * c.scale / depth;
                 Pos p{mid + c.across.dot(d) * k, height * .5 - c.up.dot(d) * k};
-                if (p.x > 110 && p.x < width - 110 && p.y > 195 && p.y < height - 158 &&
-                    (p.x < width - 452 || p.y > 409) &&
-                    (std::abs(p.x - resident.x) > 173 || std::abs(p.y - resident.y) > 54))
+                if (p.x > 90. && p.x < width - 90. && p.y > 45. && p.y < height - 115.)
                 {
-                    box(p.x - 84, p.y - 32, 168, 30, dark, 5);
-                    text(print("%s   ·   %.0f m", Testimony::at(id).name, dist), p.x, p.y - 26, 16, amber, .5);
-                    for (double side : {-1., 1.})
-                        line({p.x, p.y + 10}, {p.x + side * 7, p.y + 4}, 3, amber);
-                    return;
+                    Pos tip = tags.place(p, false);
+                    if (tip.x > 0.)
+                    {
+                        streetTag(tip, print("%s   ·   %.0f m", Testimony::at(id).name, dist), honeyLight);
+                        return;
+                    }
                 }
             }
         }
@@ -2365,10 +2313,7 @@ struct HUD
                 continue;
             double k = height * .5 * c.scale / depth;
             Pos p = {mid + c.across.dot(d) * k, height * .5 - c.up.dot(d) * k};
-            if (p.x < 107 || p.x > width - 107 || p.y < 227 || p.y > height - 170)
-                continue;
-            if (resident.x > 0 && ((p.x > width - 444 && p.y < 410) ||
-                                  (std::abs(p.x - resident.x) < 166 && std::abs(p.y - resident.y) < 52)))
+            if (!tags.fits(p))
                 continue;
             if (!g.inReach(person.point, 26.))
                 continue;
@@ -2377,12 +2322,7 @@ struct HUD
             best = &person;
         }
         if (best)
-        {
-            box(label.x - 78, label.y - 32, 156, 30, dark, 5);
-            text(print("골목이음    %.0f m", distance), label.x, label.y - 26, 16, amber, .5);
-            for (double side : {-1., 1.})
-                line({label.x, label.y + 10}, {label.x + side * 7, label.y + 4}, 3, amber);
-        }
+            streetTag(tags.place(label, false), print("골목이음    %.0f m", distance), honeyLight);
     }
     void galleryView(const Game& g)
     {
@@ -2988,7 +2928,8 @@ struct HUD
         auto nearby = g.guideList();
         if (!nearby[0])
             return;
-        double top = g.post.routeFor(g.nearbyResident()) >= 0 ? 217 : 180;
+        double top = height - 389.;
+        scrim(0., height - 439., 392., 241., .86, .71);
         for (auto person : nearby)
         {
             if (!person)
@@ -3000,12 +2941,10 @@ struct HUD
                                     : angle < 0              ? "왼쪽"
                                                              : "오른쪽";
             auto& note = Request::notes[Request::identity(person->seed)];
-            box(36, top, 285, 66, 0x05131ee8, 5);
-            box(36, top, 3, 66, cyan);
-            text(note.from, 52, top + 9, 16);
-            text(note.title, 52, top + 36, 15, muted);
-            text(print("%s  %.0f m", direction, d.length()), 305, top + 36, 15, cyan, 1);
-            top += 74;
+            shadow(note.from, 35, top, 16, ivory);
+            shadow(note.title, 35, top + 21, 15, ivory);
+            shadow(print("%s  %.0f m", direction, d.length()), 290, top + 10, 16, seaGlass, 1);
+            top += 49.;
         }
     }
     static constexpr U inks[] = {0x72dfcfff, 0xffbb59ff, 0xfda7aeff};
@@ -4188,10 +4127,16 @@ struct HUD
         if (int id = g.nearbyResident(); id >= 0)
             closest = id;
         const char* skies[] = {"맑음", "노을", "비", "심야"};
-        box(31, 32, 249, 78, 0x09131de5, 10);
-        badge(55, 45);
-        text(tileOf(s.car) == Neon::key ? "강남 상공" : names[closest], 51, 78, 19);
-        text(skies[g.weather], 247, 79, 17, muted, 1);
+        const bool strolling = g.walkingFree() && !g.home.active();
+        if (strolling)
+            streetStatus(g, closest, skies[g.weather]);
+        else
+        {
+            box(31, 32, 249, 78, 0x09131de5, 10);
+            badge(55, 45);
+            text(tileOf(s.car) == Neon::key ? "강남 상공" : names[closest], 51, 78, 19);
+            text(skies[g.weather], 247, 79, 17, muted, 1);
+        }
         if (g.journal.notice > 0)
         {
             int site = g.journal.latest;
@@ -4245,41 +4190,10 @@ struct HUD
         if (!s.driving && !g.flying)
         {
             if (g.nearbyResident() < 0)
-                streetClient(g, {});
+                streetClient(g);
             foot(g);
-            if (g.walkingFree() && !g.home.active())
-            {
-                if (g.fm.subtitle > 0 && g.fm.listening >= 0 && g.canPhotograph())
-                {
-                    auto words = g.fm.transcript(g.relay);
-                    box(36, 119, words ? 800 : 534, 39, dark, 7);
-                    text(words ? "FM   /   AI 자막" : "FM   /   반주", 51, 129, 16, amber);
-                    text(words ? words : Airwave::shows[g.fm.listening].title, 179, 129, 16, white);
-                }
-                else
-                {
-                    box(36, 119, g.canPhotograph() ? 533 : 382, 39, dark, 7);
-                    text("U / B    새벽우편", 51, 129, 16, amber);
-                    text("I / RB    공방      L    사진첩", 203, 129, 16, cyan);
-                    if (g.canPhotograph())
-                        text("F6 / RT    거리 촬영", 431, 129, 16, white);
-                }
-                if (g.appeal.active())
-                {
-                    box(36, 219, 449, 39, dark, 7);
-                    text(print("0번 대기표   /   %s    ·    수첩 U / B 후 G / VIEW",
-                               Appeal::names[g.appeal.next()]),
-                         51, 229, 16, lime);
-                }
-                int route = g.post.routeFor(g.nearbyResident());
-                if (route >= 0)
-                {
-                    box(36, 169, 382, 39, dark, 7);
-                    text(print("%s    /    E 또는 LB로 대화", Post::letters[route].title), 51, 179, 16,
-                         inks[route]);
-                }
+            if (strolling)
                 guide(g);
-            }
         }
         if (g.time < 10 && !g.dispatch.active && !g.dispatch.directions.live() && !request.active() &&
             !g.race.active && !g.race.finished && !g.flying && s.driving)
@@ -4292,7 +4206,17 @@ struct HUD
             box(width * .5 - 179, height - 153, 358, 44, dark, 6);
             text("B   /   TAB     서진의 답장이 도착했습니다", width * .5, height - 141, 17, cyan, .5);
         }
+        auto firstDot = vertices.size();
         radar(g);
+        if (strolling)
+        {
+            for (size_t i = firstDot; i < vertices.size(); ++i)
+            {
+                auto& v = vertices[i];
+                v.x = 116.f + (v.x - 139.f) * .84f;
+                v.y = float(height - 119.) + (v.y - float(height - 141.)) * .84f;
+            }
+        }
         if (s.driving && !g.flying)
         {
             double x = width - 258, y = height - 165;
@@ -4306,6 +4230,12 @@ struct HUD
             box(x - 7, y + 108, 224, 24, 0x071321ad, 4);
             shadow("BOOST", x - 4, y + 112, 15, white);
             shadow(print("%d%%", int(s.energy * 100)), x + 215, y + 112, 15, lime, 1);
+        }
+        else if (strolling)
+        {
+            bool parked = (s.walker - s.car).length() < 4.6;
+            shadow(parked ? "F / Y    차량 탑승" : print("%lld  KRW", (long long)g.dispatch.balance),
+                   width - 37, height - 57, 19, parked ? seaGlass : ivory, 1);
         }
         else
         {

@@ -141,6 +141,7 @@ struct Encounters
     using Spot = SeoulCast::Locations::Spot;
     static constexpr auto& spots = SeoulCast::Locations::spots;
     static constexpr unsigned seed(int site) { return SeoulCast::Locations::seed(site); }
+    static constexpr unsigned walkerSeed = 0x1050eu;
     static constexpr double scale(unsigned id) { return SeoulCast::Locations::scale(id); }
     static_assert(std::size(spots) == DistrictJournal::count);
     static const Spot& spot(int site)

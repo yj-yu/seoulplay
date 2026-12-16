@@ -923,7 +923,7 @@ struct Renderer
             for (bool player : {false, true})
             {
                 auto p = t.mark(g.sim.walker, player);
-                unsigned seed = player ? 0x1050eu : Encounters::seed(g.friendWalk.guest);
+                unsigned seed = player ? Encounters::walkerSeed : Encounters::seed(g.friendWalk.guest);
                 V delta = at(p, g.sim.walkerZ + 1.61 * Encounters::scale(seed)) - cam.eye;
                 double z = cam.front.dot(delta), k = cam.scale * .5 / z;
                 int x = int(w * (.5 + k * cam.across.dot(delta) / cam.aspect));

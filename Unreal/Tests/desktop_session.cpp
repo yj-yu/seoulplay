@@ -119,6 +119,40 @@ static void checkWalkCamera()
     assert(frame.pace == 1. && frame.reach > 3.36);
 }
 
+// Reproject the moving people at three aspect ratios. Check the actual
+// name placements against faces, fixed readouts and every previous label.
+static void checkStreetLabels(Game& g, HUD& hud, int id)
+{
+    Camera camera = g.camera;
+    WalkCamera walking = g.follow;
+    const auto width = hud.width, height = hud.height;
+    assert(hud.vertices.empty());
+    for (auto [w, h] : {std::pair{1024, 768}, std::pair{1280, 720}, std::pair{2560, 1080}})
+    {
+        hud.screen(w, h);
+        g.aim(double(w) / h);
+        hud.streetStatus(g, id, "맑음");
+        auto& labels = hud.tags;
+        const size_t protectedAreas = labels.avoid.size();
+        hud.foot(g);
+        assert(labels.avoid.size() > protectedAreas);
+        for (size_t i = protectedAreas; i < labels.avoid.size(); ++i)
+        {
+            auto r = labels.avoid[i];
+            assert(r.left >= 14 && r.right <= hud.width - 14 && r.top >= 16 && r.bottom <= hud.height - 99);
+            for (size_t j = 0; j < i; ++j)
+                assert(!r.overlaps(labels.avoid[j]));
+        }
+        for (const auto& v : hud.vertices)
+            assert(std::isfinite(v.x) && std::isfinite(v.y));
+        hud.vertices.clear();
+    }
+    hud.width = width;
+    hud.height = height;
+    g.camera = camera;
+    g.follow = walking;
+}
+
 static void checkStreetSun()
 {
     StreetSun local;
@@ -954,6 +988,7 @@ int main(int argc, char** argv)
             if (g.nearbySource() != id)
                 std::cerr << "Unreachable witness " << id << ", " << (point - g.sim.walker).length() << " m\n";
             assert(g.nearbySource() == id);
+            checkStreetLabels(g,app.hud,id);
             if (id % 2)
                 button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
             else
@@ -3889,8 +3924,15 @@ int main(int argc, char** argv)
                     auto delta = p - g.sim.walker;
                     g.look = std::atan2(delta.x, delta.y);
                     snap("cartApproach");
-                    auto marker = app.hud.meetingGuide(g, id);
-                    assert(marker.x + 82 <= app.hud.width - 366 || marker.y >= 414.);
+                    auto& hud = app.hud;
+                    hud.tags.prepare(g, hud.width, hud.height);
+                    const auto marker = hud.meetingGuide(g, id);
+                    assert(marker.x > 0);
+                    const auto rect = StreetLabels::extent(marker);
+                    // The mission is in the upper right, food and services
+                    // are now next to the balance in the lower right.
+                    assert(rect.right <= hud.width - 342 || rect.top >= 170.);
+                    assert(rect.right <= hud.width - 318 || rect.bottom <= hud.height - 216.);
                     app.hud.flush();
                     g.look = heading;
                 }
