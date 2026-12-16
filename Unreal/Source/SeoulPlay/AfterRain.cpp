@@ -706,8 +706,14 @@ void ARainPawn::Tick(float Delta)
         const bool Braking = Keys.brake || Keys.gas * Before < 0;
         if (PC->WasInputKeyJustPressed(EKeys::Z) || PC->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder))
             Stream->Replay.press(Stream->Race);
+        auto GridSignal = [&]() {
+            if (Stream->Race.id == Metro::Neon::id)
+                Surfaces[Metro::Solid]->SetScalarParameterValue(TEXT("GridLights"),
+                                                                float(Stream->Race.gridLights()));
+        };
         if (Stream->Replay.tick(Stream->Race, Sim, Stream->Rival, Delta))
         {
+            GridSignal();
             Look = Sim.yaw;
             Pitch = .153;
             Hold = 0;
@@ -719,6 +725,7 @@ void ARainPawn::Tick(float Delta)
             return;
         }
         Stream->Race.advance(Sim, Keys, Delta);
+        GridSignal();
         if (WasRacing)
         {
             Stream->Rival.tick(Stream->Race, Delta);

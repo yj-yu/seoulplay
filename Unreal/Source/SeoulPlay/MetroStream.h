@@ -164,7 +164,7 @@ struct FSeoulStream
                 const uint8 Tag = uint8(V.rgb >> 24);
                 const FColor Raw(
                     uint8(V.rgb >> 16), uint8(V.rgb >> 8), uint8(V.rgb),
-                    (Layer == Metro::Solid || Layer == Metro::Office) && Tag >= 2 && Tag <= 14 ? Tag : 255);
+                    (Layer == Metro::Solid || Layer == Metro::Office) && Tag >= 2 && Tag <= 15 ? Tag : 255);
                 // Preserve the opening span and the exact shop and finish indices.
                 Colors.Add(Layer == ShopLayer ? Raw : FLinearColor::FromSRGBColor(Raw).ToFColor(false));
                 if (Layer == Metro::Asphalt)

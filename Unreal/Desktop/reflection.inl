@@ -152,6 +152,7 @@ void surfacePass(const Game& g)
     city.set("granite", 5);
     city.set("indoors", int(g.room.inside()));
     city.set("cycle", g.flow.elapsed);
+    city.set("gridLights", g.race.gridLights());
     int block = Encounters::nearby(g.positionNow());
     int lights = g.home.policy(block);
     if (g.home.active() && block == g.home.id)

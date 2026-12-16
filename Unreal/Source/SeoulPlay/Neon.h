@@ -1,5 +1,6 @@
 #pragma once
 #include "Metro.h"
+#include "Skyline.h"
 
 namespace Metro::Neon
 {
@@ -61,6 +62,129 @@ inline Point at(const Rail& a, float offset, float h)
 {
     return {a.p.x + a.x * offset, a.p.z + a.z * offset, a.p.h + h};
 }
+
+// Closed cross-sections at road height. The local axis runs along the
+// rail tangent. Positive u is to the driver's right, even at the hairpin.
+struct Viaduct
+{
+    const Rail& rail;
+    Mesh& solid;
+    using M = Architecture::Envelope;
+    Point point(float u, float h, float ahead) const
+    {
+        auto p = at(rail, u, h);
+        return {p.x + rail.z * ahead, p.z - rail.x * ahead, p.h};
+    }
+    void box(float u, float h, float depth, float width, float high, float length, uint32_t paint,
+             M::Surface finish = M::Enamel) const
+    {
+        auto p = [&](int s, int y, int f) {
+            return point(u + width * .5f * s, h + high * .5f * y, depth + length * .5f * f);
+        };
+        auto face = [&](Point a, Point b, Point c, Point d) {
+            solid.quad(a, b, c, d, paint | terraceTag, 0, 0, float(finish));
+        };
+        for (int d : {-1, 1})
+        {
+            face(p(-d, -1, d), p(d, -1, d), p(d, 1, d), p(-d, 1, d));
+            face(p(-d, d, 1), p(d, d, 1), p(d, d, -1), p(-d, d, -1));
+            face(p(d, -1, d), p(d, -1, -d), p(d, 1, -d), p(d, 1, d));
+        }
+    }
+    void mast(float side) const
+    {
+        box(side * 11.14f, 3.28f, 0, .32f, 8.26f, .35f, 0x8295a3, M::Aluminium);
+        box(side * 11.14f, .11f, 0, .59f, 3.22f, .68f, 0x475962);
+        box(side * 9.46f, 7.42f, 0, 3.69f, .28f, .48f, 0xc5ceca, M::Aluminium);
+        box(side * 9.16f, 7.252f, 0, 2.93f, .081f, .34f, 0xc4e5f5, M::Guide);
+    }
+    void support() const
+    {
+        for (float side : {-1.f, 1.f})
+        {
+            box(side * 5.42f, -rail.p.h * .5f, 0, 3.25f, rail.p.h - 2.06f, 4.06f, 0xa2a6a3, M::Porcelain);
+            box(side * 5.42f, -3.56f, 0, 6.89f, 2.6f, 4.08f, 0xa2a6a3, M::Porcelain);
+            box(side * 5.42f, 2 - rail.p.h, 0, 5.32f, 4.08f, 5.57f, 0x495568);
+        }
+        box(0, -2.11f, 0, 21.8f, 1.54f, 3.65f, 0x67717e, M::Aluminium);
+    }
+    void gantry() const
+    {
+        for (float side : {-1.f, 1.f})
+        {
+            box(side * 11.58f, 5.33f, 0, 1.41f, 14.6f, 1.71f, 0x35445a);
+            for (float z : {-.82f, .82f})
+            {
+                box(side * 11.61f, 5.38f, z, 1.53f, 14.6f, .18f, 0xb4c7d2, M::Aluminium);
+                box(side * 11.26f, 6.08f, z * 1.138f, .21f, 9.55f, .068f, 0xade7e7, M::Guide);
+            }
+        }
+        box(0, 10.17f, 0, 21.8f, 4.1f, 1.52f, 0x1b2638);
+        box(0, 12.33f, 0, 24.88f, .36f, 1.96f, 0xc4b7a8, M::Aluminium);
+        box(0, 8.11f, 0, 21.93f, .31f, 1.67f, 0x777e88, M::Aluminium);
+        box(0, 7.96f, -.831f, 21.86f, .144f, .14f, 0xffb979, M::Guide);
+        for (int i = -4; i <= 4; ++i)
+            box(i * 2.35f, 7.93f, 0, 1.21f, .098f, .43f, 0xffe6b2, M::Guide);
+        // A narrow bezel around the same printed event board.
+        box(0, 10.1f, -.78f, 14.35f, 3.75f, .15f, 0x536475, M::Aluminium);
+        for (float side : {-1.f, 1.f})
+            for (int k = 0; k < 6; ++k)
+                box(side * 8.91f, 8.69f + .57f * k, -.83f, 2.68f, .14f, .29f, 0x718191, M::Recess);
+    }
+    // Three matched pairs sit below the SKYLINE board. The material
+    // samples the actual event state, so pause and rewind stop the lamps.
+    void grid() const
+    {
+        box(0, 7.43f, -.29f, 9.55f, 1.21f, 1.01f, 0x1f2734, M::Recess);
+        for (float side : {-1.f, 1.f})
+            for (int row = 0; row < 3; ++row)
+            {
+                float u = side * (1.02f + row * 1.47f);
+                auto rim = [&](int step, float radius, float t) {
+                    float angle = -step * M::tau / 20;
+                    return point(u + radius * std::cos(angle), 7.42f + radius * std::sin(angle), t);
+                };
+                auto hub = solid.add(point(u, 7.42f, -1.12f), terraceTag | 0x251e1a, float(128 + row));
+                for (int k = 0; k < 20; ++k)
+                {
+                    auto p = rim(k, .431f, -1.09f), q = rim(k + 1, .431f, -1.09f);
+                    solid.quad(rim(k, .55f, -.79f), rim(k + 1, .55f, -.79f), q, p, terraceTag | 0x697889, 0, 0,
+                               120);
+                    auto edge = solid.add(p, terraceTag | 0x251e1a, float(128 + row));
+                    solid.add(q, terraceTag | 0x251e1a, float(128 + row));
+                    solid.tri(hub, edge, edge + 1);
+                }
+            }
+    }
+    void chevron(float side) const
+    {
+        // The forward tip faces the inside of the approaching bend.
+        // Angle the panels into view without hanging over the track.
+        box(side * 11.86f, 1.05f, 0, .22f, 2.46f, .34f, 0x98a9ba, M::Aluminium);
+        box(side * 11.44f, 1.04f, 0, 1.18f, .27f, .43f, 0x546678);
+        auto p = [&](float tip, float h, float depth) {
+            return point(side * (11.86f - .754f * tip - .657f * depth), 2.62f + h, .657f * tip - .754f * depth);
+        };
+        auto face = [&](Point a, Point b, Point c, Point d, uint32_t paint, M::Surface trim) {
+            if (side < 0)
+                std::swap(b, d);
+            solid.quad(a, b, c, d, paint | terraceTag, 0, 0, float(trim));
+        };
+        for (float s : {-1.f, 1.f})
+        {
+            face(p(-s, -.865f, .1f * s), p(s, -.865f, .1f * s), p(s, .865f, .1f * s), p(-s, .865f, .1f * s),
+                 0x1c2130, M::Recess);
+            face(p(-s, .865f * s, .1f), p(s, .865f * s, .1f), p(s, .865f * s, -.1f), p(-s, .865f * s, -.1f),
+                 0xcdc5ad, M::Aluminium);
+            face(p(s, .865f * s, .1f), p(s, -.865f * s, .1f), p(s, -.865f * s, -.1f), p(s, .865f * s, -.1f),
+                 0x959fbd, M::Aluminium);
+            for (float x : {-.075f, .744f})
+                face(p(x, 0, .13f), p(x - .54f, s * .689f, .13f), p(x - .85f, s * .689f, .13f),
+                     p(x - .31f, 0, .13f), 0xffad39, M::Guide);
+        }
+    }
+};
+
 inline void district(Tile& t, Mesh& signs)
 {
     t.key = key;
@@ -81,6 +205,13 @@ inline void district(Tile& t, Mesh& signs)
             m.quad(at(a, l, rise), at(b, l, rise), at(b, r, rise), at(a, r, rise), color, 1, (r - l) / 5.3f);
         };
         strip(asphalt, -11, 11, 0, 0x454953);
+        strip(solid, 10.9f, -10.9f, -1.72f, 0x435062);
+        Viaduct pier{a, solid};
+        if (i % 14 == 0)
+            pier.support();
+        const auto& exit = path[(i + 4) % path.size()];
+        const auto& approach = path[(i + path.size() - 4) % path.size()];
+        float curvature = approach.x * exit.z - approach.z * exit.x;
         if (i % 3 == 0)
             for (float l : {-5.3f, 0.f, 5.3f})
                 strip(solid, l - .077f, l + .077f, .028f, 0xe2edf3);
@@ -96,16 +227,25 @@ inline void district(Tile& t, Mesh& signs)
                 neon(at(a, x - side * .04f, .78f), at(b, x - side * .04f, .78f), at(b, x - side * .04f, .92f),
                      at(a, x - side * .04f, .92f), color);
             strip(solid, x, x + side * .52f, 1.22f, 0x879bb1);
+            auto casing = [&](float u, float low, float v, float high, uint32_t paint) {
+                solid.quad(at(a, side * u, low), at(b, side * u, low), at(b, side * v, high),
+                           at(a, side * v, high), paint | terraceTag, 0, 0, float(Viaduct::M::Aluminium));
+            };
+            casing(11.32f, 1.22f, 11.32f, -1.24f, 0x8392a3);
+            casing(11.32f, -1.24f, 10.9f, -1.72f, 0xc5cdd7);
+            casing(10.8f, 1.23f, 10.71f, 1.16f, 0xcad8de);
+            // Keep gate posts and lamp bases out of the arrow panels.
+            if (i % 3 == 1 && side * curvature < -.196f && i % 74 != 47)
+                pier.chevron(side);
             if (i % 6 == 0)
             {
-                auto post = [&](float l, float r, float bot, float top, uint32_t c) {
-                    solid.quad(at(a, l, bot), at(a, r, bot), at(a, r, top), at(a, l, top), c);
-                };
-                post(x, x + side * .29f, -1, 7.4f, 0x49536c);
-                post(x, x - side * 3, 7.15f, 7.54f, 0x445369);
-                neon(at(a, x, 7.14f), at(a, x - side * 3, 7.14f), at(a, x - side * 3, 7.31f), at(a, x, 7.31f),
-                     0xb5efff);
-                t.bulbs.push_back(at(a, x - side * 2, 7));
+                if (i != 12 && i % 74 != 47)
+                {
+                    pier.mast(side);
+                    t.bulbs.push_back(at(a, x - side * 2, 7));
+                }
+                else
+                    t.bulbs.push_back(at(a, side * 9.4f, 7.82f));
             }
         }
     }
@@ -161,6 +301,25 @@ inline void district(Tile& t, Mesh& signs)
             if (i == -4 && j == -5)
                 top = 226;
             int theme = int(randomUnit() * 6);
+            bool host = false;
+            for (auto& hall : galleries)
+                host |= hall.meets(i, j);
+            bool beacon =
+                (i == -4 && j == -5) || (i == 5 && j == -4) || (i == 4 && j == 1) || (i == -2 && j == 5);
+            int mix = (i * 19 + j * 13 + 400) & 7;
+            if (host || beacon || (distance < 120 && mix < 5))
+            {
+                // Fixed host sites connect both ends of each concourse.
+                // Preserve an outer clearance cylinder even on the tight bend.
+                float reach = std::min({radius, 19.6f, (distance - 14) * .674f});
+                int type = beacon ? 0 : (i * 31 + j * 7 + theme + 800) % 4;
+                if (host)
+                    top = std::max(top, 96.f);
+                if (beacon)
+                    top = (j == -5 ? 226.f : 171.f);
+                Terraces{{solid, glass, terraceTag, x, z}}.tower(reach, top, type, beacon);
+                continue;
+            }
             auto accent = colors[theme];
             float notch = radius * (.15f + .42f * randomUnit());
             float cut = radius - notch;
@@ -222,26 +381,20 @@ inline void district(Tile& t, Mesh& signs)
                      accent);
             }
         }
+    for (auto& span : galleries)
+        Terraces{{solid, glass, terraceTag, 0, 0}}.crossing(span);
     // Start gantry, illuminated bridges and marker fins.
     for (size_t i = 0; i < path.size(); i++)
     {
         const auto& a = path[i];
         if (i != 12 && i % 74 != 47)
             continue;
-        auto beam = [&](float l, float r, float low, float high, uint32_t color) {
-            solid.quad(at(a, l, low), at(a, r, low), at(a, r, high), at(a, l, high), color);
-        };
-        for (float side : {-1.f, 1.f})
-        {
-            beam(side * 10.9f, side * 12.1f, -2, 12, 0x303749);
-            neon(at(a, side * 10.88f, 1), at(a, side * 11.12f, 1), at(a, side * 11.12f, 11),
-                 at(a, side * 10.88f, 11), 0x25efff);
-        }
-        beam(-12, 12, 8, 12, 0x152038);
+        Viaduct{a, solid}.gantry();
+        if (i == 12)
+            Viaduct{a, solid}.grid();
         Rail front = a;
-        front.p.x -= a.z * .1f;
-        front.p.z += a.x * .1f;
-        neon(at(front, -12, 8), at(front, 12, 8), at(front, 12, 8.16f), at(front, -12, 8.16f), 0xffab58);
+        front.p.x -= a.z * .88f;
+        front.p.z += a.x * .88f;
         screen(at(front, -7, 8.35f), at(front, 7, 8.35f), 3.5f, i == 12 ? 6 : int(i % 5));
     }
     auto& pool = t.meshes[Water];

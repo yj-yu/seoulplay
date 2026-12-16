@@ -6,6 +6,8 @@ Windows x64와 Linux x86-64용 싱글 플레이 알파입니다. 위 화면은 W
 
 ## 플레이
 
+`F5`로 강남 스카이라인 서킷에 들어가면 출발선 앞 전광판에 빨간불이 두 개씩 켜집니다. 여섯 개가 모두 초록색으로 바뀌면 출발하세요. 굽은 구간 바깥의 주황색 화살표가 다음 코너의 방향을 가리킵니다. 네 개의 유리 회랑 아래를 달리는 두 바퀴 경기입니다. 심야로 시작하며 `T`로 맑은 낮, 노을, 비, 심야를 바꿀 수 있습니다.
+
 ZIP 전체를 풀고 Windows에서는 `SeoulPlay.exe`, Linux에서는 `./SeoulPlay`를 실행합니다. 그래픽 드라이버가 OpenGL 3.3을 지원해야 합니다. 인터넷이나 별도 게임 계정은 필요 없습니다. 배포본은 서명하지 않았습니다.
 
 ### 서울의 창
@@ -371,7 +373,7 @@ SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/notice 3 1 1 14
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/show 17 1 273 960 concert
 ```
 
-`board`는 사건 기록을 열고 `route`와 `routeMap`은 직접 주행과 그 경로를 표시합니다. `story`는 빠른 이동으로 첫 조사를 시작합니다. `street`과 `talk`는 보행자와 대화 화면 확인용으로, 강남역인 3번에서 사용할 수 있습니다. `race`는 0~3번 코스를 고릅니다. `drive`, `walk`, `flight`, `courier`, `orbit`, `pause`, `garage`, `slide`, `boost`, `map` 모드는 0~33번 출발 지점을 사용합니다. 날씨는 0부터 차례로 맑음, 노을, 비, 심야입니다.
+`board`는 사건 기록을 열고 `route`와 `routeMap`은 직접 주행과 그 경로를 표시합니다. `story`는 빠른 이동으로 첫 조사를 시작합니다. `street`과 `talk`는 보행자와 대화 화면 확인용으로, 강남역인 3번에서 사용할 수 있습니다. `race`는 0~4번 코스를 고릅니다. 4번은 스카이라인입니다. `drive`, `walk`, `flight`, `courier`, `orbit`, `pause`, `garage`, `slide`, `boost`, `map` 모드는 0~33번 출발 지점을 사용합니다. 날씨는 0부터 차례로 맑음, 노을, 비, 심야입니다.
 
 ## 범위
 

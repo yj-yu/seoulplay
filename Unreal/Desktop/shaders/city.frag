@@ -7,6 +7,7 @@ uniform float braking,heat;
 uniform vec3 served,pot;
 uniform sampler2D normalMap;
 uniform float cycle;
+uniform int gridLights;
 uniform sampler2D wall,office,asphalt,signs,trees,granite;
 uniform vec3 chassis,axis;
 uniform samplerCube environment;
@@ -131,7 +132,15 @@ void main(){
         float activeSide=step(.53,set)*step(.0,uv.y)*smoothstep(13.,27.,P.z);
         vec3 accent=mix(vec3(.273,.41,.58),vec3(.62,.409,.241),step(.61,set));
         glow+=accent*activeSide*glazingLip*min(1.,.007/(trimAA+.0001))*(weather==3?.31:.054);
-        if(scheme>=2 && scheme<=8){
+        if(scheme==15){
+            // Dark floors between late work and the public skyways.
+            float district=hash(floor((P.xy-vec2(23971.5))/51.));
+            float curtain=hash(vec2(district*17.,floor(grid.y)));
+            glow*=mix(.094,.662,smoothstep(.25,.81,curtain));
+            glow*=mix(vec3(1.,.733,.48),vec3(.641,.82,1.),district);
+            metal=max(metal,(.59+.31*paneID)*(1.-.84*mullion*fine));
+            base*=.85;
+        }else if(scheme>=2 && scheme<=8){
             glow*=weather==3?.8:.37;
             base*=.72;
             metal=max(metal,(.72+.27*paneID)*(1.-.86*mullion*fine));
@@ -365,7 +374,7 @@ void main(){
     n=normalize(n+vec3(-n.y,n.x,0.)*((skin-grooves)*.62*high));
  }
  float facadeGain=1.;
- if(layer==3&&scheme>=2&&scheme<=14){
+ if(layer==3&&scheme>=2&&scheme<=15){
     vec3 px=dFdx(relativePos),py=dFdy(relativePos);
     vec3 right=cross(py,n),up=cross(n,px);
     float det=dot(px,right);
@@ -392,6 +401,12 @@ void main(){
         facadeGain=trim==121?.216:trim==123?1.:trim==125?1.:.506;
         if(scheme==3 && P.z<27.1 && trim!=123)facadeGain=.0;
         if(trim==123)glow+=base*(weather==3?.86:weather==1?.36:.094);
+        if(scheme==15){
+            float dusk=weather==3?1.:weather==1?.65:weather==2?.48:.1;
+            // Light reflected onto the spandrels and warm corner arrows.
+            if(trim==123)glow+=base*dusk*(C.b<.35?1.56:.295);
+            if(trim==126||trim==122)glow+=base*vec3(1.,.735,.48)*dusk*.138;
+        }
         if(scheme==14){
             // Warm light bouncing up from the concealed strip, strongest
             // on the underside. Keep the silhouette legible across water.
@@ -443,8 +458,8 @@ void main(){
     }
  }
  if(metal>.01){
-    bool tower=layer==2 && scheme>=2 && scheme<=8;
-    bool cap=layer==3 && U.x>=119.9 && U.x<=122.1 && scheme>=2 && scheme<=14;
+    bool tower=layer==2 && ((scheme>=2 && scheme<=8)||scheme==15);
+    bool cap=layer==3 && U.x>=119.9 && U.x<=122.1 && scheme>=2 && scheme<=15;
     vec3 env=sky(r);
     if(layer==2||cap)env=belowGlass(P,r,env);
     if(captureEnv==0 && (layer==1||layer==2||layer==6||cap)){
@@ -501,6 +516,9 @@ void main(){
  }
  if(layer==3 && U.x>=-5.1 && U.x< -3.9)
     rgb=vec3(1.,.74,.43)*(weather==3?2.4:.64);
+ if(layer==3 && scheme==15 && U.x>=127.9 && U.x<=130.1){
+    rgb=gridLights==4?vec3(.061,3.8,.837):float(gridLights)>U.x-127.95?vec3(4.8,.039,.019):vec3(.028,.021,.018);
+ }
  if(layer==3 && U.x>=-8.1 && U.x<-6.9){
     rgb=pow(C,vec3(2.2))*(weather==3?1.85:.85);
  }

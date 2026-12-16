@@ -129,6 +129,14 @@ struct Sprint
         elapsed = -3;
         return true;
     }
+    // Three red pairs, then all green at GO. A read-only view of the
+    // countdown avoids another clock or a save/rewind field.
+    int gridLights() const
+    {
+        if (!active || id != Neon::id || elapsed >= 4.)
+            return 0;
+        return elapsed >= 0 ? 4 : 4 - int(std::ceil(-elapsed));
+    }
     // Advisory speed from the change of heading at the upcoming two gates.
     double limit() const
     {

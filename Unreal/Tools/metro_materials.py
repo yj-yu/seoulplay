@@ -266,7 +266,7 @@ def cut_stone(node, wire, vertex, chart, rain):
         },
         """
         int Design=(int)round(255.*FaceId);
-        if (Design<2 || Design>14) return float4(LinearPaint,0.);
+        if (Design<2 || Design>15) return float4(LinearPaint,0.);
         float3 Site=float3(PointCM.y,-PointCM.x,PointCM.z)*.01;
         float3 area=cross(ddx(Site),ddy(Site));
         float3 Axis=area*rsqrt(max(1.e-20,dot(area,area)));
@@ -607,9 +607,12 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         phase = node(ue.MaterialExpressionScalarParameter, -900, 1140)
         phase.set_editor_property("parameter_name", "SignalSeconds")
         phase.set_editor_property("default_value", 0.0)
+        start = node(ue.MaterialExpressionScalarParameter, -900, 1290)
+        start.set_editor_property("parameter_name", "GridLights")
+        start.set_editor_property("default_value", 0.0)
         leds = node(ue.MaterialExpressionCustom, -500, 1020)
         pins = []
-        for name in ("LensUV", "CycleSeconds", "TrimColor"):
+        for name in ("LensUV", "CycleSeconds", "TrimColor", "GridLights"):
             pin = ue.CustomInput()
             pin.set_editor_property("input_name", name)
             pins.append(pin)
@@ -618,6 +621,10 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         leds.set_editor_property(
             "code",
             """
+            if(LensUV.x>=127.9 && LensUV.x<=130.1) {
+                if(GridLights>3.5) return float3(.061,3.8,.837);
+                return GridLights>LensUV.x-127.95?float3(4.8,.039,.019):float3(0,0,0);
+            }
             if(abs(LensUV.x-123.)<.1) return TrimColor.rgb*.52;
             if(abs(LensUV.x-125.)<.1) return TrimColor.rgb*(1.+5.*pow(saturate(cos(CycleSeconds*3.41)),6.));
             if(abs(LensUV.x-102.5)<.51) {
@@ -648,6 +655,7 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         )
         wire(uv, leds, port="LensUV")
         wire(phase, leds, port="CycleSeconds")
+        wire(start, leds, port="GridLights")
         wire(color, leds, port="TrimColor")
         add_facade_lights(node, wire, vertex, leds, False)
     if key == "M_Metro_SeoulTrees":

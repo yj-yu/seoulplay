@@ -1125,6 +1125,12 @@ int main(int argc, char** argv)
         assert(g.receipts == 3 && !g.linked());
         press(SDLK_F5);
         assert(g.race.id == Neon::id && g.weather == 3 && g.race.active);
+        assert(g.race.gridLights() == 1);
+        press(SDLK_t);
+        assert(g.weather == 0 && g.race.gridLights() == 1);
+        for (int step = 0; step < 3; ++step)
+            press(SDLK_t);
+        assert(g.weather == 3);
         const auto before = g.dispatch.balance;
         for (int f = 0; g.race.active && f < 60 * 140; ++f)
         {
@@ -1133,8 +1139,15 @@ int main(int argc, char** argv)
             double speed = g.race.limit();
             double gas = g.sim.velocity < speed ? 1. : g.sim.velocity > speed + 2. ? -1. : 0.;
             g.tick({gas, std::clamp(e * 2., -1., 1.), g.look}, 0, 1. / 60);
+            if (f == 90)
+                assert(g.race.gridLights() == 2);
+            if (f == 210)
+                assert(g.race.gridLights() == 4);
             if (f == 480)
+            {
+                assert(!g.race.gridLights());
                 snap("skyline");
+            }
         }
         std::cout << "Skyline " << g.race.passed << " gates in " << g.race.elapsed << "s, rival "
                   << g.rival.clock.passed << std::endl;
