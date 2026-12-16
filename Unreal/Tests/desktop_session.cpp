@@ -507,6 +507,72 @@ int main(int argc, char** argv)
                 f.write(px.data() + i * 3840, 3840);
         };
         g.read();
+        // Use a separate profile. Quality follows the PC across restarts, while recording
+        // a replay and toggling the lens never have to rewrite a character or a photo.
+        {
+            auto original = g.save;
+            g.save = root / "quality" / "records.txt";
+            fs::create_directories(g.save.parent_path());
+            std::ofstream(g.save) << "resident";
+            const auto settings = g.save.parent_path() / "graphics.txt";
+            auto& view = app.renderer;
+            app.loadGraphics();
+            assert(view.highQuality && !fs::exists(settings));
+            press(SDLK_F7);
+            assert(!view.highQuality && app.qualitySaved);
+            view.highQuality = true;
+            app.loadGraphics();
+            assert(!view.highQuality);
+            app.capturing = true;
+            press(SDLK_F7);
+            assert(view.highQuality && !app.qualityNotice);
+            app.capturing = false;
+            app.loadGraphics();
+            assert(!view.highQuality);
+            press(SDLK_F7);
+            assert(view.highQuality && app.qualitySaved);
+            view.highQuality = false;
+            app.loadGraphics();
+            assert(view.highQuality);
+            for (const auto* invalid : {"fxaa", "fxaa\nextra", "0", ""})
+            {
+                std::ofstream(settings, std::ios::binary) << invalid;
+                view.highQuality = false;
+                app.loadGraphics();
+                assert(view.highQuality);
+            }
+            g.save /= "invalid";
+            press(SDLK_F7);
+            assert(!view.highQuality && !app.qualitySaved);
+            g.save = original;
+            std::ifstream saved(root / "quality" / "records.txt");
+            std::string name;
+            assert(std::getline(saved, name) && name == "resident" && saved.eof());
+            app.qualityNotice = 0;
+
+            const int maxTexture = view.maxTexture;
+            view.maxTexture = 8192;
+            assert(view.supportsHigh(2560, 1440) && !view.supportsHigh(3840, 2160));
+            assert(!view.supportsHigh(4097, 800) && !view.supportsHigh(300, -1));
+            view.maxTexture = maxTexture;
+            const auto limit = view.sampleLimit;
+            // Simulate one driver rejecting the 4x target despite a sufficient texture limit.
+            static const auto realCheck = CheckFramebufferStatus;
+            CheckFramebufferStatus = [](GLenum) -> GLenum {
+                CheckFramebufferStatus = realCheck;
+                return GL_FRAMEBUFFER_UNSUPPORTED;
+            };
+            view.highQuality = true;
+            view.sizeScene(256, 144);
+            assert(CheckFramebufferStatus == realCheck && !view.supersampled && view.w == 256 && view.h == 144);
+            assert(!view.supportsHigh(256, 144) && view.supportsHigh(128, 72));
+            view.sizeScene(128, 72);
+            assert(view.supersampled && view.w == 256 && view.h == 144);
+            view.highQuality = false;
+            view.sampleLimit = limit;
+            BindFramebuffer(GL_FRAMEBUFFER, 0);
+            assert(glGetError() == GL_NO_ERROR);
+        }
         g.travel(3);
         // Two full light cycles. All commuters wait for their own green,
         // reach the opposite pavement, then come back without teleporting.
@@ -3546,6 +3612,9 @@ int main(int argc, char** argv)
             press(SDLK_RETURN);
             snap("freeShotNative");
             button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+            assert(app.renderer.highQuality && app.qualitySaved);
+            app.renderer.highQuality = false;
+            app.loadGraphics();
             assert(app.renderer.highQuality);
             press(SDLK_RETURN);
             snap("freeShot");

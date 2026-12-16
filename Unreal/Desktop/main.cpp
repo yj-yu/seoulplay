@@ -15,8 +15,41 @@ struct Session
     int width = 1440, height = 810;
     bool running = true, capturing = false;
     double qualityNotice = 0;
-    Session(SDL_Window* win, int resolution) : window(win), renderer(resolution)
+    bool qualitySaved = false;
+    Session(SDL_Window* win, int resolution) : window(win), renderer(resolution) {}
+    // Graphics are local to this PC. Keep captures, replays and the character save independent.
+    void loadGraphics()
     {
+        renderer.highQuality = true;
+        if (capturing || game.save.empty())
+            return;
+        std::ifstream input(game.save.parent_path() / "graphics.txt", std::ios::binary);
+        char data[8]{};
+        input.read(data, sizeof data);
+        if (!input.bad() && std::string_view(data, input.gcount()) == "fxaa\n")
+            renderer.highQuality = false;
+    }
+    bool saveGraphics() const
+    {
+        if (capturing || game.save.empty())
+            return false;
+        const auto target = game.save.parent_path() / "graphics.txt";
+        auto temp = target;
+        temp += ".tmp";
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (!out)
+            return false;
+        out << (renderer.highQuality ? "ssaa4\n" : "fxaa\n");
+        out.close();
+        std::error_code ec;
+        if (out)
+        {
+            fs::rename(temp, target, ec);
+            if (!ec)
+                return true;
+        }
+        fs::remove(temp, ec);
+        return false;
     }
     void display()
     {
@@ -107,9 +140,10 @@ struct Session
         if (qualityNotice > 0 && !game.hide)
         {
             hud.box(hud.width * .5 - 154, 38, 308, 44, HUD::dark);
-            hud.text(!renderer.supportsHigh(width, height) ? "원본 해상도"
-                     : renderer.supersampled               ? "F7    /    4x SSAA"
-                                                           : "F7    /    FXAA",
+            hud.text(!qualitySaved           ? "설정 저장 실패 · 이번 실행만 적용"
+                     : !renderer.highQuality ? "F7    /    FXAA"
+                     : renderer.supersampled ? "F7    /    4x SSAA"
+                                             : "F7    /    고화질 · 원본 해상도",
                      hud.width * .5, 49, 18, HUD::white, .5);
             hud.flush();
         }
@@ -1061,6 +1095,7 @@ struct Session
         if (code == SDLK_F7 && !g.lens.pending)
         {
             renderer.highQuality = !renderer.highQuality;
+            qualitySaved = saveGraphics();
             qualityNotice = capturing ? 0 : 1.8;
             return;
         }
@@ -1776,6 +1811,7 @@ struct Session
     void play()
     {
         game.read();
+        loadGraphics();
         game.onFoot();
         sound.open();
         cursor();

@@ -39,9 +39,11 @@ struct Renderer
     // at display resolution. Bound the two HDR targets to 192 MiB together.
     bool highQuality = false, supersampled = false;
     int maxTexture = 0;
+    int64_t sampleLimit = 4194304;
     bool supportsHigh(int width, int height) const
     {
-        return width <= maxTexture / 2 && height <= maxTexture / 2 && int64_t(width) * height <= 4194304;
+        return width > 0 && height > 0 && width <= maxTexture / 2 && height <= maxTexture / 2 &&
+               int64_t(width) * height <= sampleLimit;
     }
     int w = 0, h = 0, res;
     V sun;
@@ -114,10 +116,10 @@ struct Renderer
         if (CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             throw std::runtime_error("OpenGL framebuffer incomplete");
     }
-    void resize(int width, int height)
+    bool resize(int width, int height)
     {
         if (w == width && h == height)
-            return;
+            return true;
         w = width;
         h = height;
         showers.release();
@@ -134,7 +136,25 @@ struct Renderer
         z = texture(4, w, h, GL_DEPTH_COMPONENT32F);
         FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
         FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, z, 0);
-        validate();
+        if (CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
+            return true;
+        w = h = 0;
+        return false;
+    }
+    void sizeScene(int width, int height)
+    {
+        supersampled = highQuality && supportsHigh(width, height);
+        if (supersampled)
+        {
+            if (resize(width * 2, height * 2))
+                return;
+            // GL_MAX_TEXTURE_SIZE does not guarantee enough memory for an HDR color/depth pair.
+            // Retry at native size, and do not request this allocation again on every frame.
+            sampleLimit = int64_t(width) * height - 1;
+            supersampled = false;
+        }
+        if (!resize(width, height))
+            throw std::runtime_error("OpenGL scene framebuffer incomplete");
     }
     // A half-resolution premultiplied background and its mip chain are
     // only needed while using a focused lens. Unit 9 normally holds the map.
@@ -785,9 +805,7 @@ struct Renderer
     }
     void render(Game& g, int width, int height, GLuint output = 0)
     {
-        supersampled = highQuality && supportsHigh(width, height);
-        int samples = supersampled ? 2 : 1;
-        resize(width * samples, height * samples);
+        sizeScene(width, height);
         contacts.clear();
         g.aim(double(w) / h);
         auto& cam = g.camera;

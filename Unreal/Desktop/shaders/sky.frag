@@ -275,21 +275,39 @@ vec4 farField(vec3 d){
     float offset=.5*float(samples-1);
     vec3 color=vec3(0.);
     float skySamples=0.,w=0.;
+    // The fog must lose focus with its receiver. Split the depth
+    // footprint at a street block so a nearby branch never shortens
+    // the entire light shaft through a gap in the leaves.
+    bool haze=weather==1&&indoors==0;
+    float farDepth=125.*max(.1,dot(d,front));
+    vec2 fogWeight=vec2(0.),fogDepth=vec2(0.);
+
     for(int y=0;y<samples;y++){
         for(int x=0;x<samples;x++){
             vec2 uv=U+(vec2(x,y)-offset)*texel;
             float z=textureLod(depth,uv,0.).x;
-            float weight=smoothstep(focus+.13,focus+.52,linear(z));
+            float distanceZ=linear(z);
+            float weight=smoothstep(focus+.13,focus+.52,distanceZ);
             if(weight==0.)continue;
             if(z>.999999)skySamples+=weight;
             else color+=weight*clamp(textureLod(frame,uv,0.).rgb,vec3(0.),vec3(32.));
+            if(haze){
+                float r=min(distanceZ,farDepth);
+                vec2 band=distanceZ<36.?vec2(weight,0.):vec2(0.,weight);
+                fogWeight+=band;
+                fogDepth+=band*r;
+            }
             w+=weight;
         }
     }
     if(skySamples>0.)color+=skySamples*sky(d);
+    if(haze){
+        if(fogWeight.x>0.)color+=fogWeight.x*sunMist(d,fogDepth.x/fogWeight.x);
+        if(fogWeight.y>0.)color+=fogWeight.y*sunMist(d,fogDepth.y/fogWeight.y);
+    }
     return vec4(color,w)/float(samples*samples);
 }
-vec3 lensBlur(vec3 sharp,float amount){
+vec3 lensBlur(vec3 sharp,float amount,inout float inFocus){
     if(amount<.007)return sharp;
     vec2 size=vec2(textureSize(background,0));
     float radius=size.y*.017*amount;
@@ -307,6 +325,7 @@ vec3 lensBlur(vec3 sharp,float amount){
         sum+=s*(1.+.21*highlight)*(1.-.19*t);
     }
     float fade=smoothstep(.01,.31,amount)*smoothstep(.15,2.4,sum.a);
+    inFocus=1.-fade;
     return mix(sharp,sum.rgb/max(.001,sum.a),fade);
 }
 
@@ -365,7 +384,11 @@ void main(){
  }
  if(coverage>0. && coverage<1.)a+=sky(d)*coverage;
  float softened=focus>0.?confusion(linear(z)):0.;
- if(focus>0.)a=lensBlur(a,softened);
+ // Scatter into the sharp remainder before compositing with the
+ // premultiplied distant image. Fine hair is resolved over both.
+ float inFocus=1.;
+ if(focus>0.)a=lensBlur(a,softened,inFocus);
+ if(inFocus>.0&&weather==1&&indoors==0)a+=inFocus*sunMist(d,linear(z));
  // Thin foreground details are premultiplied and occlusion-tested
  // on the original HDR grid. Resolve coverage over the filtered scene.
  if(resolveEdges!=0){
@@ -376,7 +399,6 @@ void main(){
         a=e.rgb+a*(1.-clamp(e.a,0.,1.));
     }
  }
- if(weather==1 && indoors==0)a+=sunMist(d,linear(z));
  if(precipitating!=0){
     float signal=textureLod(streaks,U,0.).r;
     vec3 drops=mix(vec3(.44,.52,.58),vec3(.69,.81,.93),smoothstep(.0,.53,d.z));
