@@ -164,6 +164,7 @@ struct Block
         // The local light field already includes the lamps under the canopy.
         pavilion(*t, block->signs, block->trees, false);
         noodles(*t, block->signs);
+        TidalBench::install(*t);
         photoShop(*t, block->signs);
         if (!hero.empty())
             Gates::finish(*t);

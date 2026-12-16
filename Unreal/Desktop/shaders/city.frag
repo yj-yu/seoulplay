@@ -515,6 +515,28 @@ void main(){
     float seam=.78+.22*smoothstep(.00,.16,abs(fract(P.z*27.)-.5));
     rgb=base*(weather==3?2.62:weather==0?.74:1.71)*paper*seam*wrap;
  }
+ if(layer==3&&U.x>=112.&&U.x<=115.){
+    if(U.x<113.5){
+        float echo=sin(listening.x*3.+P.x*4.);
+        rgb=benchAccent()*(1.55+.28*echo+1.54*(1.-listening.z));
+    }else{
+        vec2 chart=vec2(U.x-114.,1.-U.y);
+        float t=listening.x;
+        float column=floor(chart.x*65.);
+        float cycles=column*.364+3.28*t;
+        float sampleA=sin(cycles)*.18+sin(column*.198+2.*t)*.175;
+        float sampleB=sin(cycles*.7-.829*t)*.155+cos(column*.431-3.*t)*.12;
+        float aa=min(.13,fwidth(chart.y));
+        float stroke=.009+aa;
+        float a=1.-smoothstep(.01,.01+stroke,abs(chart.y-.53-sampleA));
+        float b=1.-smoothstep(.01,.01+stroke,abs(chart.y-.53-sampleB));
+        vec2 grille=abs(fract(chart*vec2(12.,4.))-.5);
+        float grid=smoothstep(.46,.5,max(grille.x,grille.y));
+        float seek=1.-smoothstep(.002,.008+aa*.062,abs(chart.x-fract(t/2.4)));
+        float edge=smoothstep(.0,.065,min(min(chart.x,1.-chart.x),min(chart.y,1.-chart.y)));
+        rgb=vec3(.007,.026,.035)+edge*(.11*grid+1.75*a*benchAccent()+1.57*b*vec3(1.,.48,.11)+seek*vec3(.53,.81,.87));
+    }
+ }
  if(finish==104){
     float back=max(0.,dot(v,-sun));
     rgb+=base*directColor*(.124+.54*lit*pow(back,3.));

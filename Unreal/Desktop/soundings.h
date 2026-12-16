@@ -1,5 +1,5 @@
 #pragma once
-#include "Metro.h"
+#include "TidalBench.h"
 
 // The two decks are physical controls. Only an accepted alignment, public
 // cut and later visit persist. Auditioning a cut never writes it to the wall.
@@ -7,7 +7,7 @@ struct Soundings
 {
     static constexpr int writer = 17;
     static constexpr int fee = 12000;
-    static constexpr AfterRain::Pos dais{4396.6, -7556.6};
+    static constexpr AfterRain::Pos dais = Metro::TidalBench::location;
     static constexpr AfterRain::Pos artist{4397.38, -7558.15};
     static constexpr AfterRain::Pos gaze{.5, -.866025403784};
     static constexpr AfterRain::Pos mark{4398.59, -7559.94};

@@ -211,6 +211,8 @@ struct Renderer
         shader.set("light", light);
         shader.set("weather", g.weather);
         shader.set("time", g.time);
+        shader.set("listening", V{g.time + g.soundings.spent, double(g.soundings.wall()),
+                                  g.soundings.pulse()});
         shader.set("shadow", 2);
         clouds.apply(shader);
         if (&shader == &city)

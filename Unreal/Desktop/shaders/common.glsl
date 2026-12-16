@@ -22,7 +22,7 @@ vec3 street(vec3 pos,vec3 n,vec3 r,vec3 base,float gloss){
 // to keep points on the front and back of thin walls in different cells.
 uniform sampler3D concourse;
 uniform vec3 concourseDoor;
-vec3 concourseLight(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float wrap){
+vec3 concourseVolume(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float wrap){
     if(concourseDoor.x==0.)return vec3(0.);
     vec3 cell=(pos-concourseDoor+n*.137+vec3(11.2,8.,.6))*5.;
     const vec3 size=vec3(176.,92.,28.);
@@ -48,6 +48,39 @@ vec3 concourseLight(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float w
     vec3 indirect=bounce*bounce*2.;
     return fade*shadow*fixture*(1.-bent.w*dim)*
            (incident*(base*diffuse+gloss*glint)+1.68*base*indirect);
+}
+
+// Near-field emitters in the timber seat. The two long lamps are
+// integrated along the closest part of the rail. Their falloff reaches
+// the actor's coat, the pavement and the curved lid of each deck.
+uniform vec3 listening,benchOrigin;
+vec3 benchAccent(){
+    return listening.y>1.5?vec3(1.,.49,.13):listening.y>.5?vec3(.20,.76,1.):vec3(.29,1.,.82);
+}
+vec3 benchLamp(vec3 d,vec3 n,vec3 ray,vec3 base,float gloss,float spread,float power){
+    float q=dot(d,d);
+    vec3 toward=d*inversesqrt(.0001+q);
+    float soft=(max(0.,dot(n,toward)+spread)+.068)/(1.+spread);
+    float spec=.67*pow(max(0.,dot(ray,toward)),18.);
+    return power*(base*soft+spec*gloss)/(q+.31);
+}
+vec3 concourseLight(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float wrap){
+    vec3 result=concourseVolume(pos,n,reflected,base,gloss,wrap);
+    vec3 local=pos-benchOrigin;
+    if(concourseDoor.x==0.||dot(local,local)>64.)return result;
+    const vec3 u=vec3(.8660254,-.5,0.), back=vec3(-.5,-.8660254,0.);
+    float along=dot(u,local);
+    vec3 foot=u*clamp(along,-1.12,3.1)-.28*back+vec3(0.,0.,.19)-local;
+    vec3 rim=u*clamp(along,-1.1,3.)+.072*back+vec3(0.,0.,1.43)-local;
+    vec3 d=-.38*u-.08*back+vec3(0.,0.,2.15)-local;
+    float light=weather==3?.82:weather==1?.61:weather==2?.54:.24;
+    float beat=1.-listening.z;
+    float pulse=.89+.11*sin(listening.x*2.12-3.*along)+beat;
+    vec3 gold=vec3(1.,.625,.366);
+    vec3 glow=gold*benchLamp(foot,n,reflected,base,gloss,wrap,.61);
+    glow+=gold*benchLamp(rim,n,reflected,base,gloss,.34,.48);
+    glow+=benchAccent()*benchLamp(d,n,reflected,base,gloss,.16,.85)*pulse;
+    return result+light*glow*(1.-smoothstep(28.,64.,dot(local,local)));
 }
 
 // Window form factors. An oriented, metre-wide emitter stays soft across

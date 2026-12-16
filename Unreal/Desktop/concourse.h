@@ -1,6 +1,7 @@
 #pragma once
 #include "gl.h"
 #include "StationShelter.h"
+#include "TidalBench.h"
 
 // Baked in local east/south/up metres, with three independently sampled
 // layers. In a single draw, active sampler2D and sampler3D uniforms cannot
@@ -10,7 +11,7 @@ struct ConcourseLight
 {
     static constexpr int Width = 176, Length = 92, Height = 28, Unit = 4, HairUnit = 11;
     GLuint volume = 0;
-    V door{};
+    V door{}, bench{};
 
     ConcourseLight()
     {
@@ -35,18 +36,20 @@ struct ConcourseLight
 
     void locate(const Surface& world, bool outside)
     {
-        door = {};
+        door = bench = {};
         if (outside)
             if (const auto* tile = world.find(tileOf(ShelterDoor)))
             {
                 auto height =
                     tile->sample(float(ShelterDoor.x - tile->east), float(-ShelterDoor.y - tile->south));
                 door = at(ShelterDoor, height);
+                bench = at(TidalBench::location, world.elevation(TidalBench::location));
             }
     }
     void apply(Program& p, bool portrait) const
     {
         p.set("concourse", portrait ? HairUnit : Unit);
         p.set("concourseDoor", door);
+        p.set("benchOrigin", bench);
     }
 };

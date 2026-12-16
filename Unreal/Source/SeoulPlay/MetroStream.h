@@ -11,6 +11,7 @@
 #include "ShopCounter.h"
 #include "StationShelter.h"
 #include "StationKitchen.h"
+#include "TidalBench.h"
 #include "Async/Async.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -112,6 +113,7 @@ struct FSeoulStream
             Metro::Gates::finish(*T);
         }
         Metro::Hannam::finish(*T);
+        Metro::TidalBench::install(*T);
         if (SurfaceCount > PavilionLayer)
             Metro::pavilion(*T, T->Pavilion, T->Canopy);
         if (SurfaceCount > DinerLayer)

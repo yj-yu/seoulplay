@@ -1925,6 +1925,18 @@ struct Session
         auto d = Soundings::artist - Soundings::mark;
         g.onFoot();
         g.startWalk(Soundings::mark, std::atan2(d.x, d.y));
+        if (mode == "tideSeat" || mode == "tideDesk" || mode == "tideSide")
+        {
+            bool desk = mode == "tideDesk";
+            Pos local = mode == "tideSide" ? Pos{-2.26, -3.12} :
+                        desk ? Pos{1.42, -1.68} : Pos{3.85, -4.41};
+            Pos focus = desk ? Pos{-.23, -.17} : Pos{.82, .5};
+            g.startWalk(Soundings::dais + local, std::atan2(focus.x - local.x, focus.y - local.y));
+            g.pitch = desk ? .282 : .075;
+            g.view = 2;
+            g.hide = true;
+            return;
+        }
         if (mode == "tidePost")
             return;
         auto step = [&](Soundings::Page page) {
