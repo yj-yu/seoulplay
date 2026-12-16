@@ -1,11 +1,14 @@
-"""Transport and noodle bar panels. Shop windows now use Art/Shoprooms.png."""
+"""Handheld documents, transport and noodle bar panels. Shop windows now use Art/Shoprooms.png."""
 
 from PIL import Image, ImageDraw
 
 
-def avenue(signs, kr):
+def avenue(signs, kr, folios):
     atlas = Image.new("RGBA", (1024, 4096), "#17222b")
     atlas.paste(signs)
+    if folios.size != (512, 3072):
+        raise ValueError("Unexpected retail sheet size")
+    atlas.paste(folios, (512, 0))
     d = ImageDraw.Draw(atlas)
     for i, (name, desc, color) in enumerate([
         ("중앙버스", "BUS ONLY", "#155994"),

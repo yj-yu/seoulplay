@@ -8,6 +8,8 @@ struct Palm
     double twist{}, pitch{}, spread{}, curl{}, lead{};
     bool holding{};
     Handset::Gesture phone{};
+    bool pinch = false;
+    double bank = 0.;
 };
 struct Hands
 {
@@ -40,13 +42,20 @@ inline Fingers articulate(const HandRig& rig, unsigned side, const Palm& palm, b
     const auto& fit = grasp(side, slim);
     Fingers bone;
     const bool reading = side == 0 && palm.phone.active;
-    bone[0] = reading ? palm.phone.wristPose(h[0]) : turn(h[0], palm.pitch, palm.twist);
+    const bool fitted = reading || palm.pinch;
+    bone[0] = reading ? palm.phone.wristPose(h[0]) : turn(h[0], palm.pitch, palm.twist, palm.bank);
     // Opposition takes the thumb pad across the knuckles. The two
     // outer segments close independently of the palm's axial rotation.
     const double thumb[] = {-.076 - .25 * grip + .27 * space, -.072 - .048 * grip, -.63 * grip + .13 * space,
                             -.071 * grip, -.47 * grip};
-    const auto swipe = reading ? palm.phone.thumb(slim) : std::array<double, 5>{};
-    const auto* opposition = reading ? swipe.data() : palm.holding ? fit.thumb : thumb;
+    auto touch = palm.phone;
+    if (palm.pinch)
+    {
+        touch.touch = 1.;
+        touch.swipe = .5;
+    }
+    const auto swipe = fitted ? touch.thumb(slim) : std::array<double, 5>{};
+    const auto* opposition = fitted ? swipe.data() : palm.holding ? fit.thumb : thumb;
     bone[1] = compose(bone[0], turn(h[1], opposition[0], sign * opposition[1]));
     bone[2] = compose(bone[1], turn(h[2], opposition[2], sign * opposition[3]));
     bone[3] = compose(bone[2], turn(h[3], opposition[4]));
@@ -63,7 +72,7 @@ inline Fingers articulate(const HandRig& rig, unsigned side, const Palm& palm, b
         const double bend[] = {
             .979 * close + rest + .11 - .089 * extend, 1.317 * close + rest + .047 - .042 * extend,
             .788 * close + .5 * rest - .014 - .055 * extend, fan[digit] * (space - .33 - .34 * close)};
-        const double* joint = reading        ? Handset::fit(slim).fingers[digit]
+        const double* joint = fitted         ? Handset::fit(slim).fingers[digit]
                               : palm.holding ? fit.fingers[digit]
                                              : bend;
         const unsigned base = 4 + digit * 3;

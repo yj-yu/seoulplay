@@ -2659,7 +2659,8 @@ struct Session
             // Inspect streamed geometry at human eye level. Choose the
             // same entrance for a straight-on view and both oblique views.
             int shift = mode.rfind("storeL", 0) == 0 ? -1 : mode.rfind("storeR", 0) == 0 ? 1 : 0;
-            bool closeWindow = mode.rfind("storeC", 0) == 0;
+            bool staffView = mode.rfind("storeT", 0) == 0;
+            bool closeWindow = mode.rfind("storeC", 0) == 0 || staffView;
             auto label = mode.substr(shift || closeWindow ? 6 : 5);
             if (label.empty() || label.size() > 2 || label.find_first_not_of("0123456789") != std::string::npos)
                 throw std::runtime_error("Specify store0 through store15");
@@ -2700,6 +2701,11 @@ struct Session
                         continue;
                     auto ray =
                         closeWindow ? normal * 1.217 + right * 1.521 : normal * d + right * (shift * out);
+                    if (staffView)
+                    {
+                        const double x = SeoulCast::Retail::counters[shop.room].x;
+                        ray = normal * .91 + right * x;
+                    }
                     if (closeWindow && !g.city.world.clear(middle + ray, .26, true))
                         continue;
                     best = rank;
@@ -2709,8 +2715,10 @@ struct Session
                     g.hold = 99;
                     g.sim.heading = g.look =
                         closeWindow ? std::atan2(-normal.x, -normal.y) : std::atan2(-ray.x, -ray.y);
-                    g.pitch = closeWindow ? .255
-                                          : .13 - std::atan2(floor + 2.31 - g.sim.walkerZ - 1.69, ray.length());
+                    g.pitch = staffView ? .207
+                              : closeWindow
+                                  ? .255
+                                  : .13 - std::atan2(floor + 2.31 - g.sim.walkerZ - 1.69, ray.length());
                     g.view = 2;
                     g.hide = true;
                 }

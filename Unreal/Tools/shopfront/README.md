@@ -23,6 +23,7 @@ not installed in the default Linux font directory.
 ```sh
 python3 Tools/shopfront/bake.py /tmp/cycles-rooms --threads 4 --samples 72
 python3 Tools/shopfront/pack.py /tmp/cycles-rooms
+python3 Tools/shopfront/handouts.py
 python3 Desktop/atlas.py
 python3 Tests/shoprooms_test.py
 ```
@@ -61,6 +62,28 @@ updating the shader or texture. The atlas does not describe a full mesh
 behind the glass. At very oblique angles the display shelves have limited
 parallax, and a secondary window can reflect static scenery without people.
 
+## Staff behind the glass
+
+In the desktop build, up to four nearby windows have live shop staff.
+`CastRetail.h` assigns a look from the commuter cast, an outfit, a position
+and a shift to each address. During the night preset the late businesses
+retain their staff. The other shop displays stay lit after closing.
+
+`counter_view.h` builds an off-axis view per station from the player's eye.
+Each view draws the actual wardrobe and head meshes, hands and work item.
+The glazing shader samples the result between the rear wall and the counter.
+Rain refraction, the two display layers, door hardware and the reflected
+street stay in front. This extra live pass is specific to the desktop
+renderer. The Unreal shader also uses the corrected level of detail at
+close range and omits the live pass.
+
+`CastFolio.h` solves the arms against a rigid sleeve, order pad, book or
+clipboard. Hand placement follows the two edges through the rotation,
+including thumb opposition. Prints reuse the original artwork in the sets.
+`Art/Folios.png` occupies the retired shop-window region in the right half
+of `Desktop/avenue.py` and leaves the transport and food panels intact.
+These people are scenery. They have no dialogue, collisions or save entries.
+
 ## Checks
 
 ```sh
@@ -73,7 +96,9 @@ window dimensions, neighbouring repetitions and mesh codes. It uses the
 current tile only so an adjacent tile streaming in never moves a store.
 `Tests/shop_mirror.cpp` checks the reflected camera, clipping plane and
 perspective over a range of pane widths and view directions. Use the
-desktop SDL2 include and link settings to build it.
+desktop SDL2 include and link settings to build it and `Tests/shop_staff.cpp`.
+The latter exercises the projections, night schedules, gesture continuity
+and the ten fingertip clearances on both body types.
 
 For an in-engine Windows capture, run from the folder with the executable.
 
@@ -82,6 +107,6 @@ SeoulPlay.exe --capture shop-proof 3 1 1 1600 storeR1HQ 0
 ```
 
 Use `store` for a frontal view, `storeL` or `storeR` for an angle, or
-`storeC` for the hardware detail. The number selects a room from 0 to 15.
+`storeC` for the hardware detail. Use `storeT` to inspect the staff from the pavement. The number selects a room from 0 to 15.
 The capture searches real streamed geometry. It can fail if the selected
 neighbourhood lacks a suitable frontage.

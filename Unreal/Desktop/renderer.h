@@ -2,6 +2,7 @@
 #include "city.h"
 #include "lens_edges.h"
 #include "shop_mirror.h"
+#include "counter_view.h"
 #include "performance.h"
 #include "outfits.h"
 #include "CastAccessories.h"
@@ -13,6 +14,7 @@
 #include "street_bounce.h"
 struct Renderer
 {
+    Program folio{"folio", false};
     Program interior{"room"}, city{"city"}, scene{"actor"}, shop{"shop"}, sky{"sky"}, depth{"shadow", false};
     RainField showers;
     struct Model
@@ -823,6 +825,7 @@ struct Renderer
         if (nearSun)
             streetSun.read();
         reflectCrowd(g);
+        staffPass(g);
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         glViewport(0, 0, w, h);
         if (exterior)

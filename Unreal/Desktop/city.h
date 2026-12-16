@@ -45,7 +45,7 @@ struct Block
     {
         V center, normal;
         float half;
-        unsigned room;
+        unsigned room, finish = 0;
     };
     std::vector<Display> displays;
     void rememberWindows()
@@ -60,7 +60,7 @@ struct Block
             V mid{tile->east + .5 * (a.x + b.x), tile->south + .5 * (a.z + b.z), a.h + 1.59};
             V side{b.x - a.x, b.z - a.z, 0.};
             displays.push_back({mid, Up.cross(side).norm(), .5f * std::hypot(b.x - a.x, b.z - a.z),
-                                unsigned((v.rgb >> 8) & 255)});
+                                unsigned((v.rgb >> 8) & 255), unsigned(v.rgb & 255)});
         }
     }
     Geometry shopfronts;

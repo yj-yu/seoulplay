@@ -9,7 +9,10 @@ vec2 unitOrigin=vec2(fract(storey*.25)*4096.,floor(storey*.25)*2048.);
 vec2 pixel=vec2(1./4096.,1./8192.);
 vec2 foot=fwidth(Pane);
 // Eight guard texels protect to mip four even at a cell corner.
-float level=clamp(log2(max(1.,max(901.*foot.x,323.*foot.y))),0.,4.);
+// Preserve sub-texel footprints until after the virtual depth has
+// been applied. Clamping at the glass first would blur a close view.
+float footprint=max(.00001,max(901.*foot.x,323.*foot.y));
+float level=clamp(log2(footprint),0.,4.);
 float edgeAA=clamp(max(foot.x*span,foot.y*3.18)*.53,.0009,.057);
 vec2 faceSize=vec2(1007.,239.);
 vec2 nameOrigin=unitOrigin+vec2(8.5,1800.5);
@@ -97,7 +100,9 @@ if(endAt<5.3){
     }
     wallSize=vec2(495.,303.);
 }
-float deep=clamp(level+.53*log2(1.+endAt/max(.54,DistanceM)),0.,4.);
+float wallFoot=max(.00001,max(901.*foot.x*span/roomWidth,323.*foot.y));
+float distanceToGlass=max(.045,front*DistanceM);
+float deep=clamp(log2(wallFoot*(1.+endAt/distanceToGlass)),0.,4.);
 vec2 wallTexel=unitOrigin+vec2(8.5,8.5)+wallCell+hit*wallSize;
 vec3 albedo=READ_SHOP(wallTexel*pixel,deep).rgb;
 vec3 inside=albedo*albedo;
@@ -105,6 +110,9 @@ float floorHit=step(boundary.y,min(boundary.x,5.3))*towards.y;
 float portal=mix(.066,.018,Night);
 inside+=floorHit*portal*exp(-1.62*endAt)*vec3(.72,.83,1.);
 
+#ifdef SHOP_WORKERS
+if(workerCount>0)inside=behindCounter(inside,here,slope,endAt,PaneNormal,wallFoot,distanceToGlass);
+#endif
 // Hidden sets were included in the light transport for every exposure.
 // Back-to-front coverage lets the eye travel between the counter, the
 // foreground display and the items behind the gap between them.
@@ -113,7 +121,7 @@ for(int i=0;i<2;++i){
     if(endAt>=depthM){
         vec2 q=start+ray*depthM;
         vec2 origin=unitOrigin+vec2(8.5,i==0?392.5:776.5);
-        float lod=clamp(level+.65*log2(1.+depthM/max(.48,DistanceM)),0.,4.);
+        float lod=clamp(log2(wallFoot*(1.+depthM/distanceToGlass)),0.,4.);
         vec4 layerInk=READ_SHOP((origin+q*vec2(1007.,367.))*pixel,lod);
         inside=inside*(1.-layerInk.a)+layerInk.rgb*layerInk.rgb/max(.026,layerInk.a);
     }

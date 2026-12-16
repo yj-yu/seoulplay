@@ -188,6 +188,105 @@ void surfacePass(const Game& g)
     city.set("axis", at(forward(g.sim.yaw)));
     city.set("braking", g.brake ? 1. : 0.);
 }
+CounterView workers;
+void staffPass(const Game& g)
+{
+    workers.count = 0;
+    for (const auto& item : spill)
+        workers.consider(g.camera, item.pane, item.distance, g.weather == 3);
+    if (!workers.count)
+        return;
+
+    // Use the character mesh, gesture and shading paths already used by
+    // the pavement. Only the projection and lighting change indoors.
+    constexpr int slots[] = {0, 1, 3, 6, 9};
+    GLint previous[std::size(slots)]{};
+    for (size_t i = 0; i < std::size(slots); ++i)
+    {
+        ActiveTexture(GL_TEXTURE0 + slots[i]);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous[i]);
+    }
+    workers.target();
+    bind(0, cast.atlas);
+    bind(1, clothes.fabric);
+    bind(3, cast.epidermis);
+    bind(6, clothes.relief);
+    bind(9, cast.pores);
+    Program& portrait = cast.program;
+    Program& cloth = clothes.cloth;
+    for (Program* part : {&portrait, &cloth})
+    {
+        prepare(*part, g);
+        part->set("studio", 2);
+        subjectLight.apply(*part, true);
+        bounce.apply(*part);
+        part->set("hasBounce", 0);
+        // The street sky field measures the shadow cast by this building.
+        // These characters are lit from within, behind the sampled wall.
+        part->set("skyOrigin", V{});
+        part->set("displayCount", 0);
+        part->set("lampCount", 0);
+    }
+    cloth.set("fabric", 1);
+    cloth.set("relief", 6);
+    cloth.set("casting", 0);
+    portrait.use();
+    portrait.set("atlas", 0);
+    portrait.set("pores", 9);
+    portrait.set("epidermis", 3);
+    cast.beginLens(g.camera, 0.);
+    for (int j = 0; j < workers.count; ++j)
+    {
+        using namespace SeoulCast::Retail;
+        const auto& v = workers.active[j];
+        const auto& counter = counters[v.room];
+        const auto pose = Shift::sample(v.room, v.seed, g.time, v.angle, v.distance);
+        const auto projection = v.projection(g.camera.eye);
+        glViewport((j % 2) * CounterView::Wide, (j / 2) * CounterView::Tall, CounterView::Wide,
+                   CounterView::Tall);
+        portrait.use();
+        portrait.set("vp", projection);
+        cloth.use();
+        cloth.set("vp", projection);
+        const auto& performer = cast.art.cast[pose.person];
+        const V start = v.center + v.axis * v.x - v.normal * Depth - Up * 1.59;
+        const V facing = v.normal * std::cos(pose.heading) - v.axis * std::sin(pose.heading);
+        Mat base = Mat::axes(facing * pose.scale, Up.cross(facing) * pose.scale, Up * pose.scale, start);
+        auto point = [](SeoulCast::Point a) { return V{a.x, a.y, a.z}; };
+        auto affine = [&](const SeoulCast::Transform& t) {
+            return Mat::axes(point(t.axisX), point(t.axisY), point(t.axisZ), point(t.offset));
+        };
+        const auto palette = SeoulCast::pose(pose.motion);
+        Outfits::Matrices matrices;
+        for (unsigned i = 0; i < matrices.size(); ++i)
+            matrices[i] = base * affine(palette[i]);
+        auto neck = SeoulCast::turn({}, pose.motion.headPitch, pose.neck, pose.motion.counterRoll);
+        neck.offset = SeoulCast::headPivot;
+        const auto head = matrices[1] * affine(neck);
+        const bool high = v.distance < 7.;
+        const auto tone = Portraits::linear(performer.look.complexion);
+        const auto jacket = Portraits::linear(counter.fabric);
+        clothes.draw(scene, pose.style, matrices, jacket, tone, 0, 0, high, counter.kit,
+                     pose.hands.palm[0].curl, pose.hands.palm[1].curl, pose.person, pose.hands);
+        if (pose.item.width)
+        {
+            folio.use();
+            folio.set("eye", g.camera.eye);
+            folio.set("vp", projection);
+            folio.set("model", matrices[1] * affine(pose.item.frame));
+            folio.set("extent", V{.00465, pose.item.width * .5, pose.item.height * .5});
+            folio.set("design", int(v.room));
+            folio.set("paper", 7);
+            BindVertexArray(blank);
+            glDrawArrays(GL_TRIANGLES, 0, 36);
+        }
+        cast.draw(scene, head, pose.person, pose.face, high, false, false, {}, {},
+                  clothes.collar(performer.look.cut, pose.style, counter.kit));
+    }
+    for (size_t i = 0; i < std::size(slots); ++i)
+        bind(slots[i], previous[i]);
+}
+
 ShopMirror glazing;
 void reflectCrowd(Game& g)
 {
@@ -301,6 +400,13 @@ template <typename Visible> void shopWindows(const Game& g, const Mat& vp, V eye
     shop.set("vp", vp);
     shop.set("eye", eye);
     shop.set("captureEnv", int(capture));
+    GLint prior = 0;
+    if (!capture && workers.count)
+    {
+        ActiveTexture(GL_TEXTURE0 + CounterView::Slot);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &prior);
+    }
+    workers.upload(shop, eye, capture);
     shop.set("rooms", 6);
     shop.set("environment", 12);
     shop.set("mirrorFilm", 5);
@@ -317,6 +423,8 @@ template <typename Visible> void shopWindows(const Game& g, const Mat& vp, V eye
             block->shopfronts.draw();
     }
     bind(6, asphalt);
+    if (!capture && workers.count)
+        bind(CounterView::Slot, prior);
     if (!capture)
         bind(5, granite);
 }

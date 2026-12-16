@@ -48,6 +48,23 @@ def check_shoprooms():
                 digests.add(signature)
     print("Verified 128 padded cells, cutout alpha and 16 distinct sets and signs.")
 
+    with Image.open(ROOT / "Art/Folios.png") as paper:
+        assert paper.size == (512, 3072) and paper.mode == "RGB"
+        proofs = np.asarray(paper.convert("RGBA"))
+        ids = {
+            sha256(proofs[y : y + 384, x : x + 256].tobytes()).digest()
+            for y in range(0, 3072, 384)
+            for x in range(0, 512, 256)
+        }
+        assert len(ids) == 16
+    signs = ROOT / "Desktop/data/signs.raw"
+    if signs.exists():
+        with signs.open("rb") as stream:
+            assert stream.read(8) == pack("<II", 2048, 4096)
+            for row in proofs:
+                assert stream.read(2048 * 4)[512 * 4 : 1024 * 4] == row.tobytes()
+        print("Verified all sixteen handouts in the street atlas.")
+
     # Desktop/data is generated locally. Verify its exact GPU upload order
     # when following the build instructions or testing a staged binary.
     path = ROOT / "Desktop/data/Shoprooms.raw"
