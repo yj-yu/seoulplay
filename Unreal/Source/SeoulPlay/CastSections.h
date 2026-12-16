@@ -3,6 +3,7 @@
 #include "CastAccessories.h"
 #include "CastFeatures.h"
 #include "CastFibres.h"
+#include "CastWhiskers.h"
 
 // Mesh preparation for Unreal's procedural mesh component. Kept portable so
 // seam winding, compact LODs, tangents and animated attributes can be tested
@@ -158,6 +159,10 @@ struct Panel
     std::span<const Delta> blink;
     bool holding{}, carrying{}, slim{};
     const HandRig* handRig{};
+    // Close-up whisker nodes form a suffix of the fringe panel. Their
+    // source is a local barycentric rig, shared by the strand's corners.
+    size_t firstWhisker{size_t(-1)};
+    std::vector<Whiskers::Rig> roots;
     std::vector<Node> vertices;
     std::vector<int32_t> faces;
     void tangents()
@@ -221,6 +226,12 @@ struct Panel
                     out.normal = n.unit();
                     out.tangent = orthogonal(out.normal, x);
                 }
+            }
+            else if (i >= firstWhisker)
+            {
+                const auto& root = roots[node.source];
+                auto pos = expression.apply(v, root.speech, nullptr, &root.expression);
+                out = {pos.p, pos.normal, orthogonal(pos.normal, node.tangent), pos.u, pos.v};
             }
             else if (layer <= Layer::Fringe)
             {
@@ -304,6 +315,8 @@ struct Mesh
     {
         const auto& shape = actor.look;
         auto vertices = surface.vertices(actor);
+        if (!vertices.empty() && vertices.front().kind != float(Hair))
+            Whiskers::shade(vertices, shape);
         auto pick = [&](uint16_t i) {
             switch (surface.corners[i].kind)
             {
@@ -410,6 +423,50 @@ struct Mesh
         append(vertices.size(), close ? surface.detail : surface.street, pick, node);
         if (close && !surface.corners.empty() && surface.corners.front().kind == Hair)
             edgeHair(surface, actor, vertices);
+        else if (close && Whiskers::cut(shape.id).density)
+            facialHair(surface, shape, vertices);
+    }
+
+    void facialHair(const Surface& surface, const Shape& shape, std::span<const Vertex> fitted)
+    {
+        auto& panel = panels[unsigned(Layer::Fringe)];
+        unsigned sequence = shape.id;
+        panel.firstWhisker = panel.vertices.size();
+        // Keep the per-frame CPU upload bounded. One tapered strip
+        // stands in for a pair of neighbouring finer hairs in this LOD.
+        Whiskers::grow(surface, fitted, shape, [&](const Whiskers::Strand& strand, const Whiskers::Rig& rig) {
+            if (++sequence % 2)
+                return;
+            const auto index = uint16_t(panel.roots.size());
+            panel.roots.push_back(rig);
+            const auto n = strand.normal;
+            Point shade =
+                Point{.021f, .013f, .010f} * (1.f - strand.grey) + Point{.34f, .318f, .29f} * strand.grey;
+            const int spans = strand.tip.z < -.0025f ? 2 : 1;
+            for (int step = 0; step <= spans; ++step)
+            {
+                const float t = float(step) / spans;
+                const auto wing = strand.tangent(t).cross(n).unit() * (2.15f * strand.width(t));
+                const int32_t start = int32_t(panel.vertices.size());
+                if (step)
+                    panel.faces.insert(panel.faces.end(),
+                                       {start - 2, start - 1, start + 1, start + 1, start, start - 2});
+                const auto color =
+                    Color::from(shade * (strand.ambient * strand.shade * (.54f + .46f * t)), .58f);
+                // Same neutral swatch as the individual eyebrow guard hairs.
+                for (float sign : {-1.f, 1.f})
+                {
+                    Vertex v{strand.center(t) + wing * sign,
+                             n,
+                             (2101.f + t * 61.f) / 4096.f,
+                             (2998.f + sign * 11.f) / 4096.f,
+                             float(Bristle),
+                             strand.ambient,
+                             0.f};
+                    panel.vertices.push_back({v, {}, color, index});
+                }
+            }
+        });
     }
 
     void edgeHair(const Surface& surface, const Actor& actor, std::span<const Vertex> fitted)

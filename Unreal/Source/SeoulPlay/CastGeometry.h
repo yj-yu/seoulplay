@@ -45,6 +45,7 @@ enum Material : uint8_t
 struct Point
 {
     float x{}, y{}, z{};
+    Point operator+(Point b) const { return {x + b.x, y + b.y, z + b.z}; }
     Point operator-(Point b) const { return {x - b.x, y - b.y, z - b.z}; }
     Point operator*(float s) const { return {s * x, s * y, s * z}; }
     void operator+=(Point b)

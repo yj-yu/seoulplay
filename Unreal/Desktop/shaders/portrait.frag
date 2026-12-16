@@ -59,7 +59,7 @@ vec3 skinWrap(float nl){
     return clamp((vec3(nl)+wrap)/(1.+wrap),0.,1.);
 }
 void main(){
-    if(kind==11){
+    if(kind==11||kind==12){
         float h=max(.47,.51*length(vec2(dFdx(fibre.x),dFdy(fibre.x))));
         float a=max(0.,min(fibre.x+h,fibre.y)-max(fibre.x-h,-fibre.y))/(2.*h);
         a*=smoothstep(.0,.123,U.y)*(1.-smoothstep(.82,1.,U.y));
@@ -87,6 +87,15 @@ void main(){
         glint+=edge*(.011+.132*exp(-43.*r*r))*rim;
         glint+=vec3(.046,.068,.089)*exp(-46.*t*t)*(.21+.79*top);
         glint+=edge*rim*.021;
+        if(kind==12){
+            // Melanin darkens the shaft, while the rougher grey strands
+            // catch the key. Facial hair is independent of salon dye.
+            vec3 tint=mix(vec3(.021,.013,.010),vec3(.34,.318,.29),rootDye);
+            float lift=.48+.52*smoothstep(.01,.82,U.y);
+            body=tint*(.29+.49*factor+.36*top)*fill*lift*bright;
+            glint*=vec3(.43,.39,.36)*(.58+.42*lift);
+            a*=.91*(1.-smoothstep(2.6,5.45,length(relative)));
+        }
         vec3 result=(body+glint*bright*vec3(1.,.936,.825))*ambient*(night?.65:1.);
         frag=vec4(studio==1?pow(result,vec3(1./2.2)):result,clamp(a*.94,0.,1.));
         composite();

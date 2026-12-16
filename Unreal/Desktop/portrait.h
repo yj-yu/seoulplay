@@ -2,6 +2,7 @@
 #include "gl.h"
 #include "CastFeatures.h"
 #include "CastFibres.h"
+#include "CastWhiskers.h"
 
 // Geometry is uploaded on the first sighting of a person. Blend streams and
 // detail/street index buffers are shared by every face with the same topology.
@@ -97,6 +98,74 @@ struct Portraits
         unsigned id{};
         uint64_t touch{};
         Geometry geometry;
+
+        Geometry beard;
+        void jaw(const SeoulCast::Surface& head, const SeoulCast::Actor& actor)
+        {
+            using namespace SeoulCast;
+            beard.count = 0;
+            if (!Whiskers::cut(actor.look.id).density)
+                return;
+            struct Wire
+            {
+                SeoulCast::Point center;
+                float side, age;
+                SeoulCast::Point normal;
+                float kind, ambient, radius;
+                SeoulCast::Point tangent;
+                float grey, shade;
+                std::array<Pair, AccentCount> poses;
+            };
+            auto skin = head.vertices(actor);
+            SeoulCast::Whiskers::shade(skin,actor.look);
+            std::vector<Wire> wires;
+            std::vector<uint32_t> indices;
+            wires.reserve(24000);
+            indices.reserve(48000);
+            Whiskers::grow(head, skin, actor.look, [&](const Whiskers::Strand& hair, const Whiskers::Rig& rig) {
+                Performance pose{};
+                pose.pack(rig.speech, rig.expression);
+                const int spans = hair.tip.z < -.0025f ? 2 : 1;
+                uint32_t base = uint32_t(wires.size());
+                for (int step = 0; step <= spans; ++step)
+                {
+                    float t = float(step) / spans;
+                    for (float side : {-1.f, 1.f})
+                        wires.push_back({hair.center(t), side, t, hair.normal, 12.f, hair.ambient,
+                                         hair.width(t), hair.tangent(t), hair.grey, hair.shade, pose.pairs});
+                    if (step < spans)
+                        indices.insert(indices.end(), {base, base + 1, base + 3, base + 3, base + 2, base});
+                    base += 2;
+                }
+            });
+            if (wires.empty())
+                return;
+            if (!beard.vao)
+            {
+                beard.start();
+                beard.attrib(0, 3, offsetof(Wire, center), sizeof(Wire));
+                beard.attrib(1, 2, offsetof(Wire, side), sizeof(Wire));
+                beard.attrib(2, 3, offsetof(Wire, normal), sizeof(Wire));
+                beard.attrib(3, 3, offsetof(Wire, kind), sizeof(Wire));
+                // Facial hair has no eyelid channel. Reuse those two
+                // attributes to store strand directions and pigmentation.
+                beard.attrib(4, 3, offsetof(Wire, tangent), sizeof(Wire));
+                beard.attrib(10, 2, offsetof(Wire, grey), sizeof(Wire));
+                for (unsigned j = 0; j < AccentCount; ++j)
+                {
+                    auto offset = offsetof(Wire, poses) + j * sizeof(Pair);
+                    beard.attrib(5 + j, 3, offset + offsetof(Pair, move), sizeof(Wire), GL_UNSIGNED_SHORT);
+                    beard.attrib(11 + j, 3, offset + offsetof(Pair, slope), sizeof(Wire), GL_UNSIGNED_SHORT);
+                }
+            }
+            BindVertexArray(beard.vao);
+            BindBuffer(GL_ARRAY_BUFFER, beard.buffers[0]);
+            BufferData(GL_ARRAY_BUFFER, wires.size() * sizeof(Wire), wires.data(), GL_STATIC_DRAW);
+            BindBuffer(GL_ELEMENT_ARRAY_BUFFER, beard.buffers[1]);
+            BufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(uint32_t), indices.data(),
+                       GL_STATIC_DRAW);
+            beard.count = int(indices.size());
+        }
 
         void load(const SeoulCast::Surface& surface, const SeoulCast::Actor& actor)
         {
@@ -207,16 +276,18 @@ struct Portraits
         {
             it = std::min_element(detailCache.begin(), detailCache.end(),
                                   [](const auto& a, const auto& b) { return a.touch < b.touch; });
+            it->jaw(art.head, actor);
             it->load(art.styles[actor.look.cut], actor);
         }
         it->touch = ++stamp;
-        if (!it->geometry.count)
+        if (!it->geometry.count && !it->beard.count)
             return;
         GLint viewport[4]{};
         glGetIntegerv(GL_VIEWPORT, viewport);
         Uniform2f(program.loc("pixels"), float(viewport[2]), float(viewport[3]));
         blend(pass == Pass::Coverage);
         program.set("fringePass", 3);
+        it->beard.draw();
         it->geometry.draw();
         program.set("fringePass", 0);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -238,6 +309,8 @@ struct Portraits
         {
             using Vertex = SeoulCast::Vertex;
             auto data = surface.vertices(actor);
+            if (!group)
+                SeoulCast::Whiskers::shade(data,actor.look);
             if (!group && !actor.blink.empty())
             {
                 // Widen only the raster footprint. The neutral swatch V

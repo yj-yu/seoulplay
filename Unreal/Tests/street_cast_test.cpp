@@ -423,6 +423,60 @@ void checkFocus()
     assert(std::isfinite(nearView.convergence) && nearView.convergence < .011f);
 }
 
+static void checkWhiskers(const Art& art, unsigned key)
+{
+    if (key == Robot)
+        return;
+    const auto& actor = art.cast[key];
+    const auto cut = Whiskers::cut(key);
+    const auto unshaded = art.head.vertices(actor);
+    auto skin = unshaded;
+    Whiskers::shade(skin, actor.look);
+    size_t shaded = 0;
+    for (size_t i = 0; i < skin.size(); ++i)
+    {
+        const auto old = unshaded[i].ambient;
+        assert(skin[i].ambient > 0.f && skin[i].ambient <= old + 1.e-6f);
+        if (skin[i].ambient < old - 1.e-4f)
+        {
+            ++shaded;
+            assert(skin[i].kind == float(Skin));
+        }
+    }
+    unsigned side[2]{}, upper = 0, chin = 0, moving = 0;
+    Whiskers::grow(art.head, skin, actor.look, [&](const Whiskers::Strand& strand, const Whiskers::Rig& rig) {
+        ++side[strand.root.y > 0];
+        assert(strand.root.x > 0.f && strand.root.z < .045f && strand.root.z > -.108f);
+        assert(dot(strand.tip, strand.normal) > 0.f);
+        assert(dot(strand.tip, strand.tip) < .017f * .017f);
+        assert(strand.width(0) > strand.width(1) && strand.width(1) > 0.f);
+        assert(strand.grey >= 0.f && strand.grey <= 1.f && strand.ambient > 0.f);
+        for (float t : {0.f, .5f, 1.f})
+        {
+            auto direction = strand.tangent(t);
+            assert(std::abs(dot(direction, direction) - 1.f) < 1.e-4f);
+        }
+        if (std::abs(strand.root.y) < .025f)
+        {
+            if (strand.root.z > -.04f)
+                ++upper;
+            if (strand.root.z < -.068f)
+            {
+                ++chin;
+                moving += rig.speech[Expression::Open].move[2] < -18;
+            }
+        }
+    });
+    if (cut.density > 0)
+    {
+        assert(shaded > 200);
+        assert(side[0] > 500 && side[1] > 500 && upper > 20 && chin > 65 && 4 * moving > 3 * chin);
+        assert(side[0] + side[1] < Whiskers::Limit);
+    }
+    else
+        assert(!side[0] && !side[1] && !shaded);
+}
+
 static void checkGroom(const Art& art, unsigned key)
 {
     if (key == Robot)
@@ -513,6 +567,7 @@ int main()
     for (unsigned key = 9; key <= Last; ++key)
     {
         checkGroom(lib.heads, key);
+        checkWhiskers(lib.heads, key);
         auto look = costume(key, key);
         for (int detail : {0, 1})
         {
@@ -582,12 +637,30 @@ int main()
                 assert(!panel.faces.empty() && panel.faces.size() % 3 == 0);
                 for (int32_t index : panel.faces)
                     assert(index >= 0 && size_t(index) < panel.vertices.size());
+                if (j == unsigned(Layer::Fringe))
+                {
+                    assert(!panel.roots.empty() == (detail && Whiskers::cut(key).density > 0));
+                    if (!panel.roots.empty())
+                    {
+                        const auto samples = panel.vertices.size() - panel.firstWhisker;
+                        assert(panel.roots.size() <= Whiskers::Limit / 2);
+                        assert(samples >= 4 * panel.roots.size() && samples <= 6 * panel.roots.size());
+                    }
+                }
                 total[detail] += panel.vertices.size();
                 size_t moved = 0;
                 size_t refracted[2]{};
                 panel.animate(Layer(j), lib.heads.head, bones, face, .7f, [&](size_t id, const Sample& v) {
                     auto& vertex = panel.vertices[id];
-                    if (j <= unsigned(Layer::Fringe))
+                    if (id >= panel.firstWhisker)
+                    {
+                        assert(detail && j == unsigned(Layer::Fringe));
+                        const auto& root = panel.roots.at(vertex.source);
+                        auto expected = face.apply(vertex.base, root.speech, nullptr, &root.expression);
+                        assert(dot(expected.p - v.p, expected.p - v.p) < 1.e-14f);
+                        assert(vertex.base.kind == float(Bristle));
+                    }
+                    else if (j <= unsigned(Layer::Fringe))
                     {
                         const auto& lids = lib.heads.cast[key].blink;
                         assert(!lids.empty() && lids.data() == panel.blink.data());

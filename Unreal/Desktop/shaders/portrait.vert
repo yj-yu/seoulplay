@@ -19,26 +19,30 @@ void main(){
     kind=int(material.x+.5);
     ambient=material.y;
     fibre=vec3(0.);
-    if(kind==11){
-        L=pos+ends*smile.x+part*smile.y+flutter*smile.z;
+    if(kind==11||kind==12){
+        bool beard=kind==12;
+        vec3 move=vec3(0.),slope=vec3(0.);
+        if(beard)facePose(pos,kind,move,slope);
+        L=pos+(beard?move/6400.:ends*smile.x+part*smile.y+flutter*smile.z);
         P=(model*vec4(L,1.)).xyz;
         relative=mat3(model)*L+(model[3].xyz-eye);
-        hairAlong=normalize(mat3(model)*normal);
+        hairAlong=normalize(mat3(model)*(beard?blink:normal));
         vec3 d=cross(relative,hairAlong);
         vec3 wing=d*inversesqrt(max(1.e-12,dot(d,d)));
-        N=normalize(mat3(model)*vec3(L.x+.006,L.y*1.12,(L.z-.041)*.87));
+        vec3 surface=beard?normal+slope/63.:vec3(L.x+.006,L.y*1.12,(L.z-.041)*.87);
+        N=normalize(mat3(model)*surface);
         // The real filament can be much narrower than a sample. Raster
         // at least one pixel on either side and integrate coverage below.
         gl_Position=vp*vec4(relative,1.);
         vec4 projected=vp*vec4(wing,0.);
         float scale=length(projected.xy*pixels)*.5/max(.022,gl_Position.w);
-        float radius=blink.x*length(model[0].xyz)*scale;
+        float radius=(beard?material.z:blink.x)*length(model[0].xyz)*scale;
         float padded=radius+.93;
         gl_Position.xy+=tex.x*projected.xy*(padded/max(.1,scale));
-        fibre=vec3(tex.x*padded,radius,blink.y);
+        fibre=vec3(tex.x*padded,radius,beard?lidN.y:blink.y);
         U=tex;
         irisRest=tex;
-        rootDye=1.;
+        rootDye=beard?lidN.x:1.;
         hairAcross=wing;
         return;
     }

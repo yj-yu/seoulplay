@@ -33,10 +33,12 @@ void facePose(vec3 position,int surface,out vec3 move,out vec3 slope){
     float cheek=crease.z*(1.-action.x)*(1.+.23*pull);
     float frown=corners.x*(1.-.22*pull);
     float dimple=corners.y*(1.+.8*pull);
-    move=blink*action.x+pairBlend(jaw,opening,knit)+pairBlend(smile,action.z,worry)
+    // The cheek hairs use the two eyelid slots for their tangent and tint.
+    float closing=surface==12?0.:action.x;
+    move=blink*closing+pairBlend(jaw,opening,knit)+pairBlend(smile,action.z,worry)
         +pairBlend(roundLips,detail.x,cheek)+pairBlend(brows,detail.y,frown)
         +pairBlend(press,pressLips,dimple);
-    slope=lidN*action.x+pairBlend(jawN,opening,knit)+pairBlend(smileN,action.z,worry)
+    slope=lidN*closing+pairBlend(jawN,opening,knit)+pairBlend(smileN,action.z,worry)
         +pairBlend(lipsN,detail.x,cheek)+pairBlend(browN,detail.y,frown)
         +pairBlend(pressN,pressLips,dimple);
 }
