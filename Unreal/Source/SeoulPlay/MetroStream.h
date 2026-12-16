@@ -5,6 +5,7 @@
 #include "Motor.h"
 #include "RaceRewind.h"
 #include "Signs.h"
+#include "ShopCounter.h"
 #include "Async/Async.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -20,9 +21,11 @@ struct FSeoulStream
     struct TileData : Metro::Tile
     {
         Metro::Mesh Signs, Canopy, Shoprooms;
+        SeoulCast::Retail::Openings Counters;
     };
     using Result = std::shared_ptr<TileData>;
     Metro::Surface World;
+    SeoulCast::Retail::Blocks Frontages;
     Metro::Flow Traffic;
     Metro::Sprint Race;
     Metro::Rival Rival;
@@ -88,6 +91,8 @@ struct FSeoulStream
         }();
         T->greenery(Trees.GetData(), Trees.Num(), &T->Canopy);
         Metro::streetLevel(T.get(), T->Signs, WithShops ? &T->Shoprooms : nullptr);
+        if (WithShops)
+            T->Counters = SeoulCast::Retail::remember(*T, T->Shoprooms);
         TArray<uint8> Hero;
         const FString File =
             FPaths::ProjectContentDir() / FString::Printf(TEXT("Seoul/Metro/h_%d_%d.bin"), K.first, K.second);
@@ -172,6 +177,8 @@ struct FSeoulStream
         Host->AddInstanceComponent(Part);
         Part->RegisterComponent();
         Components.emplace(K, Part);
+        if (!Data->Counters.empty())
+            Frontages.emplace(K, std::move(Data->Counters));
         World.tiles.emplace(K, Data);
     }
     int Range(Key K) const
@@ -185,6 +192,7 @@ struct FSeoulStream
             if (Range(It->first) > Radius)
             {
                 It->second->DestroyComponent();
+                Frontages.erase(It->first);
                 World.tiles.erase(It->first);
                 It = Components.erase(It);
             }

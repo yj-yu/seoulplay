@@ -62,6 +62,7 @@ struct Look
     Kit kit{};
     bool alloy{};
     unsigned canopy{};
+    bool atWork{};
     bool operator==(const Look&) const = default;
 };
 
@@ -183,7 +184,7 @@ struct Panel
     // allocation or index rebuild when only the pose changes.
     template <class Emit>
     void animate(Layer layer, const Surface& head, Palette bones, const Expression& expression, float curl,
-                 Emit emit, const Handset::Gesture& gesture = {}) const
+                 Emit emit, const Handset::Gesture& gesture = {}, const Acting::Hands* working = nullptr) const
     {
         if (handRig)
         {
@@ -197,6 +198,8 @@ struct Panel
                     palm.phone = gesture;
                     palm.phone.active = true;
                 }
+                if (working)
+                    palm = working->palm[side];
                 auto hand = Acting::articulate(*handRig, side, palm, slim);
                 for (unsigned i = 0; i < hand.size(); ++i)
                     bones[wrist(side) + i] = compose(bones[6 + side * 5], hand[i]);
@@ -734,7 +737,7 @@ struct Mesh
                 style.collar.fit(lib.clothes, look.outfit, look.kit);
             for (unsigned i = 0; i <= unsigned(Layer::Fringe); ++i)
                 panels[i].blink = actor.blink;
-            const auto accessory = headgear(look.person);
+            const auto accessory = look.atWork ? Prop::None : headgear(look.person);
             if (accessory <= Prop::Phones)
             {
                 const auto fit = HeadgearFit::measure(lib.heads.head, actor, accessory);
@@ -753,12 +756,12 @@ struct Mesh
                 prop(lib.gear, Prop::Satchel, 1);
             else if (look.kit == Kit::Guide)
                 prop(lib.gear, Prop::Survey, 1);
-            if (Market::carrying(look.person))
+            if (!look.atWork && Market::carrying(look.person))
             {
                 panels[unsigned(Layer::Solid)].carrying = true;
                 prop(lib.gear, Market::paper(look.person) ? Prop::Case : Prop::MarketBag, 6);
             }
-            if (Handset::carries(look.person))
+            if (!look.atWork && Handset::carries(look.person))
             {
                 panels[unsigned(Layer::Solid)].reading = true;
                 prop(lib.gear, Prop::Handset, uint8_t(wrist(0)), Handset::finish(look.person));

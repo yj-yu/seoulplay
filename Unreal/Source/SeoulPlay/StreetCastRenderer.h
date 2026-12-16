@@ -1,5 +1,6 @@
 #pragma once
 #include "CastStreet.h"
+#include "CastRetail.h"
 #include "Async/Async.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
@@ -70,7 +71,7 @@ struct FSeoulCastRenderer
         void Write(const SeoulCast::Scene::Panel& Section, FLayer Layer, const FLibrary& Lib,
                    const SeoulCast::Palette& Bones, const SeoulCast::Expression& Face, float Grip,
                    UProceduralMeshComponent* Target, int32 Slot, UMaterialInterface* Mat, bool First,
-                   const SeoulCast::Handset::Gesture& Phone)
+                   const SeoulCast::Handset::Gesture& Phone, const SeoulCast::Acting::Hands* Working)
         {
             const int32 N = int32(Section.vertices.size());
             if (!N)
@@ -100,7 +101,7 @@ struct FSeoulCastRenderer
                     if (Layer == FLayer::Eyes)
                         UV[I] = FVector2D(V.u, V.v);
                 },
-                Phone);
+                Phone, Working);
             if (First)
             {
                 TArray<int32> Indices;
@@ -147,7 +148,7 @@ struct FSeoulCastRenderer
                 return Result;
             });
         }
-        UProceduralMeshComponent* Component(AActor* Owner, USceneComponent* Parent)
+        UProceduralMeshComponent* Component(AActor* Owner, USceneComponent* Parent, bool CaptureOnly = false)
         {
             auto* Part = NewObject<UProceduralMeshComponent>(Owner);
             Part->SetMobility(EComponentMobility::Movable);
@@ -156,12 +157,20 @@ struct FSeoulCastRenderer
             Part->SetGenerateOverlapEvents(false);
             Part->SetCanEverAffectNavigation(false);
             Part->bUseAsyncCooking = true;
+            if (CaptureOnly)
+            {
+                Part->SetVisibleInSceneCaptureOnly(true);
+                Part->SetCastShadow(false);
+                Part->SetVisibleInRayTracing(false);
+                Part->SetAffectDynamicIndirectLighting(false);
+                Part->SetLightingChannels(false, true, false);
+            }
             Owner->AddInstanceComponent(Part);
             Part->RegisterComponent();
             return Part;
         }
         void Update(const FLibrary& Lib, AActor* Owner, const FMaterials& Materials, const FAppearance& Person,
-                    bool First, double Now)
+                    bool First, double Now, const SeoulCast::Retail::Shift* Service = nullptr)
         {
             if (First)
             {
@@ -170,8 +179,8 @@ struct FSeoulCastRenderer
                 Near = RequestedNear;
                 if (!Body)
                 {
-                    Body = Component(Owner, Owner->GetRootComponent());
-                    Head = Component(Owner, Body);
+                    Body = Component(Owner, Owner->GetRootComponent(), Service != nullptr);
+                    Head = Component(Owner, Body, Service != nullptr);
                 }
                 else
                 {
@@ -182,12 +191,12 @@ struct FSeoulCastRenderer
             if (!Mesh)
                 return;
 
-            const auto Phone = Person.phone();
-            const auto Motion = Person.motion(Phone);
+            const auto Phone = Service ? SeoulCast::Handset::Gesture{} : Person.phone();
+            const auto Motion = Service ? Service->motion : Person.motion(Phone);
             // A change in weather can arrive while a mesh is still cooking.
             // Pose the arm according to the geometry actually on screen.
             const auto Bones = SeoulCast::pose(Motion, Mesh->panels[unsigned(FLayer::Solid)].holding);
-            const auto Face = Person.mood(Motion, Phone);
+            const auto Face = Service ? Service->face : Person.mood(Motion, Phone);
             // Local X is forward, Y is the person's right, Z is up. Apply
             // metre-to-centimetre conversion once, then use LWC translation.
             const FVector World(Person.point.y * 100., Person.point.x * 100., Person.base * 100.);
@@ -197,15 +206,16 @@ struct FSeoulCastRenderer
                 FRotator(FMath::RadiansToDegrees(Motion.lean), FMath::RadiansToDegrees(Motion.twist),
                          FMath::RadiansToDegrees(-Motion.roll))
                     .Quaternion();
-            const FQuat Neck = FRotator(FMath::RadiansToDegrees(Motion.headPitch),
-                                        FMath::RadiansToDegrees(Person.neckYaw(Motion, Phone)),
-                                        FMath::RadiansToDegrees(-Motion.counterRoll))
-                                   .Quaternion();
+            const FQuat Neck =
+                FRotator(FMath::RadiansToDegrees(Motion.headPitch),
+                         FMath::RadiansToDegrees(Service ? Service->neck : Person.neckYaw(Motion, Phone)),
+                         FMath::RadiansToDegrees(-Motion.counterRoll))
+                    .Quaternion();
             const auto Pivot = Bones[1].apply(SeoulCast::headPivot);
             Head->SetRelativeTransform(FTransform(Torso * Neck, FBuffer::Vector(Pivot) * 100.));
 
-            const bool UpdateBody = First || Now - BodyTime >= Person.bodyRate();
-            const bool UpdateFace = First || (Near && Now - FaceTime >= 1. / 36.);
+            const bool UpdateBody = Service || First || Now - BodyTime >= Person.bodyRate();
+            const bool UpdateFace = Service || First || (Near && Now - FaceTime >= 1. / 36.);
             // Only the component holding the active mesh gets these
             // parameters. A queued replacement may still be on a worker.
             if (UpdateFace && !Mesh->panels[unsigned(FLayer::Skin)].vertices.empty())
@@ -245,7 +255,7 @@ struct FSeoulCastRenderer
                 const int32 Index = int32(IsBody ? I - BodyStart : I);
                 Buffers[I].Write(Mesh->panels[I], FLayer(I), Lib, Bones, Face,
                                  float(.17 + .61 * Motion.running), IsBody ? Body : Head, Index,
-                                 Materials[int32(I)].Get(), First, Phone);
+                                 Materials[int32(I)].Get(), First, Phone, Service ? &Service->hands : nullptr);
             }
             if (First)
                 Body->SetVisibility(true, true);

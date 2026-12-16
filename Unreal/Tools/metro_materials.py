@@ -111,9 +111,24 @@ def shop_projection(node, wire, color):
         "SurfaceToEye": node(ue.MaterialExpressionCameraVectorWS, -1220, 580),
         "SurfaceNormal": node(ue.MaterialExpressionPixelNormalWS, -1220, 740),
         "DistanceCm": node(ue.MaterialExpressionPixelDepth, -1220, 900),
-        "WetClock": node(ue.MaterialExpressionTime, -1220, 1390),
+        "WetClock": node(ue.MaterialExpressionTime, -1220, 1900),
     }
-    for i, name in enumerate(("Night", "Wetness")):
+    # Do the absolute-position operation with material nodes so that LWC
+    # precision applies even on the far side of the city. The custom body
+    # receives only a small, scalar pane radius in centimetres.
+    staff = node(ue.MaterialExpressionTextureObjectParameter, -1220, 2010)
+    staff.set_editor_property("parameter_name", "StaffImage")
+    staff.set_editor_property("texture", get_texture("Shoprooms.png", False))
+    staff.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    center = node(ue.MaterialExpressionVectorParameter, -1800, 2280)
+    center.set_editor_property("parameter_name", "StaffCenter")
+    radius = node(ue.MaterialExpressionDistance, -1220, 2280)
+    wire(node(ue.MaterialExpressionWorldPosition, -1800, 2160), radius, port="A")
+    wire(center, radius, port="B")
+    parameters["StaffImage"] = staff
+    parameters["StaffRadius"] = radius
+
+    for i, name in enumerate(("Night", "Wetness", "StaffVisible", "StaffOffset", "StaffCode")):
         p = node(ue.MaterialExpressionScalarParameter, -1220, 1060 + 165 * i)
         p.set_editor_property("parameter_name", name)
         p.set_editor_property("default_value", 0.0)
@@ -136,6 +151,40 @@ def shop_projection(node, wire, color):
         ("READ_SHOP(", "Texture2DSampleLevel(ShopAtlas,ShopAtlasSampler,"),
     ):
         body = body.replace(source, target)
+
+    # CaptureSource SCS_SceneColorHDR returns inverse opacity in alpha.
+    # Composite against the rear of the shop before the two nearer shelves.
+    marker = "#ifdef SHOP_WORKERS"
+    if body.count(marker) != 1:
+        raise RuntimeError("Shop counter insertion point missing")
+    body = body.replace(
+        marker,
+        """
+        float expected=length(here-float2(0.,1.59));
+        if(StaffVisible>.001 && abs(StaffRadius*.01-expected)<.055 &&
+           abs(bytesIn.y*256.+bytesIn.z-StaffCode)<.5){
+            float2 wall=here+slope*endAt;
+            float side=wall.x-StaffOffset;
+            float shade=.18*exp(-2.3*side*side-1.82*(wall.y-1.19)*(wall.y-1.19));
+            shade+=.74*exp(-6.8*side*side-8.1*(endAt-3.756)*(endAt-3.756))*
+                        (1.-smoothstep(.0,.12,wall.y));
+            inside*=1.-StaffVisible*shade;
+            float2 spot=here+slope*3.756;
+            float2 coord=(spot-float2(StaffOffset,1.05))/float2(1.72,-2.28)+.5;
+            if(endAt>3.756 && all(coord>=0.) && all(coord<=1.)){
+                float4 actor=Texture2DSampleLevel(StaffImage,StaffImageSampler,coord,0.);
+                float cover=saturate(1.-actor.a);
+                float trim=smoothstep(.0,.06,min(coord.x,1.-coord.x));
+                float power=StaffVisible*trim;
+                float3 light=max(0.,actor.rgb)/max(.001,cover);
+                light=1.34*light/(1.+light);
+                light*=.48+.52*smoothstep(.58,1.61,spot.y);
+                inside=lerp(inside,light,cover*power);
+            }
+        }
+        """
+        + marker,
+    )
 
     # The streamed X/Y axes are north/east. Recover the sign of the
     # outward normal on two-sided quads before projecting the local ray.
@@ -315,5 +364,6 @@ metro_material("M_Metro_Water", rough=0.15, metal=0.36)
 metro_material("M_Metro_StreetSigns", "StreetSigns.png", rough=0.43)
 metro_material("M_Metro_SeoulTrees", "SeoulTrees.png")
 metro_material("M_Metro_Shoprooms", rough=0.146, wet=0.103)
+metro_material("M_Metro_Folios", "Folios.png", rough=0.56)
 get_texture("SeoulMap.png", False)
 get_texture("PhoneHud.png", False)

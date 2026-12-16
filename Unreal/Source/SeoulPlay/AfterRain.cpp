@@ -2,6 +2,7 @@
 #include "HAL/FileManager.h"
 #include "MetroStream.h"
 #include "StreetCastRenderer.h"
+#include "ShopCapture.h"
 #include "Kismet/GameplayStatics.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -469,6 +470,13 @@ void ARainPawn::BeginPlay()
                 StreetCast.Reset();
                 CastMaterials.Reset();
             }
+            else if (Surfaces.IsValidIndex(FSeoulStream::ShopLayer))
+            {
+                ShopPaper =
+                    LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Baked/M_Metro_Folios.M_Metro_Folios"));
+                if (ShopPaper)
+                    CounterStage = MakeShared<FSeoulShopCapture>();
+            }
         }
         FCoreDelegates::ApplicationWillDeactivateDelegate.AddUObject(this, &ARainPawn::SuspendGame);
         StartAudio();
@@ -831,6 +839,8 @@ void ARainPawn::CalcCamera(float Delta, FMinimalViewInfo& Out)
     }
     if (Flying)
     {
+        if (CounterStage)
+            CounterStage->Stop(Surfaces[FSeoulStream::ShopLayer].Get());
         Out.Location = ToWorld(Drone, Altitude);
         Out.Rotation = FRotator(-FMath::RadiansToDegrees(Pitch), FMath::RadiansToDegrees(Look), 0);
         Out.FOV = 66;
@@ -864,6 +874,9 @@ void ARainPawn::CalcCamera(float Delta, FMinimalViewInfo& Out)
     FX.VignetteIntensity = .28f;
     FX.bOverride_AutoExposureBias = true;
     FX.AutoExposureBias = .27f;
+    if (CounterStage && Stream && StreetCast)
+        CounterStage->Update(this, *StreetCast, CastMaterials, Stream->Frontages,
+                             Surfaces[FSeoulStream::ShopLayer].Get(), ShopPaper.Get(), Out, Weather == 3);
 }
 
 void ARainHUD::DrawHUD()

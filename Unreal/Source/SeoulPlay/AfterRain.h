@@ -12,6 +12,7 @@ class USoundWaveProcedural;
 class UAudioComponent;
 struct FSeoulStream;
 struct FSeoulCastRenderer;
+struct FSeoulShopCapture;
 class UMaterialInterface;
 UCLASS()
 class USeoulProfile : public USaveGame
@@ -85,6 +86,8 @@ class ARainPawn : public APawn
 
   private:
     TSharedPtr<FSeoulCastRenderer> StreetCast;
+    TSharedPtr<FSeoulShopCapture> CounterStage;
+    UPROPERTY() TObjectPtr<UMaterialInterface> ShopPaper;
     UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> CastMaterials;
     void LoadProfile();
     void Persist();

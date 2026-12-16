@@ -73,9 +73,24 @@ retain their staff. The other shop displays stay lit after closing.
 Each view draws the actual wardrobe and head meshes, hands and work item.
 The glazing shader samples the result between the rear wall and the counter.
 Rain refraction, the two display layers, door hardware and the reflected
-street stay in front. This extra live pass is specific to the desktop
-renderer. The Unreal shader also uses the corrected level of detail at
-close range and omits the live pass.
+street stay in front.
+
+The UE 5.6 PC source assigns one capture to the strongest nearby counter.
+`ShopCounter.h` keeps a list only for resident tiles. `ShopCapture.h` draws
+the same cast, two-handed pose and printed prop into one 288 × 384 HDR
+target with a cropped reversed-Z projection. The worker meshes are visible
+to captures only. Two movable lamps use lighting channel 1. The direct
+camera and the other shops receive the ordinary street lighting. The
+material compares address, distance to pane centre and depth before
+compositing inverse opacity behind the display. The stage stops outside
+the viewing range and during flight. Changing stores reuses its components.
+
+Run `Build.ps1` again after updating. Without the new folio material the
+UE game keeps its static shops. In the editor check a lit shop from both
+sides, turn away and switch districts, and check that a closed shop at
+night still has its display. The standalone tests exercise camera math
+and skinning. Check exposure, HDR alpha and lighting channels on the
+target GPU.
 
 `CastFolio.h` solves the arms against a rigid sleeve, order pad, book or
 clipboard. Hand placement follows the two edges through the rotation,
@@ -89,6 +104,8 @@ These people are scenery. They have no dialogue, collisions or save entries.
 ```sh
 c++ -std=c++20 -O2 -ISource/SeoulPlay Tests/shopfront.cpp -o /tmp/shopfront
 /tmp/shopfront --all
+c++ -std=c++20 -O2 -ISource/SeoulPlay Tests/shop_counter.cpp -o /tmp/shop_counter
+/tmp/shop_counter
 ```
 
 The survey checks the city pack, including unchanged transport signs,
@@ -100,7 +117,7 @@ desktop SDL2 include and link settings to build it and `Tests/shop_staff.cpp`.
 The latter exercises the projections, night schedules, gesture continuity
 and the ten fingertip clearances on both body types.
 
-For an in-engine Windows capture, run from the folder with the executable.
+For a native desktop capture on Windows, run from the folder with the executable.
 
 ```text
 SeoulPlay.exe --capture shop-proof 3 1 1 1600 storeR1HQ 0
