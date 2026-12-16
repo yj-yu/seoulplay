@@ -1,5 +1,7 @@
 #pragma once
 #include "gl.h"
+#include "lock_order.h"
+#include <future>
 #include "CastFeatures.h"
 #include "CastAccessories.h"
 #include "CastFibres.h"
@@ -11,6 +13,9 @@
 struct Portraits
 {
     Program program{"portrait"};
+    LockOrder locks;
+    GLuint lockBuffer{};
+    size_t lockFirst{};
     SeoulCast::Art art;
     struct Mesh
     {
@@ -102,6 +107,8 @@ struct Portraits
         glDeleteTextures(1, &atlas);
         glDeleteTextures(1, &pores);
         glDeleteTextures(1, &epidermis);
+        if (lockBuffer)
+            DeleteBuffers(1, &lockBuffer);
         DeleteBuffers(1, &motion);
         for (auto& pair : indices)
             DeleteBuffers(2, pair);
@@ -256,6 +263,7 @@ struct Portraits
         V tone, dye;
         double depth;
         const SeoulCast::Drape* collar;
+        size_t first{};
     };
     std::vector<Subject> queue;
     V viewer, forwardAxis;
@@ -268,15 +276,45 @@ struct Portraits
         forwardAxis = cam.front;
         sharpLimit = focus > 0. ? focus + std::min(.44, .23 * focus) + .08 : 0.;
     }
-    void paintLens()
+    // Only one CPU job per focused frame. It reads the captured poses
+    // while the rendering thread submits interiors, rain and scenery.
+    // The future lives on the render stack so it joins even on an error.
+    std::future<void> orderLens()
     {
+        if (queue.empty())
+            return {};
         std::stable_sort(queue.begin(), queue.end(),
                          [](const auto& a, const auto& b) { return a.depth > b.depth; });
+        return std::async(std::launch::async | std::launch::deferred, [this] {
+            locks.indices.clear();
+            for (auto& s : queue)
+            {
+                s.first = locks.indices.size();
+                auto& actor = art.cast[s.id];
+                locks.append(art.styles[actor.look.cut], actor, s.performance, s.collar,
+                             LockOrder::localEye(s.model, viewer));
+            }
+        });
+    }
+
+    void paintLens()
+    {
+        // Upload once for the entire pair, with the draw starting at
+        // each subject's own offset. Do not change a VAO's element binding.
+        if (!lockBuffer)
+            GenBuffers(1, &lockBuffer);
+        BindBuffer(GL_ARRAY_BUFFER, lockBuffer);
+        BufferData(GL_ARRAY_BUFFER, locks.indices.size() * sizeof(uint16_t), locks.indices.data(),
+                   GL_STREAM_DRAW);
         program.use();
         program.set("optical", 1);
         program.set("opaqueDepth", 4);
         for (const auto& s : queue)
-            draw(program, s.model, s.id, s.performance, true, false, s.self, s.tone, s.dye, s.collar, Pass::Coverage);
+        {
+            lockFirst = s.first;
+            draw(program, s.model, s.id, s.performance, true, false, s.self, s.tone, s.dye, s.collar,
+                 Pass::Coverage);
+        }
         program.set("opaqueDepth", 0);
         program.set("optical", 0);
     }
@@ -417,7 +455,9 @@ struct Portraits
         BindVertexArray(batch.vao);
         auto& buffer = indices[group][high ? 1 : 0];
         const auto& list = high ? surface.detail : surface.street;
-        if (!buffer)
+        if (pass == Pass::Coverage && group)
+            BindBuffer(GL_ELEMENT_ARRAY_BUFFER, lockBuffer);
+        else if (!buffer)
         {
             GenBuffers(1, &buffer);
             BindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffer);
@@ -435,9 +475,9 @@ struct Portraits
             // A second pass on the cut catches the tips below the opaque
             // coverage threshold against the already rendered scalp.
             program.set("fringePass", group ? 2 : 1);
+            const size_t first = !group ? size_t(opaque) : pass == Pass::Coverage ? lockFirst : 0;
             glDrawElements(GL_TRIANGLES, group ? opaque : fibres, GL_UNSIGNED_SHORT,
-                           group ? nullptr
-                                 : reinterpret_cast<const void*>(uintptr_t(opaque) * sizeof(uint16_t)));
+                           reinterpret_cast<const void*>(first * sizeof(uint16_t)));
             program.set("fringePass", 0);
             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
             glDepthMask(GL_TRUE);
@@ -470,6 +510,7 @@ struct Portraits
         {
             program.use();
             program.set("model", model);
+            program.set("softLocks", int(pass != Pass::All));
             const auto style = SeoulCast::features(id);
             program.set("skinStyle", V{style.scatter, style.growth, style.lip});
             program.set("mark", V{style.u, style.v, style.radius});

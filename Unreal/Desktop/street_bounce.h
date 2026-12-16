@@ -11,6 +11,14 @@ struct StreetBounce
     GLuint frame = 0, coefficients = 0;
     bool active = false;
 
+    ~StreetBounce()
+    {
+        if (coefficients)
+            glDeleteTextures(1, &coefficients);
+        if (frame)
+            DeleteFramebuffers(1, &frame);
+    }
+
     void project(GLuint triangle, V sun, int weather, double time)
     {
         GLint previous = 0;

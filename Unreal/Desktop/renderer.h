@@ -835,6 +835,7 @@ struct Renderer
         const double focus = focusPlane(g);
         cast.beginLens(cam, focus);
         actors(g, false);
+        auto order = cast.orderLens();
         streetSun.restore();
         if (g.room.inside() || g.garden.inside() || g.fm.inside() || g.rail.inside() || g.show.inside())
         {
@@ -965,6 +966,8 @@ struct Renderer
                 lens.obstructed = std::abs(z - actual) > .37;
             }
         }
+        if (order.valid())
+            order.get();
         resolvePortrait(cam, nearSun);
         streetSky.restore();
         if (precipitating)

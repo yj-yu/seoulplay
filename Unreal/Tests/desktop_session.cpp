@@ -194,6 +194,99 @@ static void checkStreetSun()
     }
 }
 
+// Sort multiple heads in one submission. Preserve the winding, the
+// opaque subsequence and every triangle, including at the far shoulder.
+static void checkLocks(Renderer& renderer)
+{
+    auto& cast = renderer.cast;
+    assert(!cast.orderLens().valid());
+    cast.viewer = {4263.5, -9132.25, 1.46};
+    auto head = Mat::axes({0, 1.125, 0}, {-1.125, 0, 0}, {0, 0, 1.125}, {4264, -9133.5, 1.56});
+    auto eye = LockOrder::localEye(head, cast.viewer);
+    assert(std::abs(eye.x - 1.25 / 1.125) < .00001 && std::abs(eye.y - .5 / 1.125) < .00001 &&
+           std::abs(eye.z + .1 / 1.125) < .00001);
+    std::array<bool, SeoulCast::StyleCount> seen{};
+    for (auto& actor : cast.art.cast)
+    {
+        unsigned cut = actor.look.cut;
+        if (actor.hair.empty() || seen[cut])
+            continue;
+        seen[cut] = true;
+        SeoulCast::Expression face;
+        face.hair = SeoulCast::HairMotion::sample(1.93, actor.look.id, 2., .84, 1.61, 3.7);
+        SeoulCast::bindCollar(face, .17, -.43, -.08);
+        auto collar = renderer.clothes.collar(cut, 3, SeoulCast::Kit::Pack);
+        cast.queue.push_back({head, actor.look.id, face, false, {}, {}, 1. + cut, collar});
+    }
+    assert(cast.queue.size() == seen.size());
+    cast.orderLens().get();
+    size_t first = 0;
+    unsigned count = seen.size();
+    for (auto& s : cast.queue)
+    {
+        auto& actor = cast.art.cast[s.id];
+        const auto cut = actor.look.cut;
+        const auto& style = cast.art.styles[cut];
+        assert(s.first == first && s.depth == double(count));
+        --count;
+        assert(first + style.detail.size() <= cast.locks.indices.size());
+        assert(seen[cut]);
+        seen[cut] = false;
+        auto sorted = cast.locks.indices.data() + first;
+        using Tri = std::array<uint16_t, 3>;
+        std::vector<Tri> original, output;
+        size_t stock = 0;
+        bool started = false;
+        float previous = 100.f;
+        for (size_t i = 0; i < style.detail.size(); i += 3)
+        {
+            auto tri = sorted + i;
+            const auto* t = style.detail.data() + i;
+            original.push_back({t[0], t[1], t[2]});
+            output.push_back({tri[0], tri[1], tri[2]});
+            auto fine = [&](unsigned j) {
+                auto uv = style.corners[j];
+                return uv.v / 65535.f * 4096.f > 3946 && uv.u / 65535.f * 4096.f < 2065;
+            };
+            if (!fine(t[0]))
+            {
+                assert(!fine(t[1]) && !fine(t[2]) && std::equal(t, t + 3, sorted + stock));
+                stock += 3;
+            }
+            else
+                assert(fine(t[1]) && fine(t[2]));
+            assert(fine(tri[0]) == fine(tri[1]) && fine(tri[0]) == fine(tri[2]));
+            if (!fine(tri[0]))
+            {
+                assert(!started);
+                continue;
+            }
+            started = true;
+            float distance = 0;
+            for (auto j : output.back())
+            {
+                auto rest = actor.hair[j].point();
+                auto p = s.performance.hair.apply(rest, cut);
+                if (s.collar)
+                    p = s.collar->slide(s.performance, rest, p);
+                auto d = p - eye;
+                distance += (d.x * d.x + d.y * d.y + d.z * d.z) / 3.f;
+            }
+            // A bucket spans 0.5 mm at the pivot (1.20 m away).
+            assert(distance <= previous + .00121f);
+            previous = distance;
+        }
+        std::sort(original.begin(), original.end());
+        std::sort(output.begin(), output.end());
+        assert(started && original == output);
+        first += style.detail.size();
+    }
+    assert(first == cast.locks.indices.size());
+    cast.queue.clear();
+    std::cout << "Verified lens order and winding for " << first / 3
+              << " triangles and eight moving haircuts\n";
+}
+
 // Feed the GPU a constant cube, then isolate three different cardinal
 // directions. This checks the normalization, handedness and signed
 // coefficients without depending on a particular sky or neighbourhood.
@@ -377,6 +470,7 @@ int main(int argc, char** argv)
         Session app(win, 1536);
         checkStreetSky(app.renderer);
         checkBounce(app.renderer);
+        checkLocks(app.renderer);
         app.sound.open();
         assert(app.sound.device);
         app.sound.mix(app.game, 0);

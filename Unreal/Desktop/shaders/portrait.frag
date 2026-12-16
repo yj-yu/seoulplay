@@ -9,7 +9,7 @@ uniform mat4 model;
 uniform sampler2DShadow shadow;
 uniform vec3 crease,corners;
 uniform vec3 tone,dye,detail,action,skinStyle,mark,sourceSkin;
-uniform int studio,fringePass;
+uniform int studio,fringePass,softLocks;
 uniform float identity,ageMap;
 out vec4 frag;
 uniform int optical;
@@ -128,7 +128,13 @@ void main(){
             swatch.a*=profile;
             threshold=texel.x<1040.?.46:.62;
         }
-        if(fringePass==2){
+        if(fineLock && softLocks!=0){
+            // A partially covered sensor sample must not promote a far
+            // wall to the focus distance. Resolve the whole fine card
+            // in the transparent pass over the filtered background.
+            if(fringePass!=2 || swatch.a<.006)discard;
+            coverage=1.-pow(max(1.-swatch.a,0.),1.78);
+        }else if(fringePass==2){
             if(swatch.a>=threshold||swatch.a<.016)discard;
             coverage=smoothstep(.0,threshold+.2,swatch.a)*.96;
         }else if(swatch.a<threshold)discard;
