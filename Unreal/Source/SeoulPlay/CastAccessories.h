@@ -56,10 +56,15 @@ struct HeadgearFit
         // Probe the sides just forward of the ears, then the left and right
         // sides of the bridge at pad height. Ray and query coordinates are
         // interchanged on the second pass. Units are metres in both planes.
+        const auto profile = Contours::forPerson(actor.look.id);
         auto probe = [&](bool bridge, float across, float level) {
             std::array<float, 2> depth{};
             auto vertex = [&](uint16_t i) {
                 auto p = actor.head[i].point();
+                // The ears stay at their packed anchors. Probe the new
+                // bridge profile so both pads retain light compression.
+                if (bridge)
+                    profile.sculpt(p.x, p.y, p.z);
                 return bridge ? p : Point{p.y, p.x, p.z};
             };
             for (size_t i = 0; i < surface.detail.size(); i += 3)

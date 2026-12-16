@@ -169,6 +169,44 @@ static void nasalProfile(const Surface& face, const Actor& actor, const std::vec
     }
 }
 
+// Evaluate the packed cast rather than a unit head. Spectacle hooks,
+// scalp seams and the throat must retain their authored attachment points.
+static void contours(const Surface& face, const Actor& actor, const std::vector<Vertex>& skin)
+{
+    const auto profile = Contours::forPerson(actor.look.id);
+    size_t corners = 0, cheek = 0, locked = 0;
+    for (size_t i = 0; i < skin.size(); ++i)
+    {
+        if (face.corners[i].kind != Skin)
+            continue;
+        auto p = actor.head[i].point();
+        auto delta = skin[i].p - p;
+        assert(squared(delta) <= .0068f * .0068f);
+        if (p.x < -.006f || p.z >= .088f || p.z <= -.107f || std::abs(p.y) >= .081f)
+        {
+            assert(squared(delta) == 0.f);
+            ++locked;
+        }
+        if (p.z > -.046f && p.z < -.034f && std::abs(p.y) > .021f && std::abs(p.y) < .029f && p.x > .074f)
+        {
+            assert(delta.z > .0005f);
+            ++corners;
+        }
+        if (p.z > 0.f && p.z < .014f && std::abs(p.y) > .028f && std::abs(p.y) < .042f && p.x > .073f)
+        {
+            assert(delta.x > .0004f);
+            ++cheek;
+        }
+        // The correction is symmetric. The original asymmetry remains
+        // in the input landmarks, independent of triangle order.
+        Point reflected{p.x, -p.y, p.z};
+        profile.sculpt(reflected.x, reflected.y, reflected.z);
+        reflected.y = -reflected.y;
+        assert(squared(reflected - skin[i].p) < 1.e-14f);
+    }
+    assert(locked && corners && cheek);
+}
+
 static void lids(const Surface& face, const Actor& actor, const std::vector<Vertex>& skin)
 {
     assert(actor.blink.size() == skin.size());
@@ -218,7 +256,7 @@ static void lids(const Surface& face, const Actor& actor, const std::vector<Vert
     up.weight[Expression::Smile] = .37f;
     auto level = up;
     level.gazeY = 0.f;
-    assert(up.lidRise() > .19f && level.lidRise() == 0.f);
+    assert(up.lidRise() > .19f && level.lidRise() > .05f && level.lidRise() < .07f);
     auto raised = skin, straight = skin;
     auto blink = up;
     blink.weight[Expression::Blink] = 1.f;
@@ -245,8 +283,50 @@ static void lids(const Surface& face, const Actor& actor, const std::vector<Vert
     }
 }
 
+static void fringe(const Actor& actor, const std::vector<Vertex>& groom)
+{
+    const bool loose = actor.look.cut == 1 || actor.look.cut == 5;
+    size_t lifted = 0;
+    for (size_t i = 0; i < groom.size(); ++i)
+    {
+        const auto rest = actor.hair[i].point();
+        auto delta = groom[i].p - rest;
+        if (!loose || rest.x < .042f || rest.z > .142f || rest.z < .015f || std::abs(rest.y) > .073f)
+            assert(squared(delta) == 0.f);
+        assert(delta.z >= 0 && squared(delta) < .029f * .029f);
+        if (delta.z > .005f)
+            ++lifted;
+    }
+    assert(loose ? lifted > 50 : lifted == 0);
+}
+
 static void brows(const Surface& head, const Actor& actor, const std::vector<Vertex>& skin)
 {
+    // Warp towards the comb centre in both strips. Atlas coordinates are
+    // unchanged at the root and independent of the adjacent style tiles.
+    const auto& style = actor.look;
+    constexpr float x0 = 772.f / 4096.f, y0 = 2788.f / 4096.f, w = 376.f / 4096.f;
+    for (bool right : {false, true})
+    {
+        float u = x0 + (right ? 1.f : 0.f) * w;
+        float center = y0 + (right ? .66f : .36f) * w;
+        float sample = Contours::browUV(u, center, style.brow, style.skin < 3);
+        assert(std::abs(sample - center) < .00001f);
+        float edge = Contours::browUV(u, center + w * .05f, style.brow, style.skin < 3);
+        assert(edge > center + .029f * w && edge < center + .046f * w);
+    }
+    unsigned affected = 0;
+    for (size_t i = 0; i < skin.size(); ++i)
+    {
+        const auto& c = head.corners[i];
+        if (c.kind != Brow)
+            continue;
+        float before = (c.v / 65535.f - y0) / w;
+        float after = (skin[i].v - (style.brow / 2) * (384.f / 4096.f) - y0) / w;
+        assert(after > 0 && after < 1 && (before < .553f) == (after < .553f));
+        affected += std::abs(after - before) > .001f;
+    }
+    assert(affected > 4);
     // A close eyebrow adds four transverse samples per strand. Both edges
     // must keep a single pigment from root to tip through every expression.
     std::array<unsigned, 2> count{};
@@ -529,6 +609,8 @@ int main()
         auto skin = art.head.vertices(actor);
         auto hair = art.styles[actor.look.cut].vertices(actor);
         assert(!hair.empty() && !skin.empty());
+        contours(art.head, actor, skin);
+        fringe(actor, hair);
         neckline(art.head, skin);
         nasalProfile(art.head, actor, skin);
         lids(art.head, actor, skin);

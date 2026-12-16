@@ -2,6 +2,7 @@
 // Shared by the UE 5.6 and standalone renderers. Metres, X forward, Y right, Z up.
 // The binary contains art only. No names, quest state or save-file indices.
 #include "KoreanSpeech.h"
+#include "CastContours.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -286,11 +287,16 @@ struct Surface
         if (points.size() != corners.size() || ao.size() != points.size())
             return {};
         std::vector<Vertex> out(points.size());
+        const auto profile = Contours::forPerson(actor.look.id);
         for (size_t i = 0; i < points.size(); ++i)
         {
             const auto& attr = corners[i];
             auto& v = out[i];
             v.p = points[i].point();
+            if (!poses.empty())
+                profile.sculpt(v.p.x, v.p.y, v.p.z);
+            else
+                Contours::fringe(v.p.x, v.p.y, v.p.z, actor.look.id, actor.look.cut);
             v.u = attr.u / 65535.f;
             v.v = attr.v / 65535.f;
             v.kind = float(attr.kind);
@@ -309,6 +315,7 @@ struct Surface
             }
             if (attr.kind == Brow)
             {
+                v.v = Contours::browUV(v.u, v.v, actor.look.brow, actor.look.skin < 3);
                 v.u += (actor.look.brow % 2) * (384.f / 4096.f);
                 v.v += (actor.look.brow / 2) * (384.f / 4096.f);
             }
@@ -696,14 +703,15 @@ struct Expression
     }
 
     // The upper lid follows a rising iris. One vertical UV unit on the
-    // globe is 54 mm. The closure delta at the centre is about 8 mm, so
-    // the lid follows the gaze at roughly 87% of its vertical travel.
+    // globe is 54 mm. The central closure delta is about 8 mm. Lift a
+    // resting lid by half a millimetre, relax it for a downward glance
+    // and follow about 70 percent of the iris travel when looking up.
     // Use the actor's own margin, crease and lash roots. Converge to
     // the original blink as the rims meet.
     float lidRise() const
     {
         const float open = 1.f - weight[Blink];
-        return std::clamp(5.85f * gazeY, 0.f, .225f) * open * open;
+        return std::clamp(.068f + 4.72f * gazeY, 0.f, .225f) * open * open;
     }
 
     float blinkWeight(float descent) const

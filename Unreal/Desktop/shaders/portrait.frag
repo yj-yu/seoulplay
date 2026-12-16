@@ -148,7 +148,12 @@ void main(){
             if(swatch.a>=threshold||swatch.a<.016)discard;
             coverage=smoothstep(.0,threshold+.2,swatch.a)*.96;
         }else if(swatch.a<threshold)discard;
-    }else if((kind==BROW||kind==LASH)&&swatch.a<(fringePass!=0?.018:.23))discard;
+    }else if(kind==BROW||kind==LASH){
+        // The low contrast hair beneath the guard hairs should not vanish
+        // as soon as the camera loses the individual tips.
+        if(kind==BROW)swatch.a=1.-pow(max(0.,1.-swatch.a),1.40);
+        if(swatch.a<(fringePass!=0?.018:.23))discard;
+    }
     vec3 v=normalize(-relative);
     vec3 n=normalize(N);
     if(dot(n,v)<0.)n=-n;
@@ -264,7 +269,7 @@ void main(){
         float pore=micro.b*grain;
         float capillary=micro.a*(.38+.48*cheek+.33*bridge+.18*socket);
         float speckle=noise(st*.218+vec2(identity,-identity))-.5;
-        float pigment=(speckle-.23*micro.a)*(.19+.105*ageMap)*fine;
+        float pigment=(speckle-.23*micro.a)*(.135+.083*ageMap)*fine;
         // At a lip the furrows run across the vermilion. Bend their axes
         // as they approach the corners. Fade before the striae alias.
         float archPhase=st.y*2.44+.72*sin(st.x*.44)+.029*st.y*(st.x-555.);
@@ -303,11 +308,20 @@ void main(){
         base*=mix(vec3(1.),vec3(1.039,.836,.864),cheek*(.54+.25*skinStyle.z));
         float lipFibre=noise(vec2(st.x*.174,st.y*.78+.51*sin(st.x*.28)+.043*lipX*st.x));
         float seam=exp(-pow(abs(st.x-555.)*.088,2.));
-        vec3 lipColor=mix(vec3(.97,.89,.87),vec3(.97,.53,.62),skinStyle.z);
-        lipColor*=.94+.133*(lipFibre-.5)*fine-.23*seam+.084*wet;
+        vec3 lipColor=mix(vec3(.989,.905,.887),vec3(1.027,.552,.658),skinStyle.z);
+        // Transparent tint on the inner lip thins toward its outer contour.
+        float stain=smoothstep(.0,.89,1.-abs(lipX))*(.08+.72*skinStyle.z)*(.52+.48*hash(vec2(identity,47.)));
+        lipColor*=mix(vec3(1.),vec3(1.075,.81,.865),stain);
+        lipColor*=.956+.099*(lipFibre-.5)*fine-.22*seam+.094*wet;
         base*=mix(vec3(1.),lipColor,mouth);
         base*=mix(vec3(1.),vec3(.77,.43,.42),corner*.62+.41*margin);
-        base*=1.-(.22+.16*skinStyle.z)*liner-(.09+.034*ageMap)*fold;
+        // The swept lash line thins at the tear duct. A narrow trough
+        // below the lower rim catches a softer reflected highlight.
+        float outside=smoothstep(55.,86.,unit);
+        float tail=(1.-smoothstep(85.,92.,unit))*smoothstep(76.,83.,unit);
+        float wing=exp(-.186*pow(abs(st.x-lidTop+18.*tail*outside),2.))*tail*front;
+        base*=1.-(.24+.246*skinStyle.z)*max(liner*(.74+.51*outside),wing)
+                  -(.082+.026*ageMap)*fold;
         // Scattered macules are locked to each person's cheek and nose.
         // Frequency rolloff prevents distant marks turning to moving grit.
         vec2 seed=vec2(identity*11.7,identity*7.43);
@@ -335,15 +349,15 @@ void main(){
         float temple=patch2(face-vec2(.06,.039),vec2(.009,.023))*front;
         float hollow=patch2(face-vec2(.036,.020),vec2(.023,.008))*front;
         float fleck=smoothstep(.63,.947,noise(L.yz*1156.+identity+L.x*413.));
-        base*=mix(vec3(1.),vec3(.77,.695,.738),hollow*(.51+.11*ageMap));
-        base*=mix(vec3(1.),vec3(1.074,1.09,1.12),tear*.81);
+        base*=mix(vec3(1.),vec3(.88,.847,.86),hollow*(.42+.104*ageMap));
+        base*=mix(vec3(1.),vec3(1.105,1.105,1.122),tear*.87);
         base*=mix(vec3(1.),vec3(.82,.95,1.),temple*.36);
         base*=mix(vec3(1.),vec3(.72,.57,.49),fleck*fine*(.18*cheek+.068*front));
         // Medium scale pigmentation survives the normal map mip filter.
         float bloom=noise(st*.18+identity*.19)-.5;
-        float mottled=(.78*bloom+.22*speckle)*fine*(.071+.048*cheek+.017*ageMap);
+        float mottled=(.78*bloom+.22*speckle)*fine*(.052+.032*cheek+.017*ageMap);
         base*=1.+vec3(.69,1.13,1.18)*mottled*(1.-.75*mouth);
-        float occlusion=ambient*(1.-.24*socket)*(1.-.29*under)*(1.-.18*fringe);
+        float occlusion=ambient*(1.-.159*socket)*(1.-.29*under)*(1.-.18*fringe);
         float creaseAla=patch2(vec2(st.x-486.,unit-32.+.017*(st.x-484.)*(st.x-484.)),vec2(10.8,3.75))*front;
         float notch=patch2(vec2(st.x-493.5-.125*(unit-16.),unit-16.),vec2(6.13,7.45))*front;
         occlusion*=1.-.18*creaseAla-.37*notch;
@@ -417,7 +431,7 @@ void main(){
         float water=(margin+.46*corner)*(1.-action.x)*(.18+.82*widthMask);
         water*=.25+.75*pow(clamp(dot(v,nd),.0,1.),2.);
         float gleam=.018+.17*pow(max(.0,dot(nn,normalize(v+soft))),25.);
-        float sheen=.055*wet*pow(max(.0,dot(nd,normalize(v+soft))),8.);
+        float sheen=(.061+.046*skinStyle.z)*wet*pow(max(.0,dot(nd,normalize(v+soft))),8.);
         sheen*=.44+.93*lipFibre*lipFibre+.158*filmLine;
         vec3 ripple=vec3(.11,.17,.23)*(.35+.65*smoothstep(-.08,.61,pane.z));
         ripple+=warm*reflection*.76;
@@ -452,7 +466,7 @@ void main(){
         vec2 p=position-.019*(localEye.yz-axis)*(1.-smoothstep(.019,.18,r));
         float radius=length(p);
         float hue=hash(vec2(identity,6.94));
-        float irisSize=.097+.0055*hash(vec2(identity,18.));
+        float irisSize=.100+.0055*hash(vec2(identity,18.));
         float iris=1.-smoothstep(irisSize-.004-aa,irisSize+.004+aa,radius);
         float pupilSize=(night?.059:rain?.052:sunset?.048:indoor?.045:.039)+.004*(hue-.5);
         float pupil=1.-smoothstep(pupilSize-.003-aa,pupilSize+.003+aa,radius);
@@ -488,7 +502,7 @@ void main(){
         float nasal=smoothstep(.129,.205,-s*(rest.x-.13*s*rest.y));
         sclera*=mix(vec3(1.),vec3(.78,.518,.502),nasal);
         float lid=upper*lower*(1.-.62*smoothstep(.19,.9,action.x));
-        vec3 lit=mix(sclera,pigment,iris)*(.52+.594*irradiance)*lid;
+        vec3 lit=mix(sclera,pigment,iris)*(.587+.609*irradiance)*lid;
         // Sample the same street that reflects in glass and wet asphalt.
         vec4 streetImage=indoor?vec4(0.):textureLod(environment,reflected,1.06);
         vec3 window=mix(vec3(.067,.042,.025),ambientSky*1.11,smoothstep(-.28,.57,reflected.z));
@@ -511,7 +525,7 @@ void main(){
         vec3 difference=cornea-normalize(v+windowDir);
         vec2 frame=vec2(dot(difference,east),dot(difference,high));
         float pixel=min(.25,aa*5.72);
-        vec2 delta=vec2(.055,.041);
+        vec2 delta=vec2(.062,.048);
         vec2 size=sqrt(delta*delta+pixel*pixel);
         float pin=patch2(frame,size)*delta.x*delta.y/(size.x*size.y);
         vec2 edge2=abs(frame+vec2(.028,-.043));
@@ -522,7 +536,7 @@ void main(){
         float spread2=.00093+pixel*pixel;
         float second=exp(-dot(other,other)/spread2)*(.00093/spread2);
         float opening=smoothstep(-.1,-.052,rest.y+.142*lidRise)*(1.-.84*corner);
-        vec3 reflectedLight=warm*(.76+.24*shadowKey)*(2.06*pin+.112*pane)+vec3(.47,.631,.768)*second;
+        vec3 reflectedLight=warm*(.76+.24*shadowKey)*(2.21*pin+.125*pane)+vec3(.47,.631,.768)*second;
         color+=filmMask*opening*reflectedLight;
     }else if(kind==TEAR){
         // A convex meniscus follows the actual rim as the eye closes.
@@ -558,8 +572,8 @@ void main(){
         // Integrate a subpixel strand across the actual pixel footprint
         // instead of sampling a single dark point along its centreline.
         float axis=(U.y*4096.-2968.-down*64.)/22.;
-        float girth=.211+.131*fract(rootDye*13.93);
-        float radius=(kind==BRISTLE?girth:.35-.085*down)*(1.-.83*pow(tip,1.38));
+        float girth=.235+.135*fract(rootDye*13.93);
+        float radius=(kind==BRISTLE?girth: .386-.102*down)*(1.-.83*pow(tip,1.38));
         float dx=clamp(.52*fwidth(axis),.22,2.4);
         coverage=clamp((min(axis+dx,radius)-max(axis-dx,-radius))/(2.*dx),0.,1.);
         coverage*=1.-smoothstep(.64,1.,abs(axis))*.69;
@@ -710,7 +724,7 @@ void main(){
             float density=kind==BROW?pow(alpha,.76)*(.86+.14*swatch.r):pow(alpha,.55);
             color=mix(tone*.68,base,density)*(.25+.75*irradiance)*ambient;
             if(fringePass!=0){
-                coverage=kind==BROW?pow(alpha,.92)*.772:pow(alpha,.93)*.84;
+                coverage=kind==BROW?pow(alpha,.81)*.864:pow(alpha,.93)*.88;
                 color=base*(.26+.74*irradiance)*ambient;
             }
         }
