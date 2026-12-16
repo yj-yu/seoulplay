@@ -410,6 +410,80 @@ static void checkGrove(Renderer& r)
     assert(glGetError() == GL_NO_ERROR);
 }
 
+// Drive the shipping contact shader with known receiver elevations.
+// Keep coordinates far from the origin to exercise the camera-relative path.
+static void checkPavement(Session& app)
+{
+    auto& r = app.renderer;
+    auto& cam = app.game.camera;
+    const Camera saved = cam;
+    cam.view({12987.4, -15508.1, 62.3}, {0., -.0001, -1.}, 1., 4.);
+    for (int quality = 0; quality < 2; ++quality)
+    {
+        r.highQuality = quality != 0;
+        r.sizeScene(192, 192);
+        int n = r.w;
+        assert(n == (quality ? 384 : 192));
+        glViewport(0, 0, n, n);
+        BindFramebuffer(GL_FRAMEBUFFER, r.frame);
+        std::vector<float> heights(size_t(n * n));
+        auto show = [&](double grade, double bank, double height, double pitch, double lift,
+                        bool body = false) {
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    V ray = cam.front + cam.across * (((x + .5) / n * 2. - 1.) / cam.scale) +
+                            cam.up * (((y + .5) / n * 2. - 1.) / cam.scale);
+                    double z = (2. - height) / (grade * ray.x + bank * ray.y - ray.z);
+                    heights[y * n + x] = float((4400. - .18 * 4400. / z) / 4399.82);
+                }
+            bind(4, r.z);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, n, n, GL_DEPTH_COMPONENT, GL_FLOAT, heights.data());
+            glClearColor(1.f, .5f, .25f, .875f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            r.footprints.clear();
+            SeoulCast::Motion::Leg leg{};
+            leg.grade = std::atan(grade);
+            leg.bank = std::atan(bank);
+            leg.pitch = pitch + leg.grade;
+            leg.clearance = lift;
+            r.markContact({0., 0., -2.}, {1., 0., 0.}, grade, bank, 1., 2., body ? nullptr : &leg);
+            r.shadePavement(app.game);
+            assert(CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+            auto atSole = [&](double dx) {
+                float out[4]{};
+                glReadPixels(int((dx + .5) * n), n / 2, 1, 1, GL_RGBA, GL_FLOAT, out);
+                assert(out[0] >= 0 && out[0] <= 1 && out[3] == .875f);
+                return out[0];
+            };
+            return std::array<float, 3>{atSole(-.027), atSole(.129), atSole(.38)};
+        };
+        auto flat = show(0., 0., 0., 0., 0.);
+        auto ramp = show(.216, -.14, 0., 0., 0.);
+        auto heel = show(.216, -.14, 0., .25, 0.);
+        auto toe = show(-.21, .13, 0., -.31, 0.);
+        auto rising = show(.1, .08, 0., .03, .24);
+        auto body = show(.1, .08, 0., 0., 0., true);
+        for (int i = 0; i < 2; ++i)
+        {
+            assert(flat[i] < .24 && std::abs(flat[i] - ramp[i]) < .025);
+            assert(rising[i] > .94);
+        }
+        assert(heel[0] + .39 < heel[1] && toe[1] + .39 < toe[0]);
+        assert(body[2] > .66 && body[2] < .94);
+        for (bool shape : {true, false})
+            for (double step : {-.32, .083})
+                for (float channel : show(.08, .04, step, 0., 0., shape))
+                    assert(channel == 1.);
+        assert(glGetError() == GL_NO_ERROR);
+    }
+    glClearColor(0, 0, 0, 0);
+    BindFramebuffer(GL_FRAMEBUFFER, 0);
+    cam = saved;
+    r.highQuality = false;
+    r.footprints.clear();
+}
+
 static void checkStreetSky(Renderer& r)
 {
     CityStream city;
@@ -528,6 +602,7 @@ int main(int argc, char** argv)
     {
         Session app(win, 1536);
         checkGrove(app.renderer);
+        checkPavement(app);
         checkStreetSky(app.renderer);
         checkBounce(app.renderer);
         checkLocks(app.renderer);

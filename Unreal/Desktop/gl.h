@@ -149,6 +149,7 @@ std::vector<unsigned char> bytes(const std::string& name, bool required = true)
     X(GenVertexArrays, GENVERTEXARRAYS)                                                                        \
     X(BindVertexArray, BINDVERTEXARRAY) X(DeleteVertexArrays, DELETEVERTEXARRAYS) X(GenBuffers, GENBUFFERS)    \
         X(BindBuffer, BINDBUFFER) X(BufferData, BUFFERDATA) X(DeleteBuffers, DELETEBUFFERS)                    \
+            X(VertexAttribDivisor, VERTEXATTRIBDIVISOR) X(DrawArraysInstanced, DRAWARRAYSINSTANCED)            \
             X(EnableVertexAttribArray, ENABLEVERTEXATTRIBARRAY) X(VertexAttribPointer, VERTEXATTRIBPOINTER)    \
                 X(CreateProgram, CREATEPROGRAM) X(CreateShader, CREATESHADER) X(ShaderSource, SHADERSOURCE)    \
                     X(CompileShader, COMPILESHADER) X(AttachShader, ATTACHSHADER) X(LinkProgram, LINKPROGRAM)  \

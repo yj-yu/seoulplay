@@ -1,3 +1,62 @@
+// Project soft ambient contacts onto the visible receiver. All geometry
+// is relative to the eye, including the sub-centimetre sole elevations.
+struct Occluder
+{
+    float x, y, z, fx, fy, grade, bank, scale, lift, roll, weight;
+};
+Program contactShader{"pavement_contact"};
+Geometry contactBuffer;
+std::vector<Occluder> footprints;
+// A negative weight denotes the softer body penumbra. Sole pitch is
+// relative to the floor, so a flat foot on an incline stays planted.
+void markContact(V point, V axis, double forwardSlope, double sideSlope, double scale, double distance,
+                 const SeoulCast::Motion::Leg* foot = nullptr)
+{
+    double amount = std::clamp((44. - distance) / 15., 0., 1.);
+    footprints.push_back({float(point.x), float(point.y), float(point.z), float(axis.x), float(axis.y),
+                          float(forwardSlope), float(sideSlope), float(scale),
+                          foot ? float(foot->clearance) : 0.f, foot ? float(foot->pitch - foot->grade) : 0.f,
+                          float(foot ? amount : -amount)});
+}
+
+void shadePavement(const Game& g)
+{
+    if (footprints.empty())
+        return;
+    if (!contactBuffer.vao)
+    {
+        contactBuffer.start();
+        contactBuffer.attrib(0, 3, 0, sizeof(Occluder));
+        contactBuffer.attrib(1, 4, sizeof(float) * 3, sizeof(Occluder));
+        contactBuffer.attrib(2, 4, sizeof(float) * 7, sizeof(Occluder));
+        for (int i = 0; i < 3; ++i)
+            VertexAttribDivisor(i, 1);
+    }
+    BindVertexArray(contactBuffer.vao);
+    BindBuffer(GL_ARRAY_BUFFER, contactBuffer.buffers[0]);
+    BufferData(GL_ARRAY_BUFFER, footprints.size() * sizeof(Occluder), footprints.data(), GL_STREAM_DRAW);
+    const auto& cam = g.camera;
+    prepare(contactShader, g);
+    contactShader.set("front", cam.front);
+    contactShader.set("across", cam.across * (cam.aspect / cam.scale));
+    contactShader.set("up", cam.up * (1. / cam.scale));
+    contactShader.set("terrain", 4);
+    // There must not be a feedback loop with the depth sampler. Colour is
+    // attenuated in linear space, leaving the wet reflection mask untouched.
+    FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+    bind(4, z);
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+    glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_COLOR);
+    DrawArraysInstanced(GL_TRIANGLES, 0, 6, GLsizei(footprints.size()));
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDisable(GL_BLEND);
+    glEnable(GL_DEPTH_TEST);
+    FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, z, 0);
+}
+
 struct FXVertex
 {
     float x, y, z, u, v, alpha, mode;

@@ -716,13 +716,21 @@ for (int index = source ? -7 : firstLocal;
         if (!shadow && !glazing.drawing && !fitting && !radio && !gallery && !train && !seated && dist < 44.)
         {
             V axis = at(forward(yaw));
-            V p{boot.v[3], boot.v[7], r.h + leg.ground * size + .025};
-            double lift = size * leg.clearance;
-            contacts.push_back({p + (axis + Up * leg.grade) * .056, axis, .73 * std::exp(-lift * 10.)});
+            V p{boot.v[3], boot.v[7], r.h + leg.ground * size};
+            markContact(p - g.camera.eye, axis, std::tan(leg.grade), std::tan(leg.bank), size, dist, &leg);
+            if (!limb)
+            {
+                const auto& other = walk.leg[1];
+                double grade = .5 * (std::tan(leg.grade) + std::tan(other.grade));
+                double bank = .5 * (std::tan(leg.bank) + std::tan(other.bank));
+                double floor = .5 * (leg.ground + other.ground - (leg.reach + other.reach) * grade);
+                markContact(at(r.point, r.h + floor * size) - g.camera.eye, axis, grade, bank, size, dist);
+            }
             if (rain && !bot && !g.room.inside() && !g.garden.inside() && dist < 11.)
             {
                 uint64_t kind = informant ? 9 : index < 0 ? unsigned(-index) : commuter ? 7 : 8;
-                showers.puddles.step((kind << 32) | r.seed, limb, p, axis, r.stride, walk.move, walk.running);
+                showers.puddles.step((kind << 32) | r.seed, limb, p + Up * .025, axis, r.stride, walk.move,
+                                     walk.running);
             }
         }
         if (subject && g.together.pose != Together::Smile &&

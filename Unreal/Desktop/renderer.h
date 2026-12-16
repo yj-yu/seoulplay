@@ -807,6 +807,7 @@ struct Renderer
     {
         sizeScene(width, height);
         contacts.clear();
+        footprints.clear();
         g.aim(double(w) / h);
         auto& cam = g.camera;
         auto& blocks = g.city.resident;
@@ -959,7 +960,10 @@ struct Renderer
             }
         }
         else
+        {
+            shadePavement(g);
             trails(g);
+        }
         bool inside = g.room.inside() || g.garden.inside() || g.fm.inside() || g.rail.inside() ||
                       g.show.inside();
         const bool precipitating = g.weather == 2 && !g.fm.inside() && !g.rail.inside() && !g.show.inside();
