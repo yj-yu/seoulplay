@@ -3,8 +3,8 @@
 import numpy as np
 from eyelids import strips
 from materials import BRISTLE, BROW
-from profiles import LANDMARKS
-from strands import BROW_GUIDES
+from profiles import KEY, LANDMARKS
+from strands import BROW_GUIDES, brow_line
 from topology import Patch
 
 
@@ -103,14 +103,21 @@ def fit_brows(piece, skin, skin_vertices, look, delta):
 
 
 def on_brow(skin, skin_vertices, look, delta, y, h):
-    z = 0.051 - h * (0.083 + look.masculine * 0.011) + (0.23 - np.abs(y) * 6.0) * 0.004
-    z += look.eyes * 0.007
-    # The undercoat and individual guard hairs must move together.
+    # Bend both the atlas and its raised fibres around the same orbital ridge.
+    # The camber peaks above the iris. Width, rise and length vary continuously
+    # even between people with the same four patterns of hair growth.
     marks = LANDMARKS[look]
+    side = np.sign(y)
     along = np.clip((np.abs(y) - 0.012) / 0.044, 0.0, 1.0)
+    arch = 4.0 * along * (1.0 - along)
+    depth = 0.089 + 0.019 * look.masculine + 0.022 * marks.fold - 0.009 * look.age
+    z = 0.051 - h * depth + (0.23 - np.abs(y) * 6.0) * 0.004
+    z += look.eyes * 0.007
     z += (marks.height + marks.slope * (along - 0.39)) * 0.01
-    z += (along - 0.58) * np.sign(y) * look.asymmetry * 0.009
-    y = y + np.sign(y) * (0.0043 * marks.spacing + 0.0034 * marks.aperture * (along - 0.45))
+    z += (0.0027 * look.cheek + 0.0040 * marks.lobe + side * 0.0031 * look.asymmetry) * arch
+    z += (along - 0.58) * side * look.asymmetry * 0.009
+    length = 0.009 * marks.cheek + 0.0048 * look.fullness + side * look.asymmetry * 0.004
+    y = y + side * (0.0043 * marks.spacing + 0.0034 * marks.aperture * (along - 0.45) + length * along)
     if delta:
         z += (1.0 - smooth(np.abs(y), 0.03, 0.068)) * 0.0038 + 0.0008
     tri = skin_vertices[skin.tri]
@@ -122,8 +129,15 @@ def on_brow(skin, skin_vertices, look, delta, y, h):
     return np.column_stack([x + 0.00076, y, z])
 
 
-BROW_HAIRS = 117
+BROW_HAIRS = 157
 BENDS = 3
+
+
+def guard_seeds(piece):
+    """A stable pigment sample along both edges from the root to the tip."""
+    strands = piece.source // (2 * (BENDS + 1))
+    rng = np.random.default_rng(55913)
+    return rng.integers(0, 255, 2 * BROW_HAIRS, dtype="u1")[strands]
 
 
 def guard_patch():
@@ -138,28 +152,32 @@ def fit_guards(skin, face, look, raised):
     arch, drop, thick, turn, _ = BROW_GUIDES[look.brow]
     result = []
     for side in (-1, 1):
-        rng = np.random.default_rng(861 + look.brow * 19 + side)
+        rng = np.random.default_rng(861 + KEY[look] * 19 + side)
 
         def roll(lo, hi, rng=rng):
             return rng.uniform(lo, hi, (BROW_HAIRS, 1))
 
-        peak = turn + side * look.asymmetry * 0.063
-        at = roll(-0.007, 0.94)
-        strand = roll(0.055, 0.16) * np.minimum(1.0, (1.0 - at) * 5.0)
-        row = np.clip(0.316 * rng.normal(size=at.shape), -0.70, 0.68)
-        slope = roll(-0.22, 0.043) - 0.42 * np.exp(-8.0 * at) - 0.39 * row
+        # Individual mostly upright roots, crossing fibres, then fanned
+        # outliers at the tail. Reuse the exact same roots in every pose.
+        at = roll(-0.021, 0.914)
+        at += np.maximum(0.0, 0.119 - at) * roll(0.0, 0.33)
+        bush = np.exp(-np.maximum(at, 0) * 9.5)
+        row = np.clip(0.298 * rng.normal(size=at.shape), -0.76, 0.76)
+        free = roll(0.0, 1.0) < 0.074 + look.age * 0.074
+        lean = 0.94 + 0.13 * look.masculine + 0.12 * look.age
+        strand = roll(0.049, 0.162) * (1.0 - 0.427 * bush) * lean
+        strand = np.minimum(strand, roll(0.986, 1.056) - at)
+        slope = roll(-0.135, 0.156) - 0.418 * bush - 0.683 * row + free * roll(-0.374, 0.23)
         f = np.linspace(0.0, 1.0, BENDS + 1)[None, :]
-        t = np.minimum(1.0, at + f * strand)
-        h = arch * np.sin(np.pi * np.sign(t) * (abs(t) * 0.5 / peak) ** 0.935)
-        h -= drop * np.maximum(0.0, (t - peak) / (1.0 - peak)) ** 1.7
-        if side > 0:
-            h *= 0.87
-        offset = (row + f * slope - 0.102 * np.sin(f * np.pi)) * thick
-        taper = (1.0 - np.clip(t, 0, 1) ** 1.65) ** 0.75
-        level = offset * taper - h
+        t = at + f * strand
+        guide = (arch, drop, thick, turn + side * look.asymmetry * 0.063, 0)
+        h, depth = brow_line(t, side, guide)
+        curl = roll(0.035, 0.141) + free * 0.062
+        level = h + (row + f * slope - curl * np.sin(f * np.pi)) * depth
         y = side * (0.034 + (0.061 + 0.88 * t - 0.5) * 0.049)
         p = on_brow(skin, face, look, raised, y.ravel(), level.ravel()).reshape(BROW_HAIRS, -1, 3)
-        p[:, :, 0] += 0.00023 * np.sin(f * np.pi) + 0.00063 * f - 0.00012
+        lift = roll(0.00032, 0.00091) + free * 0.00063
+        p[:, :, 0] += 0.00039 * np.sin(f * np.pi) + lift * f - 0.00015
         tangent = np.gradient(p, axis=1)
         across = np.cross(tangent, [1.0, 0.0, 0.0])
         across /= np.linalg.norm(across, axis=2, keepdims=True).clip(1.0e-8)

@@ -82,7 +82,7 @@ void main(){
         float factor=.27+.73*max(.0,dot(key,normal));
         float rim=.13+.87*max(.0,dot(back,normal));
         float bright=fibre.z*(.66+.34*ambient);
-        vec3 body=dye*(.226+bright*.63)*(.46+.46*top+.24*factor);
+        vec3 body=mix(dye,vec3(.018,.015,.014),rootDye)*(.226+bright*.63)*(.46+.46*top+.24*factor);
         vec3 glint=fill*(.006+.141*exp(-105.*k*k))*factor;
         glint+=edge*(.011+.132*exp(-43.*r*r))*rim;
         glint+=vec3(.046,.068,.089)*exp(-46.*t*t)*(.21+.79*top);
@@ -487,13 +487,28 @@ void main(){
         // Integrate a subpixel strand across the actual pixel footprint
         // instead of sampling a single dark point along its centreline.
         float axis=(U.y*4096.-2968.-down*64.)/22.;
-        float radius=(kind==BRISTLE?.29:.35-.085*down)*(1.-.83*pow(tip,1.38));
+        float girth=.211+.131*fract(rootDye*13.93);
+        float radius=(kind==BRISTLE?girth:.35-.085*down)*(1.-.83*pow(tip,1.38));
         float dx=clamp(.52*fwidth(axis),.22,2.4);
         coverage=clamp((min(axis+dx,radius)-max(axis-dx,-radius))/(2.*dx),0.,1.);
         coverage*=1.-smoothstep(.64,1.,abs(axis))*.69;
-        base=kind==BRISTLE?mix(dye,vec3(.051,.032,.022),.81):vec3(.017,.010,.009)+.053*detail.z;
-        base=mix(base,tone*.7,spread+(.077+.058*down)*lightness);
-        color=base*(.41+.59*irradiance)*(.77+.23*lightness);
+        if(kind==BRISTLE){
+            // Distinct dark and depigmented strands catch a broad sky glint.
+            // Salon tint has only a small influence on the natural brow.
+            float ash=clamp((dye.g-.055)*3.25,0.,1.);
+            float silver=ageMap>1.5?.075+.31*ash:ash*(.015+.04*ageMap);
+            float lightHair=1.-step(silver,rootDye);
+            base=(.081*dye+vec3(.024,.014,.009))*(.62+.98*rootDye);
+            base=mix(base,vec3(.308,.276,.235)*(.67+.35*rootDye),lightHair);
+            base+=tone*(.031*tip);
+            float glint=pow(max(.0,dot(n,normalize(v+soft))),9.);
+            vec3 sheen=(.012+.026*lightHair)*glint*warm*shadowKey;
+            color=(base*(.29+.71*irradiance)+sheen)*(.74+.26*lightness);
+        }else{
+            base=vec3(.017,.010,.009)+.053*detail.z;
+            base=mix(base,tone*.7,spread+(.077+.058*down)*lightness);
+            color=base*(.41+.59*irradiance)*(.77+.23*lightness);
+        }
     }else if(kind==HAIR||kind==BROW||kind==LASH){
         float ao=ambient*(.6+.4*smoothstep(-.089,.14,L.z));
         float luminance=swatch.r;
@@ -517,11 +532,12 @@ void main(){
             vec3 macro=normalize(mix(n,scalp,.62));
             vec3 nh=normalize(macro*max(.48,relief.z)+hairAcross*relief.x-hairAlong*relief.y);
             float grain=noise(vec2(dot(L,vec3(117.,1367.,179.)),L.z*97.));
-            float silver=smoothstep(.105,.35,dye.r);
+            vec3 pigment=mix(dye,vec3(.018,.015,.014),fibre.y);
+            float silver=smoothstep(.105,.35,pigment.r);
             float bright=mix(luminance,smoothstep(.22,.91,luminance),.42*silver);
             float depth=.138+2.29*bright*bright;
             float undercoat=mix(.64,1.,smoothstep(.42,.96,ambient));
-            base=dye*depth*undercoat*(1.+fine*.34*(grain-.5));
+            base=pigment*depth*undercoat*(1.+fine*.34*(grain-.5));
             vec3 bounce=skyLight+direct*max(0.,dot(nh,sun))+warm*fill*max(0.,dot(nh,soft));
             // Spherical lobes are too uniform for a field of cylinders.
             // Vary the azimuth across the curved cards. Spread the two
@@ -572,12 +588,12 @@ void main(){
             vec3 scalpLight=tone*(.34+.18*shadowKey)*(.24+.62*irradiance);
             color=mix(color,scalpLight,.69*contact);
         }else{
-            base=kind==LASH?vec3(.047,.026,.019):mix(dye,vec3(.042,.027,.019),.89);
+            base=kind==LASH?vec3(.047,.026,.019):mix(dye,vec3(.038,.024,.016),.95);
             if(kind==LASH)base+=detail.z*vec3(.058,.034,.022);
             float density=kind==BROW?pow(alpha,.76)*(.86+.14*swatch.r):pow(alpha,.55);
             color=mix(tone*.68,base,density)*(.25+.75*irradiance)*ambient;
             if(fringePass!=0){
-                coverage=pow(alpha,.93)*.84;
+                coverage=kind==BROW?pow(alpha,.92)*.772:pow(alpha,.93)*.84;
                 color=base*(.26+.74*irradiance)*ambient;
             }
         }

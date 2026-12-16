@@ -82,6 +82,13 @@ struct Shape
     uint32_t complexion{}, pigment{};
     bool operator==(const Shape&) const = default;
 };
+// Eyebrow fibres use a stable per-strand sample in the shared pigment byte.
+// Rotate the distribution for each actor so the same roots do not turn pale.
+// A solid 255 is the unvaried value in the older packs.
+inline float browSample(const Corner& hair, const Shape& actor)
+{
+    return hair.ao == 255 ? .46f : float((unsigned(hair.ao) + 89u * actor.id) % 255u) / 255.f;
+}
 struct Packed
 {
     int16_t x, y, z;

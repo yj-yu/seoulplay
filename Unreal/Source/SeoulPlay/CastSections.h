@@ -326,6 +326,7 @@ struct Mesh
     {
         const auto& shape = actor.look;
         auto vertices = surface.vertices(actor);
+        const auto grey = Fibres::Greying::pattern(shape.id).fit(vertices, shape.id);
         if (!vertices.empty() && vertices.front().kind != float(Hair))
             Whiskers::shade(vertices, shape);
         auto pick = [&](uint16_t i) {
@@ -380,7 +381,8 @@ struct Mesh
             else if (kind == Hair)
             {
                 const float root = 1.f - surface.corners[i].ao / 255.f;
-                color = hair * (1.f - .46f * root);
+                const Point tint = grey.empty() ? hair : Fibres::Greying::grade(hair, grey[i]);
+                color = tint * (1.f - .46f * root);
                 color += skin * (.36f * root * root);
                 rough = .425f + .095f * root + .058f * (1.f - v.ambient);
             }
@@ -392,15 +394,28 @@ struct Mesh
             else if (kind == Bristle || (kind == Lash && v.u > .5f))
             {
                 const float tip = std::clamp((v.u * 4096.f - 2100.f) / 64.f, 0.f, 1.f);
-                color = kind == Lash ? Point{.02f, .013f, .01f} : hair * .17f;
                 if (kind == Bristle)
-                    color += Point{.027f, .018f, .012f};
-                color += skin * (.105f * tip + (v.v * 4096.f > 3000.f ? .14f : .0f));
-                rough = .62f;
+                {
+                    const float seed = browSample(surface.corners[i], shape);
+                    const float ash = std::clamp((hair.y - .055f) * 3.25f, 0.f, 1.f);
+                    const float age = float(shape.skin % 3);
+                    const float silver = age > 1.5f ? .075f + .31f * ash : ash * (.015f + .04f * age);
+                    color = (hair * .081f + Point{.024f, .014f, .009f}) * (.62f + .98f * seed);
+                    if (seed < silver)
+                        color = Point{.308f, .276f, .235f} * (.67f + .35f * seed);
+                    color += skin * (.031f * tip);
+                    rough = .49f + .106f * seed;
+                }
+                else
+                {
+                    color = Point{.02f, .013f, .01f};
+                    color += skin * (.105f * tip + (v.v * 4096.f > 3000.f ? .14f : .0f));
+                    rough = .62f;
+                }
             }
             else if (kind == Brow || kind == Lash)
             {
-                color = hair * .26f;
+                color = hair * (kind == Brow ? .071f : .26f);
                 color += Point{.03f, .019f, .012f};
                 rough = .68f;
             }
@@ -493,6 +508,7 @@ struct Mesh
         if (panel.vertices.empty())
             return;
         const auto& shape = actor.look;
+        const auto grey = Fibres::Greying::pattern(shape.id);
         const auto dye = rgb(shape.pigment);
         const auto hem = Fibres::Boundary(surface, fitted, shape);
         for (auto& node : panel.vertices)
@@ -511,6 +527,7 @@ struct Mesh
                 if (++sequence % 5u != 0 || panel.vertices.size() - ordinary + 2 * strand.size() > 22000)
                     return;
                 const float multiplier = std::clamp(.93f * strand.front().shade, .5f, 1.42f);
+                const auto tint = Fibres::Greying::grade(dye, grey.filament(strand.front(), shape.id));
                 for (const auto& sample : strand)
                 {
                     const int32_t start = int32_t(panel.vertices.size());
@@ -519,7 +536,7 @@ struct Mesh
                                            {start - 2, start - 1, start + 1, start + 1, start, start - 2});
                     const auto lateral = sample.tangent.cross(sample.radial);
                     const auto wing = lateral * (.000084f + 1.95f * sample.radius);
-                    const auto shade = dye * (sample.ambient * multiplier);
+                    const auto shade = tint * (sample.ambient * multiplier);
                     for (int i = 0; i < 2; ++i)
                     {
                         auto center = sample.center;

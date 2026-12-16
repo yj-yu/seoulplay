@@ -326,6 +326,21 @@ BROW_GUIDES = [
 ]
 
 
+def brow_line(t, side, guide):
+    """Depth and width across one brow strip, in fractions of its atlas tile."""
+    arch, drop, thick, peak, _ = guide
+    # Long, almost horizontal medial section and a short turn onto the temple.
+    # A rounded end leaves room for wispy terminals beyond the denser undercoat.
+    u = np.clip(t, 0.0, 1.085)
+    a = np.minimum(u / peak, 1.0)
+    b = np.maximum((u - peak) / (1.0 - peak), 0.0)
+    rise = arch * (1.0 - (1.0 - a) ** 1.45)
+    rise -= (drop + arch * 0.30) * b**1.56
+    rise *= 0.88 if side > 0 else 1.00
+    width = np.clip(1.0 - (u * 0.976) ** 1.59, 0.04, 1.0) ** 0.59
+    return -rise, thick * width
+
+
 def eyebrows(index):
     """Comb two independent brows, changing the growth direction at the arch."""
     from PIL import ImageDraw
@@ -339,40 +354,33 @@ def eyebrows(index):
     canvas = Image.new("L", (width, width))
     draw = ImageDraw.Draw(canvas)
     for side, y in enumerate([0.36, 0.66]):
-        peak = turn + rand(-0.025, 0.025)
-
-        def stroke(t, offset, peak=peak, side=side, y=y):
-            # Cubic bends soften the tail and leave the inner brow wispy.
-            x = 0.061 + 0.88 * t
-            ht = arch * np.sin(np.pi * np.sign(t) * (abs(t) * 0.50 / peak) ** 0.935)
-            ht -= drop * max(0.0, (t - peak) / (1.0 - peak)) ** 1.7
-            ht *= 0.87 if side == 1 else 1.0
-            taper = (1.0 - np.clip(t, 0, 1) ** 1.65) ** 0.75
-            return (x if not side else 1.0 - x) * width, (y - ht + offset * thick * taper) * width
-
+        sign = -1 if not side else 1
+        guide = (arch, drop, thick, turn + rand(-0.016, 0.016), dense)
         for _ in range(dense):
-            at = np.clip(rand(-0.048, 0.948) + 0.025 * rng.normal(), -0.05, 0.981)
-            if at < 0.03 and rand(0.0, 1.0) < 0.70:
+            at = rand(-0.046, 0.942)
+            # The innermost roots grow nearly upright. At the bridge the two
+            # rows converge and overlap, then spread into individual tips.
+            bush = np.exp(-max(0.0, at) * 9.5)
+            row = np.clip(0.286 * rng.normal(), -0.63, 0.62)
+            if at < 0.02 and rand(0.0, 1.0) < 0.74:
                 continue
-            strand = rand(0.041, 0.186) * min(1.0, (1.0 - at) * 5.0)
-            row = np.clip(0.237 * rng.normal(), -0.62, 0.62)
-            slope = rand(-0.22, 0.03) - 0.37 * np.exp(-8.0 * at) - 0.37 * row
+            strand = rand(0.036, 0.161) * (1.0 - 0.64 * bush)
+            slope = rand(-0.13, 0.148) - 0.66 * bush - 0.75 * row
+            f = np.linspace(0.0, 1.0, 7)
+            t = at + f * strand
+            centre, depth = brow_line(t, sign, guide)
+            curve = (row + f * slope - 0.074 * np.sin(f * np.pi)) * depth
+            x = 0.061 + 0.88 * t
+            path = width * np.column_stack([x if not side else 1.0 - x, y + centre + curve])
             shade = int(
-                rand(76, 225)
-                * np.interp(at, [-0.05, 0.09, 0.35, 0.88, 0.96], [0.57, 0.89, 1.0, 0.89, 0.63])
+                rand(89, 217)
+                * np.interp(at, [-0.05, 0.09, 0.35, 0.82, 0.96], [0.46, 0.85, 1.0, 0.79, 0.54])
             )
-            prev = stroke(at, row)
-            for j in range(1, 7):
-                t = j / 6.0
-                pos = stroke(
-                    min(1.0, at + t * strand),
-                    row + t * slope - 0.105 * np.sin(t * np.pi),
-                )
-                draw.line([prev, pos], shade, width=3 if j < 4 else (2 if j < 6 else 1))
-                prev = pos
+            for j in range(1, len(path)):
+                draw.line([tuple(path[j - 1]), tuple(path[j])], shade, width=3 if j < 4 else (2 if j < 6 else 1))
     alpha = np.asarray(canvas, float)
-    density = gaussian_filter(alpha, 5.0)
-    coverage = np.minimum(252.0, 0.99 * alpha + 0.40 * density)
+    density = gaussian_filter(alpha, 6.4)
+    coverage = np.minimum(252.0, 0.89 * alpha + 0.31 * density)
     alpha = Image.fromarray(coverage.astype("u1"))
     value = Image.fromarray((74.0 + density * 0.41).astype("u1"))
     return Image.merge("RGBA", (value, value, value, alpha))

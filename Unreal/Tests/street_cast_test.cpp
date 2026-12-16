@@ -484,6 +484,26 @@ static void checkGroom(const Art& art, unsigned key)
     const auto& actor = art.cast[key];
     const auto& cut = art.styles[actor.look.cut];
     const auto fitted = cut.vertices(actor);
+    const auto grey = Fibres::Greying::pattern(key);
+    const bool ash = actor.look.pigment == 0xaaa699u;
+    auto tint = grey.fit(fitted, key);
+    assert(tint.size() == (ash ? fitted.size() : 0));
+    assert(tint == grey.fit(fitted, key));
+    if (ash)
+    {
+        const float side = grey.density({.03f, .078f, .052f});
+        assert(side > grey.density({.0f, .0f, .145f}));
+        auto limits = std::minmax_element(tint.begin(), tint.end());
+        assert(*limits.first >= 0 && *limits.second <= 1 && *limits.second - *limits.first > .18f);
+        for (size_t i = 0; i < fitted.size(); ++i)
+            if (Fibres::guide(fitted, i))
+            {
+                for (int e = 0; e <= Fibres::Spans; ++e)
+                    assert(tint[i + 2 * e] == tint[i + 2 * e + 1]);
+                i += Fibres::Spans * 2 + 1;
+            }
+    }
+    unsigned darkHair = 0, paleHair = 0;
     const auto hem = Fibres::Boundary(cut, fitted, actor.look);
     const bool cap = key == 26 || key == 33;
     size_t strips = 0, sides = 0;
@@ -491,6 +511,11 @@ static void checkGroom(const Art& art, unsigned key)
     auto evaluate = [&](std::span<const Fibres::Sample> strand) {
         assert(strand.size() >= 8 && strand.size() <= Fibres::MaxSamples);
         assert(strand.front().age == 0.f && strand.back().age == 1.f);
+        float dark = grey.filament(strand.front(), key);
+        assert(dark == grey.filament(strand.front(), key));
+        assert(dark >= 0 && dark <= 1);
+        darkHair += dark >= .86f;
+        paleHair += dark <= .22f;
         ++strips;
         sides += 2 * strand.size();
         for (size_t i = 0; i < strand.size(); ++i)
@@ -514,6 +539,8 @@ static void checkGroom(const Art& art, unsigned key)
     Fibres::trace(cut, fitted, actor.look, evaluate, &hem);
     assert(cap ? strips == 0 : strips > 900);
     assert(sides < 100000);
+    assert(darkHair + paleHair == strips);
+    assert(ash ? darkHair && paleHair : !darkHair);
     // Unloading and reloading a resident must not rearrange their hair.
     size_t offset = 0;
     Fibres::trace(cut, fitted, actor.look, [&](std::span<const Fibres::Sample> strand) {
@@ -786,6 +813,13 @@ int main()
                     }
                     else if (j <= unsigned(Layer::Fringe))
                     {
+                        if (vertex.base.kind == float(Bristle))
+                        {
+                            assert(detail && j == unsigned(Layer::Fringe));
+                            const auto& corner = lib.heads.head.corners.at(vertex.source);
+                            float shade = browSample(corner, lib.heads.cast[key].look);
+                            assert(std::abs(vertex.color.value / 255.f - (.49f + .106f * shade)) <= .002f);
+                        }
                         const auto& lids = lib.heads.cast[key].blink;
                         assert(!lids.empty() && lids.data() == panel.blink.data());
                         auto expected =

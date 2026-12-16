@@ -43,7 +43,7 @@ void main(){
         fibre=vec3(tex.x*padded,radius,beard?lidN.y:blink.y);
         U=tex;
         irisRest=tex;
-        rootDye=beard?lidN.x:1.;
+        rootDye=beard?lidN.x:material.z;
         hairAcross=wing;
         return;
     }
@@ -51,8 +51,8 @@ void main(){
     if(kind!=6)facePose(pos,kind,move,slope);
     // Hair uses slots 4-7 for the strand frame, guide weights and root pigment.
     bool hair=kind==6;
-    rootDye=hair?roundLips.x:1.;
-    if(hair)fibre.x=roundLips.y;
+    rootDye=hair?roundLips.x:(kind==10?-material.z:1.);
+    if(hair)fibre.xy=roundLips.yz;
     hairAcross=hair?mat3(model)*drapeAxis(pos,blink):vec3(0.);
     hairAlong=hair?mat3(model)*drapeAxis(pos,jaw):vec3(0.);
     L=pos+(hair?ends*smile.x+part*smile.y+flutter*smile.z:move/6400.);

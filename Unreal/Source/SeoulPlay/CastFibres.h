@@ -53,6 +53,108 @@ inline bool guide(std::span<const Vertex> vertices, size_t start)
            std::abs(end.v * 4096.f - 4075.5f) < .12f;
 }
 
+// Greying is local rather than a uniform dye. The temple, crown and an
+// optional white forelock have distinct densities. Coarse sheets carry the
+// local average. At close range the locks and filaments resolve into separate
+// dark and silver hairs. Evaluate only on the fitted, unposed head.
+struct Greying
+{
+    float crown{}, temple{}, part{}, plume{};
+
+    static Greying pattern(unsigned id)
+    {
+        switch (id)
+        {
+        case 10:
+            return {.44f, .91f, -.030f, .21f};
+        case 13:
+            return {.69f, .93f, .041f, .13f};
+        case 21:
+            return {.56f, .76f, -.027f, .31f};
+        case 29:
+            return {.13f, .86f, .028f, .10f};
+        case 31:
+            return {.22f, .74f, -.018f, .43f};
+        case 43:
+            return {.34f, .55f, .033f, .31f};
+        case 52:
+            return {.095f, .59f, -.036f, .14f};
+        case 61:
+            return {.46f, .78f, -.016f, .39f};
+        case 71:
+            return {.26f, .48f, .027f, .54f};
+        case 75:
+            return {.81f, .98f, .011f, .12f};
+        case 80:
+            return {.094f, .69f, .021f, .19f};
+        case 89:
+            return {.53f, .82f, -.023f, .12f};
+        default:
+            return {};
+        }
+    }
+
+    float density(Point p) const
+    {
+        auto ramp = [](float t) {
+            t = std::clamp(t, 0.f, 1.f);
+            return t * t * (3.f - 2.f * t);
+        };
+        const float side = ramp((std::abs(p.y) - .048f) * 33.f);
+        const float front = ramp((p.x + .056f) * 10.f);
+        const float low = ramp((.123f - p.z) * 16.f);
+        const float temples = side * (.55f + .45f * low) * (.36f + .64f * front);
+        const float line = (p.y - part + .188f * p.x - .007f) * 75.f;
+        const float grey =
+            std::min(.98f, crown + (temple - crown) * temples + plume * front / (1.f + line * line));
+        // Shade groups of partially pigmented hairs in linear space.
+        return grey * (.224f + .776f * grey);
+    }
+
+    // 0 is the original silver, 1 a fully pigmented strand.
+    float filament(const Sample& first, unsigned key) const
+    {
+        if (crown == 0.f)
+            return 0.f;
+        Random roll{uint32_t(first.source * 2654435769u + key * 2246822519u)};
+        const float chance = density(first.center);
+        return roll.choose(0.f, 1.f) < chance ? roll.choose(.0f, .22f) : roll.choose(.86f, 1.f);
+    }
+
+    std::vector<float> fit(std::span<const Vertex> vertices, unsigned key) const
+    {
+        if (crown == 0.f || vertices.empty() || int(vertices.front().kind) != Hair)
+            return {};
+        std::vector<float> out(vertices.size());
+        for (size_t i = 0; i < out.size(); ++i)
+        {
+            if (!guide(vertices, i))
+            {
+                out[i] = .978f * (1.f - density(vertices[i].p));
+                continue;
+            }
+            Random roll{uint32_t(i * 3266489917u + key * 668265263u)};
+            const float tone = roll.choose(0.f, 1.f);
+            constexpr int count = (Spans + 1) * 2;
+            // Keep one random draw along the entire guide and give both
+            // sides equal density to avoid a stripe between its two edges.
+            const auto mid = (vertices[i + 6].p + vertices[i + 7].p) * .5f;
+            const float chance = density(mid);
+            for (int s = 0; s < count; s += 2)
+            {
+                const auto p = (vertices[i + s].p + vertices[i + s + 1].p) * .5f;
+                const float local = .47f * chance + .53f * density(p);
+                const float dark = .805f * (1.f - local) + .195f * float(tone >= chance);
+                out[i + s] = out[i + s + 1] = dark;
+            }
+            i += count - 1;
+        }
+        return out;
+    }
+
+    static Point grade(Point dye, float dark) { return dye * (1.f - dark) + Point{.018f, .015f, .014f} * dark; }
+};
+
 // Loose ends around the temples and the blunt underside of the swept bob.
 // Only use open boundaries of the original shell. An interior UV seam has
 // two incident triangles even when the artist split its texture corners.

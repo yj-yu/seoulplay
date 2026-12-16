@@ -177,23 +177,25 @@ struct Portraits
                 SeoulCast::Point center;
                 float side, time;
                 SeoulCast::Point tangent;
-                float kind, ambient, reserved;
+                float kind, ambient, melanin;
                 float radius, brightness;
                 SeoulCast::Point sway;
             };
             const auto fitted = surface.vertices(actor);
+            const auto grey = SeoulCast::Fibres::Greying::pattern(actor.look.id);
             std::vector<Edge> strips;
             std::vector<uint32_t> triangles;
             strips.reserve(actor.look.cut == 4 ? 90000 : 54000);
             triangles.reserve(strips.capacity() * 3);
             SeoulCast::Fibres::trace(
                 surface, fitted, actor.look, [&](std::span<const SeoulCast::Fibres::Sample> strand) {
+                    const float dark = grey.filament(strand.front(), actor.look.id);
                     uint32_t base = uint32_t(strips.size());
                     for (const auto& s : strand)
                     {
                         auto bind = SeoulCast::HairMotion::bind(s.center, actor.look.cut);
                         for (float side : {-1.f, 1.f})
-                            strips.push_back({s.center, side, s.age, s.tangent, 11.f, s.ambient, 0.f, s.radius,
+                            strips.push_back({s.center, side, s.age, s.tangent, 11.f, s.ambient, dark, s.radius,
                                               s.shade, bind});
                         if (s.age < 1.f)
                             triangles.insert(triangles.end(),
@@ -325,6 +327,10 @@ struct Portraits
                     if (a.kind != float(SeoulCast::Bristle) && a.kind != float(SeoulCast::Lash))
                         continue;
                     auto& b = data[++i];
+                    // A negative value in the GPU neck-weight slot carries a
+                    // brow sample without adding another vertex attribute.
+                    if (a.kind == float(SeoulCast::Bristle))
+                        a.collar = b.collar = -SeoulCast::browSample(surface.corners[i], actor.look);
                     auto across = (b.p - a.p) * .5f;
                     const auto expand = across.unit() * .00033f - across;
                     a.p = a.p - expand;
@@ -350,8 +356,9 @@ struct Portraits
                 struct Guide
                 {
                     SeoulCast::Point across, along, bind;
-                    float pigment, taper;
+                    float pigment, taper, melanin;
                 };
+                const auto grey = SeoulCast::Fibres::Greying::pattern(actor.look.id).fit(data, actor.look.id);
                 SeoulCast::Fibres::Boundary hem(surface, data, actor.look);
                 for (const auto& v : data)
                     meshes[actor.look.id].fit(v.p);
@@ -359,13 +366,13 @@ struct Portraits
                 for (size_t i = 0; i < data.size(); ++i)
                     guides[i] = {flow[i].across.unit(), flow[i].along.unit(),
                                  SeoulCast::HairMotion::bind(data[i].p, actor.look.cut),
-                                 surface.corners[i].ao / 255.f, hem.edge(i)};
+                                 surface.corners[i].ao / 255.f, hem.edge(i), grey.empty() ? 0.f : grey[i]};
                 BindBuffer(GL_ARRAY_BUFFER, batch.buffers[1]);
                 BufferData(GL_ARRAY_BUFFER, guides.size() * sizeof(Guide), guides.data(), GL_STATIC_DRAW);
                 batch.attrib(4, 3, offsetof(Guide, across), sizeof(Guide));
                 batch.attrib(5, 3, offsetof(Guide, along), sizeof(Guide));
                 batch.attrib(6, 3, offsetof(Guide, bind), sizeof(Guide));
-                batch.attrib(7, 2, offsetof(Guide, pigment), sizeof(Guide));
+                batch.attrib(7, 3, offsetof(Guide, pigment), sizeof(Guide));
             }
             else
             {

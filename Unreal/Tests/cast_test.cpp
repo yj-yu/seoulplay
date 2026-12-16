@@ -210,6 +210,37 @@ static void lids(const Surface& face, const Actor& actor, const std::vector<Vert
     }
 }
 
+static void brows(const Surface& head, const Actor& actor, const std::vector<Vertex>& skin)
+{
+    // A close eyebrow adds four transverse samples per strand. Both edges
+    // must keep a single pigment from root to tip through every expression.
+    std::array<unsigned, 2> count{};
+    std::set<unsigned> pigment;
+    Expression raised;
+    raised.weight[Expression::Brows] = 1.f;
+    for (size_t i = 0; i < skin.size(); ++i)
+    {
+        if (skin[i].kind != float(Bristle))
+            continue;
+        const auto& root = head.corners[i];
+        const auto shade = browSample(root, actor.look);
+        assert(root.ao < 255 && shade >= 0 && shade < 1);
+        pigment.insert(root.ao);
+        const bool right = skin[i].p.y > 0;
+        ++count[right];
+        for (size_t edge = 0; edge < 8; ++edge)
+        {
+            const auto& c = head.corners.at(i + edge);
+            assert(c.kind == Bristle && browSample(c, actor.look) == shade);
+            auto v = raised.apply(skin[i + edge], head.poses[i + edge]);
+            assert((v.p.y > 0) == right && std::abs(v.p.y) > .004f);
+            assert(v.p.z > .019f && v.p.z < .084f);
+        }
+        i += 7;
+    }
+    assert(pigment.size() >= 150 && count[0] == 157 && count[1] == 157);
+}
+
 static void speechRig(const Surface& mesh, const std::vector<Vertex>& skin)
 {
     Expression jaw, tip, back;
@@ -467,6 +498,7 @@ int main()
         nasalProfile(art.head, actor, skin);
         lids(art.head, actor, skin);
         expressionLids(art.head, actor, skin);
+        brows(art.head, actor, skin);
         speechRig(art.head, skin);
         lipContact(art.head, skin);
         std::array<int, MaterialCount> material{};

@@ -9,7 +9,7 @@ import dentition
 import eyelids
 import numpy as np
 import partings
-from groom import brow_patch, fit_brows, guard_patch, hair
+from groom import brow_patch, fit_brows, guard_patch, guard_seeds, hair
 from landmarks import eye_frame
 from materials import (
     ALTERNATE,
@@ -121,7 +121,7 @@ def assemble(group, members, convert, pieces, poses, shapes, alpha=None):
             fields["st"][mask] = np.rint(st * 65535)
         fields["kind"] = piece.kind
         fields["weld"] = piece.weld + n
-        fields["ao"] = 255
+        fields["ao"] = guard_seeds(piece) if BRISTLE in piece.kind else 255
 
         def project(i, shape, which=-1, piece=piece, fit=fit):
             if ENAMEL in piece.kind:
