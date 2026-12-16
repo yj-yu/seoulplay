@@ -79,10 +79,5 @@ void main(){
         }
         frame=mix(frame,reflected,clamp(finish.a,0.,1.));
     }
-    float fog=1.-exp(-pow(max(0.,dist-55.)*(weather==2?.00108:weather==3?.00142:.000365),1.96));
-    fog=max(fog,smoothstep(1280.,1910.,dist));
-    fog=max(fog,1.-exp(-max(0.,dist-11.)*(weather==2?.00176:weather==1?.00071:weather==3?.00087:.00056)));
-    vec3 mist=haze();
-    if(weather==1)mist+=vec3(1.16,.39,.038)*pow(max(0.,dot(-v,sun)),4.);
-    frag=vec4(mix(frame,mist,fog),1.);
+    frag=vec4(aerial(frame,relativePos),1.);
 }

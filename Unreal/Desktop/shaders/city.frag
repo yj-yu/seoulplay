@@ -513,13 +513,26 @@ void main(){
         rgb+=tone*intensity*(edge*1.42+illumination*(.17*exp(-lamp*6.)+.033*exp(-seam*2.)));
     }
  }
- float fog=1.-exp(-pow(max(0.,dist-55.)*(weather==2?.00108:weather==3?.00142:.000365),1.96));
- fog=max(fog,smoothstep(1280.,1910.,dist));
- // Fine suspended mist separates successive blocks even on clear days.
- fog=max(fog,1.-exp(-max(0.,dist-11.)*(weather==2?.00176:weather==1?.00071:weather==3?.00087:.00056)));
- vec3 mist=haze();
- if(weather==1)mist+=vec3(1.16,.39,.038)*pow(max(0.,dot(-v,sun)),4.);
- rgb=mix(rgb,mist,fog);
+ if(dist>300.&&P.x<23500.){
+    float transition=smoothstep(300.,1350.,dist);
+    if(layer==0){
+        float city=1.-smoothstep(.03,.11,abs(C.g-C.r));
+        rgb*=1.-transition*(.09+.23*city);
+    }
+    if(layer==3&&n.z>.91&&metal<.18&&length(glow)<.2){
+        rgb=mix(rgb,vec3(dot(rgb,vec3(.23,.68,.09))),transition*.27);
+    }
+    if(weather==3||weather==1){
+        if(layer==4||layer==0){
+            vec4 land=district(P.xy,.0);
+            vec3 glowRoad=streetGrid(P.xy,land);
+            float streak=layer==4?.56+.41*pow(max(0.,cos(U.x*1.3)),4.):.63;
+            rgb+=glowRoad*transition*streak;
+        }
+        if(layer==5&&weather==3)rgb+=shoreLight(P,r,dist)*transition;
+    }
+ }
+ rgb=aerial(rgb,relativePos);
  // Reserve HDR alpha for wet surfaces. Negative weights select river ripples.
  float surface=1.;
  if(n.z>.88){

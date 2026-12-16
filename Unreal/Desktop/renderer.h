@@ -3,6 +3,7 @@
 #include "lens_edges.h"
 #include "bloom.h"
 #include "cloud_deck.h"
+#include "horizon.h"
 #include "shop_mirror.h"
 #include "counter_view.h"
 #include "performance.h"
@@ -22,6 +23,7 @@ struct Renderer
     RainField showers;
     Bloom bloom;
     CloudDeck clouds;
+    Horizon horizon;
     struct Model
     {
         Geometry geo;
@@ -62,6 +64,7 @@ struct Renderer
     {
         glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTexture);
         GenVertexArrays(1, &blank);
+        auto distant = std::async(std::launch::async, Horizon::survey);
         asset(0, "SeoulWall");
         asset(1, "SeoulOffice");
         granite = asset(5, "Granite");
@@ -77,6 +80,7 @@ struct Renderer
         asset(13, "roadNormal");
         asset(14, "phone", true);
         asset(12, "rail"); // 2D on the same unit as the cube probe, in a separate program.
+        horizon.upload(distant.get());
         createProbe();
         GenFramebuffers(1, &frame);
         GenFramebuffers(1, &sunmap);
@@ -207,6 +211,11 @@ struct Renderer
         shader.set("time", g.time);
         shader.set("shadow", 2);
         clouds.apply(shader);
+        if (&shader == &city)
+        {
+            shader.set("districtMap", Horizon::Unit);
+            shader.set("hasDistricts", int(horizon.map != 0));
+        }
         streetSun.apply(shader);
         streetSky.apply(shader);
         concourse.apply(shader, &shader == &cast.program);
@@ -857,6 +866,7 @@ struct Renderer
             streetSky.read(g.city, cam.eye, blank, maxTexture);
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         glViewport(0, 0, w, h);
+        glClearColor(0, 0, 0, 0);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         if (nearSun)
             streetSun.read();
@@ -866,6 +876,11 @@ struct Renderer
         glViewport(0, 0, w, h);
         if (exterior)
         {
+            if (g.city.center != Neon::key)
+            {
+                prepare(horizon.shader, g);
+                horizon.draw(cam, g.city, g.weather);
+            }
             surfacePass(g);
             for (auto& [k, m] : blocks)
             {

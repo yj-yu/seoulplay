@@ -202,6 +202,69 @@ vec3 sky(vec3 d){
     return clouds.rgb+space*clouds.a;
 }
 
+
+
+// Mip-filtered land use from the same measured ten-metre survey as
+// the walkable street. Four channels represent roofs, foliage, water
+// and the road network. Keeping the signal continuous avoids a bright
+// line at the boundary where individual street lamps drop out.
+uniform sampler2D districtMap;
+uniform int hasDistricts;
+vec4 district(vec2 p,float lod){
+    if(hasDistricts==0)return vec4(0.);
+    vec2 uv=((p+vec2(19000.,15000.))*.1+.5)/vec2(3800.,3200.);
+    return textureLod(districtMap,uv,lod);
+}
+vec3 streetGrid(vec2 p,vec4 land){
+    float group=noise(p*.002);
+    float lamps=pow(noise(p*.21),3.);
+    float occupancy=smoothstep(.012,.063,land.r);
+    float avenue=smoothstep(.058,.42,land.a);
+    float primary=smoothstep(.32,.77,land.a);
+    vec3 lit=mix(vec3(.75,.58,.404),vec3(1.,.495,.166),primary);
+    lit*=avenue*(.019+.15*lamps+primary*(.054+.265*lamps))*(.37+.68*group);
+    return (lit+vec3(1.,.81,.62)*occupancy*lamps*.064)*(weather==3?1.:.17);
+}
+vec3 shoreLight(vec3 p,vec3 r,float range){
+    // Follow the water reflection across the street atlas. Short trails
+    // below the bridge line and longer, cooler ones below bank towers.
+    vec2 ray=r.xy/max(.14,r.z);
+    float glitter=noise(p.xy*.41);
+    float lod=clamp(range*.00016,.0,2.1);
+    float roads=0.,towers=0.;
+    for(int i=0;i<6;++i){
+        float h=6.+float(i)*(4.+float(i));
+        vec4 v=district(p.xy+ray*h,lod+.21*float(i));
+        roads=max(roads,v.a*v.b*(1.-.133*float(i)));
+        towers=max(towers,v.r*.86+v.a*(1.-v.b)*.19);
+    }
+    vec3 lamp=vec3(1.,.558,.227)*roads*roads*.34;
+    vec3 windows=vec3(.804,.807,.888)*towers*.079;
+    return (lamp+windows)*(.18+2.*glitter*glitter);
+}
+// A shallow, denser layer at street level and a long falloff over
+// elevated ground. The foreground, shop glass and far survey share it.
+vec3 aerial(vec3 color,vec3 d){
+    float dist=length(d);
+    if(dist<11.)return color;
+    float height=max(0.,eye.z+d.z*.5-55.);
+    float air=exp(-height*.0013);
+    float lower=weather==2?.00116:weather==3?.00057:weather==1?.000417:.00029;
+    float upper=weather==2?.000512:weather==3?.000144:weather==1?.000123:.000099;
+    float depth=upper*max(0.,dist-11.)*(.49+.51*air)+lower*air*420.*(1.-exp(-max(.0,dist-11.)/420.));
+    float extinction=exp(-depth)*(1.-smoothstep(24400.,31500.,dist));
+    float mu=clamp(dot(d,sun)/dist,0.,1.);
+    vec3 mist=haze();
+    if(weather==1)mist+=vec3(1.16,.39,.038)*pow(mu,4.);
+    if(weather==0)mist+=vec3(.242,.179,.128)*pow(mu,9.);
+    float below=clamp(-d.z/dist,0.,1.);
+    if(weather<2)mist*=mix(vec3(1.),vec3(.53,.64,.77),smoothstep(.01,.42,below));
+    // Deepen the blue at longer range under a clear sky, leaving
+    // the lower, warm layer of suspended dust close to the street.
+    if(weather==0)mist*=mix(vec3(1.),vec3(.74,.867,1.),smoothstep(1300.,7000.,dist));
+    return mix(mist,color,extinction);
+}
+
 // Local soft shadows across a face or a fold. The wide city map still
 // decides whether a facade blocks the sun. One texel here spans 1-4 mm.
 // Do the division by eight only at the depth comparison (a 4 m half span).

@@ -291,8 +291,9 @@ vec4 farField(vec3 d){
             float distanceZ=linear(z);
             float weight=smoothstep(focus+.13,focus+.52,distanceZ);
             if(weight==0.)continue;
-            if(z>.999999)skySamples+=weight;
-            else color+=weight*clamp(textureLod(frame,uv,0.).rgb,vec3(0.),vec3(32.));
+            vec4 hdr=textureLod(frame,uv,0.);
+            if(z>.999999)skySamples+=weight*(1.-clamp(hdr.a,0.,1.));
+            color+=weight*clamp(hdr.rgb,vec3(0.),vec3(32.));
             if(haze){
                 float r=min(distanceZ,farDepth);
                 vec2 band=distanceZ<36.?vec2(weight,0.):vec2(0.,weight);
@@ -375,7 +376,8 @@ void main(){
     frag=farField(d);
     return;
  }
- vec3 a=texture(frame,U).rgb;
+ vec4 litFrame=texture(frame,U);
+ vec3 a=litFrame.rgb;
  // Linear HDR sampling at the centre of a 2x2 block averages its four
  // colours. The sky is procedural, so add its uncovered fraction separately.
  ivec2 pixel=ivec2(gl_FragCoord.xy);
@@ -387,11 +389,13 @@ void main(){
     for(int j=0;j<4;j++){
         ivec2 tap=corner+ivec2(j%2,j/2);
         float sampleZ=texelFetch(depth,tap,0).r;
-        if(sampleZ>.999999)coverage+=.25;
+        if(sampleZ>.999999)coverage+=.25*(1.-clamp(texelFetch(frame,tap,0).a,0.,1.));
         if(sampleZ<z){z=sampleZ;pixel=tap;}
     }
  }
- if(z>.999999) a=sky(d);
+ // The far survey writes opaque colour then yields depth to the street.
+ // Only uncovered background samples see the sky, including at roof edges.
+ if(z>.999999) a+=sky(d)*(1.-clamp(litFrame.a,0.,1.));
  else {
     if(supersampled==0)a=resolve(U,a);
     float len=linear(z);
@@ -421,7 +425,7 @@ void main(){
         a=mix(a,sum/weight,clamp(shutter*24.,0.,.66)*smoothstep(0.,3.,weight));
     }
  }
- if(coverage>0. && coverage<1.)a+=sky(d)*coverage;
+ if(z<=.999999&&coverage>0.)a+=sky(d)*coverage;
  float softened=focus>0.?confusion(linear(z)):0.;
  // Scatter into the sharp remainder before compositing with the
  // premultiplied distant image. Fine hair is resolved over both.

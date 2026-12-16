@@ -298,6 +298,17 @@ g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/cloud_deck.cpp $(sdl2-config --cflag
 SDL_VIDEODRIVER=offscreen /tmp/cloud_deck
 ```
 
+도심에서 `V`로 자유 비행을 시작하고 `E`로 상승하거나 `Q`로 하강해 보세요. 원경은 서울 지형 조각 3,476개의 높이와 토지 피복, 건물 외곽선, 간선도로와 주요 건축물을 사용합니다. 멀리 보이는 작은 건물은 지붕 색과 방향을 살린 단순한 형태로 바뀝니다. 도로 위 불빛은 실제 교통 시뮬레이션 범위 밖에서만 보이는 연출입니다. 서울 데이터가 끝나는 지점에서 이어지는 외곽 능선은 배경용으로 생성하며 이동과 충돌에는 관여하지 않습니다.
+
+첫 번째 검사는 원경 자료의 경계, 건물 높이와 지형 연결을 점검합니다. 두 번째 검사는 25개 구에서 시청 방향의 풍경을 그리고, 보행자와 거리의 깊이 버퍼에 영향이 없는지 확인합니다.
+
+```bash
+g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/metro_vista.cpp -o /tmp/metro_vista
+/tmp/metro_vista
+g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/horizon.cpp $(sdl2-config --cflags --libs) -lGL -pthread -o /tmp/horizon
+SDL_VIDEODRIVER=offscreen /tmp/horizon
+```
+
 `./SeoulPlay --capture /tmp/relay 3 1 1 1920 relayHQ`로 강남역 도보 의뢰를 확인합니다. `client`, `streetOffer`, `relay`, `locker`, `signed`, `deliveryAI`, `deliveryPaper`는 행인, 의뢰 제안, 이동, 접수처, 귀환, 자동 접수 및 직접 회신을 재현합니다.
 
 `./SeoulPlay --capture /tmp/exhibit 18 1 1 1920 visitorsHQ`로 전시관을 재현할 수 있습니다. `salon`은 개막 전, `opening`은 해설 선택, `visitors`는 개막 후, `visitorTalk`는 명호와의 대화입니다. `curate`와 `labels`는 같은 사진의 두 해설을 보여 줍니다. 새로운 출력 폴더를 사용하세요. 전시 예시는 출력 폴더에 거리 사진 세 장을 생성합니다.
