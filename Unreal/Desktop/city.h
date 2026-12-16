@@ -21,6 +21,7 @@
 #include "bonds.h"
 #include "RaceRewind.h"
 #include "Signs.h"
+#include "PalaceGate.h"
 #include "boulevard.h"
 #include "FootTraffic.h"
 #include "airwave.h"
@@ -158,6 +159,8 @@ struct Block
         pavilion(*t, block->signs, block->trees, false);
         noodles(*t, block->signs);
         photoShop(*t, block->signs);
+        if (!hero.empty())
+            Gates::finish(*t);
         return block;
     }
     // Crossed foliage cards project to lines from above. Use a rounded

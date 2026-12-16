@@ -8,6 +8,12 @@
 
 `Build.ps1 -Play`로 `M_Metro_Solid`와 `M_Metro_Office`를 다시 가져오면 낮과 밤의 전환에 맞춰 주요 건축물에 조명이 켜집니다. `MetroStream.h`는 지도에 포함된 주요 건물의 정점 색상 알파에 조명 구분값을 전달합니다. `Tools/metro_materials.py`가 `Desktop/shaders/facade.glsl`의 수식을 HLSL로 변환합니다. 머티리얼 재생성과 실제 광량은 UE 에디터에서 확인해야 합니다.
 
+### 성문과 외장재
+
+`PalaceGate.h`는 광화문과 숭례문, 흥인지문의 가까운 구역을 읽을 때 현판, 홍예석, 공포와 서까래를 생성합니다. PC 독립 실행판의 먼 거리 렌더링에는 기존 실루엣을 사용합니다. 석축 아래의 보행과 카메라 판정에는 문기둥과 옹성의 바닥 윤곽을 사용합니다.
+
+`M_Metro_Solid`를 다시 가져오면 `Desktop/shaders/masonry.glsl`의 석재, 벽돌, 기와와 단청 무늬를 HLSL로 변환합니다. 116~117의 U 좌표는 직접 깎은 부재를 벽돌 줄눈과 구분합니다. 에디터에서 법선 방향과 실제 색을 추가로 확인해야 합니다.
+
 ### 강남역 광장과 심야 국수
 
 시간의 방 지붕과 안내판, 출구 표지, 식당 설비와 식기는 두 프로젝트가 같은 C++ 형상 데이터를 사용합니다. `Build.ps1 -Play`로 임포트를 다시 실행해 `Art/Pavilion.png`와 `Art/Diner.png`에 대응하는 `M_Metro_Pavilion`, `M_Metro_Diner`를 생성하세요. 기존 임포트만 사용하면 새 간판이 빠질 수 있습니다.

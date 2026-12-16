@@ -411,6 +411,22 @@ struct Tile
     {
         return cover[std::clamp(int(x * .1f + .5f), 0, 50) + 51 * std::clamp(int(z * .1f + .5f), 0, 50)] == 3;
     }
+    // The elevation raster picked up the top of the forecourt wall as a
+    // mound, cutting into the three openings. Ease back into the survey on
+    // all four sides of the plaza. No edge samples or road caps are raised.
+    void gradeCourt()
+    {
+        if (key != Key{-1, -3})
+            return;
+        for (int j = 41; j < 50; ++j)
+            for (int i = 35; i <= 44; ++i)
+            {
+                float x = i * 10 - 395.67f, z = j * 10 - 453.93f;
+                float t = std::clamp((44.f - std::hypot(x, z)) / 22.f, 0.f, 1.f);
+                auto& p = height[j * 51 + i];
+                p += (36.19f + .031f * z - p) * t * t * (3 - 2 * t);
+            }
+    }
     void landscape()
     {
         const uint32_t colors[] = {0xada9a0, 0x466643, 0x7e9d56, 0x2b798d, 0xad8265, 0x788e5a,
@@ -838,6 +854,7 @@ struct Tile
         }
         if (!r.ok)
             return false;
+        gradeCourt();
         if (auto it = plan.cuts.find(k); it != plan.cuts.end())
             for (auto [node, cap] : it->second)
                 height[node] = std::min(height[node], cap);

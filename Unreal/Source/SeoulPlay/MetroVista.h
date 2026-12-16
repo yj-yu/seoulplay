@@ -312,6 +312,7 @@ struct City
             t.height[i] = r.dm();
             t.cover[i] = uint8_t(r.byte());
         }
+        t.gradeCourt();
         if (auto it = plan.cuts.find(t.key); it != plan.cuts.end())
             for (auto [node, h] : it->second)
                 t.height[node] = std::min(t.height[node], h);

@@ -5,6 +5,7 @@
 #include "Motor.h"
 #include "RaceRewind.h"
 #include "Signs.h"
+#include "PalaceGate.h"
 #include "ShopCounter.h"
 #include "StationShelter.h"
 #include "StationKitchen.h"
@@ -105,6 +106,7 @@ struct FSeoulStream
         {
             if (!FFileHelper::LoadFileToArray(Hero, *File) || !T->landmark(Hero.GetData(), Hero.Num()))
                 return {};
+            Metro::Gates::finish(*T);
         }
         if (SurfaceCount > PavilionLayer)
             Metro::pavilion(*T, T->Pavilion, T->Canopy);

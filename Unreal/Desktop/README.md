@@ -8,6 +8,12 @@ Windows x64와 Linux x86-64용 싱글 플레이 알파입니다. 위 화면은 W
 
 ZIP 전체를 풀고 Windows에서는 `SeoulPlay.exe`, Linux에서는 `./SeoulPlay`를 실행합니다. 그래픽 드라이버가 OpenGL 3.3을 지원해야 합니다. 인터넷이나 별도 게임 계정은 필요 없습니다. 배포본은 서명하지 않았습니다.
 
+### 광화문에서 성문 아래로
+
+자유 이동 중 숫자 `1`을 누르면 광화문광장 인근에 도착합니다. 정차한 뒤 `F`로 내려 북쪽으로 걸어가면 돌로 쌓은 아치 세 개가 보입니다. 왼쪽과 오른쪽 작은 문을 포함해 세 곳 모두 통과할 수 있습니다. 숭례문은 정면 한가운데, 흥인지문은 둥근 옹성의 북쪽 끝을 돌아 들어가세요. 현판 글씨와 단청은 게임에 맞게 재구성했습니다.
+
+맑은 낮에는 홍예석의 이음매와 처마 아래의 공포를 올려다보고, `T`로 심야를 골라 돌과 목재에 번지는 조명을 비교해 보세요. `H`를 누르면 화면 안내가 사라집니다.
+
 ### 강남역 11번 출구
 
 맑은 낮에 `T`를 세 번 눌러 심야로 바꿔 보세요. 11번 출구 안내등을 지나 목재 처마를 따라가면 시간의 방 오른쪽에 [국숫집 두 그릇](#두-그릇)이 있습니다. 비가 올 때는 처마와 가로수 아래에서 달라지는 빗줄기를 살펴보세요.
@@ -309,6 +315,14 @@ g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/metro_vista.cpp -o /tmp/metro_vista
 /tmp/metro_vista
 g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/horizon.cpp $(sdl2-config --cflags --libs) -lGL -pthread -o /tmp/horizon
 SDL_VIDEODRIVER=offscreen /tmp/horizon
+```
+
+세 성문의 현판 방향, 담장 충돌과 다섯 통로의 보행은 아래에서 점검합니다. `PalaceScript.inl`에는 현판에 쓰인 글자의 윤곽이 들어 있습니다. 도안 재생성에는 Pillow와 Noto Serif CJK Bold가 필요합니다. 폰트 경로가 다르면 `SEOUL_GATE_FONT`에 TTC 경로를 지정하세요.
+
+```bash
+g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/palace.cpp -o /tmp/palace
+/tmp/palace
+python3 Tools/gate_letters.py --check
 ```
 
 `./SeoulPlay --capture /tmp/relay 3 1 1 1920 relayHQ`로 강남역 도보 의뢰를 확인합니다. `client`, `streetOffer`, `relay`, `locker`, `signed`, `deliveryAI`, `deliveryPaper`는 행인, 의뢰 제안, 이동, 접수처, 귀환, 자동 접수 및 직접 회신을 재현합니다.

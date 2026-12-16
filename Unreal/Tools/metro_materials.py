@@ -207,6 +207,90 @@ def shop_projection(node, wire, color):
     wire(room, prop.MP_EMISSIVE_COLOR)
 
 
+def landmark_body(stem):
+    """Keep the dimensions of individual courses and the night washes in sync."""
+    body = (ROOT / f"Desktop/shaders/{stem}.glsl").read_text(encoding="utf8")
+    for source, target in (
+        ("vec2", "float2"),
+        ("vec3", "float3"),
+        ("vec4", "float4"),
+        ("mix(", "lerp("),
+        ("fract(", "frac("),
+        ("atan(", "atan2("),
+    ):
+        body = body.replace(source, target)
+    return body
+
+
+def cut_stone(node, wire, vertex, chart, rain):
+    """Compute the shared landmark albedo and height once per pixel on Solid."""
+    point = node(ue.MaterialExpressionWorldPosition, -2320, -970)
+    grain = node(ue.MaterialExpressionTextureObject, -2320, -780)
+    grain.set_editor_property("texture", get_texture("Granite.png", False))
+    grain.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+
+    def expression(x, y, shape, inputs, code):
+        n = node(ue.MaterialExpressionCustom, x, y)
+        pins = []
+        for name in inputs:
+            pin = ue.CustomInput()
+            pin.set_editor_property("input_name", name)
+            pins.append(pin)
+        n.set_editor_property("inputs", pins)
+        n.set_editor_property("output_type", shape)
+        n.set_editor_property("code", code)
+        for name, src in inputs.items():
+            wire(src, n, "A" if name == "FaceId" else "", name)
+        return n
+
+    surface = expression(
+        -1640,
+        -1060,
+        ue.CustomMaterialOutputType.CMOT_FLOAT4,
+        {
+            "FaceId": vertex,
+            "LinearPaint": vertex,
+            "LensUV": chart,
+            "Wetness": rain,
+            "PointCM": point,
+            "Mineral": grain,
+        },
+        """
+        int Design=(int)round(255.*FaceId);
+        if (Design<2 || Design>13) return float4(LinearPaint,0.);
+        float3 Site=float3(PointCM.y,-PointCM.x,PointCM.z)*.01;
+        float3 area=cross(ddx(Site),ddy(Site));
+        float3 Axis=area*rsqrt(max(1.e-20,dot(area,area)));
+        float Pixel=max(.00072,sqrt(length(area)));
+        float2 plane=abs(Axis.z)>.69?Site.xy:abs(Axis.y)>abs(Axis.x)?Site.xz:Site.yz;
+        float Grain=Texture2DSampleLevel(Mineral,MineralSampler,plane*.71,clamp(log2(Pixel*600.),0.,9.)).r;
+        float3 Paint=sqrt(max(LinearPaint,0.));
+        float Rain=Wetness;
+        float HandCut=step(115.9,LensUV.x);
+        """
+        + landmark_body("masonry"),
+    )
+    normal = expression(
+        -650,
+        -1040,
+        ue.CustomMaterialOutputType.CMOT_FLOAT3,
+        {"CutStone": surface, "PointCM": point},
+        """
+        // Solve the two screen derivatives for slope along the actual
+        // tangent frame. The old terrain, glass and props remain flat.
+        float3 dx=ddx(PointCM)*.01, dy=ddy(PointCM)*.01;
+        float3 T=Parameters.TangentToWorld[0].xyz, B=Parameters.TangentToWorld[1].xyz;
+        float2 px=float2(dot(dx,T),dot(dx,B)),py=float2(dot(dy,T),dot(dy,B));
+        float det=px.x*py.y-px.y*py.x;
+        float2 slope=(ddx(CutStone.a)*float2(py.y,-py.x)+ddy(CutStone.a)*float2(-px.y,px.x))
+                     *sign(det)/max(abs(det),1.e-8);
+        return normalize(float3(-slope*min(.9,.64/max(.001,length(slope))),1.));
+        """,
+    )
+    wire(normal, prop.MP_NORMAL)
+    return surface
+
+
 def street_trees(node, wire, paint):
     """Use StreetTree's ring and square coordinates in the existing Solid section."""
     chart = node(ue.MaterialExpressionTextureCoordinate, -1280, -620)
@@ -214,12 +298,14 @@ def street_trees(node, wire, paint):
     rain.set_editor_property("parameter_name", "Wetness")
     rain.set_editor_property("default_value", 0.0)
 
+    finish = cut_stone(node, wire, paint, chart, rain)
+
     def layer(body, output, y, scalar=True):
         surface = node(ue.MaterialExpressionCustom, -660, y)
         inputs = []
         sources = {"LensUV": chart, "Wetness": rain}
         if not scalar:
-            sources["TrimColor"] = paint
+            sources["TrimColor"] = finish
         for name in sources:
             pin = ue.CustomInput()
             pin.set_editor_property("input_name", name)
@@ -446,10 +532,7 @@ def add_facade_lights(node, wire, vertex, lights, office):
         float Range=SightCM*.01;
     """
     setup += "float Glass=" + ("1.;" if office else "0.;") + "\n"
-    body = (ROOT / "Desktop/shaders/facade.glsl").read_text(encoding="utf8")
-    for source, target in (("vec2", "float2"), ("vec3", "float3"), ("mix(", "lerp("), ("fract(", "frac(")):
-        body = body.replace(source, target)
-    lamp.set_editor_property("code", setup + body)
+    lamp.set_editor_property("code", setup + landmark_body("facade"))
     for name, source in inputs.items():
         wire(source, lamp, "A" if name == "FaceId" else "", name)
     total = node(ue.MaterialExpressionAdd, -230, 930)

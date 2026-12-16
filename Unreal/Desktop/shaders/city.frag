@@ -16,6 +16,10 @@ vec3 facadeLight(vec3 Site,vec3 Paint,float Range,float Glass,float NightLevel,f
     int Design=scheme;
 #include "facade.glsl"
 }
+vec4 fabricOfSite(vec3 Site,vec3 Axis,vec3 Paint,float Pixel,float Rain,float Grain,float HandCut){
+    int Design=scheme;
+#include "masonry.glsl"
+}
 out vec4 frag;
 float direct(vec3 n){
  vec3 q=(light*vec4(P+n*.09,1.)).xyz*.5+.5;
@@ -321,6 +325,26 @@ void main(){
     if(weather==2)base*=.72;
     n=normalize(n+vec3(-n.y,n.x,0.)*((skin-grooves)*.62*high));
  }
+ float facadeGain=1.;
+ if(layer==3&&scheme>=2&&scheme<=13){
+    vec3 px=dFdx(relativePos),py=dFdy(relativePos);
+    vec3 right=cross(py,n),up=cross(n,px);
+    float det=dot(px,right);
+    float pixel=max(.00072,sqrt(abs(det)));
+    vec2 uv=abs(n.z)>.69?P.xy:abs(n.y)>abs(n.x)?P.xz:P.yz;
+    float stone=textureLod(granite,uv*.71,clamp(log2(pixel*600.),0.,9.)).r;
+    vec4 finishSite=fabricOfSite(P,n,C,pixel,weather==2?1.:weather==1?.32:0.,stone,step(115.9,U.x));
+    // Surface-gradient bump mapping works across the tapered faces
+    // without baking a tangent at every landmark vertex.
+    vec3 slope=(dFdx(finishSite.w)*right+dFdy(finishSite.w)*up)*sign(det)/max(1.e-8,abs(det));
+    n=normalize(n-slope*min(.9,.64/max(.001,length(slope))));
+    lit=direct(n)*skylightAt(P);
+    vec3 weights=vec3(.23,.66,.11);
+    float detail=dot(weights,finishSite.rgb)/max(.007,dot(weights,C*C));
+    facadeGain=clamp(detail,.14,1.55);
+    base=finishSite.rgb;
+    metal=(scheme==11||scheme==2||scheme==10?.156:.008)+(weather==2?.103:0.);
+ }
  vec3 r=reflect(-v,n);
  vec3 directColor=weather==0?vec3(1.09,.972,.812):weather==1?vec3(2.04,1.11,.48):vec3(.21,.24,.26);
  vec3 indirect=weather==0?vec3(.158,.212,.318):weather==1?vec3(.155,.202,.266):vec3(.18,.269,.375);
@@ -328,6 +352,12 @@ void main(){
  vec3 field=streetExposure(P,n);
  vec3 openLight=vaultLight(field,n);
  indirect*=openLight;
+ // Light reflected off the forecourt reaches the rafters from below.
+ if(layer==3 && scheme==9) {
+    float albedo=weather==0?.146:weather==1?.105:weather==2?.038:.006;
+    float facing=1.-smoothstep(-.4,.86,n.z);
+    indirect+=vec3(1.,.836,.631)*albedo*facing*sqrt(max(vec3(.028),openLight));
+ }
  if(weather>=2)directColor*=openLight;
  vec3 rgb=glow+base*(directColor*lit*max(0.,dot(n,sun))+indirect*(.76+.24*n.z));
  if(metal>.01){
@@ -539,7 +569,7 @@ void main(){
  }
  if(scheme>=2 && scheme<=13 && (layer==2||layer==3)){
     float lamps=weather==3?1.:weather==1?.26:0.;
-    rgb+=facadeLight(P,C,dist,layer==2?1.:0.,lamps,time);
+    rgb+=facadeGain*facadeLight(P,C,dist,layer==2?1.:0.,lamps,time);
  }
  rgb=aerial(rgb,relativePos);
  // Reserve HDR alpha for wet surfaces. Negative weights select river ripples.
