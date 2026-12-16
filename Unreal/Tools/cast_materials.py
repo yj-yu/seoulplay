@@ -4,6 +4,8 @@ Each vertex carries a linear tint and a scalar attribute. See CastSections.h
 for the meaning of that fourth channel on each material.
 """
 
+from pathlib import Path
+
 LABELS = (
     "Skin",
     "Eyes",
@@ -17,6 +19,59 @@ LABELS = (
     "Gear",
 )
 
+
+# Share the metric drop profile and drain timing with the desktop build.
+# Keep gradients outside the optional rain loop (and texture samples in
+# the graph). No extra samplers or per-person material instances.
+_DROPS = (
+    (Path(__file__).resolve().parents[1] / "Desktop/shaders/droplets.glsl")
+    .read_text(encoding="utf8")
+    .replace("vec2", "float2")
+    .replace("vec3", "float3")
+    .replace("fract(", "frac(")
+)
+FACE_RAIN = """
+float2 st=Chart*4096.-float2(736*AtlasRow.x,1392*AtlasRow.y+696.5);
+float2 FilmUV=float2(st.y,-st.x)*float2(.000698,.000508);
+float FilmSeed=Weather.y, FilmClock=Weather.z, FilmGain=Weather.x;
+const bool FilmVertical=true;
+""" + _DROPS
+
+# UV1 carries Y (right) and Z (up), UV2 carries X (forward) and a
+# receiver mask. Derive the weights from the undeformed triangle.
+FABRIC_RAIN = """
+float3 p=float3(BindX.x,BindYZ);
+float3 area=cross(ddx(p),ddy(p));
+float3 w=area*area;
+w*=1./max(1.e-29,w.x+w.y+w.z);
+w=w*w*w;
+w*=1./max(1.e-8,w.x+w.y+w.z);
+float2 patch=BindYZ+float2(.413,-.61)*p.x;
+float shade=.5+.25*sin(134*patch.x+1.8*cos(91*patch.y)+Weather.y)
+                +.25*cos(73*patch.y+sin(97*patch.x));
+float upper=smoothstep(1.07,1.41,p.z);
+float side=lerp(Coat.x,Coat.y,smoothstep(-.16,.16,p.y));
+float splash=1.-smoothstep(.115,.418,p.z-.171*(shade-.5));
+float exposure=(.17+.29*upper+.53*w.z)*side+.83*Coat.z*splash;
+float wet=saturate(.53*exposure+.52*smoothstep(.19,.95,exposure+.58*(shade-.37)));
+return float3(w.x,w.y,wet*BindX.y);
+"""
+FABRIC_FRAME = """
+// Return the drop slopes to the tangent basis used by the cloth atlas.
+// Props without an atlas still carry the coverage and roughness.
+float3 p=float3(BindX.x,BindYZ);
+float3 dx=ddx(p), dy=ddy(p);
+float2 tx=ddx(Chart),ty=ddy(Chart);
+float3 s=dx*ty.y-dy*tx.y;
+float3 t=dy*tx.x-dx*ty.x;
+float dir=sign(tx.x*ty.y-tx.y*ty.x);
+s*=dir*rsqrt(max(1.e-28,dot(s,s)));
+t-=s*dot(s,t);
+t*=dir*rsqrt(max(1.e-28,dot(t,t)));
+float3 turn=float3(Side.x+Top.x,Front.x+Top.y,Front.y+Side.y);
+float shine=saturate(Side.z+Top.z+Front.z+.43*length(turn));
+return float3(dot(s,turn),dot(t,turn),shine);
+"""
 
 # The head component carries the chart and individual traits. Interpolating
 # marks between vertices would make a birthmark vanish at a lower mesh LOD.
@@ -117,7 +172,7 @@ float2 corner = float2(st.x-413,u-53.5)/float2(4,3);
 pigment *= 1-(.22+.16*Traits.z)*liner-(.095+.052*AtlasRow.x)*pull;
 pigment *= lerp(float3(1,1,1),float3(.77,.43,.42),.62*exp(-dot(corner,corner))+.41*water);
 pigment *= 1-float3(.23,.305,.262)*exp(-dot(trough,trough))*(.51+.11*AtlasRow.x);
-return saturate(pigment);
+return saturate(pigment*(1.-.095*Drizzle.z));
 """
 )
 
@@ -127,6 +182,7 @@ SKIN_RELIEF = (
 float gain = 1.21+.05*AtlasRow.x+.71*pull;
 float2 ridges=(DetailMap.rg-.5)*float2(.85,-.85)*grain;
 ridges+=float2(.069*lipEdge,.045*arch*lipEdge-.081*striation);
+ridges+=float2(-Drizzle.y,Drizzle.x)*1.38*(1.-.71*lip-.53*socket);
 gain = lerp(1,gain,fine);
 return normalize(float3(PoreMap.xy*gain+ridges,max(.48,PoreMap.z)));
 """
@@ -146,7 +202,8 @@ id+=dot(id,id.yzx+33.33);
 float finish=.75+.42*frac((id.x+id.y)*id.z);
 local-=oil*finish;
 local+=.024*noseWing-.018*lipEdge-.01*striation;
-return clamp(Amount+local-.093*wet-.158*water+.028*pull,.259,.64);
+float dry=clamp(Amount+local-.093*wet-.158*water+.028*pull,.259,.64);
+return max(.20,dry-.16*Drizzle.z);
 """
 )
 
@@ -263,18 +320,78 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 pins["Chart"] = (uv, "")
             return custom(code, pins, 60)
 
+        def primitive(key, offset, y):
+            p = node(ue.MaterialExpressionVectorParameter, -1530, y)
+            p.set_editor_property("parameter_name", "Cast" + key)
+            p.set_editor_property("use_custom_primitive_data", True)
+            p.set_editor_property("primitive_data_index", offset)
+            return p, ""
+
+        def raincoat(base, roughness):
+            coords = {}
+            for index, key in enumerate(("Chart", "BindYZ", "BindX")):
+                uv = node(ue.MaterialExpressionTextureCoordinate, -1290, 1920 + 175 * index)
+                uv.set_editor_property("coordinate_index", index)
+                coords[key] = (uv, "")
+            weather = primitive("Weather", 16, 2420)
+            bind = {"BindYZ": coords["BindYZ"], "BindX": coords["BindX"]}
+            state = custom(
+                FABRIC_RAIN,
+                {**bind, "Weather": weather, "Coat": primitive("Coat", 4, 2620)},
+                2140,
+            )
+            layers = {}
+            planes = (
+                ("Front", "yz", "State.x", 0),
+                ("Side", "xz", "State.y", 11),
+                ("Top", "xy", "max(0.,1.-State.x-State.y)", 23),
+            )
+            for index, (key, plane, weight, salt) in enumerate(planes):
+                head = f"""
+                float2 FilmUV=float3(BindX.x,BindYZ).{plane};
+                float FilmSeed=Weather.y+{salt}., FilmClock=Weather.z;
+                float FilmGain=State.z*.77*{weight};
+                const bool FilmVertical={'false' if key=='Top' else 'true'};
+                """
+                bead = custom(
+                    head + _DROPS,
+                    {**bind, "Weather": weather, "State": (state, "")},
+                    2450 + index * 310,
+                )
+                layers[key] = (bead, "")
+            drizzle = custom(FABRIC_FRAME, {**coords, **layers}, 3300)
+            response = {"State": (state, ""), "Drizzle": (drizzle, "")}
+            if label == "Cloth":
+                normal = custom(
+                    "return normalize(PoreMap+float3(Drizzle.xy*1.3,0.));",
+                    {"PoreMap": (sample("ClothNormal", True), ""), "Drizzle": (drizzle, "")},
+                    3500,
+                )
+                wire(normal, prop.MP_NORMAL)
+            wet = custom(
+                "return min(Amount,max(.095,Amount*(1.-.31*State.z)-.33*Drizzle.z));",
+                {**response, "Amount": roughness},
+                3670,
+                scalar=True,
+            )
+            wire(wet, prop.MP_ROUGHNESS)
+            return custom(
+                "return Dye*(1.-.37*State.z-.12*Drizzle.z);",
+                {**response, "Dye": (base, "")},
+                3810,
+            )
+
         def skin(albedo, paint):
             # Primitive data uses four floats per parameter. The fourth
             # component is reserved so the connections below are float3.
             row = node(ue.MaterialExpressionTextureCoordinate, -1430, 950)
             normal = sample("SkinNormal", True)
             pins = {"Chart": (row, ""), "Creases": (albedo, "A")}
-            for i, key in enumerate(("Traits", "Mole", "AtlasRow", "Folds")):
-                p = node(ue.MaterialExpressionVectorParameter, -1530, 1170 + 240 * i)
-                p.set_editor_property("parameter_name", "Cast" + key)
-                p.set_editor_property("use_custom_primitive_data", True)
-                p.set_editor_property("primitive_data_index", i * 4)
-                pins[key] = (p, "")
+            for i, key in enumerate(("Traits", "Mole", "AtlasRow", "Folds", "Weather")):
+                pins[key] = primitive(key, i * 4, 1170 + 240 * i)
+            weights = {k: pins[k] for k in ("Chart", "AtlasRow", "Weather")}
+            pins["Drizzle"] = (custom(FACE_RAIN, weights, 2370), "")
+            del pins["Weather"]
             # Keep the texture outside the custom expression. Unreal
             # chooses the mip from the animated face's UV derivatives.
             detail = node(ue.MaterialExpressionTextureSample, -880, 1830)
@@ -340,8 +457,8 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
             )
             wire(threshold, prop.MP_OPACITY_MASK)
             gloss = custom(
-                "return Amount<.4?.427:Amount>.60?.48:Amount;",
-                {"Amount": (paint, "A")},
+                "return (Amount<.4?.427:Amount>.60?.48:Amount)*(1.-.294*Weather.x);",
+                {"Amount": (paint, "A"), "Weather": primitive("Weather", 16, 2280)},
                 1570,
                 scalar=True,
             )
@@ -483,7 +600,6 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 sample("Cloth"),
                 paint,
             )
-            wire(sample("ClothNormal", True), prop.MP_NORMAL)
         elif label == "Solid":
             # The body has its own CPD bank, separate from the face. Update
             # the trip once per body tick without streaming a new colour or
@@ -538,7 +654,6 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
         if label == "Signal":
             wire(multiply(paint, value(1.9, 500), -320, 0), prop.MP_EMISSIVE_COLOR)
         else:
-            wire(base, prop.MP_BASE_COLOR)
             if label == "Cloth":
                 # CastSections packs four dye responses. The fractional
                 # part retains a separate roughness for each fabric.
@@ -547,9 +662,12 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                 wire(value(4.0, 1150), scale, pin="B")
                 fraction = node(ue.MaterialExpressionFrac, -370, 980)
                 wire(scale, fraction, pin="")
-                wire(fraction, prop.MP_ROUGHNESS)
+                base = raincoat(base, (fraction, ""))
+            elif label in ("Gear", "Solid"):
+                base = raincoat(base, (paint, "A"))
             elif label not in ("Skin", "Hair"):
                 wire(paint, prop.MP_ROUGHNESS, "A")
+            wire(base, prop.MP_BASE_COLOR)
             spec = {
                 "Skin": 0.36,
                 "Eyes": 0.39,

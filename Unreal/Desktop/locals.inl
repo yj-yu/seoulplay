@@ -457,6 +457,21 @@ for (int index = source ? -7 : firstLocal;
             draw(name, m);
         return m;
     };
+    // Match the canopy actually carried by this character. The same
+    // exclusion is used below when attaching it to the right hand.
+    const bool sheltered = role == Shelter::Guest && g.shelter.ending >= 2;
+    const bool canopy = !pair && !seated && !self && !sheltered && !bot && rain && !guitarist;
+    const auto damp = SeoulCast::Rainwear::Rain::sample(
+        rain && !sheltered && !shadow && !seated && !fitting && !g.room.inside() && !g.garden.inside() &&
+            dist < 32.,
+        canopy, style & 1, walk, r.seed, yaw, self ? s.walkSpeed : speed * r.gait, g.expressionTime);
+    auto gearLayer = [&](const std::string& item, const Mat& transform) {
+        if (damp.head.x > 0.f)
+            scene.set("bagRain", V{.5 * (damp.coat.x + damp.coat.y), damp.head.y, damp.head.z});
+        draw(item, transform);
+        if (damp.head.x > 0.f)
+            scene.set("bagRain", V{});
+    };
     V waist = models.at("LocalBody0").pivot;
     bool carrying = self && !outfit && g.post.bag;
     Mat torso =
@@ -481,7 +496,7 @@ for (int index = source ? -7 : firstLocal;
              torso * Mat::axes({0, -.964, .266}, {0, -.266, -.964}, {1, 0, 0}, {.214, .083, .092}));
     if ((self && !outfit && !carrying) ||
         ((commuter || informant) && detailed && SeoulCast::serviceFor(person) == SeoulCast::Kit::Pack))
-        draw("LocalCityPack", torso);
+        gearLayer("LocalCityPack", torso);
     if (self && !outfit && !carrying && !g.relay.active())
     {
         for (int i = 0; i < 8; ++i)
@@ -516,14 +531,14 @@ for (int index = source ? -7 : firstLocal;
     }
     if (carrying)
     {
-        draw("LocalPostBag", torso);
+        gearLayer("LocalPostBag", torso);
         for (int i = 0; i < Post::count; ++i)
             if (g.post.progress[i] >= Post::settled)
                 draw("LocalPin" + std::to_string(i), torso);
     }
     if (self && outfit)
     {
-        draw("LocalGear" + std::to_string(outfit), torso);
+        gearLayer("LocalGear" + std::to_string(outfit), torso);
         if (outfit == Workshop::Quilt && buttons)
             draw("LocalButtons", torso);
     }
@@ -638,7 +653,8 @@ for (int index = source ? -7 : firstLocal;
         cast.draw(shader, head, person, mood,
                   (!shadow || portraitDepth) && (dist < 5.5 || closeUp || closeClient || pose || fitting),
                   shadow, self, pigment(Mirror::Skin), pigment(Mirror::Hair),
-                  clothes.collar(cast.art.cast[person].look.cut, style, gear), Portraits::Pass::All, passLight);
+                  clothes.collar(cast.art.cast[person].look.cut, style, gear), Portraits::Pass::All, passLight,
+                  damp);
     }
     using SeoulCast::Prop;
     if (self || client || hostFace || witness || (informant && !bot) || (commuter && detailed))
@@ -673,15 +689,15 @@ for (int index = source ? -7 : firstLocal;
     if (witness && strolling && !bot)
         draw("LocalMeter", torso);
     if (witness && district == Workshop::hiker && !strolling)
-        draw("LocalGear1", torso);
+        gearLayer("LocalGear1", torso);
     // The player's fitted pack, route pins and postal bag are handled above.
     // Residents use the same torso sockets when wearing the matching straps.
     if (detailed && !self)
     {
         if (gear == Kit::Sling)
-            draw("LocalGear3", torso);
+            gearLayer("LocalGear3", torso);
         if (gear == Kit::Guide)
-            draw("LocalGear2", torso);
+            gearLayer("LocalGear2", torso);
     }
     for (std::string side : {"L", "R"})
     {
@@ -765,8 +781,7 @@ for (int index = source ? -7 : firstLocal;
             grip[limb] = fret ? .91 : .37;
             continue;
         }
-        bool inside = role == Shelter::Guest && g.shelter.ending >= 2;
-        bool holding = !pair && !seated && !self && !inside && !bot && rain && side == "R";
+        bool holding = canopy && side == "R";
         bool leftWave = rain && witness;
         double lift = (side == "L") == leftWave ? wave : 0.;
         double swivel = (leftWave ? -1. : 1.) * lift * (.76 + .16 * std::sin(g.welcome.age * 17.));
@@ -805,7 +820,7 @@ for (int index = source ? -7 : firstLocal;
             const auto mount = SeoulCast::Market::grip(style & 1);
             auto vec = [](SeoulCast::Point p) { return V{p.x, p.y, p.z}; };
             auto carry = Mat::axes(vec(mount.axisX), vec(mount.axisY), vec(mount.axisZ), vec(mount.offset));
-            draw(SeoulCast::Market::paper(person) ? "LocalCase" : "LocalMarketBag", hand * carry);
+            gearLayer(SeoulCast::Market::paper(person) ? "LocalCase" : "LocalMarketBag", hand * carry);
         }
         if (holding)
         {
@@ -827,7 +842,7 @@ for (int index = source ? -7 : firstLocal;
         auto tone = self ? pigment(Mirror::Skin) : Portraits::linear(cast.art.cast[person].look.complexion);
         clothes.draw(shader, style, poseMatrices, jacket, tone, weave, hiddenHands,
                      (!shadow || portraitDepth) && (dist < 5.5 || closeUp || closeClient || subject || fitting),
-                     gear, grip[0], grip[1], person, hands, passLight);
+                     gear, grip[0], grip[1], person, hands, passLight, damp);
     }
     if (attendant && !shadow)
         scene.set("attendant", 0);

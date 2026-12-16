@@ -7,6 +7,9 @@ uniform sampler2DShadow shadow;
 uniform vec3 pigment,skinTone,wash;
 uniform int pattern,studio,casting,weave,hiddenHands;
 out vec4 frag;
+uniform vec3 coatRain;
+uniform vec3 weatherFilm;
+#include "fabric_rain.glsl"
 
 // Cotangent frame from the deformed garment. All UV seams and mirrored
 // panels retain their own tangent, including on a bent elbow or raised arm.
@@ -140,6 +143,29 @@ void main(){
         fuzz=.82+.51*thread;
     }
     bool inside=studio!=0;
+    // Damp fabric darkens between the exposed yarns. A waxed seam
+    // returns sharper points of light. Anchor the pattern on the bind
+    // pose so sleeves carry the wet patches through an elbow bend.
+    float wet=0., film=0.;
+    if(weatherFilm.x>0.&&!inside){
+        vec2 chart=vec2(rest.y+.413*rest.x,rest.z-.61*rest.x);
+        float rainSide=mix(coatRain.x,coatRain.y,smoothstep(-.16,.16,rest.y));
+        float shoulder=smoothstep(1.07,1.41,rest.z);
+        float facing=max(0.,dot(n,normalize(vec3(-.116,-.031,1.))));
+        float dampness=.61*noise(18.*chart+weatherFilm.y*.39)+.39*noise(chart*vec2(66.,21.));
+        float grit=noise(chart*287.+weatherFilm.y*.78);
+        float splash=1.-smoothstep(.115,.418,rest.z-.171*(dampness-.5)-.043*grit);
+        float shadowing=(.17+.29*shoulder+.53*facing)*rainSide;
+        shadowing+=coatRain.z*splash*.83;
+        float saturation=smoothstep(.19,.95,shadowing+.58*(dampness-.37)+.17*(grit-.5));
+        wet=clamp(.53*shadowing+.52*saturation,0.,1.);
+        float repel=kind==2?.29:kind>3?.91:pattern==7?.27:pattern==3?.47:.77;
+        if(kind==2)wet*=.57;
+        film=fabricRain(rest,relative,n,weatherFilm,wet*repel);
+        rough=clamp(rough*(1.-.31*wet)-.33*film,.095,.95);
+        fuzz*=1.-.68*wet;
+        base*=1.-wet*(.033+.088*dampness);
+    }
     bool late=weather==3&&!inside, gold=weather==1&&!inside;
     vec3 q=(light*vec4(pos+.048*n,1.)).xyz*.5+.5;
     float lit=inside||any(greaterThan(abs(q.xy-.5),vec2(.498)))?0.:texture(shadow,q-vec3(0,0,.00007));
@@ -164,7 +190,6 @@ void main(){
     float sheen=pow(1.-clamp(abs(dot(n,v)),0.,1.),3.);
     float grazing=pow(max(0.,dot(n,normalize(v+soft))),mix(93.,15.,rough));
     float fibre=.045*fuzz*sheen;
-    float wet=weather==2&&!inside?max(0.,n.z)*.46:0.;
     vec3 bounce=skyLight*(.72+.41*n.z)+vec3(.057,.04,.023)*max(0.,-n.z);
     bounce+=pavementLight(field,n,v,1.-shadowKey)*.68;
     if(hasBounce!=0){
@@ -183,6 +208,16 @@ void main(){
     energy=energy*contact+oled;
     vec3 shade=base*energy*(1.-.34*wet)+key*(fibre+(.018+.16*wet)*grazing);
     shade+=contact*shopFill(pos,n,reflect(-v,n),base,.013+.038*grazing+.058*wet,.37-.149*wet);
+    if(wet>0.){
+        vec3 ray=reflect(-v,n);
+        float skyBand=smoothstep(.03,.56,ray.z);
+        float rim=.18+.82*sheen;
+        // A drop has a broad reflected vault and a tight moving highlight.
+        float highlight=pow(max(0.,dot(n,normalize(soft+v))),132.);
+        vec3 top=skyLight*(.37+skyBand)*(.18+.82*shadowKey);
+        shade+=wet*rim*(.074*top+.026*key);
+        shade+=film*(top*.183+key*(.012+.75*highlight));
+    }
     if(kind!=2&&length(relative)<7.)
         shade+=windowRim(pos,n,v,vec3(0.),.0)*(.28+.19*fibre)*(1.-smoothstep(5.,7.,length(relative)));
     if(late||gold)shade+=.32*street(pos,n,reflect(-v,n),base,.15);

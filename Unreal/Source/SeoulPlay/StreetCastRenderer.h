@@ -2,6 +2,7 @@
 #include "CastStreet.h"
 #include "WalkRig.h"
 #include "CastRetail.h"
+#include "CastRain.h"
 #include "Async/Async.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
@@ -63,7 +64,7 @@ struct FSeoulCastRenderer
     struct FBuffer
     {
         TArray<FVector> Points, Normals;
-        TArray<FVector2D> UV;
+        TArray<FVector2D> UV, BindYZ, BindX;
         TArray<FColor> Colors;
         TArray<FProcMeshTangent> Tangents;
 
@@ -77,8 +78,17 @@ struct FSeoulCastRenderer
             const int32 N = int32(Section.vertices.size());
             if (!N)
                 return;
+            const bool Fabric = unsigned(Layer) >= BodyStart;
             if (First)
             {
+                // UV0 remains the authored atlas. The other two pairs carry
+                // metric rest coordinates through a rotating shoulder. Only
+                // luggage and the dressed body receive the fabric treatment.
+                if (Fabric)
+                {
+                    BindYZ.SetNumUninitialized(N);
+                    BindX.SetNumUninitialized(N);
+                }
                 Points.SetNumUninitialized(N);
                 Normals.SetNumUninitialized(N);
                 UV.SetNumUninitialized(N);
@@ -90,6 +100,12 @@ struct FSeoulCastRenderer
                     const auto& Paint = Node.color;
                     Colors[I] = FColor(Paint.red, Paint.green, Paint.blue, Paint.value);
                     UV[I] = FVector2D(Node.base.u, Node.base.v);
+                    if (Fabric)
+                    {
+                        const auto P = Node.base.p;
+                        BindYZ[I] = FVector2D(P.y, P.z);
+                        BindX[I] = FVector2D(P.x, Node.cloth || Node.joint == 1 || Node.joint == 6 ? 1. : 0.);
+                    }
                 }
             }
             Section.animate(
@@ -107,11 +123,12 @@ struct FSeoulCastRenderer
             {
                 TArray<int32> Indices;
                 Indices.Append(Section.faces.data(), int32(Section.faces.size()));
-                Target->CreateMeshSection(Slot, Points, Indices, Normals, UV, Colors, Tangents, false);
+                Target->CreateMeshSection(Slot, Points, Indices, Normals, UV, BindYZ, BindX, {}, Colors,
+                                          Tangents, false);
                 Target->SetMaterial(Slot, Mat);
             }
             else
-                Target->UpdateMeshSection(Slot, Points, Normals, UV, Colors, Tangents);
+                Target->UpdateMeshSection(Slot, Points, Normals, UV, BindYZ, BindX, {}, Colors, Tangents);
         }
     };
 
@@ -123,7 +140,7 @@ struct FSeoulCastRenderer
         UProceduralMeshComponent* Body = nullptr;
         UProceduralMeshComponent* Head = nullptr;
         double FaceTime = 0., BodyTime = 0.;
-        bool Near = false, RequestedNear = false;
+        bool Near = false, RequestedNear = false, Wet = false;
         SeoulCast::Look RequestedLook{};
         std::shared_ptr<FMesh> Mesh;
         TFuture<std::shared_ptr<FMesh>> Pending;
@@ -171,7 +188,8 @@ struct FSeoulCastRenderer
             return Part;
         }
         void Update(const FLibrary& Lib, AActor* Owner, const FMaterials& Materials, const FAppearance& Person,
-                    bool First, double Now, const SeoulCast::Retail::Shift* Service = nullptr)
+                    bool First, double Now, const SeoulCast::Retail::Shift* Service = nullptr,
+                    bool Raining = false)
         {
             if (First)
             {
@@ -196,7 +214,8 @@ struct FSeoulCastRenderer
             const auto Motion = Service ? Service->motion : Person.motion(Phone);
             // A change in weather can arrive while a mesh is still cooking.
             // Pose the arm according to the geometry actually on screen.
-            const auto Bones = SeoulCast::pose(Motion, Mesh->panels[unsigned(FLayer::Solid)].holding);
+            const auto& Solid = Mesh->panels[unsigned(FLayer::Solid)];
+            const auto Bones = SeoulCast::pose(Motion, Solid.holding);
             const auto Face = Service ? Service->face : Person.mood(Motion, Phone);
             // Local X is forward, Y is the person's right, Z is up. Apply
             // metre-to-centimetre conversion once, then use LWC translation.
@@ -217,6 +236,20 @@ struct FSeoulCastRenderer
 
             const bool UpdateBody = Service || First || Now - BodyTime >= Person.bodyRate();
             const bool UpdateFace = Service || First || (Near && Now - FaceTime >= 1. / 36.);
+            // Slots are reused across people and rooms. Clear the primitive
+            // data on the very first dry frame, even before the next LOD tick.
+            const bool Outside = Raining && !Service && Person.distance < 32.;
+            if (First || Outside != Wet || (Outside && UpdateBody))
+            {
+                Wet = Outside;
+                auto Film =
+                    SeoulCast::Rainwear::Rain::sample(Outside, Solid.holding, Solid.slim, Motion, Person.seed,
+                                                      Person.yaw, Person.speed * Person.amount, Now);
+                const FVector4 Packet(Film.head.x, Film.head.y, Film.head.z, 0.);
+                Head->SetCustomPrimitiveDataVector4(16, Packet);
+                Body->SetCustomPrimitiveDataVector4(16, Packet);
+                Body->SetCustomPrimitiveDataVector4(4, FVector4(Film.coat.x, Film.coat.y, Film.coat.z, 0.));
+            }
             // Only the component holding the active mesh gets these
             // parameters. A queued replacement may still be on a worker.
             if (UpdateFace && !Mesh->panels[unsigned(FLayer::Skin)].vertices.empty())
@@ -334,7 +367,7 @@ struct FSeoulCastRenderer
             const bool Ready = Slot.Pending.IsValid() && Slot.Pending.IsReady() && (Player || Commits > 0);
             if (Ready)
                 --Commits;
-            Slot.Update(*Library, Owner, Materials, Person, Ready, Street.clock);
+            Slot.Update(*Library, Owner, Materials, Person, Ready, Street.clock, nullptr, Raining);
             if (Player && Slot.Mesh)
                 HasHero = true;
         }

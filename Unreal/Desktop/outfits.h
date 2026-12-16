@@ -2,6 +2,7 @@
 #include "gl.h"
 #include "CastActing.h"
 #include "CastDrape.h"
+#include "CastRain.h"
 
 // Keep the original joint transforms for gestures, instruments and props.
 // A single skinned draw interpolates the surface between those same pivots.
@@ -63,10 +64,12 @@ struct Outfits
     void draw(Program& current, unsigned outfit, const Matrices& pose, V pigment, V skin, int weave,
               int hiddenHands, bool detailed, SeoulCast::Kit kit = SeoulCast::Kit::None, double left = .0,
               double right = .0, unsigned person = 0, const SeoulCast::Acting::Hands& hands = {},
-              const Mat& passLight = {})
+              const Mat& passLight = {}, const SeoulCast::Rainwear::Rain& rain = {})
     {
         cloth.use();
         cloth.set("passLight", passLight);
+        cloth.set("weatherFilm", V{rain.head.x, rain.head.y, rain.head.z});
+        cloth.set("coatRain", V{rain.coat.x, rain.coat.y, rain.coat.z});
         cloth.set("pigment", pigment);
         const unsigned wash = SeoulCast::trouserColor(person);
         auto channel = [&](unsigned shift) { return std::pow(((wash >> shift) & 255u) / 255., 2.2); };

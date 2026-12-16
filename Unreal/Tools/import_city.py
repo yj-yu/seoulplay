@@ -144,7 +144,7 @@ def shader(name, data):
 
 
 exec((ROOT / "Tools/metro_materials.py").read_text(encoding="utf8"))
-cast_module = {}
+cast_module = {"__file__": str(ROOT / "Tools/cast_materials.py")}
 exec((ROOT / "Tools/cast_materials.py").read_text(encoding="utf8"), cast_module)
 cast_module["import_cast"](ue, tools, assets, edit, PACKAGE, get_texture)
 materials = {name: shader(name, spec) for name, spec in palette["materials"].items()}

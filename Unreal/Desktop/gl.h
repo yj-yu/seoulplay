@@ -195,9 +195,10 @@ struct Program
             std::string code = kind == GL_VERTEX_SHADER
                                    ? load(name + ".vert")
                                    : (common ? load("common.glsl") : "") + load(name + ".frag");
-            if (kind == GL_VERTEX_SHADER || name == "shop")
+            if (code.find("#include") != std::string::npos)
             {
-                for (const char* file : {"face_pose.glsl", "drape.glsl", "shoproom.glsl"})
+                for (const char* file :
+                     {"face_pose.glsl", "drape.glsl", "shoproom.glsl", "fabric_rain.glsl", "droplets.glsl"})
                 {
                     const std::string include = std::string("#include \"") + file + "\"";
                     if (auto at = code.find(include); at != std::string::npos)

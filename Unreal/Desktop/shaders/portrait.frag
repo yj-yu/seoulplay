@@ -15,6 +15,12 @@ out vec4 frag;
 uniform int optical;
 uniform sampler2D opaqueDepth;
 uniform vec2 edgeOrigin;
+uniform vec3 weatherFilm;
+vec3 freshRain(vec2 FilmUV,float FilmSeed,float FilmClock,float FilmGain){
+    const bool FilmVertical=true;
+#include "droplets.glsl"
+}
+
 // The focused crop has no depth attachment. Use the exact opaque
 // supersample at the corresponding sensor pixel. Delay the comparison
 // until after texture gradients and strand derivatives have been used.
@@ -96,6 +102,8 @@ void main(){
             glint*=vec3(.43,.39,.36)*(.58+.42*lift);
             a*=.91*(1.-smoothstep(2.6,5.45,length(relative)));
         }
+        body*=1.-.23*weatherFilm.x;
+        glint*=1.+.36*weatherFilm.x;
         vec3 result=(body+glint*bright*vec3(1.,.936,.825))*ambient*(night?.65:1.);
         result*=mix(vaultLight(streetExposure(P,normal),normal),vec3(1.),.32);
         if(!interior)result+=windowRim(P,normal,v,axis,.93)*bright*ambient;
@@ -346,6 +354,14 @@ void main(){
         vec2 slope=relief.xy*(1.23+.06*old+.83*foldWeight)+micro.rg*(.945*grain);
         slope.y+=.081*filmLine-.045*lipX*lipEdge;
         slope.x+=.069*lipEdge;
+        // The head atlas has its vertical axis along +U, down the face.
+        // Use its neutral chart to keep the drops under the moving brow.
+        vec2 rainChart=vec2(st.y,-st.x)*vec2(.000698,.000508);
+        float spray=weatherFilm.x*(.43+.57*smoothstep(-.29,.53,n.z))*float(rain);
+        vec3 bead=freshRain(rainChart,weatherFilm.y,weatherFilm.z,spray);
+        bead*=1.-.75*mouth-.53*socket;
+        float coat=clamp(.67*bead.z+.78*length(bead.xy),0.,1.);
+        slope-=bead.yx*1.38;
         vec3 bump=microNormal(n,vec3(slope,relief.z));
         vec3 nd=normalize(mix(n,bump,.38));
         vec3 nn=normalize(mix(n,bump,.93));
@@ -361,12 +377,12 @@ void main(){
         diffuse+=screenBounce(relative,nd,occlusionByGlass);
         diffuse+=vec3(.16,.043,.012)*ear*(.6+.4*max(.0,-dot(nd,sun)));
         float oilLayer=clamp(oil+.09*capillary-.16*pore,0.,1.);
-        float rough=clamp(.46+.371*pore-.135*oilLayer+.041*(1.-fine)-.032*float(rain),.29,.64);
+        float rough=clamp(.46+.371*pore-.135*oilLayer+.041*(1.-fine)-.06*spray-.128*coat,.234,.64);
         vec3 shine=warm*fill*gloss(nn,v,soft,rough)+direct*gloss(nn,v,sun,rough);
         shine+=back*gloss(nn,v,kicker,rough+.055);
         vec3 broad=warm*fill*gloss(nd,v,soft,.643)+direct*gloss(nd,v,sun,.657);
         vec3 fuzz=back*pow(edge,1.3)*(.061+.054*contour)*(.33+.67*max(n.z,0.));
-        vec3 lipid=shine*(.48+.62*oilLayer+.195*float(rain)+.155*lift)+(.485+.167*lift)*broad;
+        vec3 lipid=shine*(.48+.62*oilLayer+.32*spray+.155*lift)+(.485+.167*lift)*broad;
         // The open sky is an area light. Model the bright upper edge of
         // the street as one wide reflection, fixed in the subject frame.
         vec3 skyWindow=normalize(soft+vec3(0.,0.,.27));
@@ -378,7 +394,7 @@ void main(){
         float reflection=patch2(d,vec2(.43,.15)*breadth)*max(.0,dot(pane,skyWindow));
         float specMask=clamp((.13+.87*oilLayer)*(.74+.5*grain)-1.39*pore,.0,1.5);
         float loose=pow(max(.0,dot(pane,normalize(view+vec3(0.,0.,.325)))),5.);
-        float streak=reflection*(.018+.06*shadowKey)*(.65+.50*float(rain)) +
+        float streak=reflection*(.018+.06*shadowKey)*(.65+.79*spray) +
                      loose*(.028+.029*shadowKey)*(.42+.65*highCheek);
         float finish=.75+.42*hash(vec2(identity,5.149));
         lipid+=warm*streak*specMask*(.46+.54*fine)*finish*(1.+.53*lift);
@@ -393,12 +409,16 @@ void main(){
         float gleam=.018+.17*pow(max(.0,dot(nn,normalize(v+soft))),25.);
         float sheen=.055*wet*pow(max(.0,dot(nd,normalize(v+soft))),8.);
         sheen*=.44+.93*lipFibre*lipFibre+.158*filmLine;
+        vec3 ripple=vec3(.11,.17,.23)*(.35+.65*smoothstep(-.08,.61,pane.z));
+        ripple+=warm*reflection*.76;
+        lipid+=ripple*coat*(.37+.63*shadowKey);
+        base*=1.-.064*spray-.071*coat;
         color=base*diffuse*occlusion+(lipid+fuzz)*(occlusion*occlusion);
         color+=warm*(gleam*water+sheen)*(.46+.54*shadowKey);
         // Values above one in the HDR material channel are reserved for
         // diffusion. Suppress the kernel on wet highlights and lip folds.
         float dielectric=max(lipid.r,max(lipid.g,lipid.b))+.06*creaseAla+.09*notch;
-        tissue=(1.-.59*mouth)*(1.-smoothstep(.019,.104,dielectric))*(1.-.64*margin);
+        tissue=(1.-.92*coat)*(1.-.59*mouth)*(1.-smoothstep(.019,.104,dielectric))*(1.-.64*margin);
     }else if(kind==EYE){
         // A 12 mm globe under a tighter corneal cap. The original UVs
         // stay attached to the lids, the other pair follows the gaze.
@@ -585,7 +605,12 @@ void main(){
             float offset=.128+dot(nh,keyHalf)*.032;
             float striation=(noise(vec2(U.x*4273.,U.y*77.))-.5)*fine;
             float width=1.+.67*(1.-fine)+.37*(1.-coherence);
-            float curve=split+striation*.042;
+            // Water binds adjacent fibres into darker coherent locks.
+            // The narrower anisotropic lobe follows the original flow.
+            float saturation=weatherFilm.x*smoothstep(-.029,.086,L.z);
+            float lockBand=noise(U*vec2(760.,363.)+weatherFilm.y*.236);
+            width*=1.-.32*saturation;
+            float curve=split+striation*.042+.073*saturation*(lockBand-.5);
             float primary=exp(-56.*curve*curve/width);
             float secondary=exp(-91.*pow(abs(abs(curve)-offset),2.)/width);
             float sheen=(.24+.90*luminance)*(.58+.42*coherence)*(.96+.54*striation);
@@ -607,6 +632,8 @@ void main(){
             float rim=pow(street,2.)*(.041+.182*scatter)*(.38+luminance);
             vec3 glint=(spec+back*rim)*(1.-.52*silver);
             vec3 diffuse=base*(bounce*.82+.18)*(.964+.51*striation);
+            diffuse*=1.-saturation*(.19+.224*lockBand);
+            glint*=1.+saturation*(.07+.62*lockBand);
             color=ao*(diffuse+glint+.026*silk*smoothstep(.015,.16,L.z));
             if(!indoor){
                 float strandWrap=lock?.41*(1.-alpha):.077;

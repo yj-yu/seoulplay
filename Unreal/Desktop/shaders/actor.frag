@@ -15,6 +15,8 @@ uniform float serviceClock;
 uniform int serviceMode;
 uniform vec3 phoneTint,transit;
 uniform sampler2D passMap;
+uniform vec3 bagRain;
+#include "fabric_rain.glsl"
 
 float meterLine(vec2 p,vec2 a,vec2 b){
     vec2 d=b-a;
@@ -147,6 +149,18 @@ void main(){
         clothTone=(.81+.19*warp+.26*(lift-.55)+.10*crease+.41*grain*yarn+.19*strand);
         vec3 slope=vec3(.0, .10*(warp-.5)+grain*.099*yarn, .101*crease+.06*strand+.16*(lift-.5));
         n=normalize(n+mat3(model)*slope);
+    }
+    // Keep rain on the equipment draw only. Jacket buttons and indoor
+    // bags go through this same program even during a storm.
+    float damp=0.,drops=0.;
+    if(bagRain.x>0.){
+        vec2 chart=localPoint.yz+vec2(.26,-.57)*localPoint.x;
+        float facing=smoothstep(-.28,.86,n.z);
+        float wick=noise(chart*vec2(27.,12.)+7.14);
+        float pool=.34*noise(chart*vec2(156.,33.))+.66*wick;
+        float stain=smoothstep(.18,.97,pool+.31*facing-.15);
+        damp=(.21+.39*facing+.4*stain)*bagRain.x;
+        drops=fabricRain(localPoint,P-eye,n,bagRain,damp*(code==24?.68:1.));
     }
     vec3 q=(light*vec4(P+.12*n,1.)).xyz*.5+.5;
     float lit=any(greaterThan(abs(q.xy-.5),vec2(.499)))?.65:texture(shadow,q-vec3(0,0,.00007));
@@ -465,6 +479,15 @@ void main(){
             color+=vec3(.165,.106,.034)*pow(oil,28.)*noise(p*240.);
         }
         if(code==6&&q.z>.95&&q.z<1.006)color+=.048*noise(q.xy*184.);
+    }
+    if(bagRain.x>0.&&code!=13){
+        float rim=pow(1.-clamp(dot(v,n),0.,1.),3.);
+        float skyWeight=smoothstep(-.25,.54,r.z);
+        float shine=pow(max(0.,dot(n,normalize(v+sun))),96.);
+        vec3 vault=min(env,vec3(.85))*(.4+.6*skyWeight);
+        color*=1.-damp*(code==24?.37:.19);
+        color+=damp*(vault*(.031+.19*rim)+key*lit*shine*.18);
+        color+=drops*(vault*.41+key*lit*(.013+.87*shine));
     }
     color+=shopFill(P,n,r,base,code==1?.129:.048,code==1?.071:.197);
     if(code==4) color=pow(texture(plate,U).rgb,vec3(2.2))*(weather==3?.31:.88);

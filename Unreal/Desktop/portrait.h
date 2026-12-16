@@ -7,6 +7,7 @@
 #include "CastFibres.h"
 #include "CastWhiskers.h"
 #include "CastDrape.h"
+#include "CastRain.h"
 
 // Geometry is uploaded on the first sighting of a person. Blend streams and
 // detail/street index buffers are shared by every face with the same topology.
@@ -264,6 +265,7 @@ struct Portraits
         double depth;
         const SeoulCast::Drape* collar;
         size_t first{};
+        SeoulCast::Rainwear::Rain rain{};
     };
     std::vector<Subject> queue;
     V viewer, forwardAxis;
@@ -313,7 +315,7 @@ struct Portraits
         {
             lockFirst = s.first;
             draw(program, s.model, s.id, s.performance, true, false, s.self, s.tone, s.dye, s.collar,
-                 Pass::Coverage);
+                 Pass::Coverage, {}, s.rain);
         }
         program.set("opaqueDepth", 0);
         program.set("optical", 0);
@@ -487,7 +489,7 @@ struct Portraits
 
     void draw(Program& current, const Mat& model, unsigned id, const SeoulCast::Expression& e, bool high,
               bool shadow, bool self, V tone, V dye, const SeoulCast::Drape* collar = nullptr,
-              Pass pass = Pass::All, const Mat& passLight = {})
+              Pass pass = Pass::All, const Mat& passLight = {}, const SeoulCast::Rainwear::Rain& rain = {})
     {
         if (pass == Pass::All && high && !shadow && sharpLimit > 0.)
         {
@@ -495,7 +497,7 @@ struct Portraits
             const auto depth = (center - viewer).dot(forwardAxis);
             if (depth > .18 && depth <= sharpLimit)
             {
-                queue.push_back({model, id, e, self, tone, dye, depth, collar});
+                queue.push_back({model, id, e, self, tone, dye, depth, collar, 0, rain});
                 pass = Pass::Opaque;
             }
         }
@@ -513,6 +515,7 @@ struct Portraits
             program.set("model", model);
             program.set("softLocks", int(pass != Pass::All));
             program.set("passLight", passLight);
+            program.set("weatherFilm", V{rain.head.x, rain.head.y, rain.head.z});
             const auto style = SeoulCast::features(id);
             program.set("skinStyle", V{style.scatter, style.growth, style.lip});
             program.set("mark", V{style.u, style.v, style.radius});
