@@ -63,11 +63,8 @@ void main(){
         }
         albedo=field;
         if(water>.01){
-            vec3 r=reflect(-view,vec3(0.,0.,1.));
-            float ripples=.89+.17*noise(pos.xy*vec2(.18,.39));
-            shine+=water*sky(r)*ripples*(.104+.49*pow(1.-max(.0,view.z),4.));
-            if(night&&fringe==0)shine+=water*shoreLight(pos,r,dist);
-            albedo=mix(field,vec3(.023,.071,.083),water);
+            shine+=water*hanRiver(pos,view,dist,1.,fringe==0);
+            albedo*=1.-water;
         }
         if(fringe==0&&(night||dusk))shine+=(1.-water)*(1.-wood)*streetGrid(pos.xy,t);
         shade=skylineShadow(pos.xy,max(.0,city*18.),dist);

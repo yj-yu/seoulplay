@@ -82,6 +82,14 @@ void main(){
  // Exclude neighbouring tower faces that would cut through a room at the same height.
  if(indoors==1 && dist<9.)discard;
  float lit=direct(n)*skylightAt(P);
+ if(layer==5){
+    vec3 water=hanRiver(P,v,dist,lit,true);
+    if(dist<140.&&(weather==3||weather==1))
+        water+=street(P,n,reflect(-v,n),vec3(.028,.067,.082),.29)*(weather==3?1.:.36);
+    // The screen-space pass uses a negative alpha for nearby river ripples.
+    frag=vec4(aerial(water,relativePos),captureEnv==1?1.:-.54);
+    return;
+ }
  vec3 glow=vec3(0.); vec3 base=pow(C,vec3(2.2));float metal=0.,pool=0.;
  if(layer==1||layer==2){
     vec4 t=layer==1?texture(wall,U):texture(office,U);
@@ -191,9 +199,6 @@ void main(){
         bump+=sign(uv)*bevel*.39*(1.-.37*pool);
         n=normalize(n+vec3(bump*fine,0.));
     }
- }else if(layer==5){
-    n=normalize(n+vec3(.021*noise(P.xy*.67),.034*noise(P.xy*vec2(.22,1.3)+time*.12),0));
-    metal=.63;
  }else if(layer==4){
     metal=weather==2?.64:weather==3?.25:.045;
     vec2 st=P.xy*.18;
@@ -671,7 +676,6 @@ void main(){
             float streak=layer==4?.56+.41*pow(max(0.,cos(U.x*1.3)),4.):.63;
             rgb+=glowRoad*transition*streak;
         }
-        if(layer==5&&weather==3)rgb+=shoreLight(P,r,dist)*transition;
     }
  }
  if(scheme>=2 && scheme<=13 && (layer==2||layer==3)){
@@ -680,10 +684,9 @@ void main(){
     rgb+=facadeGain*facadeLight(P,C,dist,layer==2?1.:0.,lamps,time);
  }
  rgb=aerial(rgb,relativePos);
- // Reserve HDR alpha for wet surfaces. Negative weights select river ripples.
+ // Reserve HDR alpha for wet surfaces.
  float surface=1.;
  if(n.z>.88){
-    if(layer==5)surface=-.54;
     if((weather==1||weather==2) && layer==0 && metal>.01)
        surface=(weather==1?.027:.11)+.43*pool;
     if(weather==1 && layer==4)surface=.022+.39*pool;

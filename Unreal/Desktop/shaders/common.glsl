@@ -242,6 +242,43 @@ vec3 shoreLight(vec3 p,vec3 r,float range){
     vec3 windows=vec3(.804,.807,.888)*towers*.079;
     return (lamp+windows)*(.18+2.*glitter*glitter);
 }
+// Both depth ranges sample this surface in world metres. Let the wind
+// turn the sky reflection, widening it as finer ripples become sub-pixel.
+// The river must retain its radiance as a high-resolution tile streams in.
+vec3 hanRiver(vec3 p,vec3 view,float range,float visibility,bool lights){
+    float fine=1.-smoothstep(115.,634.,range);
+    vec2 wind=vec2(.918,.397);
+    vec2 grid=mat2(wind,vec2(-wind.y,wind.x))*p.xy;
+    float swell=noise(grid*vec2(.037,.143)+vec2(.018,-.114)*time);
+    float crest=noise(grid*vec2(.21,.59)+vec2(-.074,.207)*time);
+    float chop=0.;
+    if(fine>0.)chop=fine*(noise(grid*vec2(.83,2.72)+vec2(.037,-.54)*time)-.5);
+    vec2 tilt=vec2(.016,-.031)*(swell-.5)+
+              vec2(.042,.022)*(crest-.5)*(.38+.62*fine)+vec2(.049,-.082)*chop;
+    if(weather==2)tilt*=1.46;
+    vec3 n=normalize(vec3(tilt,1.));
+    vec3 r=reflect(-view,n);
+    float facing=clamp(dot(n,view),0.,1.);
+    float rim=pow(1.-facing,4.);
+    float light=mix(visibility,1.,smoothstep(230.,615.,range));
+    vec3 fill=weather==3?vec3(.053,.066,.111):weather==2?vec3(.23,.302,.386):
+              weather==1?vec3(.298,.286,.32):vec3(.41,.52,.68);
+    vec3 water=vec3(.021,.067,.078)*fill*(.78+.34*swell)*(.49+.51*light);
+    vec3 reflection=sky(normalize(vec3(r.xy,abs(r.z))));
+    // Integrate the disc over a footprint instead of blinking single pixels.
+    float alignment=clamp(dot(r,sun),0.,1.);
+    float streak=pow(alignment,mix(196.,696.,fine));
+    vec3 glint=weather==3?vec3(.182,.188,.268):weather==1?vec3(2.8,1.38,.46):
+               weather==0?vec3(2.14,1.95,1.62):vec3(0.);
+    reflection=min(reflection,vec3(1.59+fine*1.46));
+    water+=reflection*(.085+.61*rim)*(.85+.26*crest+.17*chop)*(.46+.54*light);
+    water+=glint*light*streak*(.22+crest*crest+chop*.32);
+    if(lights&&(weather==3||weather==1)){
+        vec3 bank=shoreLight(p,r,range);
+        water+=bank*(weather==3?1.86:.42)*(.53+.81*crest+.42*chop);
+    }
+    return water;
+}
 // A shallow, denser layer at street level and a long falloff over
 // elevated ground. The foreground, shop glass and far survey share it.
 vec3 aerial(vec3 color,vec3 d){
