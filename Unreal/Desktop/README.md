@@ -10,9 +10,9 @@ ZIP 전체를 풀고 Windows에서는 `SeoulPlay.exe`, Linux에서는 `./SeoulPl
 
 ### 서울의 창
 
-동작구에서 보라와 나눈 이야기가 남산 야경에도 남습니다. 아직 만나지 않은 주민은 ‘서울 시민’으로 표시됩니다. 첫 대화를 마치고 돌아오면 이름과 함께 그날 고른 답에 따라 다른 문장이 나타납니다. 열 곳에 주민이 한 명씩 글을 남깁니다. 잠실 외벽 사진에는 진우가 들려준 야근 이야기가, 회랑 사진에는 현수가 기억하는 47초가 남습니다.
+동작구에서 보라와 나눈 이야기가 남산 야경에도 남습니다. 아직 만나지 않은 주민은 ‘서울 시민’으로 표시됩니다. 첫 대화를 마치고 돌아오면 이름과 함께 그날 고른 답에 따라 다른 문장이 나타납니다. 열한 곳에 주민이 한 명씩 글을 남깁니다. 한남대교에서는 광진구 이삿짐 기사 성호가 딸과 함께 본 뉴스를 떠올립니다. 잠실 외벽 사진에는 진우가 들려준 야근 이야기가, 회랑 사진에는 현수가 기억하는 47초가 남습니다.
 
-1. 혼자 걷는 중 `T`로 시간과 날씨를 고르세요. `F6 / RT`로 거리 카메라를 연 뒤 `V` 또는 왼쪽 스틱 누르기로 전망을 봅니다. `Q·E / LT·RT`로 남산 서울타워, 광화문, 남대문, 옛 서울역, 여의도, 흥인지문, 삼성동, 잠실 전경, 유리 돛, 빛의 회랑을 오갑니다. 남산에서 `Q / LT`를 한 번 누르면 회랑, 두 번 누르면 탑의 유리 벽을 가까이에서 볼 수 있습니다.
+1. 혼자 걷는 중 `T`로 시간과 날씨를 고르세요. `F6 / RT`로 거리 카메라를 연 뒤 `V` 또는 왼쪽 스틱 누르기로 전망을 봅니다. `Q·E / LT·RT`로 남산 서울타워, 광화문, 남대문, 옛 서울역, 여의도, 흥인지문, 삼성동, 잠실 전경, 유리 돛, 빛의 회랑, 한남대교를 오갑니다. 남산에서 `Q / LT`를 한 번 누르면 한남대교, 두 번 누르면 회랑, 세 번 누르면 탑의 유리 벽이 보입니다.
 2. `R` 또는 오른쪽 스틱 누르기로 카메라를 멈추거나 다시 움직입니다. 마우스나 오른쪽 스틱으로 구도를 잡고 방향키나 십자키의 위아래로 줌, 좌우로 노출을 조절합니다. `T / X`는 필름, `F / Y`는 배경 흐림, `Space / LB`는 안내 표시를 바꿉니다.
 3. `Enter / A`로 찍은 사진은 글자가 없는 원본으로 PC의 `StreetPhotos`에 저장됩니다. `G / View`로 [물결 전시관](#세-장의-서울)에 가져가세요. 전망 사진은 주민의 초상 촬영 의뢰에 집계되지 않습니다.
 4. `Esc / B`로 원래의 거리 카메라 구도와 설정으로 돌아가고 한 번 더 누르면 걷기를 재개합니다. `F6`로 두 화면을 한꺼번에 닫을 수도 있습니다. 촬영 중에는 인물의 위치와 게임 시간이 그대로 유지됩니다.
@@ -354,8 +354,9 @@ g++ -std=c++20 -O3 -ISource/SeoulPlay Tools/network.cpp -o /tmp/network
 # 마지막 인자는 녹화 전에 진행할 프레임 수입니다. 초당 20프레임입니다.
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/skyline 4 3 180 1280 race 75
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/drive 0 1 150 1280 race
-# 서울의 창. 장소 번호는 0~7입니다. panoramaUI는 안내 포함, panorama는 안내를 숨깁니다.
+# 서울의 창. 장소 번호는 0~10입니다. panoramaUI는 안내 포함, panorama는 안내를 숨깁니다.
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/namsan 0 3 1 1920 panoramaUIHQ 60
+SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/hannam 10 1 1 1920 panoramaHQ 60
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/gate 1 1 1 1920 panoramaHQ 42
 # 동행 사진 구도와 저장 직전 미리 보기. 실제 저장 파일에는 쓰지 않습니다.
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/pair 18 3 1 1920 fiveHQ

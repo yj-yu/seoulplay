@@ -4075,7 +4075,7 @@ int main(int argc, char** argv)
                 assert((g.sim.player() - street).length() < .001 && !fs::exists(g.save));
                 g.show = exhibition;
                 g.save = original;
-                std::cout << "Verified ten live viewpoints, paused shutter, controller, exhibition and "
+                std::cout << "Verified eleven live viewpoints, paused shutter, controller, exhibition and "
                              "street return"
                           << std::endl;
             }

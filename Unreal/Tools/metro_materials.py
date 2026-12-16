@@ -266,7 +266,7 @@ def cut_stone(node, wire, vertex, chart, rain):
         },
         """
         int Design=(int)round(255.*FaceId);
-        if (Design<2 || Design>13) return float4(LinearPaint,0.);
+        if (Design<2 || Design>14) return float4(LinearPaint,0.);
         float3 Site=float3(PointCM.y,-PointCM.x,PointCM.z)*.01;
         float3 area=cross(ddx(Site),ddy(Site));
         float3 Axis=area*rsqrt(max(1.e-20,dot(area,area)));

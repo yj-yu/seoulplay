@@ -365,7 +365,7 @@ void main(){
     n=normalize(n+vec3(-n.y,n.x,0.)*((skin-grooves)*.62*high));
  }
  float facadeGain=1.;
- if(layer==3&&scheme>=2&&scheme<=13){
+ if(layer==3&&scheme>=2&&scheme<=14){
     vec3 px=dFdx(relativePos),py=dFdy(relativePos);
     vec3 right=cross(py,n),up=cross(n,px);
     float det=dot(px,right);
@@ -392,6 +392,13 @@ void main(){
         facadeGain=trim==121?.216:trim==123?1.:trim==125?1.:.506;
         if(scheme==3 && P.z<27.1 && trim!=123)facadeGain=.0;
         if(trim==123)glow+=base*(weather==3?.86:weather==1?.36:.094);
+        if(scheme==14){
+            // Warm light bouncing up from the concealed strip, strongest
+            // on the underside. Keep the silhouette legible across water.
+            float bounce=mix(.19,1.,smoothstep(-.46,.68,-n.z));
+            float power=weather==3?1.:weather==2?.54:weather==1?.42:.07;
+            glow+=vec3(1.,.58,.24)*power*(trim==123?.96:trim==122?.24:trim==126?.201*bounce:.054*bounce);
+        }
         if(trim==125&&weather!=3)glow+=base*(1.+5.*pow(max(.0,cos(3.41*time)),6.));
     }
  }
@@ -437,7 +444,7 @@ void main(){
  }
  if(metal>.01){
     bool tower=layer==2 && scheme>=2 && scheme<=8;
-    bool cap=layer==3 && U.x>=119.9 && U.x<=122.1 && scheme>=2 && scheme<=13;
+    bool cap=layer==3 && U.x>=119.9 && U.x<=122.1 && scheme>=2 && scheme<=14;
     vec3 env=sky(r);
     if(layer==2||cap)env=belowGlass(P,r,env);
     if(captureEnv==0 && (layer==1||layer==2||layer==6||cap)){

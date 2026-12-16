@@ -37,6 +37,26 @@ int main()
     assert(vista.parts.size() == 3476 && vista.footprints == 659557 && vista.houses.size() > 570000);
     assert(vista.icons > 10000 && vista.crossings > 20000);
     assert(vista.land.vertices.size() < 3000000 && vista.land.indices.size() < 9950000);
+    int arches = 0;
+    for (const auto& p : vista.parts)
+    {
+        int triangles = 0;
+        for (int j = p.first; j < p.end; j += 3)
+        {
+            const auto& v = vista.land.vertices.at(vista.land.indices[j]);
+            if ((v.rgb & 0xff000000u) != Hannam::Steel::tag)
+                continue;
+            assert(v.u == -10 && v.p.h <= p.maxHeight);
+            ++triangles;
+        }
+        bool owner = false;
+        for (auto span : Hannam::spans)
+            owner |= p.key == span.owner();
+        if (owner)
+            ++arches;
+        assert(owner ? (triangles > 350 && triangles < 540) : triangles == 0);
+    }
+    assert(arches == 3);
     // Compare both decoders face for face, including the new high-byte tags.
     size_t landmarks = 0;
     std::set<uint32_t> styles;

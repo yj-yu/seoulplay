@@ -122,6 +122,10 @@ void main(){
     }
     if((material==2||material==3)&&scheme>=2&&scheme<=13)
         shine+=facadeLight(pos,base,dist,material==3?1.:0.,night?1.:dusk?.26:0.,time);
+    if(material==2 && scheme==14){
+        float light=base.r-base.b>.18?.43:.059;
+        shine+=vec3(1.,.64,.32)*light*(night?1.:dusk?.39:rain?.51:.042);
+    }
     if(material>=4)shade=skylineShadow(pos.xy,max(0.,aboveStreet),dist);
     vec3 direct=key*shade*max(.0,dot(n,sun))*skylightAt(pos);
     vec3 ambient=skyFill*(.74+.26*n.z);

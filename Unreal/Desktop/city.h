@@ -23,6 +23,7 @@
 #include "Signs.h"
 #include "PalaceGate.h"
 #include "Spire.h"
+#include "Hannam.h"
 #include "boulevard.h"
 #include "FootTraffic.h"
 #include "airwave.h"
@@ -149,6 +150,7 @@ struct Block
             bytes(base + "h_" + std::to_string(k.first) + "_" + std::to_string(k.second) + ".bin", false);
         if (!hero.empty() && !Architecture::install(*t, hero.data(), hero.size()))
             throw std::runtime_error("Invalid landmark");
+        Hannam::finish(*t);
         block->tile = t;
         block->center = {t->east + 250., t->south + 250., 120.};
         streetLevel(t.get(), block->signs, &block->rooms);

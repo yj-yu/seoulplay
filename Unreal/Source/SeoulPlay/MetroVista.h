@@ -1,5 +1,6 @@
 #pragma once
 #include "MetroHills.h"
+#include "Hannam.h"
 
 // Distant view in the same east/south/up metres as the walkable meshes.
 // Read only the survey and building envelopes, never create a physics
@@ -337,6 +338,7 @@ struct City
             if (!landmark(landmarkData, t, part))
                 return false;
         }
+        Hannam::silhouette(t.key, land, part.maxHeight);
         part.end = int(land.indices.size());
         parts.push_back(part);
         return true;
