@@ -1,5 +1,6 @@
 #pragma once
 #include "gl.h"
+#include "cloud_deck.h"
 
 // Project the walking camera's existing HDR reflection probe to a small
 // diffuse irradiance field on the GPU. Unit 15 still holds city prints
@@ -19,7 +20,7 @@ struct StreetBounce
             DeleteFramebuffers(1, &frame);
     }
 
-    void project(GLuint triangle, V sun, int weather, double time)
+    void project(GLuint triangle, V sun, int weather, double time, const CloudDeck& clouds)
     {
         GLint previous = 0;
         ActiveTexture(GL_TEXTURE0 + Unit);
@@ -38,6 +39,7 @@ struct StreetBounce
         bind(Unit, GLuint(previous));
         glViewport(0, 0, 3, 3);
         solve.use();
+        clouds.apply(solve);
         solve.set("environment", 12);
         solve.set("weather", weather);
         solve.set("sun", sun);

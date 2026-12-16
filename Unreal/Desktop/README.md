@@ -291,6 +291,13 @@ g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/bloom.cpp $(sdl2-config --cflags --l
 SDL_VIDEODRIVER=offscreen /tmp/bloom
 ```
 
+`T`로 하늘을 바꾸면 거리와 창문, 자동차와 물웅덩이에 같은 구름이 비칩니다. 맑은 날과 노을에는 구름의 두께에 따라 햇빛이 달라집니다. `Desktop/cloud_deck.h`에서 반구 두 장을 교대로 그려 이동 중 구름과 그림자가 서서히 이어집니다. 강남 상공의 맑은 날과 비, 비행 가속, 위치와 해상도 변경은 아래 검사로 확인하세요.
+
+```bash
+g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/cloud_deck.cpp $(sdl2-config --cflags --libs) -lGL -o /tmp/cloud_deck
+SDL_VIDEODRIVER=offscreen /tmp/cloud_deck
+```
+
 `./SeoulPlay --capture /tmp/relay 3 1 1 1920 relayHQ`로 강남역 도보 의뢰를 확인합니다. `client`, `streetOffer`, `relay`, `locker`, `signed`, `deliveryAI`, `deliveryPaper`는 행인, 의뢰 제안, 이동, 접수처, 귀환, 자동 접수 및 직접 회신을 재현합니다.
 
 `./SeoulPlay --capture /tmp/exhibit 18 1 1 1920 visitorsHQ`로 전시관을 재현할 수 있습니다. `salon`은 개막 전, `opening`은 해설 선택, `visitors`는 개막 후, `visitorTalk`는 명호와의 대화입니다. `curate`와 `labels`는 같은 사진의 두 해설을 보여 줍니다. 새로운 출력 폴더를 사용하세요. 전시 예시는 출력 폴더에 거리 사진 세 장을 생성합니다.

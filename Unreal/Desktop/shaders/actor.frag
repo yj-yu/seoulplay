@@ -164,7 +164,7 @@ void main(){
     }
     vec3 q=(light*vec4(P+.12*n,1.)).xyz*.5+.5;
     float lit=any(greaterThan(abs(q.xy-.5),vec2(.499)))?.65:texture(shadow,q-vec3(0,0,.00007));
-    lit=closeSun(lit,P-eye,n);
+    lit=closeSun(lit,P-eye,n)*skylightAt(P);
     if(contactCount>1)lit*=castVisibility(1,P-eye,n);
     vec3 r=reflect(-v,n),env=sky(r);
     float lod=code==5||(code>=28&&code<=31)?.6:code==1?1.1:2.6;

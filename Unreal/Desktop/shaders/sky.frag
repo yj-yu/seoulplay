@@ -27,7 +27,7 @@ vec3 sunMist(vec3 ray,float z){
         if(any(greaterThan(abs(q-.5),vec3(.499))))break;
         lit+=textureLod(shadow,q,0.);
     }
-    return vec3(1.,.59,.26)*(.07*mu*mu+.48*pow(mu,12.))*(lit/12.)*(1.-exp(-reach*.013));
+    return vec3(1.,.59,.26)*(.07*mu*mu+.48*pow(mu,12.))*(lit/12.)*skylightAt(eye+ray*reach*.5)*(1.-exp(-reach*.013));
 }
 uniform float velocity,burst,focus,exposure;
 uniform int film,indoors,supersampled;

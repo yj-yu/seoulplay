@@ -141,41 +141,65 @@ vec3 haze(){
  return weather==3?vec3(.061,.073,.128):weather==0?vec3(.72,.815,.94):
         weather==1?vec3(.62,.59,.58):vec3(.38,.48,.53);
 }
+uniform sampler2D cloudDeck;
+uniform vec3 skyGrid,skyWarp,nextWarp;
+vec4 cloudAt(vec3 d,vec3 warp,float page){
+    vec3 v=vec3(d.xy,0.)+warp*max(d.z,0.);
+    float l1=max(.00001,abs(v.x)+abs(v.y)+v.z);
+    vec2 p=vec2(v.x-v.y,v.x+v.y)*(.5/l1)+.5;
+    p=clamp(p,vec2(.5*skyGrid.x),vec2(1.-.5*skyGrid.x));
+    return textureLod(cloudDeck,vec2(p.x,(4./9.)*(p.y+page)),0.);
+}
+uniform vec3 cloudCentre,nextCentre;
+float projectedCloud(vec2 ground,vec2 centre,float page){
+    vec2 p=(ground-centre)/6400.;
+    float edge=1.-smoothstep(.41,.494,max(abs(p.x),abs(p.y)));
+    vec2 uv=clamp(p+.5,vec2(2.*skyGrid.x),vec2(1.-2.*skyGrid.x));
+    float t=textureLod(cloudDeck,vec2((page+uv.x)*.25,(8.+uv.y)/9.),0.).r;
+    return mix(1.,t,edge);
+}
+float skylightAt(vec3 world){
+    if(skyGrid.x==0.||weather>=2)return 1.;
+    vec2 ground=world.xy-world.z*sun.xy/max(.05,sun.z);
+    float t=projectedCloud(ground,cloudCentre.xy,skyGrid.y);
+    if(skyGrid.z>0.)t=mix(t,projectedCloud(ground,nextCentre.xy,1.-skyGrid.y),skyGrid.z);
+    // Indirect scattering keeps a soft light even in dense cloud shadow.
+    return mix(.39,1.06,sqrt(max(.0,t)));
+}
+// Seoul's city glow washes out the faint stars. Keep the moon behind
+// the volume and model a gibbous phase on a small sphere, not a flare.
+float moonlight(vec3 ray,float mu){
+    if(mu<.99990)return 0.;
+    vec3 right=normalize(cross(vec3(0.,0.,1.),sun));
+    vec2 p=vec2(dot(ray,right),dot(ray,cross(sun,right)))/.0066;
+    float r2=dot(p,p);
+    float rim=1.-smoothstep(.846,1.16,r2);
+    vec3 n=vec3(p,sqrt(max(.0,1.-r2)));
+    float phase=smoothstep(-.03,.36,dot(n,vec3(-.66,.26,.71)));
+    float maria=.63*noise(p*2.3+19.)+.37*noise(p*5.8+3.4);
+    return rim*(.041+phase*(1.84-.89*smoothstep(.29,.68,maria)));
+}
 vec3 sky(vec3 d){
- float y=max(.0,d.z);
- bool dusk=weather==1,wet=weather==2,night=weather==3;
- vec3 zenith=night?vec3(.003,.009,.029):dusk?vec3(.038,.132,.28):
-             wet?vec3(.111,.173,.245):vec3(.027,.178,.44);
- float mu=max(dot(sun,d),0.);
- // A warm horizon on the sunward side only. Use the same atmosphere
- // on glazed walls and puddles as on direct lines of sight.
- vec3 horizon=haze();
- if(dusk)horizon+=vec3(1.16,.39,.038)*pow(mu,4.);
- vec3 base=mix(horizon,zenith,1.-exp(-y*(dusk?3.1:3.)));
- // Wind-sheared cloud sheets, lit from the sunward edge.
- vec2 p=d.xy*2.35/(y+.055)+time*vec2(.009,.003);
- p.y*=1.57;
- float large=noise(p);
- float a=.5*large+.24*noise(2.07*p+large)+.14*noise(4.2*p)+.08*noise(8.6*p)+.04*noise(17.4*p);
- float cloud=smoothstep(wet?.22:.48,wet?.73:.76,a)*smoothstep(.01,.22,y);
- vec3 top=night?vec3(.047,.055,.092):dusk?vec3(1.27,.87,.56):
-          wet?vec3(.51,.6,.69):vec3(1.49,1.48,1.44);
- vec3 shade=night?vec3(.013,.024,.049):dusk?vec3(.18,.223,.302):
-            wet?vec3(.13,.176,.232):vec3(.47,.57,.72);
- vec3 clouds=mix(top,shade,smoothstep(.46,.8,a+.14*noise(p+sun.xy*.34)));
- if(dusk||weather==0){
-     // Eroded sunward edges and a higher, slower cirrus sheet.
-     vec2 offset=normalize(sun.xy)*vec2(.23,.35);
-     float rim=clamp(large-noise(p+offset),0.,1.);
-     float fibres=noise(p*vec2(.87,4.7)+large*1.7);
-     float high=smoothstep(.56,.93,fibres)*smoothstep(.05,.44,y);
-     base=mix(base,top,high*.33);
-     clouds+=top*(.19+2.7*pow(mu,5.))*rim*(1.-smoothstep(.64,.86,a));
- }
- base=mix(base,clouds,cloud);
- vec3 tint=night?vec3(.39,.58,.86):dusk?vec3(1.,.65,.34):vec3(1.,.882,.732);
- float veil=(1.-cloud*.78)*(night?.15:wet?.08:dusk?1.47:.83);
- return base+tint*veil*(.48*pow(mu,7.)+.9*pow(mu,45.)+4.*pow(mu,630.)+26.*smoothstep(.99989,.99996,mu));
+    float y=max(.0,d.z);
+    bool dusk=weather==1,wet=weather==2,night=weather==3;
+    vec3 zenith=night?vec3(.002,.005,.019):dusk?vec3(.021,.068,.172):
+                wet?vec3(.115,.174,.249):vec3(.019,.142,.414);
+    float mu=clamp(dot(sun,d),0.,1.);
+    vec3 horizon=haze();
+    if(dusk)horizon+=vec3(1.27,.38,.035)*pow(mu,4.);
+    vec3 clear=mix(horizon,zenith,1.-exp(-y*(dusk?4.28:4.46)));
+    vec4 clouds=vec4(0.,0.,0.,1.);
+    if(skyGrid.x>0.&&y>.01){
+        clouds=cloudAt(d,skyWarp,skyGrid.y);
+        if(skyGrid.z>0.)clouds=mix(clouds,cloudAt(d,nextWarp,1.-skyGrid.y),skyGrid.z);
+    }
+    vec3 tint=night?vec3(.58,.75,.98):dusk?vec3(1.,.561,.226):vec3(1.,.912,.8);
+    float power=night?.022:wet?.033:dusk?1.34:.72;
+    float disc=wet?0.:night?moonlight(d,mu):27.*smoothstep(.999934,.99997,mu);
+    float halo=.33*pow(mu,5.5)+.89*pow(mu,42.)+4.1*pow(mu,542.);
+    vec3 space=clear+tint*(power*halo+disc);
+    if(night)space+=vec3(.063,.075,.09)*pow(mu,3300.);
+    return clouds.rgb+space*clouds.a;
 }
 
 // Local soft shadows across a face or a fold. The wide city map still

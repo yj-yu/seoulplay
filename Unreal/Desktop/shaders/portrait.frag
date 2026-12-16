@@ -173,7 +173,7 @@ void main(){
     vec3 back=night?vec3(.94,.46,.208):sunset?vec3(1.05,.54,.29):vec3(.51,.67,.85);
     vec3 q=(light*vec4(P+.046*n,1.)).xyz*.5+.5;
     float visibility=indoor||any(greaterThan(abs(q.xy-.5),vec2(.498)))?0.:texture(shadow,q-vec3(0,0,.00007));
-    if(!indoor)visibility=closeSun(visibility,relative,n);
+    if(!indoor)visibility=closeSun(visibility,relative,n)*skylightAt(eye+relative);
     float shadowKey=castVisibility(0,relative,n);
     float shadowSun=castVisibility(1,relative,n);
     vec3 direct=visibility*lightColor*shadowSun;

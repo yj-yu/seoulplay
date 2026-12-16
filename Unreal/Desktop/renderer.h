@@ -2,6 +2,7 @@
 #include "city.h"
 #include "lens_edges.h"
 #include "bloom.h"
+#include "cloud_deck.h"
 #include "shop_mirror.h"
 #include "counter_view.h"
 #include "performance.h"
@@ -20,6 +21,7 @@ struct Renderer
     Program interior{"room"}, city{"city"}, scene{"actor"}, shop{"shop"}, sky{"sky"}, depth{"shadow", false};
     RainField showers;
     Bloom bloom;
+    CloudDeck clouds;
     struct Model
     {
         Geometry geo;
@@ -204,6 +206,7 @@ struct Renderer
         shader.set("weather", g.weather);
         shader.set("time", g.time);
         shader.set("shadow", 2);
+        clouds.apply(shader);
         streetSun.apply(shader);
         streetSky.apply(shader);
         concourse.apply(shader, &shader == &cast.program);
@@ -825,6 +828,7 @@ struct Renderer
         auto& blocks = g.city.resident;
         V center = at(g.positionNow(), g.city.world.elevation(g.positionNow()));
         sun = (g.weather == 1 ? V{-.84, -.34, .31} : V{-.61, -.57, .91}).norm();
+        clouds.update(blank, cam.eye, sun, g.weather, g.time, width, maxTexture);
         V r = sun.cross(Up).norm();
         double span = g.flying ? 1024. : 153.;
         light = Mat::rows(r * (1 / span), r.cross(sun) * (1 / span), sun * (-1. / 1300), center);
@@ -842,7 +846,7 @@ struct Renderer
             reflectCity(g);
             if (!g.sim.driving && !g.map && !g.flying && !g.workshop.open && !g.room.inside() &&
                 !g.garden.inside())
-                bounce.project(blank, sun, g.weather, g.time);
+                bounce.project(blank, sun, g.weather, g.time, clouds);
         }
         actorShadows(g);
         const bool nearSun = exterior && g.weather <= 1 && !g.flying && !g.map && !g.workshop.open &&

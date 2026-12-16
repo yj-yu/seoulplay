@@ -39,7 +39,7 @@ void main(){
  float dist=length(relativePos);
  // Exclude neighbouring tower faces that would cut through a room at the same height.
  if(indoors==1 && dist<9.)discard;
- float lit=direct(n);
+ float lit=direct(n)*skylightAt(P);
  vec3 glow=vec3(0.); vec3 base=pow(C,vec3(2.2));float metal=0.,pool=0.;
  if(layer==1||layer==2){
     vec4 t=layer==1?texture(wall,U):texture(office,U);

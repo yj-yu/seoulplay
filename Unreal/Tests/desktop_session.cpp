@@ -314,7 +314,7 @@ static void checkBounce(Renderer& r)
                          tile.data());
         }
         GenerateMipmap(GL_TEXTURE_CUBE_MAP);
-        bounce.project(r.blank, {0., 0., 1.}, 0, .5);
+        bounce.project(r.blank, {0., 0., 1.}, 0, .5, r.clouds);
         assert(bounce.active);
         BindFramebuffer(GL_FRAMEBUFFER, bounce.frame);
         std::array<std::array<float, 4>, 9> coefficients{};

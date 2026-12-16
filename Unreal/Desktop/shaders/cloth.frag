@@ -184,7 +184,7 @@ void main(){
     float shadowKey=castVisibility(0,relative,n);
     key*=.27+.73*shadowKey;
     skyLight*=.86+.14*shadowKey;
-    if(!inside)lit=closeSun(lit,relative,n);
+    if(!inside)lit=closeSun(lit,relative,n)*skylightAt(eye+relative);
     lit*=castVisibility(1,relative,n);
     float diffuse=max(0.,dot(n,soft));
     float sheen=pow(1.-clamp(abs(dot(n,v)),0.,1.),3.);
