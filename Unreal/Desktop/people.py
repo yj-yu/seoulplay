@@ -3,12 +3,14 @@ import struct
 from itertools import pairwise
 from math import cos, hypot, sin, tau
 
+import satchel
 from cats import cats
-from marketbag import build as marketbag
 from keepsakes import build as player_accessories
+from marketbag import build as marketbag
 from rainwear import build as rainwear
 from relay import build as build_relay
-from service_robot import build as service_robot, recorder
+from service_robot import build as service_robot
+from service_robot import recorder
 
 
 def residents(file):
@@ -270,16 +272,9 @@ def residents(file):
                 capsule(ink, -.35, .113 * side, .341, .013, .019, .11)
                 drum(brass, .275, .34, .016, .026, -.357, .113 * side)
         if outfit == 2:
-            # Back of the guide vest. Its harness and reflective strips follow the skinned body.
-            drum(storm, .018, .216, .058, .152, -.163)
-            drum(orange, .153, .192, .061, .15, -.163)
-            for i in range(3):
-                capsule(ivory, -.225, -.04 + i * .04, .096, .007, .01, .018)
+            satchel.station(data)
         if outfit == 3:
-            # Small leather cross-body satchel.
-            drum((125, 47, 38, 0), .005, .245, .078, .189, -.168)
-            drum((169, 88, 51, 0), .112, .252, .085, .192, -.171)
-            capsule(brass, -.255, 0, .144, .013, .026, .031)
+            satchel.bag(data)
         part("Gear" + str(outfit), (0, 0, .994))
     for i in range(4):
         capsule(brass, .155, -.026, .03+i*.086, .013, .015, .015)

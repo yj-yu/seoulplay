@@ -512,7 +512,8 @@ def encode(fit, style, a, rays):
     ]
     # Webbing must pass over stitched labels as well as the base coat.
     surface = kind[detail[:, 0]]
-    shell = streetwear.Shell(p, detail[(surface == CLOTH) | (surface == streetwear.PRINT)])
+    arm = w[:, [5, 6, 10, 11]].sum(axis=1)
+    shell = streetwear.Shell(p, detail[(surface == CLOTH) | (surface == streetwear.PRINT)], arm)
     for kit in range(1, streetwear.VEST + 1):
         gear = streetwear.Gear(shell).finish(kit)
         records.append(pack(key + kit * FITS, *gear, rays, occluder=(p, detail)))

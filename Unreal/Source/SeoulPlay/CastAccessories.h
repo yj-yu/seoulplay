@@ -33,6 +33,8 @@ enum class Prop : unsigned
     Canopy,
     MarketBag,
     Case,
+    Satchel,
+    Survey,
     None
 };
 

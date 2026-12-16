@@ -39,6 +39,8 @@ NAMES = (
     "Canopy",
     "MarketBag",
     "Case",
+    "Gear3",
+    "Gear2",
 )
 
 

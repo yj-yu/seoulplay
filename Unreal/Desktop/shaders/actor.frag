@@ -105,6 +105,22 @@ void main(){
                   step(.76,hash(tile+8.6))*fine*smoothstep(.0,.34,n.z);
         n=normalize(n+mat3(model)*vec3(rainBeads*d*4.,0.));
     }
+    if(code==58){
+        // Pull-up leather. The top of the fold is lighter where the
+        // wax has stretched. Filter the pebbled grain in object space.
+        vec2 st=localPoint.yz+vec2(.39,-.69)*localPoint.x;
+        float detail=1.-smoothstep(.00082,.0037,length(fwidth(st)));
+        float drift=noise(st*vec2(54.,33.));
+        float wear=noise(st*vec2(151.,96.)+.14*drift);
+        float skin=noise(st*710.+drift*2.)-.5;
+        float crossGrain=noise(st*vec2(604.,853.)+wear)-.5;
+        float turn=smoothstep(.187,.237,localPoint.z);
+        float lines=sin(234.*st.y+wear*3.+drift*9.)*turn;
+        clothTone=.77+.15*turn+.19*wear+.17*(drift-.5)+detail*(skin*.28+lines*.05);
+        vec3 micro=vec3(.0,.13*skin,.14*crossGrain)*detail;
+        micro.z+=.051*lines+.046*(wear-.5);
+        n=normalize(n+mat3(model)*micro);
+    }
     if(code==24){
         vec3 p=localPoint;
         vec2 st=vec2(p.y+.38*p.x, p.z-.21*p.x);
@@ -224,9 +240,9 @@ void main(){
             float vis=castVisibility(0,P-eye,n);
             float key=max(0.,dot(contactKey,n));
             float shine=clamp(dot(n,normalize(contactKey+v)),0.,1.);
-            if(code==24 || code==23 || code==21 || code==26){
+            if(code==24 || code==23 || code==21 || code==26 || code==58){
                 float metal=float(code==21);
-                float fabric=float(code==24);
+                float fabric=code==58?.42:float(code==24);
                 litColor=base*(vec3(.33,.37,.42)*(.90+.24*n.z)+vec3(.93,.84,.76)*key*vis);
                 float lobe=(.092+.21*metal)*pow(shine,mix(73.,19.,fabric))*(1.-.83*fabric);
                 litColor+=vec3(.052,.073,.091)*edge*clothTone;
@@ -293,6 +309,14 @@ void main(){
         float spec=pow(max(0.,dot(normalize(v+sun),n)),64.)*lit;
         color=base*(vec3(.37,.42,.5)+key*diffuse*lit*.63);
         color+=min(env,vec3(1.3))*(.057+.32*metal)+.29*spec;
+    }
+    if(code==58){
+        float wet=float(weather==2)*smoothstep(-.22,.62,n.z);
+        float lightDot=max(0.,dot(normalize(v+sun),n));
+        float sheen=pow(lightDot,mix(52.,136.,wet));
+        color*=1.-.21*wet;
+        color+=clamp(env,0.,1.2)*(.016+.046*wet+.093*b)*clothTone;
+        color+=key*lit*sheen*(.081+.24*wet);
     }
     if(code==23 || code==26 || code==27){
         // Moulded PC shell, with a fine pebbled finish and polished edges.

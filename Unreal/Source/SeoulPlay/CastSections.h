@@ -651,6 +651,7 @@ struct Mesh
                               : a.finish == 28 || a.finish == 29 ? .12f
                               : a.finish == 23 || a.finish == 27 ? .38f
                               : a.finish == 6 || a.finish == 21  ? .29f
+                              : a.finish == 58                   ? .52f
                               : a.finish == 24                   ? .78f
                                                                  : .60f;
             return Node{{p, n, 0, 0, 0, 1.f}, {}, Color::from(albedo, roughness), i, false, joint};
@@ -696,6 +697,10 @@ struct Mesh
                 body(lib.clothes.sets[section(look.outfit, look.kit)], look, actor.look, close);
             if (look.kit == Kit::Pack)
                 prop(lib.gear, look.person == 29 ? Prop::HikingPack : Prop::Backpack, 1);
+            else if (look.kit == Kit::Sling)
+                prop(lib.gear, Prop::Satchel, 1);
+            else if (look.kit == Kit::Guide)
+                prop(lib.gear, Prop::Survey, 1);
             if (Market::carrying(look.person))
             {
                 panels[unsigned(Layer::Solid)].carrying = true;

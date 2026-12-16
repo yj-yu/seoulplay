@@ -528,6 +528,39 @@ static void checkGroom(const Art& art, unsigned key)
 
 // Sweep the actual long layers over the garment hull. A test at just the
 // endpoints misses the chord a reduced ribbon can cut through a hood.
+// Back-mounted instruments and satchels use the torso socket in the
+// vehicle mesh bank and in the Unreal prop stream. Check each mesh
+// level actually carries the hardware when the corresponding kit is worn.
+static void checkBags(const Library& lib, const Look& look, const Mesh& mesh)
+{
+    if (look.kit != Kit::Sling && look.kit != Kit::Guide)
+        return;
+    const Prop item = look.kit == Kit::Sling ? Prop::Satchel : Prop::Survey;
+    auto& bank = lib.gear.items[unsigned(item)];
+    const auto& panel = mesh.panels[unsigned(Layer::Solid)];
+    size_t found = 0, hide = 0, reflectors = 0;
+    for (const auto& node : panel.vertices)
+    {
+        if (node.joint != 1 || node.cloth)
+            continue;
+        assert(node.source < bank.vertices.size());
+        auto& v = bank.vertices[node.source];
+        Point p = Point{float(v.p.x), float(v.p.y), float(v.p.z)} * (1.f / 32000.f) + pivots[1];
+        Point gap = p - node.base.p;
+        assert(dot(gap, gap) < 1.e-12f);
+        if (v.finish == 58)
+        {
+            ++hide;
+            assert(node.color.value == 133);
+        }
+        reflectors += v.finish == 26;
+        ++found;
+    }
+    assert(found > 1000);
+    assert((hide > 0) == (item == Prop::Satchel));
+    assert((reflectors > 0) == (item == Prop::Survey));
+}
+
 static void checkDrape(const Library& lib, const Look& look)
 {
     const auto& actor = lib.heads.cast[look.person];
@@ -666,6 +699,7 @@ int main()
             else
             {
                 const auto& actor = lib.heads.cast[key].look;
+                checkBags(lib, look, mesh);
                 size_t silk = 0;
                 for (const auto& node : mesh.panels[unsigned(Layer::Cloth)].vertices)
                 {

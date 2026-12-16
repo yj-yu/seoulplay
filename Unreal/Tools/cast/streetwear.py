@@ -179,12 +179,15 @@ def normalized(p):
 
 
 class Shell:
-    def __init__(self, points, tri):
+    def __init__(self, points, tri, arm=None):
         from embreex.mesh_construction import TriangleMesh
         from embreex.rtcore_scene import EmbreeScene
 
         self.scene = EmbreeScene()
         self.mesh = TriangleMesh(self.scene, points.astype("f"), tri.astype("i"))
+
+        if arm is not None:
+            self.trunk = Shell(points, tri[arm[tri].mean(1) < 0.55])
 
     def surface(self, origin, axis):
         # Parallel rays for the chest, radial rays over the shoulder.
@@ -289,6 +292,75 @@ class Gear:
         p = np.stack([x + 0 * s, y + (0.5 - s) * w, z + (0.5 - t) * h], axis=2)
         self.grid(p, uv(label, s, t), kind)
 
+    def neck_loop(self, anchors, top, width, fabric, sweep):
+        # On the shoulder, the pattern lies on a developed cylinder.
+        # Rotate the cross-section through a quarter ellipse on either
+        # side of the nape. Both halves share their centre row, including
+        # the reduced mesh. A single strip runs from rivet to rivet.
+        crown = 1.345
+        radius = 0.115
+        u = np.linspace(0.0, 1.0, 7)[None, :]
+        across = width * (u - 0.5)
+        quarter = np.pi * 0.5
+        bend = np.linspace(0, quarter, 21)[:, None]
+        extent = radius * sweep
+        distance = extent * np.sin(bend)
+        lateral = top * np.cos(bend)
+        tx = extent * np.cos(bend)
+        ty = -top * np.sin(bend)
+        length = np.hypot(tx, ty)
+
+        def run(start, sign):
+            _, y, z = start
+            count = 4 if z > 1.30 else 22
+            angles = np.linspace(0.0, quarter, 21)[:-1]
+            angle = np.r_[np.zeros(count), angles][:, None]
+            arc = np.r_[np.linspace(0, crown - z, count + 1)[:-1], crown - z + radius * angles]
+            height = np.r_[np.linspace(z, crown, count + 1)[:-1], np.full(len(angles), crown)]
+            along = arc / (crown - z + radius * quarter)
+            centre = sign * top + (y - sign * top) * (1 - along) ** 1.62
+            theta = quarter + (distance - sign * across * ty / length) / radius
+            lateral_back = sign * lateral + across * tx / length
+            theta = np.vstack([angle + u * 0, theta])
+            side = np.vstack([centre[:, None] + across, lateral_back])
+            elev = np.r_[height, np.full(len(bend), crown)][:, None] + u * 0
+            origins = np.stack([side * 0, side, elev], axis=-1)
+            axes = np.stack([np.cos(theta), 0 * theta, np.sin(theta)], axis=-1)
+            entry = np.clip(1 - np.arange(len(elev))[:, None] / min(count, 10), 0, 1) ** 2
+            return origins, axes, entry
+
+        # Reverse both axes to retain winding on the returning shoulder.
+        left, right = run(anchors[0], -1), run(anchors[1], 1)
+        origin, axis, entry = [
+            np.vstack([a, b[-2::-1, ::-1]]) for a, b in zip(left, right, strict=True)
+        ]
+        depth = self.shell.surface(origin, axis)
+        raw = depth + 0.001
+        contour = gaussian_filter(maximum_filter(depth, (3, 3)), (1.35, 0.94))
+        depth = np.maximum(contour, raw)
+        ends = np.where(
+            np.arange(len(depth))[:, None] < len(depth) // 2, anchors[0][0], anchors[1][0]
+        )
+        depth += entry * np.maximum(0.0, ends - depth)
+        depth += 0.0014 + 0.0016 * (1 - 4 * (u - 0.5) ** 2)
+        path = origin + axis * depth[:, :, None]
+        middle = len(path) // 2
+        travel = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path[:, 3], axis=0), axis=1))]
+        from_seam = travel - travel[middle]
+        t = np.abs(from_seam) / np.where(from_seam < 0, travel[middle], from_seam[-1])
+        self.trim(path, axis, fabric, t)
+        return path
+
+    def trim(self, p, axis, fabric, along):
+        s, t = np.meshgrid(np.linspace(0, 1, p.shape[1]), along)
+        self.grid(p, uv(fabric, s, t), STRAP, outward=axis.mean((0, 1)), step=2)
+        # The narrow returns keep the hem visible in profile.
+        for edge in (0, -1):
+            a = p[:, edge]
+            b = a - 0.0034 * axis[:, edge]
+            side = np.stack([a, b], axis=1)
+            self.grid(side, uv("edge", s[:, :2], t[:, :2]), STRAP)
+
     def webbing(self, start, top, end, width, fabric, back=0.08):
         x, y, z = start
         # On a wide strap, sample across the width as well as along the seam.
@@ -316,20 +388,16 @@ class Gear:
         depth += fade * np.maximum(0, x - depth)
         depth += 0.0018 + 0.0016 * (1.0 - 4.0 * (cols - 0.5) ** 2)
         p += axis * depth[:, :, None]
-        s, t = np.meshgrid(cols, np.linspace(1.0, 0.0, len(elev)))
-        self.grid(p, uv(fabric, s, t), STRAP, outward=(1.0, 0.0, 0.7), step=2)
-        # A narrow hem catches light on the two edges.
-        for edge in (0, -1):
-            a = p[:, edge]
-            b = a - 0.0034 * axis[:, edge]
-            side = np.stack([a, b], axis=1)
-            self.grid(side, uv("edge", s[:, :2], t[:, :2]), STRAP)
+        # Fold the rear run into the load, even when the coat is thin.
+        into_pack = np.clip((np.arange(len(elev)) - (len(elev) - 15)) / 12, 0, 1)
+        p[:, :, 0] -= (0.162 - depth[-1]) * into_pack[:, None] ** 1.6
+        self.trim(p, axis, fabric, np.linspace(1.0, 0.0, len(elev)))
         return p
 
     def pass_card(self):
         x = self.shell.tab(0.035, 1.124, 1.265)
-        for s in (-1, 1):
-            self.webbing((x + 0.004, 0.008 * s, 1.251), 0.097 * s, 0.057 * s, 0.017, "loop", 0.047)
+        ends = [(x + 0.004, 0.008 * s, 1.251) for s in (-1, 1)]
+        self.neck_loop(ends, 0.097, 0.017, "loop", 0.81)
         self.block((x + 0.004, 0, 1.25), (0.010, 0.032, 0.016), "anodized", 0.002)
         self.block((x + 0.010, 0, 1.251), (0.003, 0.024, 0.004), "ring", 0.001)
         self.block((x + 0.005, 0, 1.235), (0.007, 0.013, 0.018), "ring")
@@ -339,8 +407,9 @@ class Gear:
 
     def rangefinder(self):
         x = self.shell.tab(0.07, 1.084, 1.20)
+        ends = [(x + 0.018, 0.071 * s, 1.154) for s in (-1, 1)]
+        self.neck_loop(ends, 0.107, 0.021, "strap", 0.85)
         for s in (-1, 1):
-            self.webbing((x + 0.018, 0.071 * s, 1.154), 0.107 * s, 0.052 * s, 0.021, "strap", 0.054)
             self.block((x + 0.016, 0.071 * s, 1.157), (0.012, 0.026, 0.014), "ring")
         self.block((x + 0.021, 0, 1.125), (0.050, 0.152, 0.09), "carbon", 0.007)
         self.block((x + 0.023, 0, 1.157), (0.054, 0.156, 0.022), "ring", 0.003)
@@ -348,7 +417,12 @@ class Gear:
         self.block((x + 0.029, 0.006, 1.169), (0.045, 0.051, 0.024), "anodized", 0.004)
         self.block((x + 0.021, 0.046, 1.171), (0.026, 0.024, 0.013), "edge", 0.004)
         self.dial(
-            x + 0.047, -0.007, 1.122, [(0, 0.043), (0.006, 0.044), (0.009, 0.041)], "steel", sides=32
+            x + 0.047,
+            -0.007,
+            1.122,
+            [(0, 0.043), (0.006, 0.044), (0.009, 0.041)],
+            "steel",
+            sides=32,
         )
         self.dial(
             x + 0.056,
@@ -377,7 +451,12 @@ class Gear:
                 sides=32,
             )
         self.dial(
-            x + 0.090, -0.007, 1.122, [(0, 0.043), (0.002, 0.044), (0.003, 0.043)], "copper", sides=32
+            x + 0.090,
+            -0.007,
+            1.122,
+            [(0, 0.043), (0.002, 0.044), (0.003, 0.043)],
+            "copper",
+            sides=32,
         )
         self.dial(
             x + 0.095,
@@ -404,9 +483,9 @@ class Gear:
             1.0 - t**3
         ) + t**3 * (0.177 - 0.04 * ((s - 0.5) * 2.0) ** 2)
         self.grid(np.stack([x, y, z], axis=2), uv("bib", s, t), STRAP, step=2)
-        for sign in (-1, 1):
-            i = 3 if sign == 1 else -4
-            self.webbing((x[1, i] + 0.002, y[1, i], z[1, i]), sign * 0.112, 0.062 * sign, 0.026, "hide")
+        ends = [(x[1, i] + 0.002, y[1, i], z[1, i]) for i in (-4, 3)]
+        self.neck_loop(ends, 0.112, 0.026, "hide", 0.93)
+        for i in (3, -4):
             self.dial(
                 x[1, i] + 0.004,
                 y[1, i],
@@ -414,6 +493,77 @@ class Gear:
                 [(0, 0.006), (0.002, 0.006), (0.003, 0.003), (0.003, 0.0001)],
                 "brass",
             )
+
+        # The waist tabs start just inside the canvas bib. Fasten them
+        # across the back with a small rectangular brass slide.
+        start, end = (np.array([x[19, i] - 0.001, y[19, i], z[19, i]]) for i in (1, -2))
+        a = np.arctan2(start[1], start[0])
+        b = 2 * np.pi + np.arctan2(end[1], end[0])
+        waist = self.belt(
+            lambda t: a + (b - a) * t,
+            lambda t: start[2] + 0.022 * np.sin(np.pi * t),
+            0.028,
+            "hide",
+            anchors=(start, end),
+        )
+        px, py, pz = waist[len(waist) // 2, 3]
+        self.block((px - 0.001, py, pz), (0.010, 0.056, 0.036), "lining", 0.003)
+        for offset in (-0.015, 0.015):
+            self.block((px - 0.007, py, pz + offset), (0.006, 0.042, 0.005), "brass", 0.002)
+        for offset in (-0.020, 0.0, 0.020):
+            self.block((px - 0.007, py + offset, pz), (0.006, 0.005, 0.030), "brass", 0.002)
+
+    def belt(self, angle, height, width, fabric, anchors=None):
+        # Trace the horizontal part of the belt on the trunk. Exclude
+        # sleeves so a moving forearm never drags a strap away from the hip.
+        t, s = np.mgrid[0:1:41j, 0:1:7j]
+        turn = np.broadcast_to(angle(t), t.shape)
+        z = height(t) + width * (s - 0.5)
+        x, y = np.cos(turn), np.sin(turn)
+        axis = np.stack([x, y, 0 * z], axis=-1)
+        start = np.stack([0 * z, 0 * z, z], axis=-1)
+        raw = self.shell.trunk.surface(start, axis)
+        floor = 0.099 + 0.027 * x
+        base = np.maximum(raw, floor)
+        contour = gaussian_filter(maximum_filter(base, (3, 3)), (1.5, 1.1))
+        depth = np.maximum(contour, raw + 0.0014) + 0.0024 + 0.0019 * (1 - (2 * s - 1) ** 2)
+        p = start + axis * depth[:, :, None]
+        if anchors is not None:
+            for i, anchor in enumerate(anchors):
+                if anchor is None:
+                    continue
+                # Fold into a shared hardware loop or tuck under the pack.
+                end = -1 if i else 0
+                delta = anchor - p[end, 3]
+                ramp = np.clip(1.0 - (1 - t if i else t) * 6, 0, 1)
+                p += delta * (ramp * ramp * (3 - 2 * ramp))[:, :, None]
+        self.trim(p, axis, fabric, np.linspace(0, 1, len(p)))
+        return p
+
+    def hip_strap(self, start, sign, leather):
+        x, y, z = start
+        angle = np.arctan2(y, x)
+        size = 0.031 if leather else 0.026
+        end = np.array([-0.148, sign * (0.161 if leather else 0.130), 1.047])
+        to = np.arctan2(end[1], end[0])
+        path = self.belt(
+            lambda t: angle + (to - angle) * t,
+            lambda t: z + (end[2] - z) * t - 0.015 * np.sin(t * np.pi),
+            size,
+            "hide" if leather else "strap",
+            anchors=(start, end),
+        )
+        # A folded tab and keeper capture the shoulder and waist runs.
+        tab = "lining" if leather else "carbon"
+        metal = "brass" if leather else "anodized"
+        self.block((x + 0.001, y, z + 0.005), (0.013, 0.049, 0.038), tab, 0.003)
+        self.block((x + 0.008, y, z + 0.019), (0.006, 0.046, 0.006), metal, 0.002)
+        self.block((x + 0.008, y, z - 0.006), (0.006, 0.046, 0.006), metal, 0.002)
+        for edge in (-1, 1):
+            self.block(
+                (x + 0.008, y + 0.022 * edge, z + 0.0065), (0.006, 0.006, 0.028), metal, 0.002
+            )
+        return path
 
     def pack(self, utility):
         for s in (-1, 1):
@@ -425,6 +575,8 @@ class Gear:
                 "harness",
                 0.146,
             )
+            if not utility:
+                self.hip_strap(strap[0, 3], s, False)
             # Two ladder locks, raised edges and a brushed alloy keeper.
             x, y, z = strap[13, 3]
             self.block((x + 0.006, y, z), (0.011, 0.056, 0.042), "edge", 0.004)
@@ -443,15 +595,22 @@ class Gear:
                 self.block((x + 0.055, y, z + 0.023), (0.004, 0.069, 0.007), "reflect")
                 self.block((x + 0.050, y, z - 0.007), (0.007, 0.022, 0.034), "anodized")
         if utility:
-            self.band(1.05, 0.080)
-            self.band(1.095, 0.016, "reflect")
-
-    def band(self, z, h, textile="carbon"):
-        t, s = np.mgrid[0:1:3j, 0:1:57j]
-        phi = s * np.pi * 2.0
-        x = np.cos(phi) * 0.169 + 0.014
-        y = np.sin(phi) * 0.179
-        self.grid(np.stack([x, y, z + h * (t - 0.5)], axis=2), uv(textile, s, t), STRAP, step=2)
+            # One fitted reflective belt under both survey pouches. The
+            # tape shares its sample positions to follow the same folds.
+            waist = self.belt(
+                lambda t: 2 * np.pi * t,
+                lambda t: 1.054 + 0.003 * np.sin(t * 4 * np.pi),
+                0.080,
+                "harness",
+            )
+            strip = waist[:, 4:6].copy()
+            strip[:, :, :2] *= 1.016
+            s, t = np.meshgrid(np.arange(2), np.arange(len(strip)))
+            self.grid(strip, uv("reflect", s, t), STRAP)
+            x, y, z = waist[0, 3]
+            self.block((x + 0.004, y, z), (0.017, 0.085, 0.062), "edge", 0.006)
+            self.block((x + 0.013, y, z), (0.008, 0.062, 0.041), "anodized", 0.005)
+            self.block((x + 0.018, y, z), (0.004, 0.044, 0.012), "steel", 0.002)
 
     def sling(self):
         strap = self.webbing((0.0, -0.128, 0.993), 0.129, 0.097, 0.039, "hide", 0.15)
@@ -459,8 +618,7 @@ class Gear:
         self.block((x + 0.004, y, z), (0.013, 0.053, 0.036), "lining", 0.004)
         self.block((x + 0.010, y, z + 0.006), (0.004, 0.048, 0.008), "brass")
         self.block((x + 0.010, y, z - 0.007), (0.004, 0.048, 0.008), "brass")
-        # A gusset at the hip connects the strap to the existing rear pouch.
-        self.block((0.011, -0.158, 1.008), (0.218, 0.03, 0.042), "leather", 0.009)
+        self.hip_strap(strap[0, 3], -1, True)
 
     def finish(self, which):
         {

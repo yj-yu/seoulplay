@@ -646,6 +646,15 @@ for (int index = source ? -7 : firstLocal;
         draw("LocalMeter", torso);
     if (witness && district == Workshop::hiker && !strolling)
         draw("LocalGear1", torso);
+    // The player's fitted pack, route pins and postal bag are handled above.
+    // Residents use the same torso sockets when wearing the matching straps.
+    if (detailed && !self)
+    {
+        if (gear == Kit::Sling)
+            draw("LocalGear3", torso);
+        if (gear == Kit::Guide)
+            draw("LocalGear2", torso);
+    }
     for (std::string side : {"L", "R"})
     {
         const int limb = side == "L" ? 0 : 1;

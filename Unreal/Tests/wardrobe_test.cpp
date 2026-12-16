@@ -134,6 +134,49 @@ static void checkNeckwear(unsigned cut, const Outfit& outfit)
     }
 }
 
+// Follow actual triangle connectivity. A pair of unjoined straps can
+// look right head-on and still end halfway down the wearer's back.
+static void checkLoop(const Outfit& piece)
+{
+    for (auto indices : {&piece.detail, &piece.street})
+    {
+        std::vector<unsigned> parent(piece.vertices.size());
+        for (unsigned i = 0; i < parent.size(); ++i)
+            parent[i] = i;
+        auto root = [&](unsigned i) {
+            while (parent[i] != i)
+            {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            return i;
+        };
+        for (size_t i = 0; i < indices->size(); i += 3)
+        {
+            auto a = root((*indices)[i]);
+            parent[root((*indices)[i + 1])] = a;
+            parent[root((*indices)[i + 2])] = a;
+        }
+        std::vector<unsigned> regions(parent.size());
+        for (auto i : *indices)
+        {
+            auto& v = piece.vertices[i];
+            // Exclude separate return edges and the printed apron front.
+            if (v.type != 4 || v.v >= 43008)
+                continue;
+            auto& seen = regions[root(i)];
+            auto p = v.position();
+            if (p.x > .06f && p.z < 1.34f)
+                seen |= p.y < 0 ? 1 : 2;
+            if (p.z > 1.45f)
+                seen |= p.y < 0 ? 4 : 8;
+            if (p.x < -.04f && std::abs(p.y) < .016f && p.z > 1.36f)
+                seen |= 16;
+        }
+        assert(std::count(regions.begin(), regions.end(), 31u) == 1);
+    }
+}
+
 static void measureSoles(unsigned id, const Outfit& outfit)
 {
     // Exercise an entire stride in both directions at extremes of actor height.
@@ -301,7 +344,11 @@ int main()
             measureSoles(i, outfit);
         }
         else
+        {
             assert(materials[4] && materials[5]);
+            if (i / Outfits <= unsigned(Kit::Apron))
+                checkLoop(outfit);
+        }
     }
     std::cout << "Verified " << Outfits << " skins, " << Sections - Outfits
               << " fitted kits, seated soles, step contact, weighted joints and corrupt art rejection.\n";
