@@ -66,6 +66,58 @@ struct Block
     Geometry shopfronts;
     Geometry batches[Count + 2];
     V center;
+    struct Grove
+    {
+        Geometry wood, leaves;
+    };
+    std::unique_ptr<Grove> detail;
+    std::vector<Arbor::Tree> saplings;
+
+    // Promote whole tiles well before the closest bark is resolved.
+    // Keep the last choice through a buffer so a U-turn at the
+    // boundary cannot churn geometry on the render thread.
+    void treeRange(Pos eye)
+    {
+        if (saplings.empty())
+            return;
+        double dx = std::max(0., std::abs(eye.x - center.x) - Size * .5);
+        double dz = std::max(0., std::abs(eye.y + center.y) - Size * .5);
+        double distance2 = dx * dx + dz * dz;
+        if (detail)
+        {
+            if (distance2 > 418. * 418.)
+                detail.reset();
+            return;
+        }
+        if (distance2 > 335. * 335.)
+            return;
+        Mesh bark, leaves;
+        bark.vertices.reserve(saplings.size() * 108);
+        bark.indices.reserve(saplings.size() * 406);
+        leaves.vertices.reserve(saplings.size() * 32);
+        leaves.indices.reserve(saplings.size() * 48);
+        for (const auto& tree : saplings)
+            tile->grow(tree, bark, leaves);
+        detail = std::make_unique<Grove>();
+        detail->wood.load(bark, tile->east, tile->south, true);
+        detail->leaves.load(leaves, tile->east, tile->south);
+    }
+    void draw(int layer, bool depthOnly = false) const
+    {
+        if (detail && layer == Count + 1)
+        {
+            // The far cards are a contiguous prefix. Roof gardens and
+            // the shelter's trees follow them and stay at full detail.
+            batches[layer].draw(depthOnly, int(saplings.size()) * Arbor::Tree::SkylineIndices);
+            detail->leaves.draw(depthOnly);
+        }
+        else
+        {
+            batches[layer].draw(depthOnly);
+            if (detail && layer == Solid)
+                detail->wood.draw(depthOnly);
+        }
+    }
     static std::shared_ptr<Block> decode(Key k)
     {
         if (k == Neon::key)
@@ -90,7 +142,7 @@ struct Block
             return {};
         static const auto trees = bytes(base + "trees.grid");
         auto block = std::make_shared<Block>();
-        t->greenery(trees.data(), trees.size(), &block->trees);
+        t->greenery(trees.data(), trees.size(), &block->trees, &block->saplings);
         auto hero =
             bytes(base + "h_" + std::to_string(k.first) + "_" + std::to_string(k.second) + ".bin", false);
         if (!hero.empty() && !t->landmark(hero.data(), hero.size()))
@@ -145,6 +197,7 @@ struct CityStream
     std::set<Key> missing;
     Key center{};
     int radius = 4;
+    Pos observer{};
     int range(Key p) const
     {
         return std::max(std::abs(center.first - p.first), std::abs(center.second - p.second));
@@ -159,12 +212,14 @@ struct CityStream
         if (resident.count(k) || range(k) > radius)
             return;
         block->upload();
+        block->treeRange(observer);
         resident[k] = block;
         world.tiles[k] = block->tile;
     }
     void moveTo(Pos p)
     {
         center = tileOf(p);
+        observer = p;
         for (auto it = resident.begin(); it != resident.end();)
         {
             if (range(it->first) > radius)
@@ -173,7 +228,10 @@ struct CityStream
                 it = resident.erase(it);
             }
             else
+            {
+                it->second->treeRange(observer);
                 ++it;
+            }
         }
     }
     void prime(Pos p, int r = 1)

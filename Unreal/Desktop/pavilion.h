@@ -186,18 +186,9 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees)
             ring(x1, y1, .22f, .5f, 48, 0x37474a, false);
             ring(x1, y1, .72f, .045f, 48, 0xa78960, false);
             ring(x1, y1, .61f, .035f, 16, 0xffd58e, true);
-            for (int plane = 0; plane < 3; ++plane)
-            {
-                float angle = .23f + plane * 1.0472f;
-                float dx = std::cos(angle) * tall * .34f, dz = std::sin(angle) * tall * .34f;
-                float start = .25f * (j + (side > 0 ? 2 : 0));
-                auto k = trees.add(at(x1 - dx, y1 - dz, bottom), 0xffffff, start + .001f, 1);
-                trees.add(at(x1 + dx, y1 + dz, bottom), 0xffffff, start + .249f, 1);
-                trees.add(at(x1 + dx, y1 + dz, bottom + tall), 0xffffff, start + .249f, 0);
-                trees.add(at(x1 - dx, y1 - dz, bottom + tall), 0xffffff, start + .001f, 0);
-                trees.tri(k, k + 1, k + 2);
-                trees.tri(k, k + 2, k + 3);
-            }
+            const Point root = at(x1, y1, bottom + .18f);
+            float atlas = .25f * (j + (side > 0 ? 2 : 0));
+            Arbor::Tree{root, tall, .23f + j * 1.473f, atlas, true}.grow(m, trees);
         }
         tile.bulbs.push_back(at(side * 2.9f, -1.5f, 3.07f));
     }

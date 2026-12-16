@@ -198,6 +198,54 @@ void main(){
     }else base=pow(texture(signs,vec2(U.x/4.,U.y)).rgb,vec3(2.2));
     metal=.1;
  }
+ if(layer==3 && U.x>=78.99 && U.x<=81.01){
+    vec2 q=vec2(U.x-80.,U.y);
+    vec2 e=abs(q);
+    float radius=length(q);
+    float edge=max(e.x,e.y);
+    float aa=clamp(.52*length(fwidth(q)),.002,.12);
+    // Recessed channels run parallel to the street. Keep their mean
+    // reflectance when the pattern becomes smaller than a pixel.
+    vec2 t=abs(fract(q*vec2(11.,2.5)+.5)-.5);
+    float bars=max(t.x-.146,t.y-.414);
+    float channels=(1.-smoothstep(-aa*8.,aa*8.,bars))*smoothstep(.45,.49,radius)*(1.-smoothstep(.86,.89,edge));
+    float outer=smoothstep(.895,.928,edge)*(1.-smoothstep(.952,.999,edge));
+    float lip=1.-smoothstep(.012,.034+aa,abs(radius-.426));
+    float fine=1.-smoothstep(7.,26.,dist);
+    float bolts=1.-smoothstep(.016,.028+aa,length(e-vec2(.921)));
+    float grime=noise(q*15.)*.3+noise(q*43.)*.15;
+    vec3 iron=vec3(.085,.099,.109)*(.79+grime);
+    iron*=1.-mix(.22,channels*.91,fine);
+    iron*=.34+.66*smoothstep(.008,.016+aa,min(e.x,e.y));
+    iron=mix(iron,vec3(.218,.172,.116),max(outer,lip));
+    iron=mix(iron,vec3(.324,.336,.33),fine*bolts);
+    vec3 mulch=vec3(.065,.038,.021)*(.56+grime*2.31)*smoothstep(.134,.49,radius);
+    base=mix(mulch,iron,smoothstep(.392-aa,.392+aa,radius))*(1.-.74*smoothstep(.98-aa,1.,edge));
+    metal=.29*smoothstep(.396,.434,radius)*(.87-.54*channels);
+    if(weather==2||weather==1){
+        base*=.71;
+        metal*=1.47;
+    }
+ }
+ if(layer==3 && U.x>=70.99 && U.x<=72.01){
+    // Ring UVs remain stable across district boundaries and motion.
+    float angle=(U.x-71.)*6.2831853;
+    vec2 ring=vec2(cos(angle),sin(angle));
+    vec2 p=vec2(17.*ring.x+7.*ring.y,2.1*U.y);
+    vec2 warps=vec2(noise(p*.81),noise(p*.53+5.7));
+    p+=.94*(warps-.5);
+    float skin=noise(p*vec2(2.88,3.46));
+    float grooves=noise(vec2(ring.y*32.5+U.y*.56,.83*U.y+.53*warps.y));
+    float high=1.-smoothstep(8.,24.,dist);
+    float ridges=.58*grooves+.42*skin;
+    float ridge=smoothstep(.295,.48,ridges);
+    float gain=.39+.67*ridge+.36*(ridges-.5);
+    base*=mix(1.13,1.23*gain,high);
+    glow+=base*vec3(.048,.047,.046)*(weather==3?.136:1.);
+    base*=mix(vec3(.63,.74,.57),vec3(1.),smoothstep(.08,.86,U.y+.28*warps.y));
+    if(weather==2)base*=.72;
+    n=normalize(n+vec3(-n.y,n.x,0.)*((skin-grooves)*.62*high));
+ }
  vec3 r=reflect(-v,n);
  vec3 directColor=weather==0?vec3(1.09,.972,.812):weather==1?vec3(2.04,1.11,.48):vec3(.21,.24,.26);
  vec3 indirect=weather==0?vec3(.158,.212,.318):weather==1?vec3(.155,.202,.266):vec3(.18,.269,.375);
@@ -288,7 +336,15 @@ void main(){
  }
  if(layer==3 && C.r>.999 && C.g>.999 && abs(C.b-.8)<.005)rgb=vec3(1.,.79,.53)*(weather==0?.62:weather==3?12.:4.);
  if(layer==3 && distance(C,vec3(178.,216.,227.)/255.)<.002)rgb+=C*(weather==3?1.62:.28);
- if(layer==7)rgb=pow(leaf.rgb,vec3(2.2))*(indirect+directColor*(.34+lit*.56));
+ if(layer==7){
+    vec3 dye=pow(leaf.rgb,vec3(2.2));
+    float under=1.-smoothstep(.05,.47,U.y);
+    float vein=smoothstep(.09,.39,leaf.g-leaf.r*.49);
+    float glimmer=pow(max(0.,dot(-v,sun)),3.);
+    float thin=.11+.52*vein;
+    vec3 scattered=directColor*(.14+.14*under+lit*(.51+.45*thin*glimmer));
+    rgb=dye*(indirect*(1.+.39*under)+scattered)*(C*.72+.36);
+ }
  if(layer==6 && U.x>9.5){
     float grain=1.-.12*(1.-smoothstep(4.,12.,dist))*pow(abs(sin(U.y*12868.)),4.);
     rgb=base*grain*(weather==3?1.47:1.06);

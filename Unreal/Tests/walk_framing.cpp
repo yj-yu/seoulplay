@@ -32,7 +32,10 @@ static Metro::Surface street(Pos location)
             assert(t->read(key, raw.data(), raw.size(), roadPlan()));
             Metro::Mesh leaves;
             t->greenery(grid.data(), grid.size(), &leaves);
-            assert(leaves.vertices.size() == t->trunks.size() * 8);
+            size_t sprays = 0;
+            for (const auto& tree : t->trunks)
+                sprays += (tree.roadside ? Metro::Arbor::StreetArms : Metro::Arbor::ParkArms) + 2;
+            assert(leaves.vertices.size() == sprays * 4 && leaves.indices.size() == sprays * 6);
             area.tiles[key] = t;
         }
     return area;

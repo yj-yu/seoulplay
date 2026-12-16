@@ -351,6 +351,65 @@ static void checkBounce(Renderer& r)
 
 // An off-camera tower east of the origin blocks almost half the sky.
 // Adding an artificial street tree lets us distinguish a crown from a slab.
+// Count actual driver submissions through a near/far round trip. The
+// independent roof card must survive both levels and never be doubled.
+static void checkGrove(Renderer& r)
+{
+    auto generate = reinterpret_cast<PFNGLGENQUERIESPROC>(SDL_GL_GetProcAddress("glGenQueries"));
+    auto release = reinterpret_cast<PFNGLDELETEQUERIESPROC>(SDL_GL_GetProcAddress("glDeleteQueries"));
+    auto begin = reinterpret_cast<PFNGLBEGINQUERYPROC>(SDL_GL_GetProcAddress("glBeginQuery"));
+    auto end = reinterpret_cast<PFNGLENDQUERYPROC>(SDL_GL_GetProcAddress("glEndQuery"));
+    auto result = reinterpret_cast<PFNGLGETQUERYOBJECTUIVPROC>(SDL_GL_GetProcAddress("glGetQueryObjectuiv"));
+    assert(generate && release && begin && end && result);
+    GLuint query = 0;
+    generate(1, &query);
+    glEnable(GL_RASTERIZER_DISCARD);
+    r.depth.use();
+    r.depth.set("origin", V{});
+    r.depth.set("model", Mat::axes());
+    r.depth.set("light", Mat::axes());
+    r.depth.set("posed", 0);
+    r.depth.set("trees", 10);
+
+    CityStream city;
+    auto b = std::make_shared<Block>();
+    b->tile = std::make_shared<Tile>();
+    b->tile->east = 500.f;
+    b->tile->south = -1000.f;
+    b->center = {750, -750, 80};
+    b->saplings.push_back({{33, 42, 0}, 8.f, .33f, .25f, true});
+    b->saplings.back().skyline(b->trees);
+    b->trees.quad({28, 0, 0}, {30, 0, 0}, {30, 0, 4}, {28, 0, 4}, 0xffffff);
+    city.moveTo({505., 983.});
+    city.install({1, -2}, b);
+    auto triangles = [&](int layer, bool shadows = false) {
+        begin(GL_PRIMITIVES_GENERATED, query);
+        b->draw(layer, shadows);
+        end(GL_PRIMITIVES_GENERATED);
+        GLuint count = 0;
+        result(query, GL_QUERY_RESULT, &count);
+        return count;
+    };
+    assert(b->detail && triangles(Count + 1) == 2 * (Arbor::StreetArms + 2) + 2);
+    GLuint close = triangles(Solid);
+    assert(close > 100 && triangles(Solid, true) == close - 8);
+    city.moveTo({117., 740.});
+    assert(b->detail);
+    city.moveTo({78., 740.});
+    assert(!b->detail && triangles(Count + 1) == 6 && triangles(Solid) == 0);
+    city.moveTo({117., 740.});
+    assert(!b->detail);
+    city.moveTo({188., 740.});
+    assert(b->detail && triangles(Count + 1) == 2 * (Arbor::StreetArms + 2) + 2 && triangles(Solid) == close);
+    city.moveTo({768., 1420.});
+    assert(!b->detail);
+    city.moveTo({768., 1230.});
+    assert(b->detail);
+    release(1, &query);
+    glDisable(GL_RASTERIZER_DISCARD);
+    assert(glGetError() == GL_NO_ERROR);
+}
+
 static void checkStreetSky(Renderer& r)
 {
     CityStream city;
@@ -468,6 +527,7 @@ int main(int argc, char** argv)
     initGL();
     {
         Session app(win, 1536);
+        checkGrove(app.renderer);
         checkStreetSky(app.renderer);
         checkBounce(app.renderer);
         checkLocks(app.renderer);

@@ -288,6 +288,7 @@ struct Signal
     }
 };
 #include "Pavement.inl"
+#include "StreetTree.inl"
 struct Tile
 {
     Pavement paving;
@@ -303,6 +304,7 @@ struct Tile
     struct Trunk
     {
         float x, z, base, radius;
+        bool roadside{};
     };
     std::vector<Trunk> trunks;
     float sample(float x, float z) const
@@ -623,12 +625,25 @@ struct Tile
         }
         return r.ok;
     }
+    void grow(const Arbor::Tree& tree, Mesh& wood, Mesh& leaves) const
+    {
+        tree.grow(wood, leaves);
+        if (tree.street)
+            Arbor::inlet(wood, tree.foot, tree.roadX, tree.roadZ, [&](float x, float z) {
+                double ground = sample(x, z), high = ground;
+                paving.support(x, z, ground, high);
+                return high;
+            });
+    }
     // Species cells are measured. Locations within them and within parks are procedural.
-    void greenery(const uint8_t* bytes, size_t n, Mesh* canopy = nullptr)
+    void greenery(const uint8_t* bytes, size_t n, Mesh* canopy = nullptr,
+                  std::vector<Arbor::Tree>* deferred = nullptr)
     {
         if (n != 20 + 780 * 720 / 4)
             return;
         trunks.clear();
+        if (deferred)
+            deferred->clear();
         uint32_t seed = unsigned(key.first) * 271829u + unsigned(key.second) * 31337u + 8831u;
         auto draw = [&]() {
             seed = seed * 1664525u + 1013904223u;
@@ -642,7 +657,7 @@ struct Tile
         };
         auto& m = meshes[Solid];
         std::array<bool, 2500> used{};
-        auto tree = [&](float x, float z, int kind, float h) {
+        auto tree = [&](float x, float z, int kind, float h, bool roadside, float dx = 1.f, float dz = 0.f) {
             if (x < 2 || z < 2 || x >= 498 || z >= 498 || wet(x, z))
                 return;
             int slot = int(x / 10) + int(z / 10) * 50;
@@ -661,24 +676,21 @@ struct Tile
             }
             float y = sample(x, z);
             used[slot] = true;
-            trunks.push_back({x, z, y, canopy ? .019f * h : .20f});
+            trunks.push_back({x, z, y, canopy ? .019f * h : .20f, roadside});
             uint32_t shade = kind == 1 ? 0x819d41 : kind == 3 ? 0x285441 : draw() < .5 ? 0x557635 : 0x406b39;
             float radius = h * (kind == 3 ? .24f : .37f);
             if (canopy)
             {
                 float phase = draw() * 3.14f;
                 float u = (int(draw() * 4)) * .25f;
-                for (int plane = 0; plane < 2; ++plane)
+                Arbor::Tree seedling{{x, z, y}, h, phase, u, roadside, dx, dz};
+                if (deferred)
                 {
-                    float angle = phase + plane * 1.5707963f;
-                    float dx = std::cos(angle) * h * .34f, dz = std::sin(angle) * h * .34f;
-                    uint32_t id = canopy->add({x - dx, z - dz, y - .24f}, 0xffffff, u + .001f, 1);
-                    canopy->add({x + dx, z + dz, y - .24f}, 0xffffff, u + .249f, 1);
-                    canopy->add({x + dx, z + dz, y + h}, 0xffffff, u + .249f, 0);
-                    canopy->add({x - dx, z - dz, y + h}, 0xffffff, u + .001f, 0);
-                    canopy->tri(id, id + 1, id + 2);
-                    canopy->tri(id, id + 2, id + 3);
+                    deferred->push_back(seedling);
+                    seedling.skyline(*canopy);
                 }
+                else
+                    grow(seedling, m, *canopy);
                 return;
             }
             const auto bottom = m.add({x, z, y + h * .34f}, 0x244225);
@@ -712,7 +724,7 @@ struct Tile
                       z = s.a.z + sign * dx * (s.half + 2.4f) / len;
                 int k = species(x, z);
                 if (k)
-                    tree(x, z, k, 6.5f + draw() * 4.5f);
+                    tree(x, z, k, 6.5f + draw() * 4.5f, true, dx / len, dz / len);
             }
         }
         for (int j = 0; j < 50; j++)
@@ -723,7 +735,7 @@ struct Tile
                 {
                     float x = i * 10 + draw() * 9, z = j * 10 + draw() * 9;
                     int k = draw() < .13f ? 3 : 2;
-                    tree(x, z, k, 8 + draw() * 7);
+                    tree(x, z, k, 8 + draw() * 7, false);
                 }
             }
     }

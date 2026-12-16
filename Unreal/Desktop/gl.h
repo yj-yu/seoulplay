@@ -297,13 +297,14 @@ struct Geometry
         BufferData(GL_ELEMENT_ARRAY_BUFFER, count * 4, m.indices.data(), GL_STATIC_DRAW);
         m = {};
     }
-    void draw(bool shadow = false) const
+    void draw(bool shadow = false, int first = 0) const
     {
-        int n = shadow ? casters : count;
-        if (n)
+        int n = (shadow ? casters : count) - first;
+        if (n > 0)
         {
             BindVertexArray(vao);
-            glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_INT, nullptr);
+            glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_INT,
+                           reinterpret_cast<const void*>(sizeof(uint32_t) * size_t(first)));
         }
     }
 };

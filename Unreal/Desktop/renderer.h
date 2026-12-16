@@ -254,13 +254,13 @@ struct Renderer
             if (!visible(m->center, 570))
                 continue;
             for (int i : {Wall, Office, Solid, Asphalt})
-                m->batches[i].draw(true);
+                m->draw(i, true);
         }
         depth.set("trees", 10);
         depth.set("cutout", 1);
         for (auto& [k, m] : g.city.resident)
             if (visible(m->center, 490))
-                m->batches[Count + 1].draw();
+                m->draw(Count + 1);
         depth.set("cutout", 0);
         actors(g, true, -1, local);
         depth.set("origin", V{});
@@ -859,7 +859,7 @@ struct Renderer
                     if (i == Count && d.dot(d) > 970 * 970)
                         continue;
                     city.set("layer", i);
-                    m->batches[i].draw();
+                    m->draw(i);
                 }
             }
             shopWindows(g, cam.vp, cam.eye, false, [&](V p) { return cam.visible(p, 490); });

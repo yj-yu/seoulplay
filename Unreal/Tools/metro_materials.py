@@ -207,6 +207,77 @@ def shop_projection(node, wire, color):
     wire(room, prop.MP_EMISSIVE_COLOR)
 
 
+def street_trees(node, wire, paint):
+    """Use StreetTree's ring and square coordinates in the existing Solid section."""
+    chart = node(ue.MaterialExpressionTextureCoordinate, -1280, -620)
+    rain = node(ue.MaterialExpressionScalarParameter, -1280, -420)
+    rain.set_editor_property("parameter_name", "Wetness")
+    rain.set_editor_property("default_value", 0.0)
+
+    def layer(body, output, y, scalar=True):
+        surface = node(ue.MaterialExpressionCustom, -660, y)
+        inputs = []
+        sources = {"LensUV": chart, "Wetness": rain}
+        if not scalar:
+            sources["TrimColor"] = paint
+        for name in sources:
+            pin = ue.CustomInput()
+            pin.set_editor_property("input_name", name)
+            inputs.append(pin)
+        surface.set_editor_property("inputs", inputs)
+        shape = ue.CustomMaterialOutputType
+        surface.set_editor_property("output_type", shape.CMOT_FLOAT1 if scalar else shape.CMOT_FLOAT3)
+        surface.set_editor_property("code", body)
+        for name, source in sources.items():
+            wire(source, surface, port=name)
+        wire(surface, output)
+
+    layer(
+        """
+        float2 q = LensUV - float2(80,0);
+        float2 cell = abs(q);
+        float edge = max(cell.x,cell.y);
+        float aa = clamp(.52*length(fwidth(q)),.002,.12);
+        if(edge<=1.01){
+            float r=length(q);
+            float2 t=abs(frac(q*float2(11.,2.5)+.5)-.5);
+            float bars=max(t.x-.146,t.y-.414);
+            float holes=(1.-smoothstep(-aa*8.,aa*8.,bars))*smoothstep(.45,.49,r)*(1.-smoothstep(.86,.89,edge));
+            float outer=smoothstep(.895,.928,edge)*(1.-smoothstep(.952,.999,edge));
+            float lip=1.-smoothstep(.012,.034+aa,abs(r-.426));
+            float bolts=1.-smoothstep(.016,.028+aa,length(cell-.921));
+            float3 iron=float3(.085,.099,.109)*(1.-holes*.91);
+            iron*=.34+.66*smoothstep(.008,.016+aa,min(cell.x,cell.y));
+            iron=lerp(iron,float3(.218,.172,.116),max(outer,lip))+.29*bolts;
+            float3 mulch=float3(.065,.038,.021)*smoothstep(.134,.49,r);
+            return lerp(mulch,iron,smoothstep(.392-aa,.392+aa,r))*(1.-.74*smoothstep(.98-aa,1.,edge))*(1.-.29*Wetness);
+        }
+        if(abs(LensUV.x-71.5)<.51){
+            float rad=6.2831853*(LensUV.x-71.);
+            float ridge=sin(rad*13.+1.55*sin(rad*9.+LensUV.y*3.4)+LensUV.y*.9);
+            float flakes=cos(rad*38.+.95*sin(LensUV.y*11.5+rad*6.));
+            float gain=1.-(.18*ridge+.115*flakes+.13)*(1.-smoothstep(.01,.13,aa));
+            float3 rim=lerp(float3(.63,.74,.57),float3(1.,1.,1.),smoothstep(.08,.86,LensUV.y));
+            return TrimColor.rgb*gain*rim*(1.-.28*Wetness);
+        }
+        return TrimColor.rgb;
+        """,
+        prop.MP_BASE_COLOR,
+        -540,
+        False,
+    )
+    layer(
+        "return abs(LensUV.x-80.)<1.01?lerp(.51,.24,Wetness):abs(LensUV.x-71.5)<.51?lerp(.92,.66,Wetness):.82;",
+        prop.MP_ROUGHNESS,
+        -120,
+    )
+    layer(
+        "return abs(LensUV.x-80.)<1.01?.34*smoothstep(.396,.46,length(LensUV-float2(80.,0.))):0.;",
+        prop.MP_METALLIC,
+        260,
+    )
+
+
 def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
     path = PACKAGE + "/" + key
     material = (
@@ -244,6 +315,8 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         color = mul
     if key == "M_Metro_Ground":
         granite_pavement(node, wire, color)
+    elif key == "M_Metro_Solid":
+        street_trees(node, wire, color)
     elif key == "M_Metro_Shoprooms":
         wire(scalar(0.013, 0), prop.MP_BASE_COLOR)
         shop_projection(node, wire, color)
@@ -346,9 +419,10 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         else:
             wire(tex, mix, "A", "Alpha")
         wire(mix, prop.MP_ROUGHNESS)
-    elif key != "M_Metro_Ground":
+    elif key not in ("M_Metro_Ground", "M_Metro_Solid"):
         wire(scalar(rough, 540), prop.MP_ROUGHNESS)
-    wire(scalar(metal, 810), prop.MP_METALLIC)
+    if key != "M_Metro_Solid":
+        wire(scalar(metal, 810), prop.MP_METALLIC)
     edit.layout_material_expressions(material)
     edit.recompile_material(material)
     assets.save_loaded_asset(material, False)

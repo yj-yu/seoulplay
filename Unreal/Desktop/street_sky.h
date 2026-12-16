@@ -113,9 +113,9 @@ struct StreetSky
         solve.set("stage", 1);
         for (auto key : included)
         {
-            auto& batches = city.resident.at(key)->batches;
+            auto& block = *city.resident.at(key);
             for (int layer : {Solid, Office, Wall})
-                batches[layer].draw(true);
+                block.draw(layer, true);
         }
         glColorMask(GL_FALSE, GL_FALSE, GL_TRUE, GL_FALSE);
         glClear(GL_DEPTH_BUFFER_BIT);

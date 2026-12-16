@@ -355,7 +355,7 @@ void reflectCrowd(Game& g)
             for (int layer = 0; layer <= Count + 1; ++layer)
             {
                 city.set("layer", layer);
-                b.batches[layer].draw();
+                b.draw(layer);
             }
         }
         city.set("captureEnv", 0);
@@ -377,7 +377,7 @@ void reflectCrowd(Game& g)
             if (!nearby(b.center))
                 continue;
             for (int layer : {Wall, Office, Solid})
-                b.batches[layer].draw(true);
+                b.draw(layer, true);
         }
         depth.set("origin", V{});
     }
@@ -475,7 +475,7 @@ void reflectCity(const Game& g)
                 if (side == 4 && (layer == Ground || layer == Water || layer == Asphalt))
                     continue;
                 city.set("layer", layer);
-                m->batches[layer].draw();
+                m->draw(layer);
             }
         }
         shopWindows(g, vp, p, true, [&](V center) { return (center - p).dot(dirs[side]) >= -384.; });
