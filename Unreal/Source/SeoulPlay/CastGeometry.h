@@ -695,6 +695,23 @@ struct Expression
         return {(x + s * .13f * y) * unit, (y - s * .13f * x) * unit};
     }
 
+    // The upper lid follows a rising iris. One vertical UV unit on the
+    // globe is 54 mm. The closure delta at the centre is about 8 mm, so
+    // the lid follows the gaze at roughly 87% of its vertical travel.
+    // Use the actor's own margin, crease and lash roots. Converge to
+    // the original blink as the rims meet.
+    float lidRise() const
+    {
+        const float open = 1.f - weight[Blink];
+        return std::clamp(5.85f * gazeY, 0.f, .225f) * open * open;
+    }
+
+    float blinkWeight(float descent) const
+    {
+        const float upper = std::clamp(-descent / 12.f, 0.f, 1.f);
+        return weight[Blink] - lidRise() * upper;
+    }
+
     // The tongue moves from the lowered jaw position toward the palate.
     // Keep the root attached and leave the tongue behind the front teeth.
     float tongueOpen(float x) const
@@ -716,7 +733,9 @@ struct Expression
         for (size_t j = 0; j < weight.size(); ++j)
         {
             auto& d = eyelid && j == Blink ? *eyelid : shape[j];
-            const float w = j == Open && v.kind == float(Tongue) ? tongueOpen(neutral.p.x) : weight[j];
+            const float w = j == Blink                             ? blinkWeight(float(d.move[2]))
+                            : j == Open && v.kind == float(Tongue) ? tongueOpen(neutral.p.x)
+                                                                   : weight[j];
             v.p += point(d.move) * (MotionScale * w);
             v.normal += point(d.slope) * (w / 63.f);
         }

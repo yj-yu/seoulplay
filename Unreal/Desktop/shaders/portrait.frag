@@ -3,6 +3,7 @@ in vec3 P,N,L,relative,hairAcross,hairAlong;
 in vec2 U,irisRest;
 in float ambient,rootDye;
 flat in int kind;
+uniform float lidRise;
 uniform sampler2D atlas,pores,epidermis;
 uniform samplerCube environment;
 uniform mat4 model;
@@ -482,7 +483,7 @@ void main(){
         sclera*=1.-vec3(.32,.26,.218)*limbus;
         // A soft upper-lid shadow follows the socket, independent of iris rotation.
         float socketY=rest.y+.13*s*rest.x-.12*abs(rest.x);
-        float upper=.155+.845*smoothstep(-.068,.039,socketY-.054*action.x);
+        float upper=.155+.845*smoothstep(-.068,.039,socketY-.054*action.x+.142*lidRise);
         float lower=1.-.27*smoothstep(.038,.125,rest.y+.09*s*rest.x);
         float nasal=smoothstep(.129,.205,-s*(rest.x-.13*s*rest.y));
         sclera*=mix(vec3(1.),vec3(.78,.518,.502),nasal);
@@ -520,7 +521,7 @@ void main(){
         vec3 other=cornea-normalize(v+view-.59*east+.11*high);
         float spread2=.00093+pixel*pixel;
         float second=exp(-dot(other,other)/spread2)*(.00093/spread2);
-        float opening=smoothstep(-.1,-.052,rest.y)*(1.-.84*corner);
+        float opening=smoothstep(-.1,-.052,rest.y+.142*lidRise)*(1.-.84*corner);
         vec3 reflectedLight=warm*(.76+.24*shadowKey)*(2.06*pin+.112*pane)+vec3(.47,.631,.768)*second;
         color+=filmMask*opening*reflectedLight;
     }else if(kind==TEAR){

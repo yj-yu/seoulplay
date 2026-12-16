@@ -547,7 +547,13 @@ def import_cast(ue, tools, assets, edit, package, get_texture):
                     float slope = side*.13;
                     float lateral = socket.x-slope*socket.y;
                     float top = socket.y+slope*socket.x-.12*abs(socket.x);
-                    float upper = .21+.79*smoothstep(-.068,.039,top);
+                    // The upper lid tracks the iris. Recover vertical
+                    // gaze from the animated chart and the fixed socket,
+                    // removing the per-side atlas registration in eyeShift.
+                    float2 offset = p-socket;
+                    float up = offset.y+slope*offset.x-.0038*side;
+                    float rise = clamp(5.85*up,0.,.225);
+                    float upper = .21+.79*smoothstep(-.068,.039,top+.142*rise);
                     float lower = 1.-.27*smoothstep(.038,.125,socket.y+slope*socket.x);
                     p = float2(p.x-slope*p.y,-.914*(p.y+slope*p.x));
                     float r = length(p);

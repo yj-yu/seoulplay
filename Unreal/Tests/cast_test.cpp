@@ -208,6 +208,41 @@ static void lids(const Surface& face, const Actor& actor, const std::vector<Vert
             assert(shut[side] == 0);
         }
     }
+    // A rising iris should carry the upper lid with it. The lower tear
+    // film stays at rest, and the same blink must still seal both eyes.
+    Expression up;
+    up.attend(.04, .17);
+    up.focus(1.51, .04);
+    up.weight[Expression::Blink] = .042f;
+    up.weight[Expression::Brows] = .123f;
+    up.weight[Expression::Smile] = .37f;
+    auto level = up;
+    level.gazeY = 0.f;
+    assert(up.lidRise() > .19f && level.lidRise() == 0.f);
+    auto raised = skin, straight = skin;
+    auto blink = up;
+    blink.weight[Expression::Blink] = 1.f;
+    assert(blink.lidRise() == 0.f);
+    for (size_t i = 0; i < skin.size(); ++i)
+    {
+        auto& delta = actor.blink[i];
+        straight[i] = level.apply(skin[i], face.poses[i], &delta);
+        raised[i] = up.apply(skin[i], face.poses[i], &delta);
+        if (delta.move[2] >= 0)
+            assert(squared(straight[i].p - raised[i].p) == 0.f);
+        assert(raised[i].p.z >= straight[i].p.z - .000001f);
+        closed[i] = blink.apply(skin[i], face.poses[i], &delta);
+    }
+    auto low = aperture(face, straight, -.04f, -.17f);
+    auto high = aperture(face, raised, -.04f, -.17f);
+    auto pupils = aperture<Eye, true>(face, raised, -.04f, -.17f);
+    auto shut = aperture(face, closed, -.04f, -.17f);
+    for (int side = 0; side < 2; ++side)
+    {
+        assert(high[side] > low[side] && high[side] < low[side] * 1.36f);
+        assert(pupils[side] >= 10 * 5 * 5);
+        assert(!shut[side]);
+    }
 }
 
 static void brows(const Surface& head, const Actor& actor, const std::vector<Vertex>& skin)

@@ -1,7 +1,7 @@
 // Shared by the HDR and depth passes. The upper byte carries an
 // independently weighted expression, the lower byte the phoneme.
 uniform vec3 action,detail,crease,corners;
-uniform float pressLips;
+uniform float pressLips,lidRise;
 uniform vec2 tongue;
 layout(location=4)in vec3 blink;
 layout(location=5)in vec3 jaw;
@@ -34,7 +34,8 @@ void facePose(vec3 position,int surface,out vec3 move,out vec3 slope){
     float frown=corners.x*(1.-.22*pull);
     float dimple=corners.y*(1.+.8*pull);
     // The cheek hairs use the two eyelid slots for their tangent and tint.
-    float closing=surface==12?0.:action.x;
+    // Same bind-space delta and units as Expression::blinkWeight.
+    float closing=surface==12?0.:action.x-lidRise*clamp(-blink.z/12.,0.,1.);
     move=blink*closing+pairBlend(jaw,opening,knit)+pairBlend(smile,action.z,worry)
         +pairBlend(roundLips,detail.x,cheek)+pairBlend(brows,detail.y,frown)
         +pairBlend(press,pressLips,dimple);
