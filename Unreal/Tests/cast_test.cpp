@@ -97,6 +97,54 @@ static void lipContact(const Surface& face, const std::vector<Vertex>& skin)
     }
 }
 
+// Measure the floor relative to both edges of the nostril on the real
+// face chart. A dark spot alone must not be sufficient to pass this test.
+static void nasalProfile(const Surface& face, const Actor& actor, const std::vector<Vertex>& skin)
+{
+    for (const auto* level : {&face.detail, &face.street})
+    {
+        std::vector<bool> seen(skin.size());
+        struct Sample
+        {
+            double weight{}, z{}, bounce{};
+        };
+        Sample probes[2][3]{};
+        for (auto i : *level)
+        {
+            if (seen[i] || face.corners[i].kind != Skin)
+                continue;
+            seen[i] = true;
+            const auto& v = skin[i];
+            float down = v.u * 4096.f - 736.f * (actor.look.skin % 3);
+            float cross = v.v * 4096.f - 1392.f * (actor.look.skin / 3) - 696.5f;
+            if (down < 480 || down > 506 || std::abs(cross) > 28)
+                continue;
+            for (int j = 0; j < 3; ++j)
+            {
+                float x = (down - 486.f - 7.f * j) / 1.65f;
+                float y = (std::abs(cross) - 16.6f) / 3.35f;
+                float w = std::exp(-x * x - y * y);
+                auto& probe = probes[cross > 0][j];
+                probe.weight += w;
+                probe.z += v.p.z * w;
+                probe.bounce += v.ambient * w;
+            }
+        }
+        for (auto& side : probes)
+        {
+            for (auto& probe : side)
+            {
+                assert(probe.weight > .1);
+                probe.z /= probe.weight;
+                probe.bounce /= probe.weight;
+            }
+            double depth = side[1].z - .5 * (side[0].z + side[2].z);
+            assert(depth > .0034 && depth < .0053);
+            assert(side[1].bounce < .40 && side[1].bounce < .7 * side[0].bounce);
+        }
+    }
+}
+
 static void lids(const Surface& face, const Actor& actor, const std::vector<Vertex>& skin)
 {
     assert(actor.blink.size() == skin.size());
@@ -356,6 +404,7 @@ int main()
         auto hair = art.styles[actor.look.cut].vertices(actor);
         assert(!hair.empty() && !skin.empty());
         neckline(art.head, skin);
+        nasalProfile(art.head, actor, skin);
         lids(art.head, actor, skin);
         expressionLids(art.head, actor, skin);
         speechRig(art.head, skin);

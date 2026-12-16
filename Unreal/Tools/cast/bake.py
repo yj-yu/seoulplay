@@ -3,6 +3,7 @@
 import argparse
 import struct
 
+import cartilage
 import dentition
 import eyelids
 import numpy as np
@@ -212,12 +213,17 @@ def assemble(group, members, convert, pieces, poses, shapes, alpha=None):
         yield per_vertex
 
 
+def sculpt_features(archive, cage, skin, convert, look):
+    eyelids.sculpt_rim(cage, convert, skin, look)
+    cartilage.sculpt(archive, cage, skin, look)
+
+
 def bake(archive, rays):
     members = {i: sculpt(archive, look) for i, look in PEOPLE.items()}
     rigging = {i: rig(archive, shape, PEOPLE[i]) for i, shape in members.items()}
     skin = skin_patch(archive)
     for key, cage in members.items():
-        eyelids.sculpt_rim(cage, rigging[key], skin, PEOPLE[key])
+        sculpt_features(archive, cage, skin, rigging[key], PEOPLE[key])
     poses = actions(archive)
     shapes = {}
     chunks = [struct.pack("<4sI", b"SPH4", 1 + len(CUTS))]
@@ -248,6 +254,8 @@ def bake(archive, rays):
     chunks.append(eyelids.pack(channels))
     if rays:
         occlusion(shapes, rays)
+    for key, (_, _, face_ao, _) in shapes.items():
+        cartilage.lining(skin, face_ao, PEOPLE[key])
     (ROOT / "Content/Seoul/Cast/Heads.bin").write_bytes(b"".join(chunks))
 
 

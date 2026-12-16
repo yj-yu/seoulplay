@@ -67,7 +67,7 @@ def generate(archive):
     base = bake.sculpt(archive, look)
     rig = bake.rig(archive, base, look)
     skin = bake.skin_patch(archive)
-    eyelids.sculpt_rim(base, rig, skin, look)
+    bake.sculpt_features(archive, base, skin, rig, look)
     axes = actions(archive)
     face = rig(skin.points(base))
     frames = [face] + [rig(skin.points(base + axis)) for axis in axes]
