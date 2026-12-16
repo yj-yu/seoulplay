@@ -15,29 +15,30 @@ float squared(Point v)
     return v.x * v.x + v.y * v.y + v.z * v.z;
 }
 
-// Orthographic visibility in a 108 x 25 mm strip across both eyes. Count
-// actual cornea samples ahead of the skin, ignoring makeup and fine strands
-// that would otherwise hide a gap in the closed seam.
+// Orthographic visibility across the eyes or lip seam. Ignore makeup
+// and fine strands that would otherwise hide an opening.
+template <Material target = Eye>
 static std::array<unsigned, 2> aperture(const Surface& face, const std::vector<Vertex>& skin, float turn,
                                         float pitch)
 {
-    constexpr int width = 540, height = 125;
+    constexpr int width = target == Eye ? 540 : 398, height = target == Eye ? 125 : 259;
+    constexpr float bottom = target == Eye ? .021f : -.071f;
     struct Pixel
     {
         float depth;
-        bool iris;
+        bool visible;
     };
     std::vector<Pixel> buf(width * height);
     auto project = [=](Point p) {
         p.y = 5000.f * (p.y + turn * (p.x - .09f)) + .5f * width;
-        p.z = 5000.f * (p.z + pitch * (p.x - .09f) - .021f);
+        p.z = 5000.f * (p.z + pitch * (p.x - .09f) - bottom);
         return p;
     };
     for (size_t i = 0; i < face.detail.size(); i += 3)
     {
         auto ia = face.detail[i];
         auto kind = face.corners[ia].kind;
-        if (kind != Skin && kind != Eye && kind != Mouth)
+        if (kind != Skin && kind != target && kind != Mouth)
             continue;
         auto a = project(skin[ia].p);
         auto b = project(skin[face.detail[i + 1]].p);
@@ -62,13 +63,38 @@ static std::array<unsigned, 2> aperture(const Surface& face, const std::vector<V
                 float x = a.x + j * u.x + k * v.x;
                 auto& hit = buf[z * width + y];
                 if (x > hit.depth)
-                    hit = {x, kind == Eye};
+                    hit = {x, kind == target};
             }
     }
     std::array<unsigned, 2> visible{};
     for (int i = 0; i < width * height; ++i)
-        visible[i % width >= width / 2] += buf[i].iris;
+        visible[i % width >= width / 2] += buf[i].visible;
     return visible;
+}
+
+// Inspect real triangles at five samples per millimetre. A missing
+// commissure used to expose enamel on either side of a closed mouth,
+// even though the centre of the lower lip was inside the upper one.
+static void lipContact(const Surface& face, const std::vector<Vertex>& skin)
+{
+    auto posed = skin;
+    for (auto [channel, amount] :
+         {std::pair{Expression::Open, 0.f}, {Expression::Open, 1.f}, {Expression::Press, 1.f},
+          {Expression::Smile, .70f}, {Expression::Round, .80f}})
+    {
+        Expression e;
+        e.weight[channel] = amount;
+        for (size_t i = 0; i < skin.size(); ++i)
+            posed[i] = e.apply(skin[i], face.poses[i]);
+        for (float angle : {-.38f, 0.f, .38f})
+        {
+            auto teeth = aperture<Teeth>(face, posed, angle, .12f * angle);
+            if (e.weight[Expression::Open] > 0)
+                assert(teeth[0] + teeth[1] > 1000);
+            else
+                assert(!teeth[0] && !teeth[1]);
+        }
+    }
 }
 
 static void lids(const Surface& face, const Actor& actor, const std::vector<Vertex>& skin)
@@ -333,6 +359,7 @@ int main()
         lids(art.head, actor, skin);
         expressionLids(art.head, actor, skin);
         speechRig(art.head, skin);
+        lipContact(art.head, skin);
         std::array<int, MaterialCount> material{};
         for (const auto* mesh : {&skin, &hair})
         {
@@ -446,7 +473,7 @@ int main()
     assert(peak > .75f && blinks > 4 && blinks < 64);
     std::cout << "Verified " << heads << " heads, " << styles.size()
               << " cuts, visibility, UVs, six speech and five acting channels, speech, three-view eyelid "
-                 "closure, blink timing, "
+                 "closure, lip contact, blink timing, "
                  "posing and rejected "
                  "damaged packs\n";
 }

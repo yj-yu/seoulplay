@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 
 import numpy as np
+from dentition import lip_contact
+from landmarks import FOR_ID, sculpt_planes
 
 
 @dataclass(frozen=True)
@@ -222,6 +224,9 @@ CONTOUR = {
 }
 # fmt: on
 
+KEY = {look: key for key, look in PEOPLE.items()}
+LANDMARKS = {look: FOR_ID[key] for look, key in KEY.items()}
+
 # sRGB reference swatches, in the same domain as Mirror::pigments.
 SKINS = (0xFFCEB1, 0xEEAC8C, 0xCD8C6A, 0xDC9C78, 0xF1B499, 0x8B4C31, 0xB77048)
 DYES = (0x231F23, 0x392629, 0x6C3627, 0x524D49, 0xAAA699, 0x493027, 0x514654, 0x976847, 0x532A32)
@@ -259,8 +264,7 @@ def sculpt(archive, look):
     p += shape("mouth-scale-vert", -0.09 + look.lips * 0.22)
     p += shape("mouth-cupidsbow", 0.18 + 0.45 * look.lips)
     p += shape("mouth-philtrum-volume", 0.4 * look.lips)
-    # Independently shape the silhouettes seen in the over-the-shoulder
-    # scenes. Avoid moving the eye and ear anchors used by the eyewear.
+    # Shape the bridge, nostrils and jaw in profile.
     p += shape("nose-scale-depth", look.bridge) + shape("nose-greek", 0.30 * look.bridge)
     p += shape("nose-hump", look.bridge * 0.36 + look.age * 0.19 - 0.05)
     p += shape("nose-flaring", look.nose * 0.63)
@@ -269,10 +273,30 @@ def sculpt(archive, look):
     p += shape("chin-jaw-drop", 0.41 * look.jaw)
     p += shape("head-fat", 0.38 * look.fullness)
     p += shape("head-age", 0.36 * look.age)
-    p += shape("forehead-temple", 0.21 * look.jaw)
+    marks = LANDMARKS[look]
+    p += shape("mouth-angles", marks.corners, ("down", "up"))
+    p += shape("mouth-upperlip-height", marks.lip)
+    p += shape("mouth-lowerlip-height", -0.52 * marks.lip + 0.19 * look.lips)
+    p += shape("mouth-upperlip-width", -0.48 * marks.lip)
+    p += shape("mouth-lowerlip-width", 0.71 * marks.lip + 0.30 * look.jaw)
+    p += shape("mouth-laugh-lines", 0.18 - 0.57 * look.age, ("in", "out"))
+    p += shape("chin-prognathism", -0.47 * marks.cheek + 0.23 * marks.lip)
+    p += shape("chin-bones", 0.34 * marks.cheek + 0.13 * look.jaw)
+    p += shape("chin-cleft", 0.68 * marks.lobe + 0.22 * look.masculine)
+    p += shape("forehead-temple", 0.21 * look.jaw - 0.41 * marks.cheek + 0.22 * marks.spacing)
     for side in ("l-", "r-"):
         left = side == "l-"
         a = look.asymmetry if left else -look.asymmetry
+        # Translate the lid and globe as a pair. A separate scale changes
+        # the opening, keeping the iris and its UV Jacobian intact.
+        p += shape(side + "eye-trans", marks.spacing, ("in", "out"))
+        p += shape(side + "eye-scale", marks.aperture + 0.09 * a)
+        p += shape(side + "eye-eyefold", marks.fold + 0.13 * a, ("down", "up"))
+        p += shape(side + "cheek-inner", marks.cheek + 0.32 * a)
+        p += shape(side + "cheek-trans", -0.58 * marks.cheek + 0.42 * look.cheek, ("down", "up"))
+        p += shape(side + "ear-lobe", marks.lobe + 0.11 * a)
+        p += shape(side + "ear-wing", marks.flare + 0.15 * a)
+        p += shape(side + "ear-scale", 0.31 * marks.lobe + 0.16 * marks.flare)
         p += shape(side + "cheek-bones", look.cheek + a * 0.36)
         p += shape(side + "cheek-volume", 0.87 * look.fullness + a * 0.27)
         p += shape(side + "eye-bag", 0.05 + 0.39 * look.age + a * 0.15)
@@ -291,4 +315,6 @@ def sculpt(archive, look):
         p += shape(side + "eye-corner2", 0.12 + 0.46 * look.cheek - 0.21 * tilt, ("down", "up"))
     # Keep the lips just in contact at rest. Preserve the philtrum and chin.
     p += 0.063 * archive.target("mouthClose")
+    sculpt_planes(archive, p, look, KEY[look])
+    p += lip_contact(archive)
     return p

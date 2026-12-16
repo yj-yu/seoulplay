@@ -839,10 +839,36 @@ int main(int argc, char** argv)
             }
             if (id == 16)
             {
+                // A silent frame must not expose the corners of the teeth.
+                // Test the enamel channel on a real open vowel in the same line.
+                const auto age = g.interviewAge;
+                const auto speaker = Encounters::seed(id);
+                assert(SeoulCast::Speech::sample(heard, age, speaker).jaw == 0.f);
                 snap("resident");
+                auto& r = app.renderer;
+                BindFramebuffer(GL_FRAMEBUFFER, r.frame);
+                {
+                    std::vector<float> frame(size_t(r.w) * r.h * 4);
+                    glReadPixels(0, 0, r.w, r.h, GL_RGBA, GL_FLOAT, frame.data());
+                    assert(glGetError() == GL_NO_ERROR);
+                    for (size_t k = 3; k < frame.size(); k += 4)
+                        assert(frame[k] <= 2.001f);
+                }
+                BindFramebuffer(GL_FRAMEBUFFER, 0);
+                for (int frame = 1; frame <= 240; ++frame)
+                {
+                    const double t = frame / 60.;
+                    if (SeoulCast::Speech::sample(heard, t, speaker).jaw > .58f)
+                    {
+                        g.interviewAge = t;
+                        break;
+                    }
+                }
+                assert(g.interviewAge > age);
+                snap("resident-vowel");
+                g.interviewAge = age;
                 // A constant UV on a narrow seam must not poison a whole
                 // block of pixels when the defocused mip chain is made.
-                auto& r = app.renderer;
                 auto& local = r.subjectLight;
                 assert(local.frame && local.tile && local.count == (g.weather < 2 ? 2 : 1));
                 BindFramebuffer(GL_FRAMEBUFFER, local.frame);

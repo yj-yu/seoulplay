@@ -8,6 +8,7 @@ import eyelids
 import numpy as np
 import partings
 from groom import brow_patch, fit_brows, guard_patch, hair
+from landmarks import eye_frame
 from materials import (
     ALTERNATE,
     BRISTLE,
@@ -43,27 +44,32 @@ def actions(a):
     def pair(name):
         return a.target(name + "Left") + a.target(name + "Right")
 
+    contact = dentition.lip_contact(a)
     # Shape bases, not canned frame sequences. The runtime blends the six
     # channels throughout conversation, idle movement and portrait photography.
     return [
         0.88 * pair("eyeBlink"),
-        0.305 * a.target("jawOpen") + 0.40 * pair("mouthLowerDown") + 0.43 * pair("mouthUpperUp"),
-        0.52 * pair("mouthSmile") + 0.20 * pair("cheekSquint") + 0.12 * pair("mouthDimple"),
+        0.305 * a.target("jawOpen")
+        + 0.40 * pair("mouthLowerDown")
+        + 0.43 * pair("mouthUpperUp")
+        - contact,
+        0.52 * pair("mouthSmile")
+        + 0.20 * pair("cheekSquint")
+        + 0.12 * pair("mouthDimple")
+        + 0.36 * contact,
         0.58 * a.target("mouthPucker") + 0.22 * a.target("mouthFunnel"),
         0.84 * a.target("browInnerUp") + 0.55 * pair("browOuterUp") + 0.13 * pair("eyeWide"),
         # Bilabial consonants roll both edges of the lips inward.
         0.39 * pair("mouthPress")
         + 0.14 * a.target("mouthRollUpper")
         + 0.19 * a.target("mouthRollLower")
-        + 0.045 * a.target("mouthClose"),
+        + 0.045 * a.target("mouthClose")
+        + 0.26 * contact,
     ]
 
 
 def rig(a, cage, look):
-    # Anatomical eye anchors are more reliable than bounding boxes on each
-    # hairstyle. Put the bridge and the ear hooks under the old wardrobe.
-    eye = (cage[a.group("helper-r-eye")].mean(0) + cage[a.group("helper-l-eye")].mean(0)) * 0.5
-    scale = 0.1145 - 0.0095 * look.masculine + 0.0028 * look.age
+    eye, scale = eye_frame(a, cage, look)
 
     def convert(points):
         return (points - eye)[:, [2, 0, 1]] * scale + (0.075, 0.0, 0.035)

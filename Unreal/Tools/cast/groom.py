@@ -3,6 +3,7 @@
 import numpy as np
 from eyelids import strips
 from materials import BRISTLE, BROW
+from profiles import LANDMARKS
 from strands import BROW_GUIDES
 from topology import Patch
 
@@ -41,11 +42,7 @@ def hair(points, cut):
     if cut == 5:
         # Lift the rigid edge behind the fine fringe. Relax the vertical
         # curtains into the jaw and part the ends just above the collar.
-        edge = (
-            smooth(x, 0.048, 0.093)
-            * smooth(z, 0.033, 0.051)
-            * (1.0 - smooth(z, 0.053, 0.105))
-        )
+        edge = smooth(x, 0.048, 0.093) * smooth(z, 0.033, 0.051) * (1.0 - smooth(z, 0.053, 0.105))
         points[:, 2] += edge * (0.022 + 0.009 * np.sin(43 * y + 2.1))
         taper = 1.0 - smooth(z, -0.092, 0.064)
         points[:, 1] += taper * (0.003 * np.sin(41 * z + 21 * x) + 0.031 * y)
@@ -108,6 +105,12 @@ def fit_brows(piece, skin, skin_vertices, look, delta):
 def on_brow(skin, skin_vertices, look, delta, y, h):
     z = 0.051 - h * (0.083 + look.masculine * 0.011) + (0.23 - np.abs(y) * 6.0) * 0.004
     z += look.eyes * 0.007
+    # The undercoat and individual guard hairs must move together.
+    marks = LANDMARKS[look]
+    along = np.clip((np.abs(y) - 0.012) / 0.044, 0.0, 1.0)
+    z += (marks.height + marks.slope * (along - 0.39)) * 0.01
+    z += (along - 0.58) * np.sign(y) * look.asymmetry * 0.009
+    y = y + np.sign(y) * (0.0043 * marks.spacing + 0.0034 * marks.aperture * (along - 0.45))
     if delta:
         z += (1.0 - smooth(np.abs(y), 0.03, 0.068)) * 0.0038 + 0.0008
     tri = skin_vertices[skin.tri]

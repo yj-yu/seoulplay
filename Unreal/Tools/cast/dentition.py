@@ -7,6 +7,64 @@ from scipy.sparse.csgraph import connected_components
 from source import Attachment
 from topology import Patch
 
+# Paired control points along the two inner lip rims on the MPFB base.
+# Signed weights in percent. The centre closes via mouthClose, but pushing
+# that pose further to meet at the corners folds the lower lip inside out.
+# Keep the adjustment local to the commissures and release it with the jaw.
+# fmt: off
+_CONTACT = (
+    (  416,  7176, -14),
+    (  417,  7177,  -6),
+    (  418,  7178, -47),
+    (  419,  7179, -21),
+    (  420,  7180, -79),
+    (  421,  7181, -26),
+    (  430,  7190, -27),
+    (  431,  7191, -13),
+    (  433,  7193, -70),
+    (  434,  7194, -12),
+    (  436,  7196, -94),
+    (  499,  7248, -11),
+    (  524,  7269, -73),
+    (  525,  7270, -24),
+    (  528,  7273, -87),
+    ( 3730, 10398, -62),
+    ( 3731, 10399, -57),
+    ( 3732, 10400, -42),
+    ( 3733, 10401, -28),
+    ( 3734, 10402, -14),
+    (  435,  7195,  39),
+    (  437,  7197,  82),
+    (  438,  7198,  59),
+    (  442,  7202,   8),
+    (  443,  7203,  65),
+    (  444,  7204,  93),
+    (  445,  7205,  75),
+    (  446,  7206,  78),
+    (  475,  7230,  21),
+    (  476,  7231,  11),
+    (  502,  7251,  23),
+    (  503,  7252,  22),
+    (  510,  7258,   5),
+    (  519,  7266,  20),
+    (  526,  7271,  44),
+    (  529,  7274,  24),
+    (  530,  7275,  44),
+    (  536,  7281,  16),
+    ( 3706, 10374,  16),
+    ( 3707, 10375,  41),
+    ( 3708, 10376,  33),
+    ( 3709, 10377,  25),
+)
+# fmt: on
+
+
+def lip_contact(archive):
+    overlap = np.zeros_like(archive.base)
+    for left, right, weight in _CONTACT:
+        overlap[[left, right], 1] = 0.000102 * weight
+    return overlap
+
 
 def arches(archive):
     part = Attachment(archive, "teeth/teeth_base")
