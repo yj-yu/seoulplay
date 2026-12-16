@@ -86,8 +86,38 @@ static void pavement(const Tile& tile)
     }
     assert(lights.contains(0) && lights.contains(18) && guides > 0);
 }
+// Audit the actual indexed parcel strips before adding the surveyed landmarks.
+static void elevations(const Tile& t, std::array<unsigned, 7>& counts)
+{
+    size_t next[2]{};
+    for (const auto& b : t.buildings)
+    {
+        bool glass = (b.h > 18 && (b.kind & 127) != 1 && b.id % 3 != 0) || (b.flags & 2) ||
+                     (b.kind & 127) == 3 || b.h > 60;
+        const auto& walls = t.meshes[glass ? Office : Wall].vertices;
+        const auto plan = Elevation::Plan::choose(t.key, b, glass);
+        ++counts.at(plan.finish);
+        auto& at = next[glass];
+        float u = float(plan.variant);
+        for (size_t j = 0; j < b.ring.size(); ++j)
+        {
+            Point a = b.ring[j], c = b.ring[(j + 1) % b.ring.size()];
+            if (std::hypot(c.x - a.x, c.z - a.z) < .05f)
+                continue;
+            assert(walls.at(at).u == u && walls.at(at + 3).u == u);
+            for (size_t i = 0; i < 4; ++i)
+                assert(walls.at(at + i).rgb == plan.paint());
+            u = walls[at + 1].u;
+            assert(walls[at + 2].u == u && u > walls[at].u && std::fmod(u, .25f) == 0);
+            at += 4;
+        }
+    }
+    assert(next[0] == t.meshes[Wall].vertices.size() && next[1] == t.meshes[Office].vertices.size());
+}
+
 void audit()
 {
+    std::array<unsigned, 7> counts{};
     size_t paved = 0;
     int count = 0, bldg = 0, estimated = 0, hero = 0;
     uint64_t tris = 0;
@@ -112,6 +142,7 @@ void audit()
                 assert(r.dword() == off);
                 continue;
             }
+            elevations(t, counts);
             pavement(t);
             paved += t.roads.size();
             hero += decorate(t);
@@ -156,6 +187,8 @@ void audit()
             ++seams;
         }
     }
+    for (auto n : counts)
+        assert(n > 0);
     std::cout << paved << " road segments with asphalt at 10%, 50%, 90% of centerline\n";
     std::cout << count << " cells, " << seams << " matched edges, " << bldg << " buildings (" << estimated
               << " estimates), " << tris << " triangles, " << bridges.size() << " road bridges\n";

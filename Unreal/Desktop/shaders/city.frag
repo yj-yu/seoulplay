@@ -38,8 +38,11 @@ float stroke(vec2 p,vec2 a,vec2 b){
  vec2 d=b-a;
  return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
 }
+vec4 elevation(vec2 BayUV,float Address,vec3 Painted,float Aperture,vec2 Deriv){
+#include "elevation.glsl"
+}
 vec3 bay(vec2 BayUV,vec3 ToViewer,float Clock,float Office,float NightLevel,
-         float Glazing,float Footprint){
+         float Glazing,float Footprint,float Address){
 #include "bay.glsl"
 }
 
@@ -93,7 +96,10 @@ void main(){
  vec3 glow=vec3(0.); vec3 base=pow(C,vec3(2.2));float metal=0.,pool=0.;
  if(layer==1||layer==2){
     vec4 t=layer==1?texture(wall,U):texture(office,U);
-    base*=pow(t.rgb,vec3(2.2));
+    vec2 footprint=fwidth(U*4.);
+    vec4 finish=elevation(U*4.,float(scheme),base*pow(t.rgb,vec3(2.2)),t.a,footprint);
+    base=finish.rgb;
+    t.a=finish.a;
     metal=t.a*(layer==1?.35:.69);
     vec2 grid=U*vec2(8.,4.);
     float room=hash(floor(grid*vec2(.25,1.)));
@@ -104,9 +110,8 @@ void main(){
     float alongX=dot(dFdx(relativePos),horizontal)*dFdx(U.x);
     float alongY=dot(dFdy(relativePos),horizontal)*dFdy(U.x);
     vec3 angles=vec3(dot(v,horizontal)*sign(alongX+alongY),v.z,dot(v,n));
-    vec2 footprint=fwidth(U*4.);
     float night=weather==3?1.:weather==1?.43:weather==2?.21:.0;
-    glow=bay(U*4.,angles,time,layer==2?1.:0.,night,t.a*t.a,max(footprint.x,footprint.y));
+    glow=bay(U*4.,angles,time,layer==2?1.:0.,night,t.a*t.a,max(footprint.x,footprint.y),float(scheme));
     // Subtle recessed frames cast a shadow on the glass.
     vec2 edge=min(fract(grid),1.-fract(grid));
     float mullion=1.-smoothstep(.013,.058,min(edge.x,edge.y));
@@ -153,7 +158,10 @@ void main(){
             base*=.72;
             metal=max(metal,(.72+.27*paneID)*(1.-.86*mullion*fine));
         }
-        metal=max(metal,.39);
+        // Frames belong to the opaque skin. Keep the surveyed towers'
+        // continuous reflective curtain but mask out the new piers.
+        if(scheme>=16 && scheme<240)metal*=.12+.88*t.a;
+        else metal=max(metal,.39);
         base*=vec3(.80,.92,1.04);
     }
  }else if(layer==0){

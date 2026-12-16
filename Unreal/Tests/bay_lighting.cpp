@@ -11,18 +11,24 @@ using Buffer = std::vector<float>;
 GLuint projection()
 {
     const auto body = bytes("Desktop/shaders/bay.glsl");
+    const auto skin = bytes("Desktop/shaders/elevation.glsl");
     std::string test = R"(#version 330
-uniform float clockTime, footprint, office, night, mask;
+uniform float clockTime, footprint, office, night, mask, address;
 uniform vec3 look;
 out vec4 frag;
+vec4 elevation(vec2 BayUV,float Address,vec3 Painted,float Aperture,vec2 Deriv){
+)" + std::string(skin.begin(), skin.end()) +
+                       R"(
+}
 vec3 bay(vec2 BayUV, vec3 ToViewer, float Clock, float Office, float NightLevel,
-         float Glazing, float Footprint) {
+         float Glazing, float Footprint, float Address) {
 )" + std::string(body.begin(), body.end()) +
                        R"(
 }
 void main(){
     vec2 bayUV = gl_FragCoord.xy/vec2(24.,32.);
-    frag=vec4(bay(bayUV,look,clockTime,office,night,mask,footprint),1.);
+    vec4 front=elevation(bayUV,address,vec3(.3),mask,vec2(footprint));
+    frag=vec4(bay(bayUV,look,clockTime,office,night,front.a*front.a,footprint,address),front.a);
 }
 )";
     GLuint program = CreateProgram();
@@ -67,7 +73,8 @@ void check()
     FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, image, 0);
     assert(CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
     glViewport(0, 0, W, H);
-    auto render = [&](float night, float time, float office, float angle, float size, float mask = 1.f) {
+    auto render = [&](float night, float time, float office, float angle, float size, float mask = 1.f,
+                      float address = 0.f) {
         auto uniform = [&](const char* name, float value) {
             Uniform1f(GetUniformLocation(program, name), value);
         };
@@ -76,6 +83,7 @@ void check()
         uniform("office", office);
         uniform("footprint", size);
         uniform("mask", mask);
+        uniform("address", address);
         Uniform3f(GetUniformLocation(program, "look"), angle, -.072f, 1.f - std::abs(angle));
         glDrawArrays(GL_TRIANGLES, 0, 3);
         Buffer data(W * H * 4);
@@ -114,6 +122,32 @@ void check()
     // No walker behind a private curtain or a subpixel window.
     assert(render(1, 0, 0, 0, .02f) == render(1, 5, 0, 0, .02f));
     assert(render(1, 0, 1, 0, .52f) == render(1, 9, 1, .75f, .52f));
+    // All seven finishes carry distinct addresses. Re-streaming must not
+    // re-roll the windows. A ceramic pier or a vent must stay opaque.
+    assert(a == render(1, 0, 1, 0, .025f, 1, 255));
+    for (int style = 0; style < 7; ++style)
+    {
+        float code = float(16 + style * 32);
+        float office = style < 5 ? 1.f : 0.f;
+        auto frame = render(1, 0, office, 0, .009f, 1, code);
+        assert(frame == render(1, 0, office, 0, .009f, 1, code));
+        assert(changed(frame, render(1, 0, office, 0, .009f, 1, code + 11)) > W * H / 8);
+        assert(energy(frame) > .015 && energy(frame) < .47);
+        assert(energy(render(1, 0, office, 0, .009f, 0, code)) == 0.);
+        unsigned blocked = 0;
+        for (size_t i = 0; i < frame.size(); i += 4)
+            if (frame[i + 3] == 0)
+            {
+                assert(frame[i] + frame[i + 1] + frame[i + 2] == 0);
+                ++blocked;
+            }
+        if (style < 5)
+            assert(blocked > W * H / 24);
+        auto far = render(1, 0, office, 0, .5f, 1, code);
+        assert(far == render(1, 0, office, .91f, .5f, 1, code));
+        if (style < 5)
+            assert(changed(far, render(1, 60, office, 0, .5f, 1, code)) > 0);
+    }
     glDeleteTextures(1, &image);
     DeleteFramebuffers(1, &buffer);
     DeleteVertexArrays(1, &vao);

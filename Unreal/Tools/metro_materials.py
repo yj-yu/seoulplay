@@ -466,11 +466,50 @@ def shelter_displays(node, wire, tex):
     wire(light, prop.MP_EMISSIVE_COLOR)
 
 
-def project_bays(node, wire, tex, office):
+def cladding(node, wire, vertex, color, tex):
+    """Use one aperture for daylight, reflected sky and interior emission."""
+    uv = node(ue.MaterialExpressionTextureCoordinate, -1850, -900)
+    finish = node(ue.MaterialExpressionCustom, -1470, -680)
+    pins = []
+    for name in ("WallUV", "FaceId", "Painted", "Aperture"):
+        pin = ue.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    finish.set_editor_property("inputs", pins)
+    finish.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT4)
+    finish.set_editor_property(
+        "code",
+        """
+        float Address=round(255.*FaceId);
+        float2 BayUV=WallUV*4.;
+        float2 Deriv=fwidth(BayUV);
+        """
+        + landmark_body("elevation"),
+    )
+    wire(uv, finish, port="WallUV")
+    wire(vertex, finish, "A", "FaceId")
+    wire(color, finish, port="Painted")
+    wire(tex, finish, "A", "Aperture")
+
+    def mask(alpha):
+        part = node(ue.MaterialExpressionComponentMask, -1030, -990 if alpha else -770)
+        for channel in ("r", "g", "b", "a"):
+            part.set_editor_property(channel, (channel == "a") == alpha)
+        # The mask has a single unnamed input.
+        if not edit.connect_material_expressions(finish, "", part, ""):
+            raise RuntimeError("Could not separate the wall finish from the glass aperture")
+        return part
+
+    wire(mask(False), prop.MP_BASE_COLOR)
+    return mask(True)
+
+
+def project_bays(node, wire, vertex, glass, office):
     """Project an entire bay through both panes, including a moving office shift."""
     inputs = {
         "WallUV": node(ue.MaterialExpressionTextureCoordinate, -1210, -770),
-        "Glazing": tex,
+        "Glazing": glass,
+        "FaceId": vertex,
         "NightLevel": node(ue.MaterialExpressionScalarParameter, -1210, -590),
         "SurfaceToEye": node(ue.MaterialExpressionCameraVectorWS, -1210, -410),
         "SurfaceNormal": node(ue.MaterialExpressionPixelNormalWS, -1210, -230),
@@ -490,6 +529,7 @@ def project_bays(node, wire, tex, office):
     # projection varies linearly with position. Take its derivative to
     # recover the sign of the U axis even for reverse-wound footprints.
     setup = """
+        float Address=round(255.*FaceId);
         float2 BayUV=WallUV*4.;
         float2 footprint=fwidth(BayUV);
         float Footprint=max(footprint.x,footprint.y);
@@ -500,18 +540,10 @@ def project_bays(node, wire, tex, office):
         float3 ToViewer=float3(tangentRay*sign(polarity),SurfaceToEye.z,radial);
     """
     setup += "float Office=" + ("1.;" if office else "0.;") + "\n"
-    body = (ROOT / "Desktop/shaders/bay.glsl").read_text(encoding="utf8")
-    for source, target in (
-        ("vec2", "float2"),
-        ("vec3", "float3"),
-        ("mix(", "lerp("),
-        ("fract(", "frac("),
-        ("Glazing", "(Glazing*Glazing)"),
-    ):
-        body = body.replace(source, target)
+    body = landmark_body("bay").replace("Glazing", "(Glazing*Glazing)")
     rooms.set_editor_property("code", setup + body)
     for name, source in inputs.items():
-        wire(source, rooms, "A" if name == "Glazing" else "", name)
+        wire(source, rooms, "A" if name == "FaceId" else "", name)
     return rooms
 
 
@@ -594,6 +626,8 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         color = mul
     if key == "M_Metro_Ground":
         granite_pavement(node, wire, color)
+    elif key in ("M_Metro_Wall", "M_Metro_Office"):
+        glass = cladding(node, wire, vertex, color, tex)
     elif key == "M_Metro_Solid":
         street_trees(node, wire, color)
     elif key == "M_Metro_Shoprooms":
@@ -676,7 +710,7 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         wire(detail, prop.MP_NORMAL)
     elif key in ("M_Metro_Wall", "M_Metro_Office"):
         office = key == "M_Metro_Office"
-        rooms = project_bays(node, wire, tex, office)
+        rooms = project_bays(node, wire, vertex, glass, office)
         if office:
             add_facade_lights(node, wire, vertex, rooms, True)
         else:
@@ -691,7 +725,7 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
             rain.set_editor_property("default_value", 0.0)
             wire(rain, mix, port="Alpha")
         else:
-            wire(tex, mix, "A", "Alpha")
+            wire(glass, mix, port="Alpha")
         wire(mix, prop.MP_ROUGHNESS)
     elif key not in ("M_Metro_Ground", "M_Metro_Solid"):
         wire(scalar(rough, 540), prop.MP_ROUGHNESS)

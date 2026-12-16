@@ -79,23 +79,25 @@ inline void gallery(const Tile& tile, Mesh& m, Mesh& signs)
     auto panel = [&](float l, float r, float a, float b, float depth, uint32_t shade, float u = 0.f) {
         m.quad(at(l, a, depth), at(r, a, depth), at(r, b, depth), at(l, b, depth), shade, 1, 1, u);
     };
+    // Set the display proud of the deepest solar vane (1.32 m).
+    constexpr float screen = 1.51f;
     // The frame surrounds an open aperture. A full backing plate only
     // centimetres from the print flickered at street viewing distances.
-    panel(-w - .32f, w + .32f, low - .42f, low, .74f, 0x142735);
-    panel(-w - .32f, w + .32f, high, high + .42f, .74f, 0x142735);
-    panel(-w - .32f, -w, low, high, .74f, 0x142735);
-    panel(w, w + .32f, low, high, .74f, 0x142735);
+    panel(-w - .32f, w + .32f, low - .42f, low, screen, 0x142735);
+    panel(-w - .32f, w + .32f, high, high + .42f, screen, 0x142735);
+    panel(-w - .32f, -w, low, high, screen, 0x142735);
+    panel(w, w + .32f, low, high, screen, 0x142735);
     for (float s : {-1.f, 1.f})
     {
         float x = s * (w + .32f);
-        m.quad(at(x, low - .42f, 0), at(x, low - .42f, .74f), at(x, high + .42f, .74f), at(x, high + .42f, 0),
+        m.quad(at(x, low - .42f, 0), at(x, low - .42f, screen), at(x, high + .42f, screen), at(x, high + .42f, 0),
                0x536572);
-        panel(x - .09f, x + .09f, low, high, .77f, 0x9baea7, -8.f);
+        panel(x - .09f, x + .09f, low, high, screen + .03f, 0x9baea7, -8.f);
     }
     for (float y : {low - .42f, high + .42f})
-        m.quad(at(-w - .32f, y, 0), at(w + .32f, y, 0), at(w + .32f, y, .74f), at(-w - .32f, y, .74f),
+        m.quad(at(-w - .32f, y, 0), at(w + .32f, y, 0), at(w + .32f, y, screen), at(-w - .32f, y, screen),
                0x657572);
-    face(signs, at(-w, low, .74f), at(w, low, .74f), at(w, high, .74f), at(-w, high, .74f), Print,
+    face(signs, at(-w, low, screen), at(w, low, screen), at(w, high, screen), at(-w, high, screen), Print,
          ((district + best.id) % 2) * 896, 896);
 }
 
@@ -116,7 +118,7 @@ inline void terraces(const Tile& tile, Mesh& steel, Mesh& trees, const Mesh& sig
         // Keep the district's art installation visible from the pavement.
         bool galleryWall = false;
         for (auto mark : prints)
-            if (mark.x >= b.x0 - 1 && mark.x <= b.x1 + 1 && mark.z >= b.z0 - 1 && mark.z <= b.z1 + 1)
+            if (mark.x >= b.x0 - 2 && mark.x <= b.x1 + 2 && mark.z >= b.z0 - 2 && mark.z <= b.z1 + 2)
                 galleryWall = true;
         if (galleryWall)
             continue;

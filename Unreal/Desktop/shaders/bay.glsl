@@ -1,7 +1,7 @@
 // One bay spans BOTH panes and a full 3.3 m floor. This function body
 // is also used by the Unreal Wall and Office materials. The room frame
 // is X along the facade, Y up, Z pointing into the room.
-// BayUV, ToViewer, Clock, Office, NightLevel, Glazing, Footprint.
+// BayUV, ToViewer, Clock, Office, NightLevel, Glazing, Footprint, Address.
 vec2 ID=floor(BayUV);
 vec2 local=fract(BayUV);
 local.y=1.-local.y;
@@ -9,17 +9,60 @@ local.y=1.-local.y;
 // One switch per group of four bays, not one switch per pane. Keep the
 // number and colour of lit windows independent of LOD and camera angle.
 vec2 suiteID=floor(BayUV*vec2(.25,1.));
-vec3 keys=fract(vec3(suiteID.x,suiteID.y,suiteID.x)*vec3(.15131,.24367,.16263));
+bool planned=Address>=16. && Address<240.;
+int style=int(floor((Address-16.)/32.));
+vec2 suiteSeed=suiteID+(planned ? vec2(1.71,.751)*Address : vec2(0.,0.));
+vec3 keys=fract(vec3(suiteSeed.x,suiteSeed.y,suiteSeed.x)*vec3(.15131,.24367,.16263));
 keys+=dot(keys,keys.yzx+19.79);
 keys=fract((keys.xxy+keys.yzz)*keys.zyx);
-vec3 decor=fract(vec3(ID.x,ID.y,ID.y)*vec3(.1031,.1939,.0973));
+vec2 home=ID+(planned ? vec2(.423,.967)*Address : vec2(0.,0.));
+vec3 decor=fract(vec3(home.x,home.y,home.y)*vec3(.1031,.1939,.0973));
 decor+=dot(decor,decor.yzx+33.33);
 decor=fract((decor.xxy+decor.yzz)*decor.zyx);
 float on=smoothstep(.42,.59,keys.x+.16*Office-.22*NightLevel*Office);
 float powered=on*smoothstep(.05,.24,decor.z+.08*Office);
 vec3 rgb=mix(vec3(1.,.543,.249),vec3(.58,.789,1.),
              smoothstep(.47,.94,keys.y+.198*Office));
-float energy=(.64+.36*keys.z)*(.035+.87*NightLevel)*powered;
+// Different uses, colour temperatures and occupancy by address. Neighbours
+// share a plant floor even where the surveyed wall turns around a corner.
+float loadFactor=1.;
+if(planned){
+    float floorSeed=fract((floor(BayUV.y)+1.)*.38196+Address*.3829);
+    float tenancy=fract(Address*.61803);
+    float group=fract(keys.y*.504+keys.x+Address*.131);
+    float presence=keys.x+.08*(tenancy-.5)+.154*(floorSeed-.5);
+    if(style==0){
+        rgb=mix(vec3(.39,.799,.86),vec3(1.,.704,.425),smoothstep(.67,.86,keys.y));
+        loadFactor=.63;
+    }else if(style==1){
+        rgb=mix(vec3(1.,.358,.119),vec3(1.,.767,.512),decor.z);
+        presence=decor.z*.71+keys.y*.29+.065;
+        loadFactor=.74;
+    }else if(style==2){
+        rgb=mix(vec3(.443,.64,1.),vec3(.922,.941,1.),keys.y);
+        presence+=.13-.313*NightLevel;
+        loadFactor=.84;
+    }else if(style==3){
+        rgb=mix(vec3(.524,.69,.83),vec3(1.,.663,.291),floorSeed);
+        presence=.48*presence+.52*floorSeed+.045;
+        loadFactor=.67;
+    }else if(style==4){
+        rgb=mix(vec3(1.,.397,.163),vec3(.585,.832,.903),smoothstep(.42,.78,keys.y));
+        loadFactor=.75;
+    }else{
+        rgb=mix(vec3(1.,.472,.195),vec3(.702,.821,1.),smoothstep(.52,.831,keys.y));
+        presence=.52*decor.x+.48*presence+.05;
+    }
+    // A small subset of occupied suites gradually switch between work
+    // and standby. Far and near windows use precisely the same envelope.
+    float cycle=fract(Clock*.0083+keys.z+.34*floorSeed);
+    float dim=smoothstep(.24,.28,cycle)*(1.-smoothstep(.68,.72,cycle));
+    float demand=1.-.85*dim*step(.878,group)*Office;
+    powered=smoothstep(.427,.598,presence+.15*Office*(1.-NightLevel))*
+            (.29+.71*smoothstep(.086,.317,decor.y))*demand;
+    loadFactor*=.76+.41*tenancy;
+}
+float energy=(.64+.36*keys.z)*(.035+.87*NightLevel)*powered*loadFactor;
 vec3 daylight=vec3(.019,.028,.043)*(.42+.58*decor.x)*(1.-.82*NightLevel);
 vec3 source=rgb*energy+daylight;
 float distanceFade=1.-smoothstep(.119,.44,Footprint);

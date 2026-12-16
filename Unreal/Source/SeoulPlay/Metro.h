@@ -350,6 +350,7 @@ struct Parcel
     float h, base;
     std::vector<Point> ring;
 };
+#include "Elevations.inl"
 inline int laneCount(float half, bool one)
 {
     return one ? std::clamp(int(std::round(half * 2 / 3.55f)), 1, 8)
@@ -497,9 +498,8 @@ struct Tile
         const uint32_t roofs[] = {0xacaea8, 0x68937e, 0x87a598, 0x959697, 0xa1998e, 0x666a68,
                                   0xa26452, 0x806150, 0x484852, 0x849397, 0x484e56, 0x3c648d,
                                   0x6e8963, 0x766e61, 0xcdcdca, 0x523f39};
-        const uint32_t tints[] = {0xe9e4d8, 0xece8e0, 0xcca892, 0xdbecf5,
-                                  0xdfc9b5, 0xd6b695, 0xb7bdbe, 0xefe5d6};
-        const auto tint = retrofit ? (b.id % 2 ? 0xb4c6ce : 0xd6d1c2) : tints[b.kind & 7];
+        const auto plan = Elevation::Plan::choose(key, b, glazed);
+        const auto tint = plan.paint();
         for (unsigned j = 0; j < n; j++)
         {
             Point p{r.dm(), r.dm(), b.h + b.base};
@@ -547,17 +547,21 @@ struct Tile
         const float bottom =
             std::min({b.base, sample(b.x0, b.z0), sample(b.x1, b.z1), sample(b.x0, b.z1), sample(b.x1, b.z0)}) -
             1.8f;
+        // A continuous strip around the footprint, including rounded corners.
+        int firstBay = int(plan.variant) * 4;
         for (unsigned j = 0; j < n; j++)
         {
             Point a = b.ring[j], c = b.ring[(j + 1) % n];
             float len = std::hypot(c.x - a.x, c.z - a.z);
             if (len < .05f)
                 continue;
-            wall.quad({a.x, a.z, bottom}, {c.x, c.z, bottom}, c, a, tint,
-                      std::max(.25f, std::round(len / 2.75f) * .25f), (a.h - bottom) / 13.2f,
-                      float((b.id * 13 + j) % 37));
+            const int bays = std::max(1, int(std::round(len / 2.75f)));
+            wall.quad({a.x, a.z, bottom}, {c.x, c.z, bottom}, c, a, tint, bays * .25f,
+                      (a.h - bottom) / 13.2f, firstBay * .25f);
+            firstBay += bays;
+            plan.crown(roof, a, c, len, winding > 0 ? -1.f : 1.f, b.h, bays);
             // External brise-soleil over upper floors. Offset away from either winding.
-            if (retrofit && len > 8 && len < 90)
+            if (retrofit && plan.finish >= Elevation::Porcelain && len > 8 && len < 90)
             {
                 float dx = (c.x - a.x) / len, dz = (c.z - a.z) / len;
                 float w = b.id % 2 ? .54f : .34f;
@@ -574,7 +578,7 @@ struct Tile
             }
             // Folded solar screens shade the corners of selected towers.
             // Follow the facade winding so the fins project out of the glass.
-            if (b.h > 42 && b.id % 3 != 0 && len > 9 && len < 95)
+            if (b.h > 42 && b.id % 3 != 0 && plan.finish != Elevation::Foundry && len > 9 && len < 95)
             {
                 float dx = (c.x - a.x) / len, dz = (c.z - a.z) / len;
                 float out = winding > 0 ? -1.f : 1.f;
