@@ -141,22 +141,36 @@ void main(){
     lit=closeSun(lit,P-eye,n);
     if(contactCount>1)lit*=castVisibility(1,P-eye,n);
     vec3 r=reflect(-v,n),env=sky(r);
-    vec4 reflection=textureLod(environment,r,code==5||(code>=28&&code<=31)?.6:code==1?1.1:2.6);
+    float lod=code==5||(code>=28&&code<=31)?.6:code==1?1.1:2.6;
+    if(code==22)
+        lod=clamp(log2(max(1.,.5*float(textureSize(environment,0).x)*length(fwidth(r)))),.42,2.7);
+    vec4 reflection=textureLod(environment,r,lod);
     env=env*(1.-clamp(reflection.a,0.,1.))+reflection.rgb;
     vec3 base=code==1?paint:pow(C,vec3(2.2))*clothTone;
     if(code==32)base*=canopyTint;
     if(code==27 && attendant==1)base=vec3(.019,.27,.30);
     if(code==22){
-        // Clear anti-reflective coating over a slight convex surface.
-        // Premultiplied radiance leaves the lit eyes and brow readable.
+        // A curved, multi-coated element. Keep the reflected street
+        // in world space, including the fainter return from the rear face.
+        // Filter both images by their footprint on the cube map.
         float edge=pow(1.-clamp(dot(n,v),0.,1.),5.);
-        float top=smoothstep(-.10,.97,U.y);
-        vec3 pane=clamp(env,0.,2.)*(.025+.48*edge);
-        float line=smoothstep(.19,.20,r.z)-smoothstep(.26,.267,r.z);
-        float sheen=(.041*top+.083*line)*(.17+.83*smoothstep(.11,.17,abs(r.y)));
-        float sunSpot=pow(max(.0,dot(r,sun)),850.)*lit;
-        vec3 coat=mix(vec3(.25,.58,.65),vec3(.49,.42,.76),top);
-        frag=vec4((pane*.83+coat*sheen)+sunSpot*.69,.055+.076*top+.7*edge);
+        float top=smoothstep(-.14,.88,U.y);
+        float rim=smoothstep(.69,.97,length(U));
+        float film=.036+top*.053+.48*edge;
+        vec3 tint=mix(vec3(.64,.83,.93),vec3(.73,.68,.99),top);
+        vec3 front=clamp(env,0.,2.8);
+        vec3 axis=normalize(model[0].xyz);
+        vec3 backRay=reflect(-v,normalize(mix(n,axis*sign(dot(axis,n)),.071)));
+        vec4 back=textureLod(environment,backRay,max(1.35,lod));
+        vec3 rear=clamp(back.rgb+sky(backRay)*(1.-back.a),0.,2.);
+        vec3 reflected=tint*(front+.32*rear);
+        if(fitting==1){
+            float key=smoothstep(.08,.12,r.z)*(1.-smoothstep(.29,.31,r.z));
+            reflected=tint*(.18+key*smoothstep(.17,.22,abs(r.y)));
+        }
+        float sunSpot=pow(clamp(dot(r,sun),.0,1.),1200.)*lit*float(fitting!=1 && weather<2);
+        vec3 glint=.023*rim*tint*(.15+.85*top)+sunSpot*.69;
+        frag=vec4(film*reflected+glint,.054+.058*top+.68*edge+.039*rim);
         return;
     }
     if(code==18){

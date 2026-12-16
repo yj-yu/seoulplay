@@ -618,19 +618,20 @@ for (int index = source ? -7 : firstLocal;
     {
         constexpr Prop fittings[] = {Prop::None, Prop::Round, Prop::Lens, Prop::Phones};
         Prop accessory = self ? fittings[look[Mirror::Accessory]] : SeoulCast::headgear(person);
+        const auto mount = [&] { return head * cast.headgearFit(person, accessory); };
         switch (accessory)
         {
         case Prop::Round:
-            glasses("LocalRound", head);
+            glasses("LocalRound", mount());
             break;
         case Prop::Lens:
-            glasses("LocalLens", head);
+            glasses("LocalLens", mount());
             break;
         case Prop::Specs:
-            glasses("LocalSpecs", head);
+            glasses("LocalSpecs", mount());
             break;
         case Prop::Phones:
-            draw("LocalPhones", head);
+            draw("LocalPhones", mount());
             break;
         case Prop::Helmet:
             draw("LocalHelmet", head);

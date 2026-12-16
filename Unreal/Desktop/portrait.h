@@ -1,6 +1,7 @@
 #pragma once
 #include "gl.h"
 #include "CastFeatures.h"
+#include "CastAccessories.h"
 #include "CastFibres.h"
 #include "CastWhiskers.h"
 #include "CastDrape.h"
@@ -23,6 +24,18 @@ struct Portraits
         }
     };
     std::array<Mesh, SeoulCast::Last + 1> meshes;
+    std::array<std::array<Mat, SeoulCast::Last + 1>, 2> frames{};
+    const Mat& headgearFit(unsigned id, SeoulCast::Prop item)
+    {
+        auto& fit = frames[item == SeoulCast::Prop::Phones][id];
+        if (fit.v[15] == 0)
+        {
+            const auto f = SeoulCast::HeadgearFit::measure(art.head, art.cast[id], item);
+            auto pt = [](SeoulCast::Point v) { return V{v.x, v.y, v.z}; };
+            fit = Mat::axes(pt(f.axis), {0, f.width, 0}, pt(f.up * f.height), pt(f.origin));
+        }
+        return fit;
+    }
     GLuint atlas{}, pores{}, epidermis{}, motion{};
     GLsizei fineIndices{};
     GLuint indices[SeoulCast::StyleCount + 1][2]{};

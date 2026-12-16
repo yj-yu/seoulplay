@@ -404,6 +404,92 @@ static void checkHelmet(const Library& lib, unsigned id)
     }
 }
 
+// Ray-cast the exported cushions and lenses against the actual face.
+// A single point at the centre of a nose pad misses its lower inner edge.
+static void checkHeadgear(const Library& lib, unsigned id, Prop item)
+{
+    const auto& actor = lib.heads.cast[id];
+    const auto& part = lib.gear.items[unsigned(item)];
+    const auto& surface = lib.heads.head;
+    const auto fit = HeadgearFit::measure(surface, actor, item);
+    const bool band = item == Prop::Phones;
+    auto face = surface.vertices(actor);
+    for (int side : {-1, 1})
+    {
+        auto project = [&](Point p) { return band ? Point{side * p.y, p.x, p.z} : p; };
+        std::vector<std::array<Point, 3>> profile;
+        for (size_t i = 0; i < surface.detail.size(); i += 3)
+        {
+            if (surface.corners[surface.detail[i]].kind != Skin)
+                continue;
+            auto a = project(face[surface.detail[i]].p);
+            auto b = project(face[surface.detail[i + 1]].p);
+            auto c = project(face[surface.detail[i + 2]].p);
+            if (std::max({a.x, b.x, c.x}) < .053f || std::max({a.z, b.z, c.z}) < .010f ||
+                std::min({a.z, b.z, c.z}) > .042f || (band && std::max({a.y, b.y, c.y}) < .024f) ||
+                (!band && std::min({std::abs(a.y), std::abs(b.y), std::abs(c.y)}) > .015f))
+                continue;
+            profile.push_back({a, b - a, c - a});
+        }
+        float gap = 1.f;
+        unsigned hits = 0;
+        for (const auto& v : part.vertices)
+        {
+            Point raw = Point{float(v.p.x), float(v.p.y), float(v.p.z)} * (1.f / 32000.f);
+            if (side * raw.y <= 0)
+                continue;
+            auto p = project(fit.place(raw));
+            if (band ? (v.finish != 58 || p.y < .025f || p.x > .09f || p.z < .012f || p.z > .035f)
+                     : (p.x < .085f || p.z > .040f || std::abs(p.y) > .013f))
+                continue;
+            float distance = 1.f;
+            for (auto [a, u, w] : profile)
+            {
+                const auto q = p - a;
+                const auto det = u.y * w.z - w.y * u.z;
+                if (std::abs(det) < 1.e-12f)
+                    continue;
+                const float j = (q.y * w.z - q.z * w.y) / det, k = (u.y * q.z - u.z * q.y) / det;
+                if (j >= 0 && k >= 0 && j + k <= 1)
+                    distance = std::min(distance, q.x - j * u.x - k * w.x);
+            }
+            if (band || v.finish == 23)
+            {
+                gap = std::min(gap, distance);
+                hits += distance < .010f;
+            }
+            else
+                assert(distance > .00095f);
+        }
+        // The silicone rests lightly on the bridge. The foam compresses
+        // further, without reaching the hard rim of the ear cup.
+        assert(hits >= (band ? 10u : 55u));
+        assert(gap < 0 && gap > (band ? -.006f : -.001f));
+        if (band)
+            continue;
+        Point pupil{};
+        unsigned count = 0;
+        for (const auto& v : face)
+        {
+            if (v.kind != float(Eye) || v.p.y * side < 0)
+                continue;
+            float u = (v.u * 4096.f - 4.f) / 760.f - (side > 0 ? .295f : .704f);
+            float t = (v.v * 4096.f - 2788.f) / 760.f - (side > 0 ? .704f : .296f);
+            if (u * u + t * t < .035f * .035f)
+            {
+                pupil += v.p;
+                ++count;
+            }
+        }
+        assert(count);
+        auto lens = fit.place({.112f, side * .0335f, .0345f});
+        auto offset = lens - pupil * (1.f / count);
+        auto depth = dot(offset, fit.axis);
+        assert(depth > .014f && depth < .026f);
+        assert(std::hypot(offset.y, dot(offset, fit.up)) < .0057f);
+    }
+}
+
 void checkFocus()
 {
     Expression nearView, farView;
@@ -708,6 +794,11 @@ int main()
     {
         checkGroom(lib.heads, key);
         checkWhiskers(lib.heads, key);
+        if (headgear(key) <= Prop::Phones)
+            checkHeadgear(lib, key, headgear(key));
+        if (key >= Player && key < Client)
+            for (Prop item : {Prop::Lens, Prop::Round, Prop::Phones})
+                checkHeadgear(lib, key, item);
         auto look = costume(key, key);
         if (key >= Player && key < Client)
         {
@@ -787,9 +878,12 @@ int main()
             const bool fitted = headgear(key) <= Prop::Lens;
             const auto& lenses = mesh.panels[unsigned(Layer::Glass)];
             assert(!lenses.faces.empty() == fitted);
+            const auto fit = fitted ? HeadgearFit::measure(lib.heads.head, lib.heads.cast[key], headgear(key))
+                                    : HeadgearFit{};
             for (const auto& node : lenses.vertices)
             {
-                auto p = node.base.p;
+                const auto relative = node.base.p - fit.origin;
+                Point p{dot(relative, fit.axis), relative.y / fit.width, dot(relative, fit.up)};
                 assert(p.x > .108f && p.x < .113f && std::abs(p.y) < .061f);
                 assert(p.z > .010f && p.z < .059f && node.color.value < 20);
             }

@@ -634,7 +634,8 @@ struct Mesh
 
     // Zero is a rigid part of the head component. Positive indices bind
     // to the shared body palette, in metres from the supplied pivot.
-    void prop(const Equipment& props, Prop item, uint8_t joint = 0, unsigned enamel = 0)
+    void prop(const Equipment& props, Prop item, uint8_t joint = 0, unsigned enamel = 0,
+              const HeadgearFit* fitting = nullptr)
     {
         if (item == Prop::None)
             return;
@@ -655,6 +656,11 @@ struct Mesh
             const auto& a = part.vertices[i];
             auto pt = [](Packed p) { return Point{float(p.x), float(p.y), float(p.z)}; };
             Point p = pt(a.p) * (1.f / 32000.f), n = pt(a.n).unit();
+            if (fitting)
+            {
+                p = fitting->place(p);
+                n = fitting->normal(n);
+            }
             if (item == Prop::Canopy || hand)
             {
                 p = mount.apply(p);
@@ -713,7 +719,14 @@ struct Mesh
                 style.collar.fit(lib.clothes, look.outfit, look.kit);
             for (unsigned i = 0; i <= unsigned(Layer::Fringe); ++i)
                 panels[i].blink = actor.blink;
-            prop(lib.gear, headgear(look.person));
+            const auto accessory = headgear(look.person);
+            if (accessory <= Prop::Phones)
+            {
+                const auto fit = HeadgearFit::measure(lib.heads.head, actor, accessory);
+                prop(lib.gear, accessory, 0, 0, &fit);
+            }
+            else
+                prop(lib.gear, accessory);
             panels[unsigned(Layer::Solid)].slim = bool(look.outfit & 1u);
             panels[unsigned(Layer::Solid)].handRig = &lib.clothes.hands[look.outfit & 1u];
             body(lib.clothes.sets[look.outfit], look, actor.look, close);

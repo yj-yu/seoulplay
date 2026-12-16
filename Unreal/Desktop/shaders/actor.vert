@@ -13,6 +13,12 @@ void main(){
     localPoint=pos;
     P=(model*vec4(pos-vec3(code==4?.007:0.,0.,0.),1)).xyz;
     N=mat3(model)*normal;
+    if((code>=21 && code<=24)||code==58){
+        // Inverse transpose for orthogonal axes with unequal scale.
+        vec3 axisScale=vec3(dot(model[0].xyz,model[0].xyz),dot(model[1].xyz,model[1].xyz),
+                            dot(model[2].xyz,model[2].xyz));
+        N=mat3(model)*(normal/max(axisScale,vec3(.00001)));
+    }
     C=tint.rgb;
     U=uv;
     gl_Position=vp*vec4(P-eye,1.);
