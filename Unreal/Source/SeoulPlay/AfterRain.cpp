@@ -808,7 +808,18 @@ void ARainPawn::Animate()
     const bool Dressed = StreetCast && Stream &&
                          StreetCast->Tick(this, CastMaterials, Stream->World, Sim,
                                           GetWorld()->GetDeltaSeconds(), ShowSelf, Weather == 2);
-    Courier->SetVisibility(ShowSelf && !Dressed, true);
+    bool AtEye = false;
+    if (StreetCast && Stream)
+    {
+        const bool Walking = ShowSelf && !Flying && View == 0;
+        int32 Width = 0, Height = 0;
+        if (Walking)
+            if (auto* PC = Cast<APlayerController>(GetController()))
+                PC->GetViewportSize(Width, Height);
+        const double Aspect = Width > 0 && Height > 0 ? double(Width) / Height : 16. / 9.;
+        AtEye = StreetCast->ComposeWalk(Stream->World, Sim, Walking, Look, Pitch, Aspect);
+    }
+    Courier->SetVisibility(ShowSelf && !Dressed && !AtEye, true);
     if (Sim.driving || Dressed)
         return;
     const double Amount = FMath::Min(1., Sim.walkSpeed * .22);
@@ -846,26 +857,38 @@ void ARainPawn::CalcCamera(float Delta, FMinimalViewInfo& Out)
         Out.FOV = 66;
         return;
     }
-    Pos P = Sim.player();
-    Pos Forward = AfterRain::forward(Look);
-    const double Length = View == 2 ? 0. : (Sim.driving ? (View == 1 ? 10. : 6.54) : (View == 1 ? 5.37 : 3.77));
-    double Dist = 0;
-    for (double R = .12; R <= Length; R += .12)
+    if (!Sim.driving && View == 0 && StreetCast && StreetCast->Shoulder.active)
     {
-        if (!Sim.map.clear(P - Forward * R, .41, true))
-            break;
-        Dist = R;
+        const auto& Shot = StreetCast->CameraShot;
+        Out.Location = ToWorld(Shot.eye, Shot.height);
+        Out.Rotation = FRotator(-FMath::RadiansToDegrees(Shot.down), FMath::RadiansToDegrees(Shot.yaw), 0.);
+        Out.FOV = float(FMath::RadiansToDegrees(2. * std::atan(StreetCast->WidthToHeight / Shot.lens)));
     }
-    double Eye = Sim.driving ? 1.15 : 1.36;
-    if (View == 2)
+    else
     {
-        Eye = Sim.driving ? 1.425 : 1.65;
-        if (Sim.driving)
-            P = P + AfterRain::forward(Sim.yaw) * .66;
+        Pos P = Sim.player();
+        Pos Forward = AfterRain::forward(Look);
+        const double Length =
+            View == 2 ? 0. : (Sim.driving ? (View == 1 ? 10. : 6.54) : (View == 1 ? 5.37 : 3.77));
+        double Dist = 0;
+        for (double R = .12; R <= Length; R += .12)
+        {
+            if (!Sim.map.clear(P - Forward * R, .41, true))
+                break;
+            Dist = R;
+        }
+        double Eye = Sim.driving ? 1.15 : 1.36;
+        if (View == 2)
+        {
+            Eye = Sim.driving ? 1.425 : 1.65;
+            if (Sim.driving)
+                P = P + AfterRain::forward(Sim.yaw) * .66;
+        }
+        Out.Location =
+            ToWorld(P - Forward * Dist, FMath::Max(.38, Eye + Sim.ground(P) + std::tan(Pitch) * Dist));
+        Out.Rotation = FRotator(-FMath::RadiansToDegrees(Pitch), FMath::RadiansToDegrees(Look), 0);
+        Out.FOV = static_cast<float>(78 + std::abs(Sim.velocity) * .23 + (Sim.boosting ? 4 : 0));
     }
-    Out.Location = ToWorld(P - Forward * Dist, FMath::Max(.38, Eye + Sim.ground(P) + std::tan(Pitch) * Dist));
-    Out.Rotation = FRotator(-FMath::RadiansToDegrees(Pitch), FMath::RadiansToDegrees(Look), 0);
-    Out.FOV = static_cast<float>(78 + std::abs(Sim.velocity) * .23 + (Sim.boosting ? 4 : 0));
     Out.PostProcessBlendWeight = 1.f;
     auto& FX = Out.PostProcessSettings;
     FX.bOverride_BloomIntensity = true;

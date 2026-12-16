@@ -392,13 +392,13 @@ struct Game
         return (sim.walker - friendWalk.point).length() <= 3.2 &&
                std::abs(sim.walkerZ - friendWalk.height) < 1.35;
     }
-    void appointment(bool replay)
+    void appointment(bool revisit)
     {
         int id = bonds.id;
         if (bonds.page != Bonds::Book || !canInvite(id))
             return;
         fastTravel(id);
-        if (!replay && bonds.policy(id))
+        if (!revisit && bonds.policy(id))
         {
             // The approach segment is the same unobstructed pavement as a normal greeting.
             if (bonds.policy(id) == 1)
@@ -1840,66 +1840,66 @@ struct Game
         if (rail.inside())
         {
             Pos eye = rail.feet;
-            double z = 1.57 + .006 * std::sin(rail.age * 4.1), lens = 1.49;
+            double z = 1.57 + .006 * std::sin(rail.age * 4.1), zoomFactor = 1.49;
             eye.x += .014 * std::sin(rail.age * 1.74);
             if (rail.page == Rail::Listen)
             {
                 eye = {-.44, -.57};
                 dir = at(Rail::rider - eye, .015);
                 z = 1.51;
-                lens = 2.18;
+                zoomFactor = 2.18;
             }
             else if (rail.page == Rail::Ballot || rail.page == Rail::Receipt)
             {
                 eye = {0, 3.58};
                 dir = {0, -1., -.077};
             }
-            camera.view(at(eye, z), dir, aspect, lens);
+            camera.view(at(eye, z), dir, aspect, zoomFactor);
             return;
         }
         if (garden.inside())
         {
             Pos eye = garden.feet;
-            double z = 1.58, lens = 1.43;
+            double z = 1.58, zoomFactor = 1.43;
             if (garden.page == Greenhouse::Valves)
             {
                 eye = {0, -3.45};
                 z = 3.22;
-                lens = 1.59;
+                zoomFactor = 1.59;
                 dir = {0, -1, -.56};
             }
             else if (garden.page != Greenhouse::Aisle)
             {
                 eye = {0, 1.83};
                 z = 1.87;
-                lens = 1.91;
+                zoomFactor = 1.91;
                 dir = {0, -1, -.44};
             }
-            camera.view(at(sim.walker + eye, sim.walkerZ + Greenhouse::roof + z), dir, aspect, lens);
+            camera.view(at(sim.walker + eye, sim.walkerZ + Greenhouse::roof + z), dir, aspect, zoomFactor);
             return;
         }
         if (room.inside())
         {
             Pos eye = room.feet;
-            double lens = 1.41;
+            double zoomFactor = 1.41;
             if (room.page == Room::Desk)
             {
                 eye = {1.66, 1.07};
                 dir = {0, -1, -.545};
-                lens = 1.92;
+                zoomFactor = 1.92;
             }
             else if (room.page == Room::Frame)
             {
                 eye = {1.08, 0};
                 dir = {1, 0, -.075};
-                lens = 1.86;
+                zoomFactor = 1.86;
             }
             else if (room.page == Room::Bed)
             {
                 eye = {.48, -1.41};
                 dir = {-.60, -1, -.26};
             }
-            camera.view(at(sim.walker + eye, sim.walkerZ + Room::height + 1.57), dir, aspect, lens);
+            camera.view(at(sim.walker + eye, sim.walkerZ + Room::height + 1.57), dir, aspect, zoomFactor);
             return;
         }
         if (flying)
@@ -1914,10 +1914,10 @@ struct Game
         double focus = sim.driving ? 1.03 : 1.22;
         if (home.open())
         {
-            Pos p = home.point();
-            double h = city.world.elevation(p);
+            Pos host = home.point();
+            double floorZ = city.world.elevation(host);
             Pos facing = home.axis();
-            camera.view(at(p - facing * 2.94, h + 1.55), at(facing, -.23), aspect, 2.72);
+            camera.view(at(host - facing * 2.94, floorZ + 1.55), at(facing, -.23), aspect, 2.72);
             return;
         }
         if (supper.open())
@@ -1994,9 +1994,9 @@ struct Game
         {
             const auto& actor = SeoulCast::FieldContact::at(source.site);
             Pos p0 = Testimony::point(source.site, dispatch);
-            Pos dir = sim.walker - p0;
-            auto away =
-                dir.length() > .1 ? dir * (1. / dir.length()) : SeoulCast::FieldContact::facing(source.site);
+            Pos toward = sim.walker - p0;
+            auto away = toward.length() > .1 ? toward * (1. / toward.length())
+                                             : SeoulCast::FieldContact::facing(source.site);
             double distance = 1.82;
             for (double step = .55; step < distance + .12; step += .12)
                 if (!city.world.clear(p0 + away * step, .18, true))
@@ -2060,9 +2060,9 @@ struct Game
                     distance = i - .16;
                     break;
                 }
-            double scale = Encounters::scale(Shelter::seeds[shelter.speaker]);
+            double size = Encounters::scale(Shelter::seeds[shelter.speaker]);
             bool robot = shelter.speaker == Shelter::Robot;
-            conversation(target, away, scale, std::min(1.80, distance), shelter.speaker + 3,
+            conversation(target, away, size, std::min(1.80, distance), shelter.speaker + 3,
                          robot ? 1.479 : 1.495, robot ? 2.25 : 2.56,
                          !robot && !(shelter.speaker == Shelter::Guest && shelter.ending >= 2));
             return;
@@ -2100,7 +2100,25 @@ struct Game
         if (!sim.driving && view == 0)
         {
             const double lobby = (14. - (p - Shelter::door).length()) / 5.;
-            follow.frame(camera, city.world, p, h, look, pitch, aspect, lobby, sim.walkSpeed, time);
+            AfterRain::Walking::Subject person;
+            auto consider = [&](Pos other) { person.consider(city.world, p, h, look, other); };
+            const auto district = Encounters::nearby(p);
+            if (home.active())
+                consider(home.point());
+            else if (friendWalk.active())
+                consider(friendWalk.point);
+            else
+            {
+                if (district >= DistrictStart)
+                    consider(welcome.point(district));
+                const int contact = fieldSite();
+                if (contact >= DistrictStart)
+                    consider(Testimony::point(contact, dispatch));
+                if (lobby > 0.)
+                    for (int i = 0; i < Shelter::Book; ++i)
+                        consider(shelter.point(i));
+            }
+            follow.frame(camera, city.world, p, h, look, pitch, aspect, lobby, sim.walkSpeed, time, person);
             return;
         }
         for (double i = .5; i < dist; i += .5)

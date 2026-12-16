@@ -300,6 +300,11 @@ struct Tile
     std::vector<Segment> roads;
     std::vector<Signal> signals;
     std::vector<Point> bulbs;
+    struct Trunk
+    {
+        float x, z, base, radius;
+    };
+    std::vector<Trunk> trunks;
     float sample(float x, float z) const
     {
         float u = std::clamp(x * .1f, 0.f, 50.f), v = std::clamp(z * .1f, 0.f, 50.f);
@@ -623,6 +628,7 @@ struct Tile
     {
         if (n != 20 + 780 * 720 / 4)
             return;
+        trunks.clear();
         uint32_t seed = unsigned(key.first) * 271829u + unsigned(key.second) * 31337u + 8831u;
         auto draw = [&]() {
             seed = seed * 1664525u + 1013904223u;
@@ -655,6 +661,7 @@ struct Tile
             }
             float y = sample(x, z);
             used[slot] = true;
+            trunks.push_back({x, z, y, canopy ? .019f * h : .20f});
             uint32_t shade = kind == 1 ? 0x819d41 : kind == 3 ? 0x285441 : draw() < .5 ? 0x557635 : 0x406b39;
             float radius = h * (kind == 3 ? .24f : .37f);
             if (canopy)
@@ -828,6 +835,35 @@ struct Surface : AfterRain::Surface
                 if (auto t = find({i, j}))
                     fn(*t, float(p.x - t->east), float(-p.y - t->south));
     }
+    // The crossed leaf cards carry a narrow trunk. Only its base can
+    // obstruct an eye-height ray. A tree on a different deck is irrelevant.
+    double obstruction(Pos from, Pos to, double floor, double half) const override
+    {
+        auto span = to - from;
+        const double squared = span.x * span.x + span.y * span.y;
+        if (squared < .00001)
+            return 0.;
+        const double region = .5 * std::sqrt(squared) + 1.;
+        double result = 0.;
+        nearby((from + to) * .5, region, [&](const Tile& tile, float midX, float midZ) {
+            for (const auto& tree : tile.trunks)
+            {
+                if (std::abs(tree.x - midX) > region || std::abs(tree.z - midZ) > region ||
+                    floor - tree.base > 2.2 || tree.base - floor > 1.85)
+                    continue;
+                const auto local = Pos{tile.east + tree.x, -tile.south - tree.z} - from;
+                const double t = (local.x * span.x + local.y * span.y) / squared;
+                if (t < 0. || t > 1.)
+                    continue;
+                const double radius = tree.radius + .082 + t * half;
+                const double miss = std::abs(local.x * span.y - local.y * span.x);
+                double amount = 1. - miss * miss / (squared * radius * radius);
+                result = std::max(result, amount);
+            }
+        });
+        return result;
+    }
+
     // Visual foot planting only. Stay on the caller's level at bridges.
     double foothold(Pos p, double floor) const
     {

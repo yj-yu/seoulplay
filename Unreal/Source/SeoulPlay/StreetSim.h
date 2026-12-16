@@ -53,6 +53,8 @@ struct Surface
     virtual bool clear(Pos p, double radius, bool buildingsOnly) const = 0;
     virtual double elevation(Pos p) const = 0;
     virtual bool offRoad(Pos p) const = 0;
+    // Camera obstruction only. This never changes pedestrian or car movement.
+    virtual double obstruction(Pos, Pos, double, double) const { return 0.; }
     // Height belongs to the moving actor. Two actors can occupy the same XY
     // on different decks without changing each other's collision queries.
     virtual bool freeAt(Pos p, double r, double) const

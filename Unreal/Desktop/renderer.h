@@ -1016,7 +1016,7 @@ struct Renderer
                                                       : 0);
         sky.set("focus", focus);
         const bool walking = g.follow.active && !g.follow.close && focus <= 0.;
-        sky.set("streetFocus", walking ? 5.36 + 2.55 * g.follow.pace : 0.);
+        sky.set("streetFocus", walking ? g.follow.focus : 0.);
         sky.set("background", 9);
         sky.set("front", cam.front);
         sky.set("across", cam.across * (cam.aspect / cam.scale));

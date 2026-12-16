@@ -1,5 +1,6 @@
 #pragma once
 #include "CastStreet.h"
+#include "WalkRig.h"
 #include "CastRetail.h"
 #include "Async/Async.h"
 #include "GameFramework/Actor.h"
@@ -263,6 +264,38 @@ struct FSeoulCastRenderer
     };
 
     std::array<FSlot, SeoulCast::Scene::MaxPeople> People;
+
+    AfterRain::Walking::Rig Shoulder;
+    AfterRain::Walking::Shot CameraShot{};
+    double WidthToHeight = 16. / 9.;
+
+    bool ComposeWalk(const Metro::Surface& World, const AfterRain::Run& Run, bool Enabled, double Heading,
+                     double Pitch, double Aspect)
+    {
+        bool Hide = false;
+        if (Enabled)
+        {
+            AfterRain::Walking::Subject Partner;
+            for (const auto& Person : Street.visible)
+                if (Person.token > SeoulCast::Scene::Hero && Person.token < SeoulCast::Scene::SidewalkKey)
+                    Partner.consider(World, Run.walker, Run.walkerZ, Heading, Person.point);
+            WidthToHeight = Aspect;
+            CameraShot = Shoulder.frame(World, Run.walker, Run.walkerZ, Heading, Pitch, Aspect, 0.,
+                                        Run.walkSpeed, Street.clock, Partner);
+            Hide = Shoulder.close;
+        }
+        else
+            Shoulder = {};
+        // Keep an already dressed hero warm while the boom is compressed.
+        // Returning from a tight doorway must not rebuild the character.
+        for (auto& Slot : People)
+            if (Slot.Token == SeoulCast::Scene::Hero && Slot.Mesh && Slot.Body)
+            {
+                Slot.Body->SetVisibility(!Hide, true);
+                break;
+            }
+        return Hide;
+    }
 
     bool Tick(AActor* Owner, const FMaterials& Materials, const Metro::Surface& World,
               const AfterRain::Run& Run, double Delta, bool ShowSelf, bool Raining = false)
