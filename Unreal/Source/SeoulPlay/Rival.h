@@ -12,6 +12,47 @@ struct Rival
     std::vector<double> times;
     int playerGate = 0;
     bool comparison = false;
+    // A second line through the timing gates. Both drivers still have
+    // to cross the real gate, but overtaking on the straight no longer
+    // makes the two coupés try to occupy the same strip of asphalt.
+    static constexpr double laneOffset(int event, size_t gate)
+    {
+        // At the wide fourth gate in Yeouido, turn from the outside
+        // through the paved part of the junction. The default line
+        // runs onto the narrow triangular shoulder at the exit.
+        if (event == 2)
+            return gate == 3 ? -11. : -3.76;
+        return 3.76;
+    }
+    Pos approach() const
+    {
+        auto& gates = clock.route().gates;
+        auto i = size_t(clock.passed);
+        Pos before = i ? gates[i - 1].p : clock.route().start;
+        Pos after = i + 1 < gates.size() ? gates[i + 1].p : gates[i].p;
+        Pos tangent = after - before;
+        auto normal = AfterRain::right(std::atan2(tangent.x, tangent.y));
+        return gates[i].p + normal * laneOffset(clock.id, i);
+    }
+    // Non-contact time trials let the driver deliberately cross the
+    // opponent's line. Test both oriented silhouettes, so a car in the
+    // next lane remains visible and a bumper cannot enter the cockpit.
+    bool clearOf(const AfterRain::Run& player) const
+    {
+        Pos d = car.car - player.car;
+        if (d.length() > 5.4 || std::abs(car.carZ - player.carZ) > 1.4)
+            return true;
+        double c = std::abs(std::cos(car.yaw - player.yaw));
+        double s = std::abs(std::sin(car.yaw - player.yaw));
+        for (double yaw : {car.yaw, player.yaw})
+        {
+            Pos f = AfterRain::forward(yaw);
+            double along = std::abs(d.x * f.x + d.y * f.y), across = std::abs(d.x * f.y - d.y * f.x);
+            if (along >= 2.38 * (1. + c) + 1.125 * s || across >= 1.125 * (1. + c) + 2.38 * s)
+                return true;
+        }
+        return false;
+    }
     bool begin(int id, Surface& world)
     {
         car.map.surface = &world;
@@ -24,6 +65,9 @@ struct Rival
             return false;
         // Stagger the grid so both cars are visible from the chase camera.
         auto start = car.car + AfterRain::forward(car.yaw) * 8.;
+        auto lane = start + AfterRain::right(car.yaw) * laneOffset(id, 0);
+        if (car.freeForCar(lane, car.yaw) && !world.offRoad(lane))
+            start = lane;
         if (car.freeForCar(start, car.yaw) && !world.offRoad(start))
         {
             car.car = start;
@@ -38,7 +82,7 @@ struct Rival
         accumulator += std::clamp(dt, 0., .125);
         while (accumulator + 1e-10 >= step && clock.active)
         {
-            auto d = clock.goal().p - car.car;
+            auto d = approach() - car.car;
             double e = std::remainder(std::atan2(d.x, d.y) - car.yaw, 6.283185307);
             int before = clock.passed;
             double speed = std::min(pace[clock.id], clock.limit());

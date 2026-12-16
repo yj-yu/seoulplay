@@ -167,11 +167,23 @@ bool ARainPawn::LoadDistrict()
             L->SetAttenuationRadius(Num(A, 4) > 100 ? 1450 : 540);
             L->RegisterComponent();
         }
-    Chassis = Part(TEXT("Coupe"), RootComponent, FVector::ZeroVector);
+    // Retain the stock pair until both player assets have been imported.
+    // The commuter pool below always uses the lighter city meshes.
+    auto* Tour =
+        LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Baked/SM_CoupeGT.SM_CoupeGT"), nullptr, LOAD_NoWarn);
+    auto* Rim =
+        LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Baked/SM_WheelGT.SM_WheelGT"), nullptr, LOAD_NoWarn);
+    const bool bGrandTour = Tour && Rim;
+    if (bGrandTour)
+    {
+        Assets.Add(TEXT("CoupeGT"), Tour);
+        Assets.Add(TEXT("WheelGT"), Rim);
+    }
+    Chassis = Part(bGrandTour ? TEXT("CoupeGT") : TEXT("Coupe"), RootComponent, FVector::ZeroVector);
     for (int32 i = 0; i < 4; i++)
     {
         const bool Front = i < 2;
-        Wheels.Add(Part(TEXT("Wheel"), Chassis,
+        Wheels.Add(Part(bGrandTour ? TEXT("WheelGT") : TEXT("Wheel"), Chassis,
                         FVector(Front ? 142.5 : -142.5, (i % 2 ? -1 : 1) * (Front ? 88. : 90.2), 35.5)));
     }
     for (const int32 Side : {-1, 1})
@@ -737,7 +749,8 @@ void ARainPawn::UpdateTraffic()
     // Use the traffic mesh pool without adding a collision object to the race.
     const auto& Driver = Stream->Rival.car;
     const double Range = (Sim.car - Driver.car).length();
-    const bool Show = Stream->Race.active && Stream->Rival.clock.active && Range > 3. && Range < 520.;
+    const bool Show =
+        Stream->Race.active && Stream->Rival.clock.active && Range < 520. && Stream->Rival.clearOf(Sim);
     Metro::Flow::Car Challenger{};
     if (Show)
     {

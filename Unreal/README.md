@@ -22,6 +22,17 @@
 
 두 빌드 모두 `M_Metro_Solid`에 해당하는 면의 U 좌표 120~126을 외장재 구분에 사용합니다. UE에서는 금속과 유도등을 적용하려면 머티리얼을 다시 가져오세요. PC 독립 실행판은 항공 촬영 시 카메라 위치에서 주변 반사를 갱신하고 먼 거리에서 서울 지도를 이용해 강과 도로를 유리에 비춥니다. UE의 반사와 조명은 에디터 확인이 필요합니다.
 
+### GT 차량
+
+`Art/Meshes/CoupeGT.fbx`와 `WheelGT.fbx`는 차체 원점, 타이어 반경과 도장 슬롯을 기존 차량과 공유합니다. UE에서는 `Build.ps1 -Play`로 두 메시와 머티리얼을 가져옵니다. 기존 프로젝트에 둘 중 하나가 없으면 플레이어 차도 기존 모델로 표시됩니다. PC 독립 실행판에서는 58m 안의 플레이어와 라이벌만 정밀 모델을 사용합니다. 주변 교통 차량은 기존 모델을 씁니다.
+
+기본 차량 FBX를 교체했거나 `Tools/export_assets.py`로 팔레트를 다시 만든 뒤에는 아래 순서로 정밀 차체와 휠을 재생성합니다. Blender 4.3에서 실행합니다.
+
+```sh
+blender -b -t 4 --python-exit-code 1 -P Tools/grand_tour.py
+blender -b -t 4 --python-exit-code 1 -P Tests/roundtrip.py
+```
+
 ### 강남역 광장과 심야 국수
 
 시간의 방 지붕과 안내판, 출구 표지, 식당 설비와 식기는 두 프로젝트가 같은 C++ 형상 데이터를 사용합니다. `Build.ps1 -Play`로 임포트를 다시 실행해 `Art/Pavilion.png`와 `Art/Diner.png`에 대응하는 `M_Metro_Pavilion`, `M_Metro_Diner`를 생성하세요. 기존 임포트만 사용하면 새 간판이 빠질 수 있습니다.

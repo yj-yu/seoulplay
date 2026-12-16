@@ -411,20 +411,36 @@ struct Renderer
             locals();
             return;
         }
-        auto car = [&](Mat base, int paint, double roll, double steer, bool brake) {
+        // Cache asset availability per pass. Pre-GT data packs can still
+        // launch, and the existing fleet remains on the lighter meshes.
+        const bool touring = models.count("CoupeGT") && models.count("WheelGT");
+        auto car = [&](Mat base, int paint, double roll, double steer, bool brake, bool hero = false,
+                       double speed = 0.) {
+            V center{base.v[3], base.v[7], base.v[11]};
+            V d = center - g.camera.eye;
+            const bool detail = hero && touring && d.dot(d) < 58. * 58.;
             if (!shadow)
             {
                 scene.set("paint", paints[paint]);
                 scene.set("braking", brake ? 1. : 0.);
             }
-            draw("Coupe", base);
+            if (!shadow && detail)
+            {
+                scene.set("coachwork", 1);
+                scene.set("roadSpeed", std::abs(speed));
+            }
+            draw(detail ? "CoupeGT" : "Coupe", base);
+            if (!shadow && detail)
+                scene.set("coachwork", 2);
             for (int i = 0; i < 4; i++)
             {
                 double angle = i < 2 ? steer * .41 : 0, si = std::sin(angle), co = std::cos(angle);
                 Mat local = Mat::axes({co, si, 0}, {-si, co, 0}, Up,
                                       {i < 2 ? 1.425 : -1.425, (i % 2 ? -1 : 1) * (i < 2 ? .88 : .902), .355});
-                draw("Wheel", base * local * Mat::rotate(-roll));
+                draw(detail ? "WheelGT" : "Wheel", base * local * Mat::rotate(-roll));
             }
+            if (!shadow && detail)
+                scene.set("coachwork", 0);
         };
         for (auto& c : g.flow.cars)
         {
@@ -446,13 +462,13 @@ struct Renderer
                 std::atan2(s.map.height(s.car + nose, s.carZ) - s.map.height(s.car - nose, s.carZ), 2.85);
             if (shadow || glazing.drawing || g.view != 2 || !s.driving || g.flying)
                 car(Mat::model(s.car, s.map.height(s.car, s.carZ) + .018, s.yaw, std::clamp(slope, -.3, .3)),
-                    g.paint, s.roll, s.steer, g.brake);
+                    g.paint, s.roll, s.steer, g.brake, true, s.velocity);
         }
         if (g.race.active && g.rival.clock.active)
         {
             auto& target = g.rival.car;
             auto d = (s.car - target.car).length();
-            if (d > 3. && d < 520.)
+            if (d < 520. && g.rival.clearOf(s))
             {
                 auto front = forward(target.yaw) * 1.42;
                 double bank = std::atan2(s.map.height(target.car + front, target.carZ) -
@@ -461,7 +477,7 @@ struct Renderer
                 if (!shadow)
                     scene.set("rival", 1);
                 car(Mat::model(target.car, target.carZ + .025, target.yaw, bank), 1, target.roll, target.steer,
-                    false);
+                    false, true, target.velocity);
                 if (!shadow)
                     scene.set("rival", 0);
             }

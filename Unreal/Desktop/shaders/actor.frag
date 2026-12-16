@@ -4,7 +4,8 @@ uniform int catType,griddle,attendant;
 flat in int code;
 uniform vec3 paint,coatTint,trimTint,skinTint,hairTint,canopyTint;
 uniform int avatar,portraitLight;
-uniform float braking;
+uniform float braking,roadSpeed;
+uniform int coachwork;
 uniform int ghost,rival,witness,fitting,weave;
 uniform mat4 model;
 uniform samplerCube environment;
@@ -162,12 +163,34 @@ void main(){
         damp=(.21+.39*facing+.4*stain)*bagRain.x;
         drops=fabricRain(localPoint,P-eye,n,bagRain,damp*(code==24?.68:1.));
     }
+    // Droplets stay in the same place on the clear coat as the car
+    // steers. Keep the edge of each bead below the pixel Nyquist limit.
+    float glaze=0.;
+    if(coachwork==1 && weather==2 && (code==1||code==5)){
+        vec3 axis=abs(transpose(mat3(model))*n);
+        vec2 uv=axis.z>max(axis.x,axis.y)?localPoint.xy:
+                axis.y>axis.x?localPoint.xz:localPoint.yz;
+        float fine=1.-smoothstep(.0016,.009,length(fwidth(uv)));
+        vec2 st=uv*vec2(79.,66.);
+        vec2 cell=floor(st);
+        vec2 pos=.23+.54*vec2(hash(cell+15.),hash(cell-12.8));
+        vec2 d=fract(st)-pos;
+        float radius=.083+.165*hash(cell+16.1);
+        float cap=(1.-smoothstep(.47*radius,radius+.046,length(d)))*
+           step(.51-.18*max(n.z,0.),hash(cell+8.25))*fine;
+        vec3 q=axis.z>max(axis.x,axis.y)?vec3(d,0.):
+               axis.y>axis.x?vec3(d.x,0.,d.y):vec3(0.,d);
+        glaze=cap;
+        n=normalize(n+mat3(model)*q*cap*2.87);
+    }
     vec3 q=(light*vec4(P+.12*n,1.)).xyz*.5+.5;
     float lit=any(greaterThan(abs(q.xy-.5),vec2(.499)))?.65:texture(shadow,q-vec3(0,0,.00007));
     lit=closeSun(lit,P-eye,n)*skylightAt(P);
     if(contactCount>1)lit*=castVisibility(1,P-eye,n);
     vec3 r=reflect(-v,n),env=sky(r);
     float lod=code==5||(code>=28&&code<=31)?.6:code==1?1.1:2.6;
+    if(coachwork==1&&code==1)lod=weather==2?.46:.73;
+    if(code==72 || code==74 || code==76)lod=coachwork==2?1.15+1.6*smoothstep(8.,35.,roadSpeed):1.37;
     if(code==22||code==60)
         lod=clamp(log2(max(1.,.5*float(textureSize(environment,0).x)*length(fwidth(r)))),.42,2.7);
     vec4 reflection=textureLod(environment,r,lod);
@@ -306,7 +329,7 @@ void main(){
         key=vec3(.1,.16,.33);
         color=base*(vec3(.13,.19,.34)+diffuse*lit*key)+street(P,n,r,base,code==1?.98:.27);
     }
-    if(code>=8){
+    if(code>=8 && code<70){
         // Soft fill from the street, with a rim on the shell and canopy.
         float rim=pow(1.-max(.0,dot(v,n)),2.7);
         color+=base*vec3(.29,.243,.22)*(weather==3?.45:1.)*(.84+.16*n.z);
@@ -503,6 +526,74 @@ void main(){
     if(code==2) color=vec3(4,6,8);
     if(code==3) color=vec3(1.,.002,.004)*(1.6+braking*9.);
     if(code==7) color=vec3(1.6,.52,.06);
+    // Separate the pigment and neutral upper reflection. A low grazing
+    // highlight crosses the shoulder without tinting the reflected sky.
+    if(coachwork==1 && code==1){
+        float facing=clamp(dot(n,v),0.,1.);
+        float fresnel=.046+.77*pow(1.-facing,5.);
+        float side=smoothstep(-.34,.07,r.z)*(1.-smoothstep(.07,.55,r.z));
+        float edge=pow(clamp(dot(r,sun),.0,1.),1550.);
+        float fine=1.-smoothstep(.0003,.0031,length(fwidth(localPoint)));
+        vec2 st=localPoint.xy+localPoint.z*vec2(.47,1.35);
+        float flake=pow(noise(st*1330.),4.)*fine;
+        float pigment=(.039+.28*facing)*(.5+.5*max(n.z,.0));
+        color=color*(1.-.51*fresnel)+paint*pigment*sqrt(max(env,vec3(0.)));
+        color+=env*(fresnel+.038*side+flake*.29);
+        color+=key*lit*(2.7*edge+flake*spec);
+        color+=glaze*(vec3(.142,.166,.197)+env*.5);
+    }
+    if(coachwork==1 && code==5){
+        float edge=pow(1.-clamp(dot(n,v),0.,1.),5.);
+        vec3 glass=vec3(.011,.023,.047)+env*vec3(.55,.805,.94)*(.35+edge*.53);
+        color=mix(color,glass,.51);
+        color+=glaze*(vec3(.061,.082,.096)+env*.42);
+    }
+    if(code>=70 && code<=77){
+        float shine=code==72?.73:code==73?.24:code==74?.48:code==75?.155:code==76?.316:.091;
+        float rim=pow(1.-clamp(dot(n,v),.0,1.),4.);
+        if(code==70){
+            vec2 weave=localPoint.xy+localPoint.z*vec2(.33,1.);
+            float fine=1.-smoothstep(.0006,.0039,length(fwidth(weave)));
+            vec2 thread=vec2(weave.x+weave.y,weave.x-weave.y)*1050.;
+            float stripe=sin(thread.x)*sin(thread.y);
+            color*=1.+.61*fine*stripe;
+            shine+=.036*fine*stripe;
+        }
+        if(code==71){
+            float angle=atan(localPoint.z,localPoint.x);
+            float tread=sin(angle*64.+abs(localPoint.y)*33.);
+            float rotation=smoothstep(1.,8.,roadSpeed);
+            float peel=noise(localPoint.xz*450.)-.5;
+            float grain=(1.-rotation)*(1.-smoothstep(.0011,.006,length(fwidth(localPoint))));
+            float groove=smoothstep(.349,.355,length(localPoint.xz))*smoothstep(.64,.97,tread);
+            color*=1.+grain*(.64*peel-.65*groove);
+            shine=weather==2?.093:.017;
+        }
+        if(coachwork==2 && (code==72||code==73||code==76)){
+            // Moving silver faces pick up a broader band of the sky.
+            float spinning=smoothstep(4.,31.,roadSpeed);
+            float edge=length(localPoint.xz);
+            float area=smoothstep(.062,.10,edge)*(1.-smoothstep(.245,.262,edge));
+            shine*=1.-area*spinning*.24;
+            if(code==73)color*=.87+.13*sin(1380.*edge);
+        }
+        vec3 plating=code==74?vec3(1.,.725,.414):vec3(.927,.964,1.);
+        color+=shine*plating*(env*(.57+.82*rim)+key*lit*spec*2.36);
+        color+=shine*plating*mix(.042,.196,smoothstep(-.48,.48,n.z));
+    }
+    // Small light guides break up the surface of the DRLs and tail bar.
+    if(coachwork==1 && code==2){
+        float d=abs(localPoint.y);
+        float modules=1.-smoothstep(.17,.45,abs(fract(d*31.)-.5));
+        float core=.64+.36*modules;
+        color=vec3(3.3,5.5,7.8)*core;
+    }
+    if(coachwork==1 && code==3){
+        float notch=smoothstep(.33,.48,abs(fract(localPoint.y*33.)-.5));
+        float visibility=1.-smoothstep(.004,.019,fwidth(localPoint.y));
+        color*=1.-.54*notch*visibility;
+        color+=vec3(.082,.004,.004)*braking;
+    }
     float fog=1.-exp(-pow(length(P-eye)*.00065,1.8));
     frag=vec4(mix(ghost==1?vec3(.05,.84,1.)*(.24+.77*abs(n.z)):color,haze(),fog),1.);
 }

@@ -1,7 +1,11 @@
 """Convert our FBX files into a portable triangle stream using Blender 4.3."""
 
-import bpy, json, struct, sys
+import json
+import struct
+import sys
 from pathlib import Path
+
+import bpy
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "Desktop"))
@@ -13,7 +17,7 @@ out.mkdir(exist_ok=True)
 materials = json.loads((root / "Art/palette.json").read_text())["materials"]
 parts = json.loads((root / "Content/Seoul/City.json").read_text())["parts"]
 with (out / "vehicles.bin").open("wb") as file:
-    for name in ["Coupe", "Wheel", "Bus", *("Rider" + p for p in parts)]:
+    for name in ["Coupe", "Wheel", "CoupeGT", "WheelGT", "Bus", *("Rider" + p for p in parts)]:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.import_scene.fbx(
             filepath=str(root / "Art/Meshes" / (name + ".fbx")), use_image_search=False
@@ -40,6 +44,14 @@ with (out / "vehicles.bin").open("wb") as file:
                 "Aluminum": 6,
                 "Bulb": 7,
                 "visor": 5,
+                "WeaveGT": 70,
+                "TyreGT": 71,
+                "RimGT": 72,
+                "RotorGT": 73,
+                "BronzeGT": 74,
+                "IntakeGT": 75,
+                "SmokeGT": 76,
+                "EnamelGT": 77,
             }.get(mat, 0)
             for i in tri.loops:
                 p = ob.matrix_world @ mesh.vertices[mesh.loops[i].vertex_index].co
