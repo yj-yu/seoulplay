@@ -1452,6 +1452,96 @@ struct HUD
         text(rest ? "ENTER / A    이어서 연주" : "ENTER / A    네 박자 뒤 시작", x + 32, y + 201, 19, lime);
         text("ESC / B    돌아가기", x + 954, y + 202, 18, muted, 1);
     }
+    void guestBook(const Game& g)
+    {
+        const auto& q = g.supper;
+        const int id = q.guest, answer = g.visits.answer(id);
+        const bool memory = q.shared(id), walked = g.home.policy(id);
+        constexpr U paper = 0xffefcfff, gold = 0xffce86ff, ink = 0x231c19ff;
+        const double x = std::clamp(width * .044, 46., 104.);
+        const double y = height * .5 - 351;
+        constexpr double span = 590;
+        const double edge = x + span;
+        // Hold the names on a dark gradient. Leave the entire portrait
+        // to the diner camera, including the empty seat for a stranger.
+        auto wash = [&](double l, double t, double w, double h, U a, U b, bool vertical) {
+            for (int i : {0, 1, 2, 0, 2, 3})
+            {
+                const bool right = i == 1 || i == 2, lower = i >= 2;
+                vertex(l + w * right, t + h * lower, (vertical ? lower : right) ? b : a);
+            }
+        };
+        wash(0, 0, edge + 20, height, 0x0d1217ff, 0x101718db, false);
+        wash(edge + 20, 0, 224, height, 0x101718db, 0x10171800, false);
+        wash(0, height - 381, width, 305, 0x0c111700, 0x0c1117df, true);
+        wash(0, height - 76, width, 76, 0x0c1117df, 0x0c1117fa, true);
+        // The enamel mark on the menu is a bowl under rising steam.
+        const Pos bowl{x + 25, y + 65};
+        for (int i = 0; i < 24; ++i)
+        {
+            auto point = [&](int j) {
+                return bowl + Pos{23 * std::cos(3.14159 * j / 24), 17 * std::sin(3.14159 * j / 24)};
+            };
+            line(point(i), point(i + 1), 3, gold);
+        }
+        line(bowl + Pos{-26, 0}, bowl + Pos{26, 0}, 3, gold);
+        line(bowl + Pos{-10, 21}, bowl + Pos{10, 21}, 3, gold);
+        for (int k = -1; k <= 1; ++k)
+            for (int i = 0; i < 10; ++i)
+            {
+                auto curl = [&](int j) {
+                    return bowl + Pos{k * 10. + 1.7 * std::sin(j * .59), -7. - j * (k ? 1.5 : 2.)};
+                };
+                line(curl(i), curl(i + 1), 2, paper);
+            }
+        text("강남역    /    심야 국수", x, y, 17, gold);
+        text("두 그릇", x + 67, y + 34, 49, paper);
+        text(print("함께 식사한 주민     %02d / 25", q.total()), edge, y + 59, 17, paper, 1);
+        box(x, y + 110, span, 1, 0xffebc563);
+        text("누구와 먹을까요?", x, y + 134, 24);
+        text("방향키    /    선택", edge, y + 141, 16, muted, 1);
+
+        for (int i = 0; i < 25; ++i)
+        {
+            const int site = DistrictStart + i;
+            const bool chosen = site == id, met = g.visits.answer(site) != 0;
+            const double l = x + i % 5 * 120, t = y + 191 + i / 5 * 81;
+            if (chosen)
+                box(l, t, 110, 72, paper);
+            else
+                box(l, t, 110, 72, met ? 0xf3e1c417 : 0x02070955);
+            text(names[site], l + 12, t + 9, 16, chosen ? ink : met ? gold : 0x949da3ff);
+            text(Encounters::story(site).name, l + 12, t + 33, 24, chosen ? ink : met ? white : 0xa2adb3ff);
+            if (q.shared(site))
+            {
+                U tone = chosen ? ink : g.home.policy(site) ? cyan : gold;
+                line({l + 82, t + 47}, {l + 87, t + 52}, 2.6, tone);
+                line({l + 86, t + 52}, {l + 97, t + 39}, 2.6, tone);
+            }
+        }
+        box(x, y + 618, span, 1, 0xffebc563);
+        text(!answer  ? "먼저 주민과 대화하세요"
+             : memory ? "ENTER / A    추억 보기"
+                      : "ENTER / A    초대하기",
+             x, y + 647, 20, answer ? gold : muted);
+        text("M / Y    동네 지도", x + 249, y + 650, 17, paper);
+        text("ESC / B    나가기", edge, y + 650, 17, muted, 1);
+
+        const double right = width - x, bottom = height - 66;
+        const auto& story = Encounters::story(id);
+        shadow(print("%s      /      %s", names[id], DistrictJournal::entry(id).speaker), right, bottom - 148,
+               19, gold, 1);
+        shadow(story.name, right, bottom - 115, 51, paper, 1);
+        shadow(!answer  ? print("먼저 %s에서 만나 대답해 보세요.", names[id])
+               : memory ? (walked ? "귀갓길 동행 완료" : "추억을 열고 TAB / RB로 귀갓길 동행")
+                        : print("내가 건넨 말     /     %s", story.answer[answer - 1]),
+               right, bottom - 41, 20, white, 1);
+        shadow(memory ? ((q.passes & DistrictJournal::bit(id)) ? "온기패스   ·   식사 기록 공유"
+                                                               : "식사 기록 비공개")
+                      : print("잔액    %lld원", (long long)g.dispatch.balance),
+               right, bottom, 17, muted, 1);
+    }
+
     void supperView(const Game& g)
     {
         const auto& q = g.supper;
@@ -1489,6 +1579,11 @@ struct HUD
             text("ESC / B    돌아가기", x + 904, height - 46, 17, dialogueFog, 1);
             return;
         }
+        if (q.page == Supper::Guests)
+        {
+            guestBook(g);
+            return;
+        }
         box(38, 32, 310, 73, 0x101c24f6, 6);
         box(38, 32, 5, 73, amber);
         text("두 그릇", 59, 46, 28);
@@ -1496,37 +1591,6 @@ struct HUD
         box(width - 319, 32, 278, 73, 0x101c24f6, 6);
         text(print("식사한 주민    %02d / 25", q.total()), width - 292, 43, 17, cyan);
         text(print("%lld KRW", (long long)g.dispatch.balance), width - 292, 72, 18, white);
-        if (q.page == Supper::Guests)
-        {
-            double x = mid - 471, y = height * .5 - 262;
-            box(x, y, 942, 534, 0x0b1b24f8, 7);
-            text("누구와 먹을까요?", x + 35, y + 23, 29);
-            text("주민에게 대답하면 초대할 수 있어요", x + 906, y + 34, 17, muted, 1);
-            for (int i = 0; i < 25; i++)
-            {
-                int site = DistrictStart + i;
-                double l = x + 34 + i % 5 * 176, t = y + 90 + i / 5 * 64;
-                bool chosen = site == id, met = g.visits.answer(site) != 0;
-                box(l, t, 164, 55, chosen ? amber : met ? 0x244552ff : 0x162833ff, 3);
-                text(names[site], l + 11, t + 19, 15, chosen ? dark : muted);
-                text(Encounters::story(site).name, l + 150, t + 14, 21, chosen ? dark : met ? white : muted, 1);
-                if (q.shared(site))
-                    disk({l + 88, t + 27}, 4, chosen ? dark : g.home.policy(site) ? cyan : lime);
-            }
-            text(!g.visits.answer(id) ? print("먼저 %s에서 만나 대답해 보세요.", names[id])
-                 : q.shared(id)
-                     ? (g.home.policy(id)
-                            ? "귀갓길 동행 완료   /   지도에서 이웃의 동네를 다시 찾아가세요."
-                            : "추억을 열고 TAB / RB를 누르면 이웃과 귀갓길을 함께 걸을 수 있어요.")
-                     : print("내가 건넨 말     %s", Encounters::story(id).answer[g.visits.answer(id) - 1]),
-                 x + 35, y + 423, 19, cyan);
-            text("방향키   선택", x + 35, y + 481, 18, muted);
-            text(q.shared(id) ? "ENTER / A   추억 보기" : "ENTER / A   초대", x + 210, y + 481, 18,
-                 g.visits.answer(id) ? lime : muted);
-            text("M / Y   이웃 동네 지도", x + 469, y + 481, 18, amber);
-            text("ESC / B   나가기", x + 904, y + 481, 18, muted, 1);
-            return;
-        }
         if (q.page == Supper::Plating)
             return;
         const double x = mid - 452, y = height - 178;

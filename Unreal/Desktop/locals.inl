@@ -19,7 +19,8 @@ constexpr V coat[] = {{.018, .024, .047}, {.81, .152, .041}, {.16, .492, .50}, {
 bool radio = g.fm.inside();
 bool gallery = g.show.inside();
 bool train = g.rail.inside();
-bool dining = g.supper.seated();
+const bool selecting = g.supper.preview(g.visits);
+bool dining = g.supper.seated() || selecting;
 bool strolling = g.home.active() && !fitting;
 auto& trip = g.friendWalk;
 bool pair = trip.pair();
@@ -95,7 +96,7 @@ for (int index = source ? -7 : firstLocal;
     bool greeted =
         !radio && !gallery && !train && witness && !seated && !strolling && g.welcome.id == district;
     bool closeUp = informant ? g.source.open()
-                             : witness && (dinnerLine || pair || g.album.page == Album::Lens ||
+                             : witness && (dinnerLine || selecting || pair || g.album.page == Album::Lens ||
                                            g.visits.open() || g.studioConversation());
     bool self = index == -4;
     bool guitarist = !radio && !gallery && !train && witness && !travelling && !seated && !strolling &&
@@ -115,7 +116,7 @@ for (int index = source ? -7 : firstLocal;
     if (index >= 0 && g.welcome.id >= 0 && !commuter &&
         (g.street.people[index].point - g.welcome.point(g.welcome.id)).length() < .7)
         continue;
-    if (g.supper.open() && !witness)
+    if (g.supper.open() && (!dining || !witness))
         continue;
     if (informant)
     {
@@ -315,7 +316,8 @@ for (int index = source ? -7 : firstLocal;
             std::abs(offset.dot(g.camera.across)) < 1.2)
             continue;
     }
-    if (!posing && !radio && !gallery && !train && !self && !(informant && closeUp) && std::abs(r.h - s.carZ) < 2.5)
+    if (!posing && !radio && !gallery && !train && !dining && !self && !(informant && closeUp) &&
+        std::abs(r.h - s.carZ) < 2.5)
     {
         auto delta = r.point - s.car;
         Pos along = forward(s.yaw);
@@ -414,13 +416,17 @@ for (int index = source ? -7 : firstLocal;
         !g.garden.inside() && !posing && dist < 24.)
         walk.plant(SeoulCast::footing(g.city.world, walk, r.point, r.h, yaw, size, dist));
     bool subject = posing && (self || visitor);
-    bool interview =
-        !bot && !pair && !subject && !strolling && (!seated || dinnerLine) && !guitarist &&
-        (dinnerLine || (informant && closeUp) || (witness && (g.visits.open() || g.studioConversation())) ||
-         (hostFace && g.shelter.open() && g.shelter.speaker == role) || (closeClient && !radio));
-    const double lineAge = dinnerLine ? g.supper.clock : closeClient ? g.relay.age : g.interviewAge;
+    bool interview = !bot && !pair && !subject && !strolling && (!seated || dinnerLine || selecting) &&
+                     !guitarist &&
+                     (dinnerLine || selecting || (informant && closeUp) ||
+                      (witness && (g.visits.open() || g.studioConversation())) ||
+                      (hostFace && g.shelter.open() && g.shelter.speaker == role) || (closeClient && !radio));
+    const double lineAge = selecting     ? r.clock
+                           : dinnerLine  ? g.supper.clock
+                           : closeClient ? g.relay.age
+                                         : g.interviewAge;
     SeoulCast::Speech::Pose delivery;
-    if (interview)
+    if (interview && !selecting)
         delivery = SeoulCast::Speech::sample(Performance::line(g), lineAge, r.seed);
     SeoulCast::Acting::Hands hands;
     hands.palm[0].phone = phone;
@@ -643,6 +649,8 @@ for (int index = source ? -7 : firstLocal;
         else if (!self && !pose && !pair)
             SeoulCast::Acting::idleFace(mood, person, age, rain, smile ? 1. : 0.);
 
+        if (selecting)
+            Performance::remember(mood, g, person, age);
         if (index >= 0 && !interview)
         {
             phone.attend(mood, r.glance, walk.headPitch, dist / size);

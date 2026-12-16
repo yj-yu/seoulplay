@@ -307,7 +307,7 @@ struct Renderer
             int studio = g.workshop.open                      ? 1
                          : g.fm.inside()                      ? 2
                          : g.rail.inside() || g.show.inside() ? 3
-                         : g.supper.seated()                  ? 4
+                         : g.supper.atTable(g.visits)         ? 4
                                                               : 0;
             if (!shadow)
             {
@@ -789,7 +789,7 @@ struct Renderer
         }
         if (g.fm.inside() && g.fm.page != Airwave::Floor && g.fm.page != Airwave::Edit)
             focus = 1.74;
-        if (g.supper.conversation())
+        if (g.supper.conversation() || g.supper.preview(g.visits))
             focus =
                 (at(Supper::seat, g.city.world.elevation(Supper::door) + 1.23) - cam.eye).dot(cam.front) - .065;
         if (g.rail.page == Rail::Listen)

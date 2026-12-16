@@ -770,7 +770,12 @@ void main(){
     if(diner&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW||kind==BRISTLE)){
         bool strand=kind==HAIR||kind==BROW||kind==BRISTLE;
         vec3 tableside=concourseLight(P,n,refl,base,strand?.067+.085*edge:.031+.025*edge,.17);
-        color+=tableside*(strand?.90:.635)*(.48+.52*shadowKey);
+        // The broad pendant should not overpower the window on the cheek.
+        // The opposite temple still catches light from the tiled wall.
+        float wrap=.5-.5*dot(n,soft);
+        vec3 enamel=vec3(.66,.856,.828);
+        vec3 bounced=mix(vec3(1.),enamel,.25+.36*wrap);
+        color+=tableside*bounced*(strand?.90:.453)*(.38+.62*shadowKey);
     }
     vec3 sensor=studio==1?pow(max(color,vec3(0.)),vec3(1./2.2)):color;
     frag=composite(vec4(sensor,fringePass!=0?coverage:studio==1?1.:1.+tissue));

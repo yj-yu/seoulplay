@@ -2318,6 +2318,7 @@ int main(int argc, char** argv)
             locked.show(stranger, 9);
             locked.invite(stranger);
             assert(locked.page == Supper::Guests && !locked.meals && !locked.passes);
+            assert(!locked.preview(stranger) && !locked.atTable(stranger));
             auto& q = g.supper;
             g.onFoot();
             auto balance = g.dispatch.balance;
@@ -2328,11 +2329,47 @@ int main(int argc, char** argv)
             g.hover = DistrictStart;
             press(SDLK_e);
             assert(q.page == Supper::Guests && g.paused);
+            // Changing rows on the guest list must not start speech or
+            // charge the player. Keep every face clear of the 5 x 5 list
+            // and in focus at the narrow and wide monitor limits.
+            for (int id = DistrictStart; id < SiteCount; ++id)
+            {
+                q.show(g.visits, id);
+                assert(q.preview(g.visits) && !q.seated() && q.atTable(g.visits));
+                assert(q.guest == id && !q.portions() && !q.conversation());
+                const auto clock = q.clock;
+                q.tick(4.);
+                assert(q.clock == clock && !q.pay(true, g.dispatch.balance));
+                assert(!q.meals && !q.passes && g.dispatch.balance == balance);
+                assert(Performance::line(g)[0].empty());
+                auto pose = SeoulCast::Expression::sample(.27, Encounters::seed(id), false, true, -1.);
+                const auto open = pose.weight[SeoulCast::Expression::Open];
+                Performance::remember(pose, g, id, .27);
+                assert(pose.weight[SeoulCast::Expression::Open] == open &&
+                       pose.weight[SeoulCast::Expression::Smile] < .59f);
+                for (double ratio : {4. / 3., 16. / 9., 21. / 9., 32. / 9.})
+                {
+                    g.aim(ratio);
+                    const auto& c = g.camera;
+                    const double size = Encounters::scale(Encounters::seed(id));
+                    const auto floor = g.city.world.elevation(Supper::door);
+                    const auto focus = app.renderer.focusPlane(g);
+                    for (double h : {1.47, 1.61, 1.84})
+                    {
+                        auto p = at(Supper::seat, floor + .565 + (h - .946) * size) - c.eye;
+                        const double d = p.dot(c.front);
+                        const double x = p.dot(c.across) * c.scale / (ratio * d), y = p.dot(c.up) * c.scale / d;
+                        assert(x > .30 && x < .63 && y > -.29 && y < .97);
+                        assert(std::abs(focus - d) < .17);
+                    }
+                }
+            }
+            q.show(g.visits, DistrictStart);
             snap("invite");
             button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
-            assert(q.guest == DistrictStart + 1);
+            assert(q.guest == DistrictStart + 1 && q.preview(g.visits));
             button(SDL_CONTROLLER_BUTTON_A);
-            assert(q.page == Supper::Welcome);
+            assert(q.page == Supper::Welcome && !q.preview(g.visits));
             snap("supper");
             // A meal pauses the street. Its own sounds should remain audible
             // in the real mixer until the player explicitly mutes them.
@@ -2495,7 +2532,8 @@ int main(int argc, char** argv)
             }
             q = lastSeat;
             g.camera = lastCamera;
-            std::cout << "Verified supper for 25 residents, cooking, payment, revisit and Alpha 19 restore\n";
+            std::cout << "Verified preview and supper for 25 residents, cooking, payment, revisit and Alpha 19 "
+                         "restore\n";
         }
         // Alpha 20 ends at the two supper masks. All trials are transient.
         {

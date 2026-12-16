@@ -139,6 +139,30 @@ inline ReadingPair neighbour(int site, int answer)
     return answer == 1 ? visit.first : answer == 2 ? visit.second : visit.request;
 }
 
+// A silent look across the table still carries a trace of the last
+// conversation. Fade between its two expressions without a lip-sync cue.
+inline void remember(SeoulCast::Expression& face, const Game& game, unsigned person, double age)
+{
+    if (!game.supper.preview(game.visits))
+        return;
+    using namespace SeoulCast;
+    const int site = game.supper.guest;
+    const auto line = neighbour(site, game.visits.answer(site));
+    const auto a = Acting::faceKey(line.first), b = Acting::faceKey(line.second);
+    const float drift = .59f + .28f * std::sin(float(.84 * age + .413 * person));
+    const float familiar = game.supper.shared(site) ? .085f : .0f;
+    auto recall = [&](float from, float to) { return from + (to - from) * drift; };
+    auto& smile = face.weight[Expression::Smile];
+    smile = .29f * smile + .51f * recall(a.smile, b.smile) + familiar;
+    face.weight[Expression::Brows] += .34f * recall(a.brow, b.brow);
+    face.accents[Knit] += .31f * recall(a.knit, b.knit);
+    face.accents[Worry] += .36f * recall(a.worry, b.worry);
+    face.accents[Cheek] += .37f * recall(a.cheek, b.cheek);
+    face.accents[Frown] += .32f * recall(a.frown, b.frown);
+    face.accents[Dimple] += .46f * recall(a.dimple, b.dimple) + familiar;
+    face.bias = Acting::dominantSide(person) * (.24f + .48f * recall(a.asymmetry, b.asymmetry));
+}
+
 inline ReadingPair direction(const Game& g)
 {
     using enum Reading;

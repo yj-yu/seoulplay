@@ -36,7 +36,7 @@ struct SubjectLight
             center = c.eye + c.front * 1.76;
             radius = .75;
         }
-        else if (game.supper.conversation())
+        else if (game.supper.conversation() || game.supper.preview(game.visits))
         {
             center = at(Supper::seat, game.city.world.elevation(Supper::door) + 1.13);
             radius = .78;
@@ -53,13 +53,13 @@ struct SubjectLight
                                                            : at(game.sim.walker, game.sim.walkerZ + .96);
             radius = 2.55;
         }
-        count = !inside && !game.supper.seated() && game.weather < 2 ? 2 : 1;
+        count = !inside && !game.supper.atTable(game.visits) && game.weather < 2 ? 2 : 1;
         V face = c.front * -1.;
         V right = face.cross(Up);
         key = (face * .72 + right * (inside ? .84 : .68) + Up * .67).norm();
         // The open side of the diner stays on the same side of the
         // speaker when we cut from the greeting to the bill.
-        if (game.supper.seated())
+        if (game.supper.atTable(game.visits))
             key = V{-.88, .95, .558}.norm();
         for (int i = 0; i < count; ++i)
         {

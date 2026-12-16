@@ -1595,8 +1595,9 @@ struct Game
         }
         touch.notice = std::max(0., touch.notice - dt);
         supper.tick(dt);
-        if (mirror.open || !paused || source.open() || shelter.open() || visits.open() || supper.seated() ||
-            studioConversation() || freq.closeup() || friendWalk.pair() || bonds.scene())
+        if (mirror.open || !paused || source.open() || shelter.open() || visits.open() ||
+            supper.atTable(visits) || studioConversation() || freq.closeup() || friendWalk.pair() ||
+            bonds.scene())
             expressionTime += dt;
         if (freq.page == Frequency::Result)
             freq.resultAge += dt;
@@ -1984,6 +1985,15 @@ struct Game
             V table = at(Supper::door, city.world.elevation(Supper::door));
             if (supper.page == Supper::Cooking || supper.page == Supper::Plating)
                 camera.view(table + V{0, -1.63, 2.34}, {0, -.18, -1.4}, aspect, 2.08);
+            else if (supper.page == Supper::Guests)
+            {
+                // The list stays on the left. Frame a live, silent portrait
+                // or the same empty chair if we have never met.
+                const auto size = Encounters::scale(Encounters::seed(supper.guest));
+                const double eyes = 1.219 + .64 * (size - 1.);
+                const double shift = .19 + .084 * std::clamp(aspect, 1.2, 3.);
+                camera.view(table + V{-shift, -.912, eyes + .124}, {0., -1., -.112}, aspect, 4.92);
+            }
             else if (supper.conversation())
             {
                 // Look across the table from the player's place. A gentle

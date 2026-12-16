@@ -122,6 +122,13 @@ struct Supper
     {
         return open() && page != Guests;
     }
+    // Browse a familiar face without starting the visit, playing their
+    // dialogue, advancing preparation or reserving a voucher.
+    bool preview(const Encounters& visits) const
+    {
+        return page == Guests && guest >= DistrictStart && guest < SiteCount && visits.answer(guest);
+    }
+    bool atTable(const Encounters& visits) const { return seated() || preview(visits); }
     bool conversation() const { return page == Welcome || page == Bill || page == Memory; }
     const char* line(const Encounters& visits) const
     {
