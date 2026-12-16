@@ -2,12 +2,14 @@
 #include "city.h"
 #include "Motor.h"
 #include "kitchen_audio.h"
+#include "tide_audio.h"
 // Phase-continuous synthesis, shared by the live mixer and offline captures.
 struct Audio
 {
     SDL_AudioDeviceID device = 0;
     Metro::Motor motor;
     KitchenAudio kitchen;
+    TideAudio hydrophones;
     // Stereo street noise follows camera yaw. Smooth all gains across queued buffers.
     double passing[2]{}, road[2]{}, air[2]{}, beat = 0, heel = 0, signal = 0, phase = 0, hz = 0;
     int lastStep = 0;
@@ -518,6 +520,13 @@ struct Audio
         playAirwave(g, buf.data(), count);
         panSound(g, buf.data(), count);
         kitchen.render(g.supper, g.weather == 2, g.mute, buf.data(), count);
+        auto post = Soundings::dais - g.sim.player();
+        double distance = post.length();
+        bool indoors = g.map || g.paused || g.flying || g.room.inside() || g.show.inside() ||
+                       g.garden.inside() || g.rail.inside() || g.fm.inside();
+        double bearing = at(post).dot(g.camera.across) / std::max(1., distance);
+        hydrophones.render(g.soundings, distance, bearing, g.mute || (!g.soundings.open() && indoors),
+                           buf.data(), count);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)

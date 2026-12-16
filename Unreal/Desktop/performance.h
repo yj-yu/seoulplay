@@ -10,6 +10,11 @@ inline SeoulCast::Speech::Text line(const Game& g)
 {
     if (g.supper.open())
         return {g.supper.line(g.visits)};
+    if (g.soundings.face())
+    {
+        auto l = g.soundings.lines();
+        return {l.first, l.second};
+    }
     if (g.source.open())
         return {Testimony::at(g.source.site).first, g.source.finish(g.dispatch.book)};
     if (g.request.phase == Request::Offer && !g.relay.ledger)
@@ -175,6 +180,15 @@ inline ReadingPair direction(const Game& g)
             return {Attend, Concern};
         return (q.passes & DistrictJournal::bit(q.guest)) ? ReadingPair{Relief, Concern}
                                                           : ReadingPair{Attend, Warmth};
+    }
+    if (g.soundings.face())
+    {
+        const auto& q = g.soundings;
+        if (q.page == Soundings::Invite || q.page == Soundings::Return)
+            return {Warmth, Attend};
+        if (q.page == Soundings::Mapo)
+            return {Concern, Warmth};
+        return {Relief, Concern};
     }
     if (g.source.open())
         return field(g.source.site, g.dispatch.book);

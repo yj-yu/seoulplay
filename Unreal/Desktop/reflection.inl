@@ -439,7 +439,7 @@ void reflectCity(const Game& g)
           : g.sim.driving ? at(g.sim.car, g.sim.carZ + 1.42)
                           : at(g.sim.walker, g.sim.walkerZ + 1.58);
     if ((p - lastCapture).dot(p - lastCapture) < .00001 && lastWeather == g.weather && face % 6 == 0 &&
-        g.paused)
+        g.paused && !g.soundings.open())
         return;
     int count = lastWeather != g.weather || (p - lastCapture).dot(p - lastCapture) > 3600. ? 6 : 1;
     lastWeather = g.weather;

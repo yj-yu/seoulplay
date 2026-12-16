@@ -1931,6 +1931,10 @@ struct HUD
             auto delta = Supper::door - g.sim.walker;
             if (delta.length() < 38.)
                 nearbyActivity(g, delta, 0, "두 그릇  ·  심야 국수", honeyLight, g.atDiner());
+            auto post = Soundings::artist - g.sim.walker;
+            if (post.length() < 44. && !g.home.active() && !g.friendWalk.active() && !g.freq.outside())
+                nearbyActivity(g, post, delta.length() < 38. ? 1 : 0, "일곱 초의 바다 · 이경",
+                               seaGlass, g.atListeningPost());
             shadow(q.goal(), width - 36, 60, 23, ivory, 1);
             shadow(q.reported    ? "M / VIEW    다른 동네 주민 만나기"
                    : !q.accepted ? "WASD 이동    M / VIEW 지도·사잇선"
@@ -1981,6 +1985,7 @@ struct HUD
             int source = g.nearbySource();
             shadow(g.welcome.id >= 0 && !g.canSpeak(id) && g.welcome.state != Welcome::Returning
                        ? "잠시 기다리거나 마주 걸어가세요"
+                   : g.atListeningPost() ? "E / LB    이경과 대화   ·   일곱 초의 바다"
                    : g.atDiner() ? "E / LB    두 그릇   ·   주민 초대하기"
                    : (Supper::door - g.sim.walker).length() < 7 && g.walkingFree()
                        ? "두 그릇    /    열린 입구로 걸어가세요"
@@ -2001,7 +2006,8 @@ struct HUD
                        ? (q.reported ? "B    사건 기록     M    서울 지도" : "주황색 표식으로 걸어가세요")
                        : "M / VIEW    동네 탐방    4    강남역",
                    mid, height - 58, 20,
-                   nearId >= 0 || source >= 0 || g.canSpeak(id) || g.atTable() ? seaGlass : ivory, .5);
+                   nearId >= 0 || source >= 0 || g.canSpeak(id) || g.atTable() || g.atListeningPost()
+                       ? seaGlass : ivory, .5);
         }
     }
     void griddleView(const Game& g)
@@ -3977,8 +3983,15 @@ struct HUD
         }
         text("ESC / B    대화로", x + 996, height - 47, 17, dialogueFog, 1);
     }
+#include "soundings_hud.inl"
     void draw(const Game& g)
     {
+        if (g.soundings.open())
+        {
+            listeningView(g);
+            flush();
+            return;
+        }
         if (g.source.open())
         {
             double x = width * .5 - 452, y = height - 186;
@@ -3990,7 +4003,13 @@ struct HUD
             subtitle(g.source.finish(g.dispatch.book), x, y + 78);
             if (Testimony::assigned(g.dispatch))
                 text("F / Y    증언 기록", x, height - 47, 18, dialogueGold);
-            text("ENTER / A    거리로", x + 904, height - 47, 17, dialogueFog, 1);
+            if (g.followUpAtMapo())
+            {
+                text("ENTER / A    일곱 초의 바다    ·    그 후", x, height - 47, 18, seaGlass);
+                text("ESC / B    거리로", x + 904, height - 47, 17, dialogueFog, 1);
+            }
+            else
+                text("ENTER / A    거리로", x + 904, height - 47, 17, dialogueFog, 1);
             flush();
             return;
         }

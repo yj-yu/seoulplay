@@ -33,10 +33,12 @@ int local = gallery   ? Studio::district
 const int residents = int(g.street.people.size());
 const int firstPath = residents + int(g.crossing.size());
 const int firstLocal = radio ? -3 : travelling ? -6 : local >= 0 ? -5 : -4;
-const int sourceId = radio || train || gallery || fitting || dining || posing || travelling || g.bonds.scene()
-                         ? -1 : g.fieldSite();
+const bool outdoors = !(radio || train || gallery || fitting || dining || posing || travelling || g.bonds.scene());
+const int field = outdoors ? g.fieldSite() : -1;
+const bool mixer = outdoors && field < DistrictStart && (s.player() - Soundings::artist).length() < 105.;
+const int sourceId = mixer ? Soundings::writer : field;
 const auto* source = sourceId >= DistrictStart ? &SeoulCast::FieldContact::at(sourceId) : nullptr;
-const Pos sourcePoint = source ? Testimony::point(sourceId, g.dispatch) : Pos{};
+const Pos sourcePoint = mixer ? Soundings::artist : source ? Testimony::point(sourceId, g.dispatch) : Pos{};
 for (int index = source ? -7 : firstLocal;
      index < firstPath + int(g.footTraffic.paths.size()); ++index)
 {
@@ -95,7 +97,7 @@ for (int index = source ? -7 : firstLocal;
     }
     bool greeted =
         !radio && !gallery && !train && witness && !seated && !strolling && g.welcome.id == district;
-    bool closeUp = informant ? g.source.open()
+    bool closeUp = informant ? (g.source.open() || (mixer && g.soundings.face()))
                              : witness && (dinnerLine || selecting || pair || g.album.page == Album::Lens ||
                                            g.visits.open() || g.studioConversation());
     bool self = index == -4;
@@ -127,7 +129,12 @@ for (int index = source ? -7 : firstLocal;
         fixed.seed = source->seed();
         fixed.clock = g.expressionTime + source->person;
         Pos dir = s.player() - sourcePoint;
-        if (dir.length() <= .1 || (!Testimony::assigned(g.dispatch) && !closeUp))
+        if (mixer)
+        {
+            if (closeUp || dir.length() <= .1 || dir.length() > 4.)
+                dir = Soundings::gaze;
+        }
+        else if (dir.length() <= .1 || (!Testimony::assigned(g.dispatch) && !closeUp))
             dir = SeoulCast::FieldContact::facing(sourceId);
         fixed.yaw = std::atan2(dir.x, dir.y);
         speaking = closeUp;
@@ -178,7 +185,7 @@ for (int index = source ? -7 : firstLocal;
     else if (self)
     {
         if (s.driving || (!glazing.drawing && !posing && (!shadow || portraitDepth) &&
-                          (g.source.open() || g.home.open() || g.shelter.open() || g.visits.open() ||
+                          (g.source.open() || g.soundings.open() || g.home.open() || g.shelter.open() || g.visits.open() ||
                            g.studioConversation() || g.request.phase == Request::Offer || g.relay.modal() ||
                            (g.lens.open() || (!fitting && !g.flying && g.atEyeLevel())))))
             continue;
@@ -277,7 +284,8 @@ for (int index = source ? -7 : firstLocal;
     const auto* path = index >= firstPath ? &g.footTraffic.paths[index - firstPath] : nullptr;
     const auto& r = index < 0 ? fixed : path ? path->walker
                                      : commuter ? g.crossing[index - residents] : g.street.people[index];
-    if (source && !informant && !self && (r.point - sourcePoint).length() < (g.source.open() ? 3.55 : .9))
+    if (source && !informant && !self && (r.point - sourcePoint).length() <
+        (g.source.open() || g.soundings.face() ? 3.55 : .9))
         continue;
     if (commuter)
     {

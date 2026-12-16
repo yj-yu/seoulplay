@@ -161,6 +161,38 @@ struct Session
             game.weather = 3;
         cursor();
     }
+    void soundingsKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& q = g.soundings;
+        bool mapo = q.page == Soundings::Mapo;
+        int record = q.save();
+        if (code == SDLK_ESCAPE)
+            q.back();
+        else if (code == SDLK_n)
+            g.mute = !g.mute;
+        else if (code == SDLK_LEFT || code == SDLK_a)
+            q.adjust(-1, 0);
+        else if (code == SDLK_RIGHT || code == SDLK_d)
+            q.adjust(1, 0);
+        else if (code == SDLK_UP || code == SDLK_w)
+            q.adjust(0, 1);
+        else if (code == SDLK_DOWN || code == SDLK_s)
+            q.adjust(0, -1);
+        else if (code == SDLK_TAB)
+            q.headphonesKey();
+        else if (q.page == Soundings::Watch && (code == SDLK_SPACE || code == SDLK_h))
+            q.hidden = !q.hidden;
+        else if (code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER)
+            g.dispatch.balance += q.proceed();
+        if (record != q.save() || code == SDLK_n)
+            g.write();
+        if (mapo && !q.open())
+            g.source = {};
+        g.interviewAge = q.age;
+        g.paused = q.open();
+        cursor();
+    }
     void stallKey(SDL_Keycode code)
     {
         auto& g = game;
@@ -1125,8 +1157,16 @@ struct Session
             qualityNotice = capturing ? 0 : 1.8;
             return;
         }
+        if (g.soundings.open())
+            return soundingsKey(code);
         if (g.source.open())
         {
+            if (g.followUpAtMapo() && (code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER))
+            {
+                g.soundings.later();
+                g.interviewAge = 0;
+                return;
+            }
             const bool record = code == SDLK_f && Testimony::assigned(g.dispatch) && g.dispatch.ready(g.sim);
             if (record || code == SDLK_ESCAPE || code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER)
             {
@@ -1879,6 +1919,53 @@ struct Session
         game.write();
     }
     // Fixed-step local replay. Each frame uses the same renderer and simulation as play().
+    void captureListening(const std::string& mode)
+    {
+        auto& g = game;
+        auto d = Soundings::artist - Soundings::mark;
+        g.onFoot();
+        g.startWalk(Soundings::mark, std::atan2(d.x, d.y));
+        if (mode == "tidePost")
+            return;
+        auto step = [&](Soundings::Page page) {
+            key(SDLK_e);
+            if (g.soundings.page != page)
+                throw std::runtime_error("Listening post sequence interrupted");
+        };
+        step(Soundings::Invite);
+        if (mode == "tideIntro")
+            return;
+        step(Soundings::Tune);
+        if (mode == "tideTune")
+            return;
+        for (int i = 0; i < 4; ++i)
+            key(SDLK_LEFT);
+        step(Soundings::Tune);
+        key(SDLK_RIGHT);
+        key(SDLK_UP);
+        if (mode == "tideKey")
+            return;
+        key(SDLK_UP);
+        key(SDLK_RIGHT);
+        key(SDLK_RIGHT);
+        step(Soundings::Missing);
+        if (mode == "tideMissing")
+            return;
+        step(Soundings::Preview);
+        if (mode == "tideWake" || mode == "tideTape")
+            key(SDLK_RIGHT);
+        if (mode == "tideMix" || mode == "tideTape")
+            return;
+        step(Soundings::Confirm);
+        if (mode == "tidePress")
+            return;
+        step(Soundings::Premiere);
+        if (mode == "tidePremiere")
+            return;
+        step(Soundings::Watch);
+        if (mode != "tideWatch")
+            key(SDLK_SPACE);
+    }
     void capture(fs::path folder, int site, int weather, int count, std::string mode, int skip = 0)
     {
         capturing = true;
@@ -2445,6 +2532,9 @@ struct Session
                 }
             }
         }
+        const bool listening = mode.starts_with("tide");
+        if (listening)
+            captureListening(mode);
         if (mode == "wavehall" || mode == "sounding")
         {
             bool close = mode == "sounding";
@@ -2986,7 +3076,7 @@ struct Session
                 bool stationary = every == 1 || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
-                                  mode == "wavehall" || mode == "sounding" ||
+                                  listening || mode == "wavehall" || mode == "sounding" ||
                                   mode == "avenue" || mode == "garden" || mode == "gallery" || mode == "notice";
                 g.tick({stationary ? 0. : gas, turn, g.look, mode == "boost",
                         mode == "slide" && frame >= 52 && frame < 71},

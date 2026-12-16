@@ -813,6 +813,13 @@ struct Renderer
             for (const auto& person : g.street.people)
                 if (person.seed == g.request.speaker)
                     focus = (at(person.point, person.h + 1.55) - cam.eye).dot(cam.front);
+        if (g.soundings.face() && !g.source.open())
+        {
+            auto p = Soundings::artist;
+            auto& actor = SeoulCast::FieldContact::at(Soundings::writer);
+            double h = g.city.world.elevation(p) + 1.55 * Encounters::scale(actor.seed());
+            focus = (at(p, h) - cam.eye).dot(cam.front) - .08;
+        }
         if (g.source.open())
         {
             Pos p = Testimony::point(g.source.site, g.dispatch);
@@ -876,7 +883,8 @@ struct Renderer
         concourse.locate(g.city.world, exterior && !g.workshop.open && !g.room.inside() && !g.garden.inside());
         bounce.active = false;
         spill.clear();
-        tide.update(blank, cam, exterior && blocks.count(WaveHall::tile), highQuality, g.time);
+        tide.update(blank, cam, exterior && blocks.count(WaveHall::tile), highQuality,
+                    g.time + g.soundings.spent, int(g.soundings.wall()), g.soundings.pulse());
         if (exterior)
         {
             sunlight(g, false);

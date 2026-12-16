@@ -10,6 +10,8 @@
 #include "exhibition.h"
 #include "pavilion.h"
 #include "noodles.h"
+#include "soundings.h"
+#include "wave_hall.h"
 #include "homewalk.h"
 #include "room.h"
 #include "greenhouse.h"
@@ -295,6 +297,17 @@ struct Game
     Request request;
     Relay relay;
     Airwave fm;
+    Soundings soundings;
+    bool atListeningPost() const
+    {
+        return !map && walkingFree() && !friendWalk.active() && !home.active() && !freq.outside() &&
+               welcome.state == Welcome::Idle && inReach(Soundings::artist, 2.65);
+    }
+    bool followUpAtMapo() const
+    {
+        return source.site == Soundings::writer && soundings.published != Soundings::None &&
+               !Testimony::assigned(dispatch);
+    }
     Hotteok stall;
     bool atCart(int id) const
     {
@@ -772,7 +785,7 @@ struct Game
     }
     bool walkingFree() const
     {
-        return !stall.open() && !fm.inside() && !relay.active() && !show.inside() && !rail.inside() &&
+        return !soundings.open() && !stall.open() && !fm.inside() && !relay.active() && !show.inside() && !rail.inside() &&
                !garden.inside() && !room.inside() && !sim.driving && !flying && !race.active &&
                !dispatch.active && !dispatch.directions.live() && request.phase == Request::Idle;
     }
@@ -954,6 +967,13 @@ struct Game
             }
             else if (home.preview && !home.waiting())
                 home.preview = 3 - home.preview;
+            return;
+        }
+        if (atListeningPost())
+        {
+            soundings.approach();
+            interviewAge = 0;
+            paused = true;
             return;
         }
         if (atDiner())
@@ -1257,7 +1277,7 @@ struct Game
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
         // Later optional fields need placeholders for every preceding record.
-        bool tail = stall.done || appeal.started;
+        bool tail = stall.done || appeal.started || soundings.save();
         bool exhibition = show.policy || show.total() || relay.done || tail;
         bool extra = style || cat.friends || rail.done || lens.done || exhibition;
         if (freq.done || friendWalk.done || garden.finished || bonds.finished || extra)
@@ -1285,8 +1305,10 @@ struct Game
                 out << " " << mix;
         if (tail)
             out << " " << stall.done << " " << stall.reserved << " " << stall.clean;
-        if (appeal.started)
+        if (appeal.started || soundings.save())
             out << " " << appeal.save();
+        if (soundings.save())
+            out << " " << soundings.save();
         out << "\n";
     }
     void read()
@@ -1298,6 +1320,7 @@ struct Game
         fm = {};
         stall = {};
         appeal = {};
+        soundings = {};
         together = {};
         show = {};
         lens = {};
@@ -1416,6 +1439,9 @@ struct Game
                 int audit;
                 if (in >> audit)
                     appeal.restore(audit, visits);
+                int broadcast;
+                if (in >> broadcast)
+                    soundings.restore(broadcast);
             }
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
@@ -1511,6 +1537,7 @@ struct Game
         relay.stop();
         stall.page = Hotteok::Closed;
         appeal.page = Appeal::Closed;
+        soundings.turn(Soundings::Closed);
         together.photos.page = Album::Closed;
         fm.page = Airwave::Outside;
         show.page = Exhibition::Outside;
@@ -1626,6 +1653,13 @@ struct Game
             placeCamera();
         }
         city.pump(positionNow());
+        soundings.tick(dt);
+        if (soundings.open())
+        {
+            expressionTime += dt;
+            interviewAge = soundings.age;
+            return;
+        }
         if (together.open())
         {
             if (posing())
@@ -2130,6 +2164,23 @@ struct Game
                         at(offset * -1. + side * space, (tilt - height) * size), aspect,
                         framing * std::max(.25, distance - .08) / size);
         };
+        if (soundings.open() && soundings.page != Soundings::Mapo)
+        {
+            if (soundings.face())
+            {
+                auto& actor = SeoulCast::FieldContact::at(Soundings::writer);
+                conversation(Soundings::artist, Soundings::gaze, Encounters::scale(actor.seed()),
+                             1.79, Soundings::writer, 1.51, 2.57, true);
+            }
+            else
+            {
+                const Pos seat{4391., -7575.4};
+                V eye = at(seat, city.world.elevation(seat) + 1.64);
+                double room = soundings.hidden ? 1.3 : soundings.page == Soundings::Tune ? 7.55 : 5.95;
+                camera.view(eye, WaveHall::centre - eye - Up * room, aspect, std::min(2.68, 1.68 * aspect));
+            }
+            return;
+        }
         if (source.open())
         {
             const auto& actor = SeoulCast::FieldContact::at(source.site);
@@ -2254,6 +2305,8 @@ struct Game
                 const int contact = fieldSite();
                 if (contact >= DistrictStart)
                     consider(Testimony::point(contact, dispatch));
+                if ((Soundings::artist - p).length() < 7.)
+                    consider(Soundings::artist);
                 if (lobby > 0.)
                     for (int i = 0; i < Shelter::Book; ++i)
                         consider(shelter.point(i));

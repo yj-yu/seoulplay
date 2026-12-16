@@ -62,7 +62,9 @@ void main(){
     vec3 centre=vec3(.055+.698*sin(t*.248-.68),.65*sin(.38*t),.38+.339*sin(.61*t));
     if(calf){
         p*=.364;
-        centre+=vec3(-1.68+.38*sin(t*.69),5.138,-2.202+.149*sin(.68*t));
+        // Keep a length of water between the calf and the sweeping
+        // pectoral fin, including the low viewpoint at the listening post.
+        centre+=vec3(1.78+.53*sin(t*.69),4.36,-2.61+.147*sin(.68*t));
     }
     P=p+centre; N=n;
     // Off-axis virtual tank. The foreground moves more than the back
