@@ -1,8 +1,8 @@
 # SeoulPlay character art
 
-The inputs for a game build are the three binaries in `Content/Seoul/Cast/` and four texture atlases in `Art/Cast/`. Building the game does not download anything. The desktop build unpacks the 4096² colour and normal maps into Desktop/data. Head positions are relative to the neck joint, in metres with X forward, Y right and Z up. See [CastGeometry.h](../../Source/SeoulPlay/CastGeometry.h) for decoding, validation, smooth seams and the CPU reference for animated positions and normals.
+The inputs for a game build are the four binaries in `Content/Seoul/Cast/` and four texture atlases in `Art/Cast/`. Building the game does not download anything. The desktop build unpacks the 4096² colour and normal maps into Desktop/data. Head positions are relative to the neck joint, in metres with X forward, Y right and Z up. See [CastGeometry.h](../../Source/SeoulPlay/CastGeometry.h) for decoding, validation, smooth seams and the CPU reference for animated positions and normals.
 
-The cast has 25 district contacts, seven street contacts, two shelter residents, five player variants 24 commuters (keys 49–72) and 23 new sources (keys 73–95). Duri and Maru retain their mechanical rigs. The player can still override the hair and skin colours independently. The visual keys are independent of the save format.
+The cast has 25 district contacts, seven street contacts, two shelter residents, five player variants, 24 commuters (keys 49–72) and 23 new sources (keys 73–95). Duri and Maru retain their mechanical rigs. The player can still override the hair and skin colours independently. The visual keys are independent of the save format.
 
 [FieldContact.h](../../Source/SeoulPlay/FieldContact.h) places one source on each district approach. Mira appears in both Chungmuro and Yeouido, and Dobong features Duri 07. The two renderers share the cast, work clothes and surveyed marks. On Desktop the active source moves to the case hand-off once both scans are complete. E or LB opens an optional conversation, with a different second line for each of the two saved outcomes of that chapter. Return or A exits. F or Y still records the evidence directly at an active hand-off. The conversation changes neither case progress nor rewards. Use `--capture out 16 0 1 1600 witnessHQ 31` to check Mira, `witnessWalkHQ` for an approach and `witnessLegalHQ` or `witnessPressHQ` for the codas. The engine street scene only includes their neighbourhood appearances.
 
@@ -23,6 +23,8 @@ Use Python 3.12, NumPy 2.3.5, SciPy 1.17.0, Pillow 13 and embreex 4.4.0.post1 fo
 
 From the Unreal directory run `python3 Tools/cast/bake.py /path/to/archives`. The art bake shapes the face, fits the hair and eyebrow geometry, refines the surfaces, builds six blend channels and traces short contact shadows. The SPH4 head pack retains six shared expression channels, including lip contact for bilabial consonants. [KoreanSpeech.h](../../Source/SeoulPlay/KoreanSpeech.h) samples the active subtitles with short overlapping vowel motions, lip closures, question inflections and pauses. This uses the on-screen text as a visual cue, without recorded voices. The near and street meshes share vertices, with separate index sets. [strands.py](../../Tools/cast/strands.py) adds curved tapered locks, sixteen fibre masks and four swept brow patterns. [profiles.py](../../Tools/cast/profiles.py) defines the individual bridge, chin and cheek shapes. The desktop renderer uses two camera-relative depth tiles at speaking distance for soft contact shadows from these features and the fitted accessories. The coarse mesh omits the flyaways and retains the large clumps at half the number of segments. For quick art iteration `--mesh-only --rays 0` skips the atlas and visibility bake. Restore the default bake before distributing a build.
 
+After a change to head topology, run `python3 Tools/cast/expressions.py /path/to/archives` after the head bake. Expressions.bin carries five sparse muscle motions and a signature of the head corners. [CastEmotion.h](../../Source/SeoulPlay/CastEmotion.h) blends the cheek, inner and outer brow and mouth corner movements with the speech channels. [CastActing.h](../../Source/SeoulPlay/CastActing.h) connects the beat to the shoulders, hands and head.
+
 [eyelids.py](../../Tools/cast/eyelids.py) seats the lower lid, upper lash roots and tear film on the sculpted eye loops. Each body has a sparse, fitted replacement for the shared blink. After the hair groups, SPH4 stores one little-endian 32-bit count, that many increasing 16-bit vertex indices, then one six-byte position and normal delta per index per face in increasing character key order, skipping Duri. The loader also accepts SPH3 and uses its shared blink. The close LOD adds 86 upper and 42 lower lashes per eye and 117 guard hairs per brow. The PC renderer integrates subpixel coverage on top of opaque skin. The UE mesh keeps the tapered geometry and assigns the tear film to the eye material.
 
 `Tests/cast_test.cpp` measures visible eye area in three projections through the blink on all 86 heads. `Tests/street_cast_test.cpp` checks the same per-face deltas on the vertex stream consumed by the UE renderer.
@@ -33,15 +35,19 @@ After baking the colour atlas run `python3 Tools/cast/complexion.py` to build Sk
 
 In the hair islands red holds pigment and green and blue hold the doubled angle of the smoothed gradient. The two renderers can recover the local direction without flipping the highlights at a UV seam. The small grayscale tiles contain individual strands aligned with V. SkinNormal.png contains the corresponding scalp ridges as well as the face relief. [root_hairs.py](../../Tools/cast/root_hairs.py) uses Embree to trace a fitted hairline even for mesh previews. It samples the alpha of the assembled atlas before growing short fibres. Regenerate the atlas after any coverage change.
 
+[shape_hair.py](../../Tools/cast/shape_hair.py) fits 15 variations of the fringe against a measured scalp. Both sides of a part need to survive decimation. Every layout of a given cut must keep the shared UVs and near and street index order. Longer curtains spend more samples on the arc over the crown. A change limited to these locks needs a head bake with `--mesh-only` and default rays to update shadows at the temples and across the forehead.
+
+[CastFibres.h](../../Source/SeoulPlay/CastFibres.h) grows short curved strands along the open boundaries and among the fitted ribbons at high detail. It skips the two hard hats. The desktop renderer caches twelve sets of camera-facing strands. Each close UE character adds up to 22,000 vertices to its Hair section. The Hair material uses vertex alpha below 0.4 for a tapered strand and above 0.6 for the softening at an exposed edge. Reimport the materials before using the updated geometry.
+
 The applicable [MPFB art data dedication](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/LICENSE.md#c-the-license-for-the-bundled-assets) and pack manifests specify CC0. The two community cuts are Toigo's inverted bob with bangs and rehmanpolanski's hair bun. See [NOTICE.txt](../../../NOTICE.txt).
 
 ## Bodies, equipment and motion
 
 From the same directory run `python3 Tools/cast/wardrobe.py /path/to/archives` for the body and equipment bake. Decals use the same Korean Noto Sans CJK Bold font and `SEOUL_FONT`, `SEOUL_FONT_INDEX` overrides as the desktop atlas. Then run `python3 Desktop/atlas.py` to refresh the raw textures. Rebuild `Desktop/models.py` in Blender when upgrading from the rigid body rigs.
 
-Eight outfits in two fits use metre-scale bind poses and 12 joints. Up to four byte weights per vertex sum to 255. Each outfit has separate geometry for a staff pass, rangefinder camera, canvas apron, backpack harness, satchel strap and guide vest. The baking tool fits the webbing to each final cut with ray casts, then bakes short-range ambient occlusion. Clothing colour and tangent-space relief occupy separate atlases. A hidden left sleeve insert keeps a ceramic wrist compatible with the same gestures and hand poses.
+Eight outfits in two fits use metre-scale bind poses and 12 body joints. [CastHands.h](../../Source/SeoulPlay/CastHands.h) adds 16 joints per hand for conversational poses and grips on bags and umbrellas. Up to four byte weights per vertex sum to 255. Each outfit has separate geometry for a staff pass, rangefinder camera, canvas apron, backpack harness, satchel strap and guide vest. The baking tool fits the webbing to each final cut with ray casts, then bakes short-range ambient occlusion. Clothing colour and tangent-space relief occupy separate atlases. A hidden left sleeve insert keeps a ceramic wrist compatible with the same gestures and hand poses.
 
-[Wardrobe.h](../../Source/SeoulPlay/Wardrobe.h) decodes the SPW2 stream, with 16 base records followed by six banks of accessories in matching order. [CastMotion.h](../../Source/SeoulPlay/CastMotion.h) places the feet, solves knee bend and counter-rotates the shoulders. The motion uses the existing game stride, with one footfall per half cycle.
+[Wardrobe.h](../../Source/SeoulPlay/Wardrobe.h) decodes the SPW3 stream, with 16 base records followed by six banks of accessories in matching order. [CastMotion.h](../../Source/SeoulPlay/CastMotion.h) places the feet, solves knee bend and counter-rotates the shoulders. The motion uses the existing game stride, with one footfall per half cycle.
 
 The final eight fits use [outerwear.py](../../Tools/cast/outerwear.py) to cut the 마실 hoodie, 백운 down coat, 한강 windbreaker and 새봄 pullover. Folded collars, back vents, cuffs, pockets, zipper hardware and drawstrings follow the same skin as their garments. The lower 512 rows of the fabric atlas hold six swatches and four woven labels. The two geometries per cut share UVs at every retained vertex. Commuters have individual trouser washes. In the UE Cloth layer the integer part of vertex alpha times four selects the dye response (original, coat, denim, twill) and its fractional part is roughness. Re-run the UE import after a material change.
 
@@ -63,11 +69,23 @@ Both renderers evaluate the same damped response to a step at each stride phase.
 
 A close-up uses the player's position or the approach direction for the eye line. Sideways camera placement is limited by the pavement. The head nods and the eyes follow the listener independently of the shoulder motion. In the HDR pass, foreground samples are excluded from the half-resolution background before mip filtering. This keeps the in-focus silhouette out of the defocused shop windows and street lamps. The album, pair camera, photo mode and their print formats continue to use their own framing.
 
-At talking distance the desktop shader blends expression lines according to the face pose. [CastFeatures.h](../../Source/SeoulPlay/CastFeatures.h) sets individual pigment, stubble and lip colour on the original face islands. The skin pass stores a diffusion weight in HDR alpha above 1 and filters in metres, rejecting depth edges, eyes, hair and clothing. The UE street meshes share the mouth geometry, poses and baked maps. UE uses its own skin shading and does not use the desktop screen filter or procedural marks.
+At talking distance the desktop shader blends expression lines according to the face pose. [CastFeatures.h](../../Source/SeoulPlay/CastFeatures.h) sets individual pigment, stubble and lip colour on the original face islands. The skin pass stores a diffusion weight in HDR alpha above 1 and filters in metres, rejecting depth edges, eyes, hair and clothing. Enamel occupies its own alpha range and uses a shorter filter. In the UE street scene, the skin material reads individual traits, pigment marks, atlas position and muscle tension through custom primitive data. UE handles its own diffusion.
+
+[lens_edges.h](../../Desktop/lens_edges.h) draws a crop around the focused heads at the original scene sample rate. Each fragment is depth-tested against the completed scene. The PC lens composites the premultiplied hair, brow and lash coverage over the blurred background before adding rain and exposure. To check the three hair silhouettes from the same angle on repeated runs use the following captures.
+
+```sh
+SeoulPlay.exe --capture mira 16 0 1 1840 witnessLegalHQ 119
+SeoulPlay.exe --capture sion 17 0 1 1840 residentHQ 34
+SeoulPlay.exe --capture taegyeong 29 0 1 1840 witnessHQ 33
+```
 
 ## Verify
 
 ```sh
+python3 Tests/cast_groom_test.py
+python3 Tests/cast_visibility_test.py
+g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/speech_test.cpp -o /tmp/speech_test
+/tmp/speech_test
 g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/cast_test.cpp -o /tmp/cast_test
 /tmp/cast_test
 g++ -std=c++20 -O2 -ISource/SeoulPlay Tests/wardrobe_test.cpp -o /tmp/wardrobe_test

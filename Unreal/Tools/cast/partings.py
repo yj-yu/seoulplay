@@ -768,4 +768,10 @@ def finish(comb, head, hair, alpha, seed):
     elif comb.cut in (0, 3, 6):
         Parting(comb, head, hair, alpha, seed).brushed()
     elif comb.cut in (1, 2, 4):
-        Parting(comb, head, hair, alpha, seed).swept()
+        import shape_hair
+
+        parting = Parting(comb, head, hair, alpha, seed)
+        if seed in shape_hair.LAYOUT:
+            shape_hair.layers(parting, hair[0])
+        else:
+            parting.swept()

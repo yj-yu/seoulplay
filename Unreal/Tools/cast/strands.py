@@ -8,6 +8,7 @@ the single flyaways and use every other point of the cubic for long shots.
 import numpy as np
 import partings
 import root_hairs
+import shape_hair
 from PIL import Image
 from scipy.ndimage import gaussian_filter1d
 
@@ -309,7 +310,9 @@ def groom_cards(hair, cut, seed, head, alpha):
     comb.halo(points)
     root_hairs.hairline(comb, head, hair, alpha)
     partings.finish(comb, head, hair, alpha, seed)
-    return comb.mesh()
+    mesh = comb.mesh()
+    shape_hair.finish(points, mesh[0], cut, seed)
+    return mesh
 
 
 BROW_GUIDES = [
