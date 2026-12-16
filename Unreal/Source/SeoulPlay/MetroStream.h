@@ -6,6 +6,7 @@
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "ShopCounter.h"
+#include "StationShelter.h"
 #include "Async/Async.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -20,7 +21,7 @@ struct FSeoulStream
     using Key = Metro::Key;
     struct TileData : Metro::Tile
     {
-        Metro::Mesh Signs, Canopy, Shoprooms;
+        Metro::Mesh Signs, Canopy, Shoprooms, Pavilion;
         SeoulCast::Retail::Openings Counters;
     };
     using Result = std::shared_ptr<TileData>;
@@ -43,7 +44,8 @@ struct FSeoulStream
     Key Center{0, 0};
     static constexpr int Radius = 4;
     static constexpr int32 ShopLayer = Metro::Count + 2;
-    static Result Read(Key K, bool WithShops)
+    static constexpr int32 PavilionLayer = ShopLayer + 1;
+    static Result Read(Key K, bool WithShops, bool WithPavilion)
     {
         if (K == Metro::Neon::key)
         {
@@ -101,6 +103,8 @@ struct FSeoulStream
             if (!FFileHelper::LoadFileToArray(Hero, *File) || !T->landmark(Hero.GetData(), Hero.Num()))
                 return {};
         }
+        if (WithPavilion)
+            Metro::pavilion(*T, T->Pavilion, T->Canopy);
         return T;
     }
     void Add(AActor* Host, const TArray<TObjectPtr<UMaterialInstanceDynamic>>& Mats, Result Data)
@@ -114,12 +118,13 @@ struct FSeoulStream
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetCanEverAffectNavigation(false);
         Part->bUseAsyncCooking = true;
-        for (int32 Layer = 0; Layer <= ShopLayer && Mats.IsValidIndex(Layer); ++Layer)
+        for (int32 Layer = 0; Layer <= PavilionLayer && Mats.IsValidIndex(Layer); ++Layer)
         {
-            auto& Geo = Layer < Metro::Count    ? Data->meshes[Layer]
-                        : Layer == Metro::Count ? Data->Signs
-                        : Layer == ShopLayer    ? Data->Shoprooms
-                                                : Data->Canopy;
+            auto& Geo = Layer < Metro::Count     ? Data->meshes[Layer]
+                        : Layer == Metro::Count  ? Data->Signs
+                        : Layer == ShopLayer     ? Data->Shoprooms
+                        : Layer == PavilionLayer ? Data->Pavilion
+                                                 : Data->Canopy;
             if (Geo.indices.empty())
                 continue;
             const int32 N = static_cast<int32>(Geo.vertices.size());
@@ -228,7 +233,7 @@ struct FSeoulStream
                     continue;
                 if (!World.find(K))
                 {
-                    auto T = Read(K, Mats.IsValidIndex(ShopLayer));
+                    auto T = Read(K, Mats.IsValidIndex(ShopLayer), Mats.IsValidIndex(PavilionLayer));
                     if (!T)
                         return false;
                     Add(Host, Mats, T);
@@ -261,8 +266,10 @@ struct FSeoulStream
                     if (Range(K) != D || Components.count(K) || Jobs.count(K) || Missing.count(K))
                         continue;
                     const bool WithShops = Mats.IsValidIndex(ShopLayer);
-                    Jobs.emplace(
-                        K, Async(EAsyncExecution::ThreadPool, [K, WithShops]() { return Read(K, WithShops); }));
+                    const bool WithPavilion = Mats.IsValidIndex(PavilionLayer);
+                    Jobs.emplace(K, Async(EAsyncExecution::ThreadPool, [K, WithShops, WithPavilion]() {
+                                     return Read(K, WithShops, WithPavilion);
+                                 }));
                 }
         }
     }

@@ -219,13 +219,14 @@ bool ARainPawn::LoadDistrict()
     if (MetroPlay)
     {
         Stream = MakeShared<FSeoulStream>();
-        for (const TCHAR* Label : {TEXT("Ground"), TEXT("Wall"), TEXT("Office"), TEXT("Solid"), TEXT("Asphalt"),
-                                   TEXT("Water"), TEXT("StreetSigns"), TEXT("SeoulTrees"), TEXT("Shoprooms")})
+        for (const TCHAR* Label :
+             {TEXT("Ground"), TEXT("Wall"), TEXT("Office"), TEXT("Solid"), TEXT("Asphalt"), TEXT("Water"),
+              TEXT("StreetSigns"), TEXT("SeoulTrees"), TEXT("Shoprooms"), TEXT("Pavilion")})
         {
             FString AssetPath = FString::Printf(TEXT("/Game/Baked/M_Metro_%s.M_Metro_%s"), Label, Label);
             auto* Base = LoadObject<UMaterialInterface>(nullptr, *AssetPath);
-            // Existing baked cities can keep their painted signs until reimport.
-            if (!Base && Surfaces.Num() == FSeoulStream::ShopLayer)
+            // Older baked cities may end at the trees or the shop windows.
+            if (!Base && Surfaces.Num() >= FSeoulStream::ShopLayer)
                 break;
             if (!Base)
                 return false;
@@ -389,6 +390,13 @@ void ARainPawn::Climate(float Delta)
     {
         Surfaces[Metro::Ground]->SetScalarParameterValue(TEXT("Wetness"), float(Rain + .5 * Golden));
         Surfaces[Metro::Asphalt]->SetScalarParameterValue(TEXT("Wetness"), float(Rain + .57 * Night));
+        Surfaces[Metro::Solid]->SetScalarParameterValue(TEXT("Wetness"), float(Rain));
+        if (Surfaces.IsValidIndex(FSeoulStream::PavilionLayer))
+        {
+            auto* Boards = Surfaces[FSeoulStream::PavilionLayer].Get();
+            Boards->SetScalarParameterValue(TEXT("Weather"), float(Weather));
+            Boards->SetScalarParameterValue(TEXT("Night"), float(Night));
+        }
         for (int32 Layer : {Metro::Wall, Metro::Office})
             Surfaces[Layer]->SetScalarParameterValue(TEXT("Night"), float(Night + .26 * Golden));
         if (Surfaces.IsValidIndex(FSeoulStream::ShopLayer))

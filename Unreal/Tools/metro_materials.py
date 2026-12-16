@@ -278,6 +278,55 @@ def street_trees(node, wire, paint):
     )
 
 
+def shelter_displays(node, wire, tex):
+    # Keep all six quads in one section. The even display IDs leave room
+    # for a corner U to round to the next integer on half-precision UVs.
+    chart = node(ue.MaterialExpressionTextureCoordinate, -1610, 0)
+    weather = node(ue.MaterialExpressionScalarParameter, -1610, 180)
+    weather.set_editor_property("parameter_name", "Weather")
+    weather.set_editor_property("default_value", 0.0)
+    uv = node(ue.MaterialExpressionCustom, -1350, 80)
+    pins = []
+    for name in ("PanelUV", "Weather"):
+        pin = ue.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    uv.set_editor_property("inputs", pins)
+    uv.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT2)
+    uv.set_editor_property(
+        "code",
+        """
+        float tag = 2.0 * floor(PanelUV.x * .5);
+        float u = clamp(PanelUV.x - tag, .004, .996);
+        float v = PanelUV.y;
+        if (tag == 22.) {
+            // The tall line marker is stored sideways below the appeal sheets.
+            float row = (v*4096. - 3584.) / 128.;
+            return float2((1. + row)*.5, (3586. + (1. - u)*124.) / 4096.);
+        }
+        if (tag == 20.) u += 1.;
+        if (tag == 16.) v += clamp(round(Weather),0.,3.) * (80. / 4096.);
+        return float2(.5*u,v);
+        """,
+    )
+    wire(chart, uv, port="PanelUV")
+    wire(weather, uv, port="Weather")
+    wire(uv, tex, port="UVs")
+
+    night = node(ue.MaterialExpressionScalarParameter, -1000, -360)
+    night.set_editor_property("parameter_name", "Night")
+    night.set_editor_property("default_value", 0.0)
+    # Dim the boards after sunset so printed white glyphs retain detail.
+    gain = node(ue.MaterialExpressionLinearInterpolate, -710, -270)
+    gain.set_editor_property("const_a", 1.65)
+    gain.set_editor_property("const_b", 0.72)
+    wire(night, gain, port="Alpha")
+    light = node(ue.MaterialExpressionMultiply, -370, -330)
+    wire(tex, light, port="A")
+    wire(gain, light, port="B")
+    wire(light, prop.MP_EMISSIVE_COLOR)
+
+
 def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
     path = PACKAGE + "/" + key
     material = (
@@ -369,6 +418,8 @@ def metro_material(key, texture=None, rough=0.82, wet=None, metal=0.0):
         material.set_editor_property("blend_mode", ue.BlendMode.BLEND_MASKED)
         material.set_editor_property("opacity_mask_clip_value", 0.42)
         wire(tex, prop.MP_OPACITY_MASK, "A")
+    elif key == "M_Metro_Pavilion":
+        shelter_displays(node, wire, tex)
     elif key == "M_Metro_StreetSigns":
         light = node(ue.MaterialExpressionMultiply, -370, -330)
         light.set_editor_property("const_b", 0.58)
@@ -438,6 +489,7 @@ metro_material("M_Metro_Water", rough=0.15, metal=0.36)
 metro_material("M_Metro_StreetSigns", "StreetSigns.png", rough=0.43)
 metro_material("M_Metro_SeoulTrees", "SeoulTrees.png")
 metro_material("M_Metro_Shoprooms", rough=0.146, wet=0.103)
+metro_material("M_Metro_Pavilion", "Pavilion.png", rough=0.34)
 metro_material("M_Metro_Folios", "Folios.png", rough=0.56)
 get_texture("SeoulMap.png", False)
 get_texture("PhoneHud.png", False)

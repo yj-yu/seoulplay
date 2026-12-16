@@ -83,6 +83,13 @@ sheet.save(art / "PhoneHud.png", optimize=True)
 for src, dst, size in (("signs", "StreetSigns", (512, 4096)), ("trees", "SeoulTrees", (2048, 1024))):
     buf = (base / f"Desktop/data/{src}.raw").read_bytes()
     im = Image.frombytes("RGBA", struct.unpack("<II", buf[:8]), buf[8:])
-    if im.size != size:
+    if src == "signs":
+        # Keep texel offsets shared with Signs.h and CivicDisplay.h. The second
+        # column is for desktop storefronts, not part of either Unreal atlas.
+        if im.size != (2048, 4096):
+            raise ValueError("Rebuild Desktop/data/signs.raw with Desktop/atlas.py")
+        im.crop((1024, 0, 2048, 4096)).save(art / "Pavilion.png", optimize=True)
+        im = im.crop((0, 0, 512, 4096))
+    elif im.size != size:
         im = im.resize(size, Image.Resampling.LANCZOS)
     im.save(art / (dst + ".png"), optimize=True)

@@ -1,5 +1,6 @@
 #pragma once
 #include "Sidewalk.h"
+#include "StationShelter.h"
 
 // The four interactions are permanent world locations, independent of streamed crowd IDs.
 struct Shelter
@@ -13,7 +14,7 @@ struct Shelter
         Count
     };
     static constexpr unsigned seeds[] = {0x32583, 0x2170c, 0x11904};
-    static constexpr Pos door{4412, -7563};
+    static constexpr Pos door = Metro::ShelterDoor;
     static constexpr Pos spawn{4412, -7570};
     static constexpr const char* names[] = {"소라", "마루 03", "재호", "수기 장부"};
     static constexpr const char* roles[] = {"야간 쉼터 담당자", "배정 안내 로봇", "야간 청소 노동자",
