@@ -177,6 +177,85 @@ static void checkLoop(const Outfit& piece)
     }
 }
 
+// A foot rolling off the ground used to drive the upper leather through
+// the back of the trouser leg. Work in calf space (the same transform is
+// applied to both surfaces above this joint). Test the decoded triangles
+// in both directions so even a heel touching between vertices is caught.
+struct AnklePatch
+{
+    Point p[3];
+    float left, right, front, back, low, high;
+
+    AnklePatch(Point a, Point b, Point c)
+        : p{a, b, c}, left(std::min({a.y, b.y, c.y})), right(std::max({a.y, b.y, c.y})),
+          front(std::max({a.x, b.x, c.x})), back(std::min({a.x, b.x, c.x})), low(std::min({a.z, b.z, c.z})),
+          high(std::max({a.z, b.z, c.z}))
+    {
+    }
+
+    bool touches(const AnklePatch& b) const
+    {
+        auto dot = [](Point a, Point b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+        const Point u = p[1] - p[0], v = p[2] - p[0];
+        for (int j = 0; j < 3; ++j)
+        {
+            Point d = b.p[(j + 1) % 3] - b.p[j], t = b.p[j] - p[0];
+            auto h = d.cross(v);
+            float det = dot(u, h);
+            if (std::abs(det) < 1.e-12f)
+                continue;
+            float x = dot(t, h) / det;
+            if (x < 0.f || x > 1.f)
+                continue;
+            auto q = t.cross(u);
+            float y = dot(d, q) / det;
+            if (y < 0.f || x + y > 1.f)
+                continue;
+            float distance = dot(v, q) / det;
+            if (distance >= 0.f && distance <= 1.f)
+                return true;
+        }
+        return false;
+    }
+};
+
+static void checkHems(const Outfit& garment)
+{
+    for (auto angles : {std::pair{0., 0.}, std::pair{-.47, -.1}, std::pair{.48, .1}, std::pair{.875, 0.},
+                        std::pair{1.02, -.2}})
+    {
+        Palette bones{};
+        for (int j : {4, 9})
+            bones[j] = turn(pivots[j], angles.first, 0., angles.second);
+        for (const auto* indices : {&garment.detail, &garment.street})
+        {
+            std::vector<AnklePatch> boots, trousers;
+            auto& v = garment.vertices;
+            for (size_t i = 0; i < indices->size(); i += 3)
+            {
+                auto& a = v[(*indices)[i]];
+                if (a.position().z > .34f || a.type > 1)
+                    continue;
+                (a.type == 1 ? boots : trousers)
+                    .emplace_back(a.skin(bones).p, v[(*indices)[i + 1]].skin(bones).p,
+                                  v[(*indices)[i + 2]].skin(bones).p);
+            }
+            assert(!boots.empty() && !trousers.empty());
+            std::sort(boots.begin(), boots.end(), [](auto& a, auto& b) { return a.high > b.high; });
+            for (auto& cloth : trousers)
+                for (const auto& boot : boots)
+                {
+                    if (boot.high < cloth.low)
+                        break;
+                    if (boot.low > cloth.high || boot.right < cloth.left || boot.left > cloth.right ||
+                        boot.back > cloth.front || boot.front < cloth.back)
+                        continue;
+                    assert(!boot.touches(cloth) && !cloth.touches(boot));
+                }
+        }
+    }
+}
+
 static void measureSoles(unsigned id, const Outfit& outfit)
 {
     // Exercise an entire stride in both directions at extremes of actor height.
@@ -341,6 +420,7 @@ int main()
                         assert(fastener > 50);
                 }
             }
+            checkHems(outfit);
             measureSoles(i, outfit);
         }
         else

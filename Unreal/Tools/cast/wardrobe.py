@@ -6,6 +6,7 @@ import struct
 from io import BytesIO
 from itertools import pairwise
 
+import footwear
 import neckwear
 import numpy as np
 import outerwear
@@ -269,11 +270,12 @@ class Fit:
         points = self.bind(nodes, weights)
         if boot:
             points[:, 2] -= points[:, 2].min() + 0.018
-        geom = mesh.points(points)
+        geom, skin = mesh.points(points), mesh.points(weights)
+        footwear.fit(geom, skin, boot)
         tex = mesh.coords * (1.0, -1.0) + (0.0, 1.0)
         x, y, width = swatch(style, boot)
         tex = (tex.clip(0, 1) * (width - 8) + (x + 4, y + 4)) / ATLAS
-        return mesh, geom, mesh.points(weights), tex
+        return mesh, geom, skin, tex
 
     def hands(self, a):
         quads = np.array(a.groups["body"])
