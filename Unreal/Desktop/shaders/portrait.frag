@@ -97,6 +97,7 @@ void main(){
             a*=.91*(1.-smoothstep(2.6,5.45,length(relative)));
         }
         vec3 result=(body+glint*bright*vec3(1.,.936,.825))*ambient*(night?.65:1.);
+        result*=mix(vaultLight(streetExposure(P,normal),normal),vec3(1.),.32);
         frag=vec4(studio==1?pow(result,vec3(1./2.2)):result,clamp(a*.94,0.,1.));
         composite();
         return;
@@ -158,12 +159,20 @@ void main(){
         ambientSky=vec3(.215,.26,.33);
         warm=studio==2?vec3(1.14,.78,.54):vec3(1.05,.89,.76);
     }
+    vec3 field=streetExposure(P,n);
+    vec3 siteLight=vaultLight(field,n);
+    ambientSky*=siteLight;
+    warm*=mix(siteLight,vec3(1.),rain?.66:.49);
+    back*=mix(vaultLight(field,kicker),vec3(1.),.25);
+    if(weather>=2)direct*=siteLight;
+    if(contactCount==0)soft=normalize(soft+vec3(1.17*field.yz,0.));
     // Eye-level bounce from the light pavement. Diffuse skin wraps around
     // the terminator, while the oily layer has its own, narrower highlight.
     float fill=night?.55:sunset?.78:indoor?.92:rain?.82:.754;
-    fill*=.335+.665*shadowKey;
+    fill*=mix(rain?.447:.335,1.,shadowKey);
     vec3 skyLight=ambientSky*(.71+.41*n.z)+vec3(.048,.028,.017)*max(0.,-n.z);
     skyLight*=.916+.084*shadowKey;
+    skyLight+=pavementLight(field,n,view,1.-shadowKey);
     float key=max(0.,dot(n,soft)), daylight=max(0.,dot(n,sun));
     float contour=max(0.,dot(n,kicker));
     vec3 irradiance=skyLight+direct*daylight+warm*fill*key+.46*back*contour;

@@ -187,6 +187,10 @@ void main(){
  vec3 directColor=weather==0?vec3(1.09,.972,.812):weather==1?vec3(2.04,1.11,.48):vec3(.21,.24,.26);
  vec3 indirect=weather==0?vec3(.158,.212,.318):weather==1?vec3(.155,.202,.266):vec3(.18,.269,.375);
  if(weather==3){directColor=vec3(.066,.113,.214);indirect=vec3(.054,.076,.147);}
+ vec3 field=streetExposure(P,n);
+ vec3 openLight=vaultLight(field,n);
+ indirect*=openLight;
+ if(weather>=2)directColor*=openLight;
  vec3 rgb=glow+base*(directColor*lit*max(0.,dot(n,sun))+indirect*(.76+.24*n.z));
  if(metal>.01){
     vec3 env=sky(r);
@@ -198,6 +202,7 @@ void main(){
     float b=pow(1.-max(.0,dot(n,v)),4.);
     float glint=pow(max(0.,dot(r,sun)),260.);
     float reflectance=layer==2?.19+.43*b:.08+.28*b;
+    env*=mix(vec3(1.),openLight,.62);
     rgb+=metal*(env*reflectance*(r.z<0.?.25:1.)+vec3(.94,.74,.52)*lit*glint*1.47);
     if(pool>0.)rgb+=pool*lit*vec3(1.,.64,.32)*glint*1.9;
  }

@@ -149,6 +149,12 @@ void main(){
     vec3 key=late?vec3(.41,.36,.32):gold?vec3(.69,.46,.35):vec3(.63,.587,.56);
     if(inside)key=studio==2?vec3(.91,.62,.43):vec3(.77,.65,.56);
     if(contactCount>0)soft=contactKey;
+    vec3 field=streetExposure(pos,n);
+    vec3 daylight=vaultLight(field,n);
+    skyLight*=daylight;
+    key*=mix(daylight,vec3(1.),.29);
+    if(weather>=2)sunRGB*=daylight;
+    if(contactCount==0)soft=normalize(soft+vec3(1.17*field.yz,0.));
     float shadowKey=castVisibility(0,relative,n);
     key*=.27+.73*shadowKey;
     skyLight*=.86+.14*shadowKey;
@@ -160,6 +166,7 @@ void main(){
     float fibre=.045*fuzz*sheen;
     float wet=weather==2&&!inside?max(0.,n.z)*.46:0.;
     vec3 bounce=skyLight*(.72+.41*n.z)+vec3(.057,.04,.023)*max(0.,-n.z);
+    bounce+=pavementLight(field,n,v,1.-shadowKey)*.68;
     vec3 energy=bounce+lit*sunRGB*max(0.,dot(n,sun))+key*diffuse;
     vec3 shade=base*energy*(1.-.34*wet)+key*(fibre+(.018+.16*wet)*grazing);
     if(late||gold)shade+=.32*street(pos,n,reflect(-v,n),base,.15);

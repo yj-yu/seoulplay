@@ -403,6 +403,8 @@ void main(){
         float rim=pow(1.-abs(dot(v,n)),3.);
         color+=base*.16+vec3(.14,.12,.082)*rim;
     }
+    vec3 site=vaultLight(streetExposure(P,n),n);
+    color*=mix(site,vec3(1.),weather>=2?.22:clamp(diffuse*lit*.82,.0,.82));
     if(contactCount>0){
         float hit=castVisibility(0,P-eye,n);
         color*=.63+.37*hit;

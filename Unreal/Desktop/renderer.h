@@ -8,6 +8,7 @@
 #include "subject_light.h"
 #include "street_sun.h"
 #include "rainfield.h"
+#include "street_sky.h"
 struct Renderer
 {
     Program interior{"room"}, city{"city"}, scene{"actor"}, sky{"sky"}, depth{"shadow", false};
@@ -19,6 +20,7 @@ struct Renderer
     };
     SubjectLight subjectLight;
     StreetSun streetSun;
+    StreetSky streetSky;
     Portraits cast;
     LensEdges edges;
     Outfits clothes;
@@ -169,6 +171,7 @@ struct Renderer
         shader.set("time", g.time);
         shader.set("shadow", 2);
         streetSun.apply(shader);
+        streetSky.apply(shader);
     }
     void actorShadows(const Game& g)
     {
@@ -788,6 +791,8 @@ struct Renderer
                              !g.room.inside() && !g.garden.inside();
         if (nearSun)
             sunlight(g, true);
+        if (exterior && !g.flying && !g.map && !g.workshop.open && !g.room.inside() && !g.garden.inside())
+            streetSky.read(g.city, cam.eye, blank, maxTexture);
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         glViewport(0, 0, w, h);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -946,6 +951,7 @@ struct Renderer
             }
         }
         resolvePortrait(cam, nearSun);
+        streetSky.restore();
         if (precipitating)
         {
             V travel{};

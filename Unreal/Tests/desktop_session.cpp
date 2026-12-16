@@ -96,6 +96,68 @@ static void checkStreetSun()
     }
 }
 
+// An off-camera tower east of the origin blocks almost half the sky.
+// Adding an artificial street tree lets us distinguish a crown from a slab.
+static void checkStreetSky(Renderer& r)
+{
+    CityStream city;
+    auto block = std::make_shared<Block>();
+    block->center = {0., 0., 0.};
+    block->tile = std::make_shared<Tile>();
+    auto& m = block->tile->meshes;
+    m[Ground].quad({-220, -220, 23}, {220, -220, 23}, {220, 220, 23}, {-220, 220, 23}, 0xffffff);
+    m[Office].quad({4, -156, 64}, {156, -156, 64}, {156, 156, 64}, {4, 156, 64}, 0xffffff);
+    block->trees.quad({-36, 0, 23}, {-28, 0, 23}, {-28, 0, 31}, {-36, 0, 31}, 0xffffff);
+    city.install({0, 0}, block);
+    auto& sky = r.streetSky;
+    auto sample = [&](int x, int z) {
+        std::array<float, 4> out{};
+        BindFramebuffer(GL_FRAMEBUFFER, sky.light);
+        const int i = int((x - sky.center.x) / StreetSky::Pitch);
+        glReadPixels(StreetSky::Size / 2 + i, StreetSky::Size / 2 + z * StreetSky::Size, 1, 1, GL_RGBA,
+                     GL_FLOAT, out.data());
+        return out;
+    };
+    auto read = [&](double x, double y = 0.) {
+        sky.read(city, {x, y, 24.6}, r.blank, r.maxTexture);
+        assert(sky.active);
+        sky.restore();
+    };
+    sky.read(city, {0., 0., 24.6}, r.blank, 128);
+    assert(!sky.active);
+    read(0.);
+    const auto west = sample(-74, 1), tree = sample(-32, 1), foot = sample(0, 0), head = sample(0, 1);
+    assert(west[0] > .91 && west[3] == 23.f);
+    assert(tree[0] > .32 && tree[0] < .64);
+    assert(head[0] > .44 && head[0] < .71 && head[0] >= foot[0]);
+    assert(head[1] < -.19 && std::abs(head[2]) < .052 && head[3] == 23.f);
+    // Cross both axes, including negative directions. Compare every
+    // texel with the same scene baked from scratch at the new origin.
+    auto all = [&] {
+        std::vector<float> pixels(StreetSky::Size * StreetSky::Size * 8);
+        BindFramebuffer(GL_FRAMEBUFFER, sky.light);
+        glReadPixels(0, 0, StreetSky::Size, 2 * StreetSky::Size, GL_RGBA, GL_FLOAT, pixels.data());
+        return pixels;
+    };
+    read(11.);
+    assert(sky.center.x == 0.);
+    read(14.);
+    assert(sky.center.x == 20. && sample(0, 1) == head);
+    for (auto [x, y] : {std::pair{-14., 22.}, std::pair{-14., -4.}, std::pair{17., -21.}})
+    {
+        read(x, y);
+        auto rolled = all();
+        sky.included.clear();
+        read(x, y);
+        assert(rolled == all());
+    }
+    city.resident.clear();
+    read(17., -21.);
+    assert(sample(0, 0)[0] == 1.f && sample(0, 1)[1] == 0.f);
+    BindFramebuffer(GL_FRAMEBUFFER, 0);
+    assert(glGetError() == GL_NO_ERROR);
+}
+
 // Use metre-scale world points just inside the metro bounds. A splash
 // survives subsequent camera motion, with no repeats or off-screen catch-up.
 static void checkFootfalls()
@@ -152,6 +214,7 @@ int main(int argc, char** argv)
     initGL();
     {
         Session app(win, 1536);
+        checkStreetSky(app.renderer);
         app.sound.open();
         assert(app.sound.device);
         app.sound.mix(app.game, 0);
@@ -163,19 +226,20 @@ int main(int argc, char** argv)
             assert(SDL_PushEvent(&e) == 1);
             app.events();
         };
-        auto font = [] {
+        auto bound = [](int unit) {
             GLint slot = 0, id = 0;
             glGetIntegerv(GL_ACTIVE_TEXTURE, &slot);
-            ActiveTexture(GL_TEXTURE0 + StreetSun::Unit);
+            ActiveTexture(GL_TEXTURE0 + unit);
             glGetIntegerv(GL_TEXTURE_BINDING_2D, &id);
             ActiveTexture(slot);
             return id;
         };
-        const GLint atlas = font();
-        assert(atlas != 0);
+        const GLint atlas = bound(StreetSun::Unit), phone = bound(StreetSky::Unit);
+        assert(atlas && phone && atlas != phone);
         auto snap = [&](std::string name) {
             app.display();
-            assert(!app.renderer.streetSun.active && font() == atlas);
+            assert(!app.renderer.streetSun.active && bound(StreetSun::Unit) == atlas);
+            assert(!app.renderer.streetSky.active && bound(StreetSky::Unit) == phone);
             assert(glGetError() == 0);
             std::vector<char> px(1280 * 720 * 3);
             glReadPixels(0, 0, 1280, 720, GL_RGB, GL_UNSIGNED_BYTE, px.data());

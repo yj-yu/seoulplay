@@ -82,8 +82,28 @@ struct Block
         photoShop(*t, block->signs);
         return block;
     }
+    // Crossed foliage cards project to lines from above. Use a rounded
+    // crown for diffuse skylight only. Keep the alpha-tested cards for
+    // reflections and the directional sun.
+    Geometry crowns;
+    void uploadCrowns()
+    {
+        Mesh plan;
+        for (size_t i = 0; i + 3 < trees.vertices.size(); i += 4)
+        {
+            auto a = trees.vertices[i].p, b = trees.vertices[i + 1].p, c = trees.vertices[i + 2].p;
+            float x = (a.x + b.x) * .5f, y = (a.z + b.z) * .5f;
+            float r = std::hypot(a.x - b.x, a.z - b.z) * .385f;
+            float top = c.h - .097f * (c.h - a.h);
+            if (r > .15f)
+                plan.quad({x - r, y - r, top}, {x + r, y - r, top}, {x + r, y + r, top}, {x - r, y + r, top},
+                          0xffffff);
+        }
+        crowns.load(plan, tile->east, tile->south);
+    }
     void upload()
     {
+        uploadCrowns();
         for (int layer = 0; layer < Count; layer++)
             batches[layer].load(tile->meshes[layer], tile->east, tile->south, layer == Solid);
         batches[Count].load(signs, tile->east, tile->south);

@@ -164,3 +164,41 @@ float closeSun(float wide,vec3 relative,vec3 n){
     }
     return mix(wide,1.-covered/22.,blend);
 }
+
+// R holds open sky, GB the horizontal first moment of the visible
+// hemisphere. Interpolate from pavement level to an adult's eye line.
+uniform vec3 skyOrigin;
+uniform sampler2D skyField;
+vec3 streetExposure(vec3 p,vec3 n){
+    if(skyOrigin.z==0.)return vec3(1.,0.,0.);
+    vec2 away=(p.xy+.44*n.xy-skyOrigin.xy)*skyOrigin.z;
+    vec2 range=abs(p.xy-eye.xy)*skyOrigin.z;
+    float blend=smoothstep(.23,.42,max(range.x,range.y));
+    if(blend>=1.)return vec3(1.,0.,0.);
+    vec2 at=(away+.5)*vec2(1.,.5);
+    vec4 ground=textureLod(skyField,at,0.);
+    vec4 head=textureLod(skyField,at+vec2(0.,.5),0.);
+    float z=p.z-ground.w;
+    blend=max(blend,smoothstep(4.,13.,z));
+    return mix(mix(ground.rgb,head.rgb,smoothstep(.21,1.69,z)),vec3(1.,0.,0.),blend);
+}
+vec3 vaultLight(vec3 field,vec3 normal){
+    // Warm bounce from neighbouring walls is most visible when the
+    // sky is narrow. Retain a minimum diffuse component on the pavement.
+    float sky=clamp(field.x+1.28*dot(field.yz,normal.xy),0.,1.12);
+    float night=float(weather==3);
+    return mix(vec3(.41,.345,.285)+night*.11, vec3(1.), sky);
+}
+
+// A wet path returns a broader, cooler reflection than dry concrete.
+// The brighter surface below the umbrella is also visible under a hat brim.
+vec3 pavementLight(vec3 field,vec3 n,vec3 view,float shade){
+    if(skyOrigin.z==0.)return vec3(0.);
+    float wet=float(weather==2);
+    vec3 bounce=weather==1?vec3(.28,.16,.097):weather==3?vec3(.076,.066,.061):
+                mix(vec3(.20,.155,.11),vec3(.315,.34,.36),wet);
+    vec3 forward=normalize(view+vec3(field.yz*.75,-.52));
+    float facing=clamp(.29+.71*dot(n,forward),0.,1.);
+    float energy=.52+.48*field.x;
+    return bounce*energy*(.42+.21*shade)*facing;
+}
