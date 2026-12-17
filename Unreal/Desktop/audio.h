@@ -3,6 +3,7 @@
 #include "Motor.h"
 #include "kitchen_audio.h"
 #include "recital_audio.h"
+#include "night_audio.h"
 // Phase-continuous synthesis, shared by the live mixer and offline captures.
 struct Audio
 {
@@ -11,6 +12,7 @@ struct Audio
     KitchenAudio kitchen;
     TideAudio hydrophones;
     RecitalAudio installation;
+    NightAudio night;
     // Stereo street noise follows camera yaw. Smooth all gains across queued buffers.
     double passing[2]{}, road[2]{}, air[2]{}, beat = 0, heel = 0, signal = 0, phase = 0, hz = 0;
     int lastStep = 0;
@@ -81,8 +83,10 @@ struct Audio
         if (!quiet)
         {
             auto rightAxis = right(g.look);
-            for (auto& c : g.flow.cars)
+            for (auto& c : g.vehicles())
             {
+                if (g.night.isService(c))
+                    continue;
                 auto d = c.p - g.sim.player();
                 double metres = std::hypot(d.length(), c.h - g.sim.playerZ());
                 if (metres >= 72.)
@@ -537,6 +541,11 @@ struct Audio
         const bool pausedHall = g.paused && (recital.mobile() || g.rail.page == Rail::Aisle);
         installation.render(recital, broadcast, head, AfterRain::right(g.look), g.mute || pausedHall,
                             buf.data(), count);
+        const auto& ride = g.night;
+        V opening = at(AfterRain::right(ride.vehicle.yaw));
+        if (ride.active() && !ride.inCabin())
+            opening = (at(ride.vehicle.p, ride.vehicle.h + 1.1) - g.camera.eye).norm();
+        night.render(ride, opening.dot(g.camera.across), g.weather == 2, g.mute || g.paused, buf.data(), count);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)

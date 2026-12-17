@@ -325,7 +325,6 @@ void reflectCrowd(Game& g)
         glazing.strength = 0.;
         return;
     }
-    glazing.observer = saved.eye;
     glazing.plane = {n.x, n.y, distance};
     reflectedStreet(g, glazing, n, distance, best->center, false);
 }
@@ -347,6 +346,7 @@ void reflectRain(Game& g)
 void reflectedStreet(Game& g, ShopMirror& target, V n, double distance, V center, bool ground)
 {
     const Camera saved = g.camera;
+    glazing.observer = saved.eye;
     target.target(w, h, supersampled);
     g.camera = ShopMirror::reflected(saved, n, distance);
     glazing.drawing = true;
@@ -443,6 +443,7 @@ template <typename Visible> void shopWindows(const Game& g, const Mat& vp, V eye
     shop.set("rooms", 6);
     shop.set("lanterns", 7);
     shop.set("stopMap", 13);
+    shop.set("activeStop", V{double(g.night.platform()), g.night.door() > .7 ? 20. : 19., 0.});
     shop.set("environment", 12);
     shop.set("mirrorFilm", 5);
     shop.set("mirrorPlane", glazing.plane);

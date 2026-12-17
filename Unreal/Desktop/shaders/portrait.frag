@@ -1,3 +1,4 @@
+#include "coach_light.glsl"
 in vec3 fibre;
 in vec3 P,N,L,relative,hairAcross,hairAlong;
 in vec2 U,irisRest;
@@ -158,7 +159,8 @@ void main(){
     vec3 n=normalize(N);
     if(dot(n,v)<0.)n=-n;
     float fine=1.-smoothstep(.0011,.0035,length(fwidth(L)));
-    bool indoor=studio!=0;
+    float coach=headliner(relative);
+    bool indoor=studio!=0 || coach>.8;
     bool sunset=weather==1&&!indoor, night=weather==3&&!indoor;
     bool rain=weather==2&&!indoor;
     // Broad lateral fill from the open street, with the cool sky above it.
@@ -222,6 +224,14 @@ void main(){
             warm=mix(warm,cool*mix(siteLight,vec3(1.),.72),near);
             fill*=1.-near*(.022+.43*sunlit);
         }
+    }
+    if(coach>0.){
+        warm=mix(warm,vec3(1.18,.99,.805),coach);
+        direct*=1.-.94*coach;
+        back=mix(back,vec3(.448,.582,.85),coach);
+        ambientSky=mix(ambientSky,vec3(.245,.294,.398),coach);
+        skyLight=mix(skyLight,ambientSky*(.81+.55*n.z)+vec3(.071,.044,.032),coach);
+        fill=mix(fill,1.16*(.31+.69*shadowKey),coach);
     }
     float key=max(0.,dot(n,soft)), daylight=max(0.,dot(n,sun));
     float contour=max(0.,dot(n,kicker));

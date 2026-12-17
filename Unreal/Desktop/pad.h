@@ -63,7 +63,7 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
-        if (game.soundings.open() || game.recital.inside())
+        if (game.soundings.open() || game.recital.inside() || game.night.open())
         {
             switch (event.button)
             {
@@ -78,7 +78,7 @@ struct Pad
             case SDL_CONTROLLER_BUTTON_A:
                 return SDLK_RETURN;
             case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
-                return game.recital.inside() ? SDLK_e : SDLK_RETURN;
+                return game.recital.inside() || game.night.open() ? SDLK_e : SDLK_RETURN;
             case SDL_CONTROLLER_BUTTON_X:
                 return SDLK_TAB;
             case SDL_CONTROLLER_BUTTON_Y:
@@ -742,6 +742,8 @@ struct Pad
         if (!pad || g.map || g.paused)
             return;
         double x = axis(SDL_CONTROLLER_AXIS_RIGHTX), y = axis(SDL_CONTROLLER_AXIS_RIGHTY);
+        if (g.night.open())
+            return g.night.look(x * dt * 2.26, y * dt * 1.52);
         if (x != 0 || y != 0)
         {
             g.look += x * dt * 2.75;

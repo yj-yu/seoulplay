@@ -1,3 +1,4 @@
+#include "coach_light.glsl"
 in vec3 relative,N,rest;
 in vec2 U;
 in float ambient,dyeAmount,forearm,handSide;
@@ -142,7 +143,8 @@ void main(){
         rough=.76-.08*thread;
         fuzz=.82+.51*thread;
     }
-    bool inside=studio!=0;
+    float coach=headliner(relative);
+    bool inside=studio!=0 || coach>.8;
     // Damp fabric darkens between the exposed yarns. A waxed seam
     // returns sharper points of light. Anchor the pattern on the bind
     // pose so sleeves carry the wet patches through an elbow bend.
@@ -201,6 +203,11 @@ void main(){
             sunRGB*=mix(vec3(1.),vec3(.78,1.02,1.23),near);
             key*=mix(vec3(1.),vec3(.68,1.02,1.39),near);
         }
+    }
+    if(coach>0.){
+        bounce=mix(bounce,vec3(.25,.278,.335)*(.94+.53*n.z),coach);
+        key=mix(key,vec3(.78,.685,.573)*(.34+.66*shadowKey),coach);
+        lit*=1.-coach;
     }
     vec3 energy=bounce+lit*sunRGB*max(0.,dot(n,sun))+key*diffuse;
     float contact;

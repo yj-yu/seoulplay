@@ -43,14 +43,21 @@ const bool atBench = g.soundings.seated();
 const bool listening = mixer && g.soundings.published != Soundings::None;
 const int firstSeat = firstPath + int(g.footTraffic.paths.size());
 std::vector<Riverline::Passenger> passengers;
-if (outdoors && !portraitDepth && !g.room.inside() && !g.garden.inside() && models.count("Cityliner"))
-    for (const auto& coach : g.flow.cars)
+if (outdoors && (!portraitDepth || g.night.active()) && !g.room.inside() && !g.garden.inside() && models.count("Cityliner"))
+    for (const auto& coach : g.vehicles())
     {
+        if (portraitDepth && !g.night.isService(coach))
+            continue;
         if (!coach.bus || !g.camera.visible(at(coach.p, coach.h + 1.5), 6.))
             continue;
         auto d = at(coach.p, coach.h) - g.camera.eye;
         if (d.dot(d) > 64. * 64.)
             continue;
+        if (g.night.isService(coach))
+        {
+            NightCrew::riders(passengers, g.night, g.city.world, g.expressionTime);
+            continue;
+        }
         unsigned count = 4 + coach.paint % 4;
         for (unsigned i = 0; i < count; ++i)
             passengers.push_back(Riverline::board(coach, i, g.expressionTime));
@@ -60,6 +67,10 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
 {
     const auto* riding = index >= firstSeat ? &passengers[index - firstSeat] : nullptr;
     const bool operating = riding && riding->operating;
+    const bool nurse = riding && riding->nurse, worker = riding && riding->worker;
+    const bool nightLine = g.night.speaking() && (g.night.passenger ? worker : nurse);
+    if (index == -4 && g.night.open() && (g.night.aboard() || !shadow))
+        continue;
     bool mother = index == -8;
     bool informant = index == -7;
     bool sitting = mother || (index == -4 && atBench);
@@ -69,7 +80,7 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         break;
     if ((gallery || train) && index == -4)
         continue;
-    bool seated = riding || sitting || dining || (train && index >= -3);
+    bool seated = (riding && riding->sit > 0.) || sitting || dining || (train && index >= -3);
     if ((pair && index > -5) || (g.bonds.scene() && index > -6))
         break;
     bool visitor = index == -6;
@@ -319,7 +330,14 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
     if (source && !informant && !self && !mother && (r.point - sourcePoint).length() <
         (g.source.open() || g.soundings.face() ? 3.55 : .9))
         continue;
-    if (commuter)
+    if (!riding && index >= 0 && g.night.open())
+    {
+        if (!g.night.aboard() && (r.point - g.night.origin).length() < 1.5)
+            continue;
+        if (g.night.workerWaiting() && (r.point - NightRide::meeting()).length() < 1.16)
+            continue;
+    }
+    if (commuter && !riding)
     {
         if (radio || train || gallery || (r.point - s.player()).length() < .65 ||
             (g.walkingFree() && (r.point - s.walker).length() < .76))
@@ -348,7 +366,7 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
     if (dist > 108 || dist < .55 || (!shadow && offset.dot(g.camera.front) < -2.))
         continue;
     // A pedestrian between the follow camera and the player can fill the screen.
-    if (!glazing.drawing && !posing && !radio && !gallery && !train && !shadow && !self && !s.driving &&
+    if (!g.night.open() && !glazing.drawing && !posing && !radio && !gallery && !train && !shadow && !self && !s.driving &&
         !g.flying && !g.atEyeLevel() && !g.paused)
     {
         auto relative = r.point - s.walker;
@@ -365,7 +383,8 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
             std::abs(delta.y * along.x - delta.x * along.y) < 1.35)
             continue;
     }
-    V jacket = mother ? V{.273,.068,.051}
+    V jacket = worker ? V{.945,.194,.027} : nurse ? wardrobe[NightRide::nurse % 12]
+                : mother ? V{.273,.068,.051}
                 : informant ? Portraits::linear(source->dye)
                 : commuter ? Portraits::linear(SeoulCast::streetColor(r.seed))
                 : self      ? (look[Mirror::Jacket] ? pigment(Mirror::Jacket) : coat[outfit])
@@ -429,12 +448,17 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         turnTime = radio ? g.fm.speech : g.relay.age;
         speaking = turnTime < 3.15 && (!radio || (g.fm.page != Airwave::Floor && g.fm.page != Airwave::Edit));
     }
+    if (nightLine)
+    {
+        turnTime = g.night.age;
+        speaking = turnTime < 4.65;
+    }
     if (!shadow && index >= 0 && !g.camera.visible(at(r.point, r.h + 1.), 1.63))
         continue;
     if (attendant && !shadow)
         scene.set("attendant", 1);
     bool detailed = !bot && (mother || informant || witness || self || client || hostFace || dist < 36.);
-    const unsigned person = mother ? unsigned(Soundings::listener) : informant ? source->person : witness ? unsigned(district)
+    const unsigned person = nurse ? unsigned(NightRide::nurse) : mother ? unsigned(Soundings::listener) : informant ? source->person : witness ? unsigned(district)
                         : hostFace ? SeoulCast::Shelter + (role == Shelter::Host ? 0u : 1u)
                         : self ? SeoulCast::Player + look[Mirror::Cut]
                         : riding ? SeoulCast::Commuter + riding->id % SeoulCast::CommuterCount
@@ -446,8 +470,10 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
     const unsigned style = SeoulCast::outfitFor(person, self ? outfit : 0);
     const double cadence = commuter && !path ? 4.17 : index >= 0 ? 5.14 : greeted ? 4.35 : 2.85;
     const double speed = self || visitor ? s.walkSpeed : path ? 1.06 + .06 * (r.seed % 11) : 1.44;
+    double cushion = riding && seated ? Riverline::bench + (1. - riding->sit) * (.946 * size - Riverline::bench) :
+                      sitting ? .56 : seated ? (train ? .525 : .565) : 0.;
     auto walk = SeoulCast::Motion::sample(r.stride, r.gait, speed, cadence, size, r.clock,
-                                           style, riding ? Riverline::bench : sitting ? .56 : seated ? (train ? .525 : .565) : 0.);
+                                           style, cushion);
     if (operating)
         Riverline::steer(walk, size, style & 1);
     bool bag = commuter && !riding && detailed && SeoulCast::Market::carrying(person);
@@ -458,7 +484,7 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
     if (index >= 0 && !riding && !bot && !closeClient)
         walk.commute(r.seed, r.clock, r.stride, bag);
     phone.pose(walk);
-    if (!bot && !seated && !fitting && !radio && !gallery && !train && !g.room.inside() &&
+    if (!bot && !riding && !seated && !fitting && !radio && !gallery && !train && !g.room.inside() &&
         !g.garden.inside() && !posing && dist < 24.)
         walk.plant(SeoulCast::footing(g.city.world, walk, r.point, r.h, yaw, size, dist));
     bool subject = posing && (self || visitor);
@@ -469,7 +495,10 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
                       (hostFace && g.shelter.open() && g.shelter.speaker == role) || (closeClient && !radio));
     if (mother)
         interview = g.soundings.motherSpeaks();
-    const double lineAge = selecting     ? r.clock
+    if (nightLine)
+        interview = true;
+    const double lineAge = nightLine ? g.night.age
+                           : selecting     ? r.clock
                            : dinnerLine  ? g.supper.clock
                            : closeClient ? g.relay.age
                                          : g.interviewAge;
@@ -519,7 +548,7 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
     }
     auto root = Mat::model(r.point, r.h + walk.height * size, yaw, riding ? riding->pitch : 0.) *
                 Mat::axes({size, 0, 0}, {0, size, 0}, {0, 0, size});
-    const bool augmented = self ? look[Mirror::Arm] == 0 : !commuter && identity == Request::technician;
+    const bool augmented = self ? look[Mirror::Arm] == 0 : worker || (!commuter && identity == Request::technician);
     Outfits::Matrices poseMatrices{};
     int hiddenHands = augmented ? 4 : 0;
     double grip[] = {hands.palm[0].curl, hands.palm[1].curl};
@@ -631,7 +660,7 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         if (outfit == Workshop::Quilt && buttons)
             draw("LocalButtons", torso);
     }
-    double wave = 0;
+    double wave = worker ? riding->hail : 0.;
     if ((greeted || self) && g.welcome.state == Welcome::Waving && !closeUp && !fitting)
     {
         double t = g.welcome.age - (self ? 0. : .14);
@@ -653,6 +682,8 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         nod = -.023 + .021 * std::sin(1.82 * r.clock) - .051 * ease +
               (delivery.duration ? delivery.nod + .012 * delivery.jaw
                                  : speaking ? .033 * std::sin(beat * 5.28) + .013 * std::sin(beat * 9.) : 0.);
+        if (nightLine)
+            gazeYaw += std::clamp(toLens * .256, -.235, .235);
         gazeYaw -= .026 * delivery.glance;
         tilt += side * 2.7 + .018 * std::sin(r.clock * 1.037 + .33);
     }
@@ -893,12 +924,12 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
             continue;
         }
         bool holding = canopy && side == "R";
-        bool leftWave = rain && witness;
+        bool leftWave = worker || (rain && witness);
         double lift = (side == "L") == leftWave ? wave : 0.;
-        double swivel = (leftWave ? -1. : 1.) * lift * (.76 + .16 * std::sin(g.welcome.age * 17.));
+        double swivel = (leftWave ? -1. : 1.) * lift * (.76 + .16 * std::sin((worker ? r.clock : g.welcome.age) * 17.));
         if (radio && !bot && side == "R" && speaking)
             lift = .46 * std::pow(std::sin(turnTime * .997), 2) * (.86 + .14 * std::cos(turnTime * 8.));
-        bool passenger = (riding && !operating) || (train && seated);
+        bool passenger = (riding && seated && !operating) || (train && seated);
         double rest = passenger ? .16 : holding ? SeoulCast::Rainwear::Shoulder : walk.shoulder(limb);
         Mat arm = joint("Arm" + side, torso, waist, rest + (1.28 - rest) * lift, swivel,
                         holding ? 0. : walk.spread[limb]);

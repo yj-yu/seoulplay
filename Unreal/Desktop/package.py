@@ -43,6 +43,7 @@ required = [
             "Shoprooms",
             "QuarterSigns",
             "NightStops",
+            "RiverDisplay",
             "SeoulMap",
             "SeoulOffice",
             "asphalt",

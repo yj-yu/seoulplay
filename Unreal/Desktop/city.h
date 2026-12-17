@@ -26,7 +26,7 @@
 #include "Signs.h"
 #include "ListeningArcade.h"
 #include "Podium.h"
-#include "RiverStops.h"
+#include "night_view.h"
 #include "PalaceGate.h"
 #include "Spire.h"
 #include "Hannam.h"
@@ -310,6 +310,7 @@ struct Game
     Airwave fm;
     Soundings soundings;
     Resonance recital;
+    NightRide night;
     bool atRecital() const
     {
         return !map && walkingFree() && !friendWalk.active() && !home.active() && !freq.outside() &&
@@ -806,9 +807,10 @@ struct Game
         }
         paused = studio.open();
     }
+#include "night_service.inl"
     bool walkingFree() const
     {
-        return !recital.inside() && !soundings.open() && !stall.open() && !fm.inside() && !relay.active() && !show.inside() && !rail.inside() &&
+        return !night.open() && !recital.inside() && !soundings.open() && !stall.open() && !fm.inside() && !relay.active() && !show.inside() && !rail.inside() &&
                !garden.inside() && !room.inside() && !sim.driving && !flying && !race.active &&
                !dispatch.active && !dispatch.directions.live() && request.phase == Request::Idle;
     }
@@ -990,6 +992,12 @@ struct Game
             }
             else if (home.preview && !home.waiting())
                 home.preview = 3 - home.preview;
+            return;
+        }
+        if (int stop = nightStop(); stop >= 0)
+        {
+            night.openAt(stop, sim.walker, look, pitch);
+            sim.walkSpeed = 0;
             return;
         }
         if (atRecital())
@@ -1313,7 +1321,7 @@ struct Game
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
         // Later optional fields need placeholders for every preceding record.
-        bool tail = stall.done || appeal.started || soundings.save() || recital.save();
+        bool tail = stall.done || appeal.started || soundings.save() || recital.save() || night.save();
         bool exhibition = show.policy || show.total() || relay.done || tail;
         bool extra = style || cat.friends || rail.done || lens.done || exhibition;
         if (freq.done || friendWalk.done || garden.finished || bonds.finished || extra)
@@ -1341,14 +1349,16 @@ struct Game
                 out << " " << mix;
         if (tail)
             out << " " << stall.done << " " << stall.reserved << " " << stall.clean;
-        if (appeal.started || soundings.save() || recital.save())
+        if (appeal.started || soundings.save() || recital.save() || night.save())
             out << " " << appeal.save();
-        if (soundings.save() || recital.save())
+        if (soundings.save() || recital.save() || night.save())
             out << " " << soundings.save();
-        if (soundings.pattern || recital.save())
+        if (soundings.pattern || recital.save() || night.save())
             out << " " << soundings.pattern;
-        if (recital.save())
+        if (recital.save() || night.save())
             out << " " << recital.save();
+        if (night.save())
+            out << " " << night.save();
         out << "\n";
     }
     void read()
@@ -1362,6 +1372,7 @@ struct Game
         appeal = {};
         soundings = {};
         recital = {};
+        night = {};
         together = {};
         show = {};
         lens = {};
@@ -1489,6 +1500,9 @@ struct Game
                 int record;
                 if (in >> record)
                     recital.restore(record);
+                unsigned journeys;
+                if (in >> journeys)
+                    night.restore(journeys);
             }
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
@@ -1586,6 +1600,7 @@ struct Game
         appeal.page = Appeal::Closed;
         soundings.turn(Soundings::Closed);
         recital.turn(Resonance::Outside);
+        night.close();
         together.photos.page = Album::Closed;
         fm.page = Airwave::Outside;
         show.page = Exhibition::Outside;
@@ -1701,6 +1716,8 @@ struct Game
             placeCamera();
         }
         city.pump(positionNow());
+        if (night.open())
+            return tickNight(dt);
         if (recital.inside())
         {
             if (!paused || !recital.mobile())
@@ -1955,6 +1972,8 @@ struct Game
     void aim(double aspect)
     {
         follow.active = false;
+        if (night.open())
+            return NightView::frame(camera, night, city.world, aspect);
         if (posing())
         {
             together.aim(camera, sim.walker, sim.walkerZ, aspect);

@@ -104,7 +104,7 @@ void trails(const Game& g)
             water(g.opponentTread);
         // Ambient traffic owns short lane segments. Stop at the segment
         // boundary rather than projecting a straight trail across a turn.
-        for (const auto& car : g.flow.cars)
+        for (const auto& car : g.vehicles())
         {
             if (car.speed < 2.8 || car.path.len < .001)
                 continue;

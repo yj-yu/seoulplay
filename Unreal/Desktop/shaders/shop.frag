@@ -2,6 +2,8 @@ in vec3 relativePos;
 in vec2 paneUV;
 flat in vec3 storeCode;
 uniform int captureEnv;
+uniform vec3 activeStop;
+#define PC_DEPARTURES
 uniform sampler2D rooms,mirrorFilm,lanterns,stopMap;
 uniform vec3 mirrorFrame,mirrorPlane;
 uniform samplerCube environment;

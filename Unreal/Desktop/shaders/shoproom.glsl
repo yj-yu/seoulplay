@@ -11,6 +11,9 @@ vec2 foot=fwidth(Pane);
 // Screen-printed local route plates, backlit maps and request panels.
 if(Pane.x>15.5){
     float id=bytesIn.x;
+#ifdef PC_DEPARTURES
+    if(id==18. && activeStop.x==storey)id=activeStop.y;
+#endif
     vec2 panel=vec2(Pane.x-16.,Pane.y);
     vec2 size=vec2(1024.,192.);
     vec2 origin=vec2(fract(id*.5)*2048.,floor(id*.5)*192.);

@@ -25,7 +25,17 @@ struct SubjectLight
             game.soundings.face() || game.source.open() || game.shelter.open() || game.visits.open() || game.studioConversation();
         const bool posed = game.posing() || game.album.page == Album::Lens || game.bonds.scene() ||
                            game.friendWalk.pair() || game.relay.modal() || game.request.phase == Request::Offer;
-        if (game.workshop.open)
+        if (game.night.speaking())
+        {
+            center = c.eye + c.front * (game.night.passenger ? 1.54 : .96);
+            radius = .72;
+        }
+        else if (game.night.inCabin())
+        {
+            center = c.eye + c.front * 2.33;
+            radius = 2.88;
+        }
+        else if (game.workshop.open)
         {
             const auto shot = game.mirror.open ? game.mirror.frame : Mirror::Full;
             center = {0., 0., shot == Mirror::Bag ? 1.19 : shot == Mirror::Face ? 1.56 : .94};
@@ -64,6 +74,12 @@ struct SubjectLight
         key = (face * .72 + right * (inside ? .84 : .68) + Up * .67).norm();
         // The open side of the diner stays on the same side of the
         // speaker when we cut from the greeting to the bill.
+        if (game.night.inCabin())
+        {
+            const double yaw = game.night.vehicle.yaw;
+            key = (at(forward(yaw)) * .695 + at(AfterRain::right(yaw)) * (game.night.passenger ? .32 : -.47)
+                   + Up * .769).norm();
+        }
         if (game.supper.atTable(game.visits))
             key = V{-.88, .95, .558}.norm();
         for (int i = 0; i < count; ++i)

@@ -2,6 +2,8 @@
 layout(location=0)in vec3 pos;
 layout(location=1)in vec2 uv;
 layout(location=3)in vec3 material;
+layout(location=2)in vec2 partUV;
+#include "coach_pose.glsl"
 #include "drape.glsl"
 #include "face_pose.glsl"
 out vec2 U;
@@ -11,7 +13,8 @@ uniform int posed;
 uniform vec3 origin;
 void main(){
     U=uv;
-    vec3 p=pos;
+    vec3 p=pos,auxNormal=vec3(0.);
+    poseCoach(partUV.x,p,auxNormal);
     if(posed==2){
         p=settle(pos,p+ends*smile.x+part*smile.y+flutter*smile.z);
     }else if(posed==1){

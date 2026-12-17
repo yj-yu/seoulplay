@@ -16,13 +16,15 @@ struct Riverline
     static constexpr Seat seats[] = {{3.749, -.651, .554, false}, {1.712, .957, .369, false},
                                      {-4.21, .457, .676, false},  {-.624, -.932, .369, false},
                                      {-2.575, .945, 1.052, true}, {-4.21, -.932, .676, false},
-                                     {2.553, -.957, 1.052, true}};
+                                     {2.553, -.957, 1.052, true}, {-3.275, -.457, .676, false}};
     struct Passenger
     {
         Metro::Sidewalk::Resident rider;
         unsigned id;
         double pitch;
         bool operating;
+        bool nurse = false, worker = false;
+        double hail = 0., sit = 1.;
     };
     static constexpr double bench = .536;
     // Three fitted joint angles for hands at 9 and 3. Solve across the
@@ -37,14 +39,14 @@ struct Riverline
         m.inward[0] = .097 + .58 * d - .030 * slim;
         m.inward[1] = .030 - .67 * d + .028 * slim;
     }
-    static Passenger board(const Metro::Flow::Car& c, unsigned i, double time)
+    static Passenger board(const Metro::Flow::Car& c, unsigned i, double time, unsigned seed = 0)
     {
         Passenger passenger{};
         auto& r = passenger.rider;
         const auto& seat = seats[i];
         auto turn = seat.rearward ? -1. : 1.;
         auto slope = std::atan2(c.path.h1 - c.path.h0, c.path.len);
-        r.seed = unsigned(c.paint + 1) * 1579u + i * 733u;
+        r.seed = seed ? seed : unsigned(c.paint + 1) * 1579u + i * 733u;
         passenger.id = (unsigned(c.paint) * 5u + i * 7u + 4u);
         passenger.operating = i == 0;
         r.clock = time + (r.seed % 64) * .23;

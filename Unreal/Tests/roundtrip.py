@@ -20,6 +20,17 @@ for name, names in slots.items():
         mesh.calc_loop_triangles()
         assert all(p.area > 1e-12 for p in mesh.polygons), name
         assert all(abs(n.vector.length - 1) < .005 for n in mesh.corner_normals)
+        # UV tile offsets are rigid-part IDs in both colour and shadow
+        # shaders. A triangle may not interpolate between two pivots.
+        tags = set()
+        for p in mesh.polygons:
+            parts = {int((mesh.uv_layers.active.data[j].uv.x + .25) // 3) for j in p.loop_indices}
+            assert len(parts) == 1, (name, p.index, parts)
+            tag = parts.pop()
+            if tag:
+                assert mesh.materials[p.material_index].name not in ("RouteE", "VinylE")
+            tags.add(tag)
+        assert tags == set(range({"Cityliner": 27, "CoachGlass": 5, "CoachWheel": 1}[name])), (name, tags)
         if name == "Cityliner":
             assert 9.61 < ob.dimensions.x < 9.81 and 2.62 < ob.dimensions.y < 2.9
             assert 2.91 < ob.dimensions.z < 3.1

@@ -1230,6 +1230,8 @@ struct Session
             qualityNotice = capturing ? 0 : 1.8;
             return;
         }
+        if (g.night.open())
+            return g.nightInput(code);
         if (g.recital.inside())
             return recitalKey(code);
         if (g.soundings.open())
@@ -1863,7 +1865,7 @@ struct Session
                 break;
             case SDL_WINDOWEVENT:
                 if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED &&
-                    (game.recital.mobile() || game.fm.page == Airwave::Floor ||
+                    (game.night.open() || game.recital.mobile() || game.fm.page == Airwave::Floor ||
                      game.show.page == Exhibition::Floor ||
                      game.room.page == Room::Floor || game.garden.page == Greenhouse::Aisle ||
                      game.rail.page == Rail::Aisle))
@@ -1941,7 +1943,9 @@ struct Session
                 }
                 break;
             case SDL_MOUSEMOTION:
-                if (game.lens.open())
+                if (game.night.open() && !game.paused)
+                    game.night.look(e.motion.xrel * .0029, e.motion.yrel * .0029);
+                else if (game.lens.open())
                     game.lens.turn(e.motion.xrel * .0029, e.motion.yrel * .0029);
                 else if (game.map)
                     pointer(e.motion.x, e.motion.y);
@@ -1987,7 +1991,10 @@ struct Session
             int beat = game.soundings.marker();
             bool train = game.rail.inside();
             double start = train ? game.rail.age : game.recital.clock;
+            auto page = game.night.page;
             game.tick(input, climb, dt);
+            if (pad.pad && page != game.night.page && game.night.platform() >= 0)
+                SDL_GameControllerRumble(pad.pad, 6300, 2900, 85);
             if (pad.pad && (train || game.recital.inside()))
             {
                 double end = train ? game.rail.age : game.recital.clock;
@@ -2009,6 +2016,7 @@ struct Session
         game.write();
     }
     // Fixed-step local replay. Each frame uses the same renderer and simulation as play().
+    #include "night_capture.inl"
     void captureRecital(const std::string& mode)
     {
         auto& g = game;
@@ -2751,6 +2759,8 @@ struct Session
                 }
             }
         }
+        if (mode.starts_with("n42"))
+            captureNight(mode);
         const bool dome = mode.starts_with("dome");
         if (dome)
             captureRecital(mode);

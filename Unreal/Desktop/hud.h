@@ -1925,6 +1925,18 @@ struct HUD
                      19);
             }
         }
+        int station = RiverStops::closest(g.sim.walker, 49.);
+        bool service = station >= 0 && !g.friendWalk.active() && !g.freq.outside() &&
+                       !g.home.active() && g.walkingFree() && g.bonds.page == Bonds::Closed;
+        if (service)
+        {
+            auto& stop = RiverStops::stops[station];
+            bool route = !g.night.policy && station == 0;
+            nearbyActivity(g, stop.kiosk() - g.sim.walker, g.localWalk() ? 3 : 0,
+                           route ? "N42  ·  접수 0명" : g.night.policy && !g.night.answered ? "N42  ·  새 답장"
+                           : stop.terminal() ? "N42  ·  종점" : "N42  ·  심야버스",
+                           honeyLight, g.nightStop() >= 0);
+        }
         if (g.localWalk())
         {
             streetHeading(q.reported ? Shelter::results[q.ending] : "한 자리의 밤", honeyLight);
@@ -1991,6 +2003,7 @@ struct HUD
             int source = g.nearbySource();
             shadow(g.welcome.id >= 0 && !g.canSpeak(id) && g.welcome.state != Welcome::Returning
                        ? "잠시 기다리거나 마주 걸어가세요"
+                   : g.nightStop() >= 0 ? "E / LB    N42 심야버스   ·   승차 단말기"
                    : g.atRecital() ? "E / LB    해류 청음관    ·    지하 전시실"
                    : g.atListeningSeat() ? "E / LB    선영 옆에 앉기   ·   손끝의 답장"
                    : g.atListeningPost() ? "E / LB    이경과 대화   ·   일곱 초의 바다"
@@ -2015,7 +2028,7 @@ struct HUD
                        : "M / VIEW    동네 탐방    4    강남역",
                    mid, height - 58, 20,
                    nearId >= 0 || source >= 0 || g.canSpeak(id) || g.atTable() || g.atListeningSeat() ||
-                           g.atListeningPost() || g.atRecital()
+                           g.atListeningPost() || g.atRecital() || g.nightStop() >= 0
                        ? seaGlass : ivory, .5);
         }
     }
@@ -4006,8 +4019,15 @@ struct HUD
     }
 #include "soundings_hud.inl"
 #include "recital_hud.inl"
+#include "night_hud.inl"
     void draw(const Game& g)
     {
+        if (g.night.open())
+        {
+            nightView(g);
+            flush();
+            return;
+        }
         if (g.recital.inside())
         {
             recitalView(g);

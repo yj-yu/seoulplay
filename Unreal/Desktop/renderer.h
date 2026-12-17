@@ -1,7 +1,7 @@
 #pragma once
 #include "city.h"
 #include "palm_rest.h"
-#include "riverline.h"
+#include "night_crew.h"
 #include "lens_edges.h"
 #include "bloom.h"
 #include "cloud_deck.h"
@@ -45,7 +45,7 @@ struct Renderer
     std::map<std::string, Model> models;
     GLuint sunmap = 0, frame = 0, color = 0, z = 0, blank = 0;
     GLuint shopRooms = 0, asphalt = 0, lanterns = 0, streetSigns = 0;
-    GLuint nightStops = 0, roadNormal = 0;
+    GLuint nightStops = 0, riverDisplay = 0, roadNormal = 0;
     GLuint granite = 0, plate = 0, fleet = 0, transferCards = 0;
     GLuint lensFrame = 0, farColor = 0;
     int farWidth = 0, farHeight = 0;
@@ -86,6 +86,7 @@ struct Renderer
         asset(10, "trees");
         transferCards = asset(13, "Transit");
         nightStops = asset(13, "NightStops");
+        riverDisplay = asset(13, "RiverDisplay");
         roadNormal = asset(13, "roadNormal");
         asset(14, "phone", true);
         asset(12, "rail"); // 2D on the same unit as the cube probe, in a separate program.
@@ -228,6 +229,12 @@ struct Renderer
             shader.set("notes", V{double(Soundings::greeting), double(q.notes()), q.seated() ? q.age : g.time});
             shader.set("districtMap", Horizon::Unit);
             shader.set("hasDistricts", int(horizon.map != 0));
+        }
+        if (&shader == &cast.program || &shader == &clothes.cloth)
+        {
+            const auto& bus = g.night.vehicle;
+            shader.set("coachCentre", g.night.active() ? at(bus.p, bus.h) - g.camera.eye : V{});
+            shader.set("coachForward", g.night.active() ? at(forward(bus.yaw), 1.) : V{});
         }
         streetSun.apply(shader);
         streetSky.apply(shader);
@@ -456,8 +463,15 @@ struct Renderer
                 scene.set("coachwork", 0);
         };
         const bool riverline = models.count("Cityliner") && models.count("CoachWheel") && models.count("CoachGlass");
-        std::vector<std::pair<double, Mat>> panes;
-        for (auto& c : g.flow.cars)
+        struct Pane
+        {
+            double range;
+            Mat model;
+            V movement;
+            bool cabin;
+        };
+        std::vector<Pane> panes;
+        for (auto& c : g.vehicles())
         {
             V p = at(c.p, c.h);
             if (localSun ? !streetSun.includes(p, 8.) : !g.camera.visible(p, shadow ? 32 : 6))
@@ -469,8 +483,19 @@ struct Renderer
             double distance2 = offset.dot(offset);
             if (c.bus && riverline && distance2 < 133. * 133.)
             {
+                bool service = g.night.isService(c);
+                double lean = service ? g.night.sway : .017 * std::sin(g.time * 3.3 + c.paint);
+                double blade = g.weather == 2 ? 1.226 * RiverStops::ease(.5 - .58 * std::cos(g.time * 3.96 + c.paint)) : 0.;
+                V movement{1. + (service ? g.night.door() : 0.), blade, lean};
+                shader.set("linkage", movement);
                 if (!shadow)
                 {
+                    if (service)
+                    {
+                        bind(13, riverDisplay);
+                        scene.set("serviceBoard", g.night.displayStop() + 1);
+                        scene.set("noticeBoard", g.night.monitor());
+                    }
                     bind(5, fleet);
                     scene.set("coachwork", 3);
                     scene.set("busLine", c.paint % 4);
@@ -478,12 +503,19 @@ struct Renderer
                     scene.set("roadSpeed", c.speed);
                 }
                 draw("Cityliner", m);
+                shader.set("linkage", V{});
                 for (double axle : {-2.83, 2.83})
                     for (double side : {-1.054, 1.054})
                         draw("CoachWheel", m * Mat::rotate(-c.roll * (.355 / .45), {axle, side, .45}));
                 if (!shadow)
                 {
-                    panes.emplace_back(distance2, m);
+                    bool cabin = service && g.night.inCabin() && !glazing.drawing;
+                    panes.push_back({distance2, m, movement, cabin});
+                    if (service)
+                    {
+                        bind(13, roadNormal);
+                        scene.set("serviceBoard", 0);
+                    }
                     scene.set("coachwork", 0);
                     bind(5, plate);
                 }
@@ -662,14 +694,20 @@ struct Renderer
         // and street have written depth. Alpha belongs to the reflection pass.
         if (!panes.empty())
         {
-            std::sort(panes.begin(), panes.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+            std::sort(panes.begin(), panes.end(), [](const auto& a, const auto& b) { return a.range > b.range; });
             scene.set("coachwork", 3);
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             glDepthMask(GL_FALSE);
             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
             for (const auto& pane : panes)
-                draw("CoachGlass", pane.second);
+            {
+                scene.set("linkage", pane.movement);
+                scene.set("cabin", int(pane.cabin));
+                draw("CoachGlass", pane.model);
+            }
+            scene.set("linkage", V{});
+            scene.set("cabin", 0);
             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
             glDepthMask(GL_TRUE);
             glDisable(GL_BLEND);
@@ -860,6 +898,8 @@ struct Renderer
     {
         auto& cam = g.camera;
         auto& lens = g.lens;
+        if (g.night.speaking())
+            return g.night.passenger ? 1.51 : .919;
         double focus =
             g.stall.open() && g.stall.page != Hotteok::Grill && g.stall.page != Hotteok::Break ? 2.68 : 0.;
         if (g.request.phase == Request::Offer)
@@ -1109,7 +1149,7 @@ struct Renderer
         }
         const bool inside = g.room.inside() || g.garden.inside() || g.fm.inside() || g.rail.inside() ||
                             g.show.inside() || g.supper.open();
-        const bool precipitating = g.weather == 2 && !g.fm.inside() && !g.rail.inside() && !g.show.inside();
+        const bool precipitating = g.weather == 2 && !g.night.inCabin() && !g.fm.inside() && !g.rail.inside() && !g.show.inside();
         auto& lens = g.lens;
         if (g.posing() && g.together.photos.exposing)
         {

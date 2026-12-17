@@ -5,6 +5,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 from lettering import bake, kr
+from night_panel import display as cabin_display
 from exhibition import signage
 from airwave import air_sign
 from prints import print_roll
@@ -20,6 +21,7 @@ def save(im, name):
     (out / (name + ".raw")).write_bytes(struct.pack("<II", *im.size) + im.tobytes())
 
 
+save(cabin_display().convert("RGBA"), "RiverDisplay")
 for piece in ("Portrait", "SkinNormal", "Epidermis", "Cloth", "ClothNormal", "Transit"):
     save(Image.open(here.parent / "Art/Cast" / (piece + ".png")).convert("RGBA"), piece)
 

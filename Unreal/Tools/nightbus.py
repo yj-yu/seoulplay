@@ -133,6 +133,18 @@ def arch(k, side, x):
     k.box("StepE", (x, side * 0.933, 1.024), (1.038, 0.453, 0.051))
 
 
+def joint(k, start, number):
+    """Store a rigid part ID outside the base UV tile on unprinted faces.
+
+    Preserve the fractional coordinates for materials. Both the shadow and
+    colour passes can animate the original mesh without duplicating it.
+    """
+    for index in range(start, len(k.uv)):
+        u, v = k.uv[index]
+        assert 0 <= u <= 1
+        k.uv[index] = (3 * number + u, v)
+
+
 def flank(k, glass, side):
     left = side > 0
     orient = (0, side, 0)
@@ -197,6 +209,7 @@ def flank(k, glass, side):
             w = b - a
             mid = (a + b) / 2
             for v in (-1, 1):
+                begin, pane = len(k.uv), len(glass.uv)
                 x = mid + v * w * 0.25
                 for z, h in ((0.289, 0.177), (1.109, 0.042), (2.38, 0.146)):
                     k.box("SealE", (x, y + 0.009, z), (w * 0.5 - 0.003, 0.052, h))
@@ -218,6 +231,9 @@ def flank(k, glass, side):
                     0.017,
                 )
                 k.box("RailE", (x, y - 0.018, 0.377), (w * 0.43, 0.008, 0.01))
+                group = 1 + j * 2 + int(v > 0)
+                joint(k, begin, group)
+                joint(glass, pane, group)
             k.box("SmokeGT", (mid, y + 0.069, 0.294), (w, 0.156, 0.043))
             k.box("CeilingE", (mid, y - 0.008, 2.456), (w * 0.93, 0.04, 0.038))
             k.box("SealE", (mid, y + 0.029, 2.585), (w, 0.084, 0.243))
@@ -375,10 +391,12 @@ def front(k, glass, end):
             k.box("Head", (x + 0.043, s * 0.644, 0.851), (0.021, 0.593, 0.021))
             k.box("Bulb", (x + 0.055, s * 0.814, 0.64), (0.01, 0.131, 0.02))
             # Slim crossed arms park just above the base of the front window.
+            wiper = len(k.uv)
             p = (x + 0.041, s * 0.414, 1.01)
             q = (x + 0.052, s * 0.665, 1.263)
             k.tube("SealE", [p, q], 0.012)
             k.tube("SealE", [(x + 0.056, s * 0.248, 1.223), (x + 0.054, s * 1.016, 1.291)], 0.014)
+            joint(k, wiper, 5 + int(s > 0))
         else:
             for j in range(4):
                 k.box("Brake", (x - 0.043, s * (0.526 + 0.102 * j), 0.787), (0.033, 0.093, 0.044))
@@ -471,6 +489,32 @@ def chair(k, x, y, floor, mat="RiderE", backward=False):
             )
     k.box("CoveE", p(-0.298, 0, 0.767), (0.016, 0.353, 0.707))
     k.box("StepE", p(-0.309, 0, 0.775), (0.016, 0.295, 0.274))
+    # A real back shell, a rubber bead around the upholstery and a
+    # two-piece latch for folding the seat when the ramp is deployed.
+    for a, b in pairwise(spans):
+        u = 1 if (a + b) > 0 else -1
+        k.face(
+            "CoveE",
+            [point(10, a), point(10, b), p(-0.302, b * 0.171, 1.117), p(-0.302, a * 0.171, 1.117)],
+            out=(0, u * 0.12, 1),
+        )
+    for side in (-1, 1):
+        piping = [point(i, side * 0.77) for i in range(1, len(path))]
+        k.tube("SealE", piping, 0.0046, 6)
+        k.tube(
+            "SmokeGT",
+            [
+                p(-0.106, side * 0.157, 0.399),
+                p(-0.204, side * 0.157, 0.438),
+                p(-0.244, side * 0.157, 0.519),
+            ],
+            0.024,
+            8,
+        )
+        k.box("SealE", p(-0.317, side * 0.101, 0.674), (0.008, 0.042, 0.009))
+    k.box("SealE", p(-0.319, 0, 0.846), (0.006, 0.147, 0.044))
+    k.box("RimGT", p(-0.323, 0, 0.853), (0.008, 0.083, 0.007))
+    k.box("ReefE", p(-0.324, 0, 0.834), (0.008, 0.043, 0.006))
     k.tube(
         "RimGT",
         [
@@ -510,26 +554,55 @@ def saloon(k):
             )
             k.box("SmokeGT", (x, s * 0.528, 1.377), (0.069, 0.075, 0.123))
             k.box("SeatE", (x, s * 0.488, 1.377), (0.042, 0.012, 0.059))
-        k.tube("RailE", [(-3.931, s * 0.533, 2.286), (3.426, s * 0.533, 2.286)], 0.018)
+            # Rubber grommets, couplers and a pressure switch lamp.
+            for z in (0.388, 1.453, 2.21):
+                k.tube("SealE", [(x, s * 0.528, z - 0.021), (x, s * 0.528, z + 0.021)], 0.023)
+                k.tube("RimGT", [(x, s * 0.528, z - 0.006), (x, s * 0.528, z + 0.006)], 0.0234)
+            k.box("CeilingE", (x, s * 0.489, 1.421), (0.033, 0.009, 0.004))
+            k.box("RailE", (x, s * 0.481, 1.376), (0.026, 0.004, 0.008))
+        k.tube(
+            "RailE",
+            [
+                (-3.931, s * 0.533, 2.286),
+                (2.715, s * 0.533, 2.286),
+                (2.76, s * 0.533, 2.324),
+                (2.783, s * 0.533, 2.641),
+            ],
+            0.018,
+            10,
+        )
         for i in range(10):
+            begin = len(k.uv)
             x = -2.01 + i * 0.502
-            k.box("SealE", (x, s * 0.534, 2.214), (0.042, 0.033, 0.186))
+            k.box("SealE", (x, s * 0.534, 2.214), (0.042, 0.023, 0.186))
+            k.tube("SmokeGT", [(x - 0.029, s * 0.534, 2.286), (x + 0.029, s * 0.534, 2.286)], 0.027)
+            k.box("RimGT", (x, s * 0.534, 2.155), (0.052, 0.029, 0.026))
             k.tube(
                 "RailE",
                 [
                     (x + dx, s * 0.534, z)
                     for dx, z in (
                         (0.0, 2.142),
-                        (0.08, 2.028),
-                        (0.068, 2.007),
-                        (-0.068, 2.007),
-                        (-0.08, 2.028),
+                        (0.077, 2.039),
+                        (0.08, 2.024),
+                        (0.075, 2.012),
+                        (0.065, 2.006),
+                        (0.052, 2.004),
+                        (-0.052, 2.004),
+                        (-0.065, 2.006),
+                        (-0.075, 2.012),
+                        (-0.08, 2.024),
+                        (-0.077, 2.039),
                         (0.0, 2.142),
                     )
                 ],
                 0.012,
-                6,
+                10,
             )
+            k.tube(
+                "SealE", [(x - 0.054, s * 0.534, 2.004), (x + 0.054, s * 0.534, 2.004)], 0.014, 10
+            )
+            joint(k, begin, 7 + i + 10 * int(s > 0))
         # Recessed linear lamps under the ceiling blend into the window jambs.
         for j in range(5):
             x = -3.584 + 1.787 * j
@@ -561,14 +634,75 @@ def saloon(k):
         ],
         0.021,
     )
-    k.tube("RailE", [(3.299, 0.08, 0.364), (3.299, 0.08, 2.32), (3.299, 0.21, 2.621)], 0.021)
+    k.tube(
+        "RailE",
+        [
+            (3.299, 0.08, 0.364),
+            (3.299, 0.08, 1.939),
+            (3.317, 0.08, 1.99),
+            (3.61, 0.08, 2.18),
+            (3.64, 0.08, 2.236),
+            (3.64, 0.08, 2.641),
+        ],
+        0.021,
+        12,
+    )
     k.tube("RailE", [(3.491, -0.669, 0.36), (3.491, -0.669, 2.382), (3.491, -0.792, 2.568)], 0.018)
     k.box("SealE", (3.491, -0.701, 1.286), (0.192, 0.188, 0.339))
     k.box("ReefE", (3.593, -0.694, 1.307), (0.024, 0.161, 0.25))
     inset(k, "access", (3.607, -0.694, 1.338), (0, 1, 0), 0.131, 0.131)
+    # Cantilevered LCD in a rolled aluminium frame. The camera and
+    # contactless reader use independent mounts below the electronics.
     k.box("IntakeGT", (3.408, 0, 2.417), (0.136, 1.426, 0.256))
+    for s in (-1, 1):
+        k.box("RimGT", (3.357, 0.721 * s, 2.417), (0.054, 0.016, 0.231))
+        k.box("SealE", (3.338, 0, 2.417 + s * 0.094), (0.012, 1.409, 0.019))
+    k.box("ReefE", (3.331, -0.52, 2.3), (0.012, 0.182, 0.006))
+    for i in range(13):
+        k.box("RimGT", (3.336, 0.331 + 0.025 * i, 2.301), (0.008, 0.014, 0.004))
     inset(k, "route", (3.339, 0, 2.417), (0, -1, 0), 1.342, 0.167)
     k.box("IntakeGT", (-4.57, 0, 1.03), (0.124, 1.692, 0.397))
+
+
+def trim_cabin(k):
+    """Near-field details, sized for an eye 90 cm from the windows."""
+    # Floating inner sills, two rows of ventilation slots and the
+    # paper-white diffusers below the service conduit.
+    for side in (-1, 1):
+        for start, end in [(-4.36, 4.31)] if side > 0 else [(-4.36, -1.67), (-0.27, 3.40)]:
+            center = (start + end) / 2
+            k.box("CoveE", (center, side * 1.19, 1.109), (end - start, 0.068, 0.047))
+            k.box("SealE", (center, side * 1.199, 1.141), (end - start, 0.045, 0.021))
+            k.box("ReefE", (center, side * 1.152, 1.087), (end - start, 0.008, 0.069))
+        k.box("PearlE", (0, side * 0.932, 2.533), (8.08, 0.154, 0.115))
+        for j in range(9):
+            x = -3.805 + j * 0.932
+            k.box("SealE", (x, side * 0.927, 2.474), (0.349, 0.089, 0.016))
+            for n in range(7):
+                k.box("RimGT", (x + (n - 3) * 0.047, side * 0.923, 2.461), (0.014, 0.09, 0.012))
+        # A thin cove where the roof vault meets the luggage rail.
+        for j in range(5):
+            x = -3.616 + j * 1.801
+            k.box("CoveE", (x, side * 0.389, 2.572), (1.776, 0.069, 0.047))
+            k.box("SealE", (x, side * 0.392, 2.548), (1.731, 0.031, 0.008))
+        # Edges are flush with the rubber. Mark only the two step nosings
+        # and the front wheelchair ramp so the accessible aisle stays clear.
+        k.box("RimGT", (0.497, side * 0.465, 0.369), (4.987, 0.015, 0.004))
+    for lo, hi in DOORS:
+        x = (lo + hi) * 0.5
+        k.box("RailE", (x, -1.151, 0.371), (hi - lo - 0.028, 0.059, 0.007))
+        for n in range(4):
+            k.box("SealE", (x, -0.933 - 0.052 * n, 0.37), (hi - lo - 0.049, 0.018, 0.005))
+    # Operator's panel, stacked instrument binnacle and a passenger mirror.
+    k.box("SealE", (4.217, 0.578, 1.146), (0.079, 0.376, 0.161))
+    for y in (0.50, 0.666):
+        k.box("ReefE", (4.173, y, 1.158), (0.018, 0.118, 0.078))
+        for mark in range(5):
+            k.box("PearlE", (4.16, y - 0.036 + mark * 0.018, 1.152), (0.011, 0.006, 0.023))
+    k.tube("SealE", [(4.02, 0.104, 2.583), (4.04, 0.104, 2.301)], 0.025)
+    k.box("SealE", (4.041, 0.104, 2.247), (0.06, 0.373, 0.118))
+    k.box("SmokeGT", (4.008, 0.104, 2.247), (0.011, 0.328, 0.092))
+    k.box("RimGT", (4.006, 0.104, 2.191), (0.021, 0.318, 0.007))
 
 
 def wheel(palette):
@@ -682,6 +816,7 @@ def assemble():
         front(k, glass, s)
     roof(k)
     saloon(k)
+    trim_cabin(k)
     k.export("Cityliner", palette)
     glass.export("CoachGlass", palette)
     wheel(palette)

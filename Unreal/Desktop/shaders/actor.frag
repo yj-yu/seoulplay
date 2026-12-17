@@ -182,6 +182,7 @@ void main(){
            step(.51-.18*max(n.z,0.),hash(cell+8.25))*fine;
         vec3 q=axis.z>max(axis.x,axis.y)?vec3(d,0.):
                axis.y>axis.x?vec3(d.x,0.,d.y):vec3(0.,d);
+        if(code==81 && coachwork==3)cap*=1.-windshield(localPoint);
         glaze=cap;
         n=normalize(n+mat3(model)*q*cap*2.87);
     }
