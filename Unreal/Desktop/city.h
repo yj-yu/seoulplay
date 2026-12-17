@@ -25,6 +25,7 @@
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "ListeningArcade.h"
+#include "Podium.h"
 #include "PalaceGate.h"
 #include "Spire.h"
 #include "Hannam.h"
@@ -160,12 +161,14 @@ struct Block
         StreetType::Collection street;
         streetLevel(t.get(), block->signs, &block->rooms, &t->meshes[Solid], &street);
         ListeningArcade::install(*t, block->rooms, street);
+        Podium::install(*t, block->rooms, street);
         block->rememberWindows();
         street.merge(block->rooms);
         boulevard(*t, block->signs);
         WaveHall::bezel(*t);
-        Civic::gallery(*t, t->meshes[Solid], block->signs);
-        Civic::terraces(*t, t->meshes[Solid], block->trees, block->signs);
+        const auto posters = Civic::hoardings(street.paint);
+        Civic::gallery(*t, t->meshes[Solid], block->signs, posters);
+        Civic::terraces(*t, t->meshes[Solid], block->trees, block->signs, posters);
         // The local light field already includes the lamps under the canopy.
         pavilion(*t, block->signs, block->trees, false);
         noodles(*t, block->signs);

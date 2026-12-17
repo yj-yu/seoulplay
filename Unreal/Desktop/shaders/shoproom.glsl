@@ -8,6 +8,9 @@ float finish=bytesIn.z/255.;
 vec2 unitOrigin=vec2(fract(storey*.25)*4096.,floor(storey*.25)*2048.);
 vec2 pixel=vec2(1./4096.,1./8192.);
 vec2 foot=fwidth(Pane);
+if(Pane.x>13.5){
+#include "atrium.glsl"
+}
 // Two-sided blades, square pictograms and upper-floor plaques. Their
 // per-cell trim is physical geometry. Recess the lit ink behind acrylic
 // and retain its colour in the street probe when it is raining.
@@ -16,7 +19,15 @@ if(Pane.x>3.5){
     vec2 dims=vec2(128.,512.);
     vec2 origin=vec2(fract(pattern/16.)*2048.,floor(pattern/16.)*512.);
     vec2 st=vec2(Pane.x-4.,Pane.y);
-    if(Pane.x>7.5){
+    if(Pane.x>11.5){
+        st.x-=8.;
+        dims=vec2(256.,1024.);
+        origin=vec2(pattern*256.,3072.);
+    }else if(Pane.x>9.5){
+        st.x-=6.;
+        dims=vec2(1024.,256.);
+        origin=vec2(fract(pattern*.5)*2048.,2048.+floor(pattern*.5)*256.);
+    }else if(Pane.x>7.5){
         st.x-=4.;
         dims=vec2(512.,128.);
         origin=vec2(fract(pattern*.25)*2048.,1024.+floor(pattern*.25)*128.);
@@ -35,7 +46,7 @@ if(Pane.x>3.5){
     float rim=min(gap.x,gap.y);
     float fringe=1.-smoothstep(.25,2.2+.32*sizeOfPixel,rim);
     vec2 shift=vec2(-Sight.x,Sight.y)*(.7+.68*(1.-Sight.z))/scale;
-    vec2 uv=(origin+5.5+scale*clamp(st+shift,0.,1.))/2048.;
+    vec2 uv=(origin+5.5+scale*clamp(st+shift,0.,1.))/vec2(2048.,4096.);
     vec3 ink=READ_LANTERN(uv,printMip).rgb;
     float lightness=dot(ink,vec3(.24,.63,.13));
     float tone=.80+.41*finish;

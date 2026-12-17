@@ -6,6 +6,7 @@
 #include "RaceRewind.h"
 #include "Signs.h"
 #include "ListeningArcade.h"
+#include "Podium.h"
 #include "PalaceGate.h"
 #include "Spire.h"
 #include "Hannam.h"
@@ -105,6 +106,7 @@ struct FSeoulStream
             Metro::StreetType::Collection Street;
             Metro::streetLevel(T.get(), T->Signs, &T->Shoprooms, &T->meshes[Metro::Solid], &Street);
             Metro::ListeningArcade::install(*T, T->Shoprooms, Street);
+            Metro::Podium::install(*T, T->Shoprooms, Street);
             T->Counters = SeoulCast::Retail::remember(*T, T->Shoprooms);
             Street.merge(T->Shoprooms);
         }

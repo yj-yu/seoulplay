@@ -1,12 +1,38 @@
 #pragma once
 #include "CivicDisplay.h"
 #include "wave_hall.h"
+#include "StreetType.h"
 
 namespace Civic
 {
+// Projected ads have first claim on the band above an entrance. Route
+// balconies and the large district print to the next unoccupied floor.
+inline std::vector<Point> hoardings(const Mesh& paint)
+{
+    std::vector<Point> tops;
+    for (size_t i = 0; i + 3 < paint.vertices.size(); i += 4)
+        if (paint.vertices[i].u == float(StreetType::Poster))
+        {
+            auto a = paint.vertices[i + 2].p, b = paint.vertices[i + 3].p;
+            tops.push_back({.5f * (a.x + b.x), .5f * (a.z + b.z), a.h});
+        }
+    return tops;
+}
+inline float clearCourse(Point a, Point b, float nominal, const std::vector<Point>& tops)
+{
+    float h = nominal;
+    for (const auto& p : tops)
+    {
+        float u;
+        if (dist2(p.x, p.z, a, b, u) < 2.4f && p.h + .824f > nominal)
+            h = std::max(h, nominal + 3.3f * std::ceil((p.h + .824f - nominal) / 3.3f));
+    }
+    return h;
+}
+
 // Use the best street-facing wall near a station. Leave windows on the
 // other faces clear and reserve the bottom floors for shop signs.
-inline void gallery(const Tile& tile, Mesh& m, Mesh& signs)
+inline void gallery(const Tile& tile, Mesh& m, Mesh& signs, const std::vector<Point>& tops = {})
 {
     int district = -1;
     Pos focus{};
@@ -85,7 +111,11 @@ inline void gallery(const Tile& tile, Mesh& m, Mesh& signs)
     float w = std::min({8.f, (len - 4.8f) * .5f, (best.a.h - best.base - 13.8f) / 3.5f});
     if (besideHall)
         w = 5.62f;
-    float low = besideHall ? 19.4f : 12.8f, high = low + 3.5f * w;
+    float low = clearCourse(best.a, best.b, best.base + (besideHall ? 19.4f : 12.8f), tops) - best.base;
+    w = std::min(w, (best.a.h - best.base - low - .51f) / 3.5f);
+    if (w < 1.5f)
+        return;
+    float high = low + 3.5f * w;
     auto panel = [&](float l, float r, float a, float b, float depth, uint32_t shade, float u = 0.f) {
         m.quad(at(l, a, depth), at(r, a, depth), at(r, b, depth), at(l, b, depth), shade, 1, 1, u);
     };
@@ -114,7 +144,8 @@ inline void gallery(const Tile& tile, Mesh& m, Mesh& signs)
 // Planted sun shades on the upper floors of a subset of commercial towers.
 // Keep the existing parcel and street level intact. Geometry is baked once
 // when streaming a block, including the leaves used in the shadow pass.
-inline void terraces(const Tile& tile, Mesh& steel, Mesh& trees, const Mesh& signs)
+inline void terraces(const Tile& tile, Mesh& steel, Mesh& trees, const Mesh& signs,
+                     const std::vector<Point>& tops = {})
 {
     std::vector<Point> prints;
     for (const auto& v : signs.vertices)
@@ -154,6 +185,9 @@ inline void terraces(const Tile& tile, Mesh& steel, Mesh& trees, const Mesh& sig
             float span = std::min(21.f, length - 5.6f);
             float left = (length - span) * .5f;
             float floor = 11.1f + 3.3f * ((b.id + faces) % 4);
+            floor = clearCourse(a, c, b.base + floor, tops) - b.base;
+            if (floor + 5.82f >= b.h)
+                continue;
             auto at = [&](float u, float out, float y) {
                 return Point{a.x + (left + u) * dx - out * dz, a.z + (left + u) * dz + out * dx,
                              b.base + floor + y};

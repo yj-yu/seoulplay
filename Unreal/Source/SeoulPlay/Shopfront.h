@@ -148,7 +148,7 @@ class Frontage
     }
 
   public:
-    explicit Frontage(const Tile& tile, StreetType::Collection* street = nullptr)
+    explicit Frontage(const Tile& tile, StreetType::Collection* street = nullptr, float reach = 24.f)
         : blocks(Grid * Grid), district(tile), boards(street)
     {
         for (const auto& plot : tile.buildings)
@@ -160,10 +160,51 @@ class Frontage
                 continue;
             const auto& a = road.a;
             const auto& b = road.b;
-            float span = road.half + 24.f;
+            float span = road.half + reach;
             visit(std::min(a.x, b.x) - span, std::min(a.z, b.z) - span, std::max(a.x, b.x) + span,
                   std::max(a.z, b.z) + span, [&](Cell& c) { c.roads.push_back(&road); });
         }
+    }
+
+    // Reuse the footprint index on the sides of commercial towers. Only
+    // open a second row toward an arterial at pedestrian height, never
+    // toward a viaduct. Allow a deeper forecourt than at the small shops.
+    bool approach(const StreetType::Frame& f, float radius)
+    {
+        bool facing = false;
+        Point p = f.at(0, 0, 0);
+        for (const auto* s : nearby(p.x, p.z).roads)
+        {
+            float t;
+            float dist = std::sqrt(dist2(p.x, p.z, s->a, s->b, t));
+            float edge = dist - s->half;
+            if (edge > radius)
+                continue;
+            float h = s->a.h + t * (s->b.h - s->a.h);
+            if (std::abs(p.h - h) > 1.62f + .135f * std::abs(edge))
+                continue;
+            if (edge < .5f)
+                return false;
+            if (s->half < 4.8f)
+                continue;
+            float dx = s->a.x + t * (s->b.x - s->a.x) - p.x;
+            float dz = s->a.z + t * (s->b.z - s->a.z) - p.z;
+            facing |= dz * f.x - dx * f.z > dist * .32f;
+        }
+        return facing;
+    }
+    bool pavement(Point p)
+    {
+        if (!clear(p.x, p.z))
+            return false;
+        for (const auto* s : nearby(p.x, p.z).roads)
+        {
+            float t;
+            float d2 = dist2(p.x, p.z, s->a, s->b, t);
+            if (d2 < s->half * s->half && std::abs(district.sample(p.x,p.z) - (s->a.h+t*(s->b.h-s->a.h))) < 2.f)
+                return false;
+        }
+        return true;
     }
 
     void consider(Point a, Point b, unsigned type, unsigned seed, float roof = 0)

@@ -2457,6 +2457,18 @@ struct Session
             g.pitch = .025;
             g.hide = true;
         }
+        const bool highStreet = mode == "highStreet" || mode == "atrium" || mode == "riverOffice";
+        if (highStreet)
+        {
+            Pos face{.9114, -.4115}, along{-face.y, face.x}, lobby{4319.81, -7569.43};
+            Pos eye = lobby + face * (mode == "atrium" ? 3.81 : mode == "highStreet" ? 12.54 : 7.1) -
+                      along * (mode == "atrium" ? .36 : mode == "highStreet" ? 14.6 : -.89);
+            Pos target = lobby - along * (mode == "highStreet" ? 2.37 : 0.);
+            g.startWalk(eye, std::atan2(target.x - eye.x, target.y - eye.y));
+            g.view = 2;
+            g.pitch = mode == "atrium" ? -.172 : mode == "highStreet" ? -.257 : -.323;
+            g.hide = true;
+        }
         if (mode == "avenue" || mode == "crossing")
         {
             Pos axis{.93358, .35837}, across{axis.y, -axis.x};
@@ -3280,7 +3292,7 @@ struct Session
                     double target = g.race.limit();
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
-                bool stationary = every == 1 || coach || storefront || transit || mode == "wave" || mode == "welcome" ||
+                bool stationary = every == 1 || coach || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
                                   arcade || dome || listening || mode == "wavehall" || mode == "sounding" ||

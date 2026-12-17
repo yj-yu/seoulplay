@@ -1,6 +1,7 @@
 #include "road_plan.h"
 #include "Signs.h"
 #include "ListeningArcade.h"
+#include "Podium.h"
 #include <array>
 #include <cassert>
 #include <filesystem>
@@ -141,6 +142,87 @@ void checkArcade(Tile& tile)
     std::cout << (tile.meshes[Solid].indices.size() - base) / 3 << " arcade triangles. ";
 }
 
+size_t newShops = 0, lobbies = 0, posters = 0, busiest = 0;
+std::array<size_t, 8> operators{};
+void checkRow(Tile& tile, const Mesh& original)
+{
+    Mesh windows = original;
+    StreetType::Collection street;
+    ListeningArcade::install(tile, windows, street);
+    size_t old = windows.vertices.size(), start = street.paint.vertices.size();
+    size_t previous = tile.meshes[Solid].indices.size();
+    Podium::install(tile, windows, street);
+    // Existing counters still precede the new ones in the same order.
+    assert(windows.vertices.size() >= old);
+    for (size_t j = 0; j < original.vertices.size(); ++j)
+    {
+        const auto& a = windows.vertices[j];
+        const auto& b = original.vertices[j];
+        assert(a.rgb == b.rgb && a.p.x == b.p.x && a.p.z == b.p.z && a.p.h == b.p.h && a.u == b.u &&
+               a.v == b.v);
+    }
+    assert((windows.vertices.size() - old) % 8 == 0);
+    newShops += (windows.vertices.size() - old) / 8;
+    const auto& print = street.paint;
+    triangles(windows, old * 3 / 2);
+    triangles(print, start * 3 / 2);
+    triangles(tile.meshes[Solid], previous);
+    busiest = std::max(busiest, (tile.meshes[Solid].indices.size() - previous) / 3);
+    auto threshold = [&](Point a, Point b) {
+        float span = std::hypot(b.x - a.x, b.z - a.z);
+        assert(span > 5.2f && span < 10.01f && a.h == b.h);
+        for (float t : {0.f, .25f, .5f, .75f, 1.f})
+        {
+            float x = a.x + t * (b.x - a.x), z = a.z + t * (b.z - a.z);
+            float gap = tile.sample(x, z) - a.h;
+            assert(gap > -.014f && gap < .92f);
+        }
+    };
+    for (size_t i = old; i < windows.vertices.size(); i += 8)
+    {
+        const auto& a = windows.vertices.at(i);
+        assert(((a.rgb >> 8) & 255u) < 16u && a.u == 0 && a.v == 1);
+        threshold(a.p, windows.vertices.at(i + 1).p);
+    }
+    size_t halls = 0, plaques = 0, ads = 0;
+    for (size_t i = start; i < print.vertices.size(); i += 4)
+    {
+        const auto& a = print.vertices.at(i);
+        const auto& b = print.vertices.at(i + 1);
+        const auto& c = print.vertices.at(i + 2);
+        assert(a.u + 1 == b.u && a.v == 1 && c.v == 0 && a.rgb == b.rgb && a.rgb == c.rgb);
+        float width = std::hypot(b.p.x - a.p.x, b.p.z - a.p.z), height = c.p.h - b.p.h;
+        if (a.u == float(StreetType::Lobby))
+        {
+            ++halls;
+            ++operators.at((a.rgb >> 8) & 255u);
+            threshold(a.p, b.p);
+            assert(std::abs(width - float(a.rgb >> 16u) / 16) < .032f);
+            assert(std::abs(height - 5.94f) < .0002f);
+        }
+        else if (a.u == float(StreetType::Tenant))
+        {
+            ++plaques;
+            assert(a.rgb >> 16u < 8 && std::abs(width - 4 * height) < .0003f);
+        }
+        else if (a.u == float(StreetType::Poster))
+        {
+            ++ads;
+            assert(a.rgb >> 16u < 8 && std::abs(width * 4 - height) < .0004f);
+        }
+        else
+        {
+            assert(a.u == float(StreetType::Blade) || a.u == float(StreetType::Stamp));
+            assert((a.rgb >> 16u) < 16);
+        }
+    }
+    assert(halls == plaques && ads <= halls && halls <= tile.buildings.size());
+    lobbies += halls;
+    posters += ads;
+    if (tile.key == ListeningArcade::cell)
+        assert(halls > 10 && ads > 0);
+}
+
 void check(Tile& tile)
 {
     const Tile* before = &tile;
@@ -225,6 +307,7 @@ void check(Tile& tile)
     }
     checkBoards(tile, windows);
     checkArcade(tile);
+    checkRow(tile, windows);
     bays += count;
     most = std::max(most, count);
     parcels += tile.buildings.size();
@@ -271,6 +354,10 @@ int main(int argc, char** argv)
     if (full)
         for (auto n : trades)
             assert(n > 0);
+    for (auto n : operators)
+        assert(n > 0);
+    std::cout << newShops << " infill windows, " << lobbies << " lobbies, " << posters
+              << " posters, busiest tile adds " << busiest << " triangles. ";
     std::cout << formats[0] << " double-sided blade signs, " << formats[1] << " hanging badges, " << formats[2]
               << " upper-floor names. ";
     assert(loaded >= (full ? 2600u : 25u));

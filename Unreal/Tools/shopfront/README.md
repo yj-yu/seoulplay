@@ -8,9 +8,11 @@ are still available for older Unreal builds missing the new material.
 ## Projecting signs
 
 `python3 Tools/shopfront/lanterns.py` rebuilds the blade, emblem and fascia sheet
-with the same Hangul faces and paints as the shops. The two upper bands hold 32
-vertical signs. The bottom half fits 16 upstairs nameplates, 32 square emblems
-and eight station panels. Each print has a five-pixel edge guard. The two targets
+with the same Hangul faces and paints as the shops. In the upper 2048 × 2048
+pixels, two bands hold 32 vertical signs. The rest fits 16 upstairs nameplates,
+32 square emblems and eight station panels. The lower half of the sheet pairs
+eight organisations with 1024 × 256 nameplates and 256 × 1024 ad prints.
+Each print has at least five pixels of padding. The two targets
 use the same linear samples and apply the transfer curve in `shoproom.glsl`.
 
 `StreetType.h` fits real brackets and cases to the local roofline, testing for
@@ -18,6 +20,17 @@ other plots and ground clearance on both sides of each door. Each blade carries
 two prints facing in opposite directions. UV ranges 4–5, 6–7 and 8–9 separate
 them from the normal window and fascia quads. Keep these prints out of the shop
 counter scan. Merge them into the same batch immediately afterwards.
+
+## Commercial entrances
+
+`Podium.h` checks the remaining spans of commercial buildings on wide roads.
+Existing openings get priority, including the concert hall. Split long walls
+into level units, sample five sill heights, check for plots and the carriageway
+under the canopy and limit the number of tall lobbies to one per building.
+UV ranges 10–11, 12–13 and 14–15 select the new nameplates, vertical prints
+and foyers. `atrium.glsl` projects the ceiling, lift, railings, pendants and
+reception desk in metres. The UE import script uses the same shader body.
+Citywide geometry checks run with `Tests/shopfront.cpp --all`.
 
 ## Authoring
 

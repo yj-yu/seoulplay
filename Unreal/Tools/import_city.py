@@ -53,7 +53,7 @@ def get_texture(file, normal):
             tex.set_editor_property("srgb", False)
             if file in ("Shoprooms.png", "QuarterSigns.png"):
                 # Explicit per-layer mips must remain resident at street level.
-                tex.set_editor_property("max_texture_size", 8192 if file == "Shoprooms.png" else 2048)
+                tex.set_editor_property("max_texture_size", 8192 if file == "Shoprooms.png" else 4096)
                 tex.set_editor_property("never_stream", True)
         else:
             tex.set_editor_property("srgb", True)

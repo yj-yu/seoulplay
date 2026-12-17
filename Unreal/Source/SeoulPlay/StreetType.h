@@ -10,7 +10,10 @@ enum Form
 {
     Blade = 4,
     Stamp = 6,
-    Fascia = 8
+    Fascia = 8,
+    Tenant = 10,
+    Poster = 12,
+    Lobby = 14
 };
 
 struct Frame

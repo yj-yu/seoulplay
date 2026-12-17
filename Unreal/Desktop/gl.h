@@ -199,7 +199,7 @@ struct Program
             if (code.find("#include") != std::string::npos)
             {
                 for (const char* file :
-                     {"face_pose.glsl", "drape.glsl", "shoproom.glsl", "fabric_rain.glsl", "droplets.glsl",
+                     {"face_pose.glsl", "drape.glsl", "shoproom.glsl", "atrium.glsl", "fabric_rain.glsl", "droplets.glsl",
                       "bay.glsl", "elevation.glsl", "bus.glsl", "brine.glsl", "facade.glsl", "masonry.glsl", "park.glsl"})
                 {
                     const std::string include = std::string("#include \"") + file + "\"";

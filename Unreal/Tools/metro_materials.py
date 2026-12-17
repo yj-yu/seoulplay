@@ -155,6 +155,7 @@ def shop_projection(node, wire, color):
     room.set_editor_property("inputs", pins)
     room.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
     body = (ROOT / "Desktop/shaders/shoproom.glsl").read_text(encoding="utf8")
+    body = body.replace('#include "atrium.glsl"', (ROOT / "Desktop/shaders/atrium.glsl").read_text(encoding="utf8"))
     for source, target in (
         ("vec2", "float2"),
         ("vec3", "float3"),

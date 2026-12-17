@@ -10,6 +10,7 @@ from pathlib import Path
 from fascia import SHOPS
 from lettering import face
 from PIL import Image, ImageDraw, ImageOps
+from porticos import append_firms
 
 # Blade text, name above the ground floor, second line, paint, ink, trim.
 SHORT = (
@@ -248,7 +249,7 @@ def tile(index, card, kind):
 
 
 def sheet():
-    image = Image.new("RGB", (2048, 2048), "#12202D")
+    image = Image.new("RGB", (2048, 4096), "#12202D")
     trade = [
         (abbr, name, sub, bg, ink, trim)
         for abbr, (name, sub, bg, ink, trim, _) in zip(SHORT, SHOPS, strict=True)
@@ -263,6 +264,7 @@ def sheet():
             else (1024 + 512 * (i % 2), 1536 + 128 * ((i - 16) // 2))
         )
         image.paste(tile(16 + i, card, "wide"), (x, y))
+    append_firms(image)
     return image
 
 
