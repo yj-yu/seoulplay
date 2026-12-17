@@ -114,6 +114,21 @@ struct Atelier
                 float x = i * .85f, y = run + j * .847f;
                 box(x, x + .846f, y, y + .843f, -.008f, 0, ((i + 3 * j) & 4) ? 0xc1baaa : 0xcac2b5, Stone);
             }
+        auto threshold = [&](float x, float y) { return at(x, y, sill(x, y) + .001f); };
+        for (float s : {-1.f, 1.f})
+        {
+            for (int i = 0; i < 3; ++i)
+            {
+                const float a = i * .74f, b0 = i == 2 ? throat + flare : a + .74f;
+                const float l = s > 0 ? a : -b0, r = s > 0 ? b0 : -a;
+                for (int j = 0; j < 6; ++j)
+                {
+                    float p = -apron * (1.f - j / 6.f), q = -apron * (1.f - (j + 1) / 6.f);
+                    b.face(threshold(l, p), threshold(r, p), threshold(r, q), threshold(l, q),
+                           i == 2 ? 0x625c53 : j == 5 ? gold : 0xa99f90, j == 5 ? Metal : Stone);
+                }
+            }
+        }
         strip(-throat, throat, 0, run, -.004f, 0x8c8276, Stone);
         for (int i = -2; i < 2; i++)
             for (int j = 0; j < 8; j++)

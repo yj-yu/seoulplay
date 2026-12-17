@@ -38,6 +38,20 @@ inline float rise(float y)
 {
     return -drop * std::clamp(1.f - y / run, 0.f, 1.f);
 }
+// The pavement falls across the doorway as well as along it. A shallow
+// splayed sill takes up the last 19–30 mm without a step at either foot.
+constexpr float apron = .56f, flare = .21f;
+inline bool onSill(Pos p)
+{
+    return p.y >= -apron && p.y < 0. && std::abs(p.x) < throat + flare;
+}
+inline float sill(float x, float y)
+{
+    float t = std::clamp(1.f + y / apron, 0.f, 1.f);
+    t *= std::clamp((throat + flare - std::abs(x)) / flare, 0.f, 1.f);
+    const float paving = -.43501f + .003565f * x + .00923f * y;
+    return paving - (paving + drop) * t;
+}
 inline double floorHeight(Pos p)
 {
     return level + (std::abs(p.x) <= throat ? rise(float(p.y)) : 0.f);

@@ -150,6 +150,13 @@ int main()
         assert(!world.clear(place(side * 4.52, 7.91), .32));
         assert(!world.clear(place(side * 3.38, 3.02), .32));
         assert(!world.clear(place(side * 5.42, 9.28), .32));
+        for (double offset : {.0, .762, 1.051})
+            for (int i = -68; i < 2; ++i)
+            {
+                auto p = place(side * offset, i * .01), next = place(side * offset, (i + 1) * .01);
+                assert(world.clear(p, .32, true));
+                assert(std::abs(world.elevation(p) - world.elevation(next)) < .001);
+            }
         for (int i = 0; i < 550; i++)
         {
             auto p = place(side * .905, i * .01);

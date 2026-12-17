@@ -1044,6 +1044,8 @@ struct Surface : AfterRain::Surface
             const auto room = Haeon::local(p);
             if (Haeon::room(room))
                 return {Haeon::floorHeight(room), false, false};
+            if (Haeon::onSill(room))
+                return {Haeon::level + Haeon::sill(float(room.x), float(room.y)), false, false};
         }
         Floor out{tile->sample(x, z), false, tile->wet(x, z)};
         const double terrain = out.h;
