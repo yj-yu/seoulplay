@@ -2791,6 +2791,35 @@ struct Session
             g.hide = true;
             g.pitch = close ? -.56 : -.298;
         }
+        const bool clinicView = mode == "clinicFront" || mode == "clinicDoor" || mode == "clinicLobby" ||
+                                mode == "clinicDesk" || mode == "clinicExit" || mode == "clinicWide" ||
+                                mode == "clinicModel";
+        if (clinicView)
+        {
+            Pos eye, focus;
+            double height;
+            if (mode == "clinicFront")
+                eye = {8.27, -7.2}, focus = {.6, .45}, height = 3.337;
+            else if (mode == "clinicDoor")
+                eye = {.03, -2.21}, focus = {0, 5.22}, height = 1.92;
+            else if (mode == "clinicWide")
+                eye = {-.06, .681}, focus = {0, 6.95}, height = 2.09;
+            else if (mode == "clinicLobby")
+                eye = {-.239, 4.705}, focus = {.21, 8.51}, height = 1.993;
+            else if (mode == "clinicModel")
+                eye = {-.045, 7.64}, focus = {-.039, 8.51}, height = 1.29;
+            else if (mode == "clinicExit")
+                eye = {-2.32, 9.871}, focus = {.51, 4.352}, height = 1.988;
+            else
+                eye = {-.633, 6.923}, focus = {0, 8.73}, height = 1.393;
+            auto p = Haeon::place(eye), d = Haeon::place(focus) - p;
+            g.city.prime(Haeon::door);
+            g.startWalk(p, std::atan2(d.x, d.y));
+            g.view = 2;
+            g.pitch = .13 - std::atan2(height - 1.63 - Haeon::rise(float(eye.y)), d.length());
+            g.hide = true;
+            g.hold = 90;
+        }
         const bool treeStudy = mode == "ginkgo" || mode == "zelkova" || mode == "autumn";
         if (treeStudy)
         {
@@ -3331,7 +3360,7 @@ struct Session
                     double target = g.race.limit();
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
-                bool stationary = every == 1 || treeStudy || coach || stopView || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
+                bool stationary = every == 1 || clinicView || treeStudy || coach || stopView || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
                                   arcade || dome || listening || mode == "wavehall" || mode == "sounding" ||

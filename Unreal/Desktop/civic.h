@@ -63,7 +63,7 @@ inline void gallery(const Tile& tile, Mesh& m, Mesh& signs, const std::vector<Po
     WallFace best;
     for (auto& b : tile.buildings)
     {
-        if (tile.key == WaveHall::tile && b.id == WaveHall::parcel)
+        if ((tile.key == WaveHall::tile && b.id == WaveHall::parcel) || Metro::Haeon::owns(tile.key, b.id))
             continue;
         if (b.h < 33 || b.ring.size() < 3 || (b.kind & 127) == 1)
             continue;
@@ -154,7 +154,7 @@ inline void terraces(const Tile& tile, Mesh& steel, Mesh& trees, const Mesh& sig
     int remaining = 36;
     for (const auto& b : tile.buildings)
     {
-        if (tile.key == WaveHall::tile && b.id == WaveHall::parcel)
+        if ((tile.key == WaveHall::tile && b.id == WaveHall::parcel) || Metro::Haeon::owns(tile.key, b.id))
             continue;
         if (b.h < 29 || b.id % 3 == 0 || (b.kind & 127) == 1 || b.ring.size() < 3)
             continue;

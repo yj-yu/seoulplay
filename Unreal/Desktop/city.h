@@ -26,6 +26,7 @@
 #include "Signs.h"
 #include "ListeningArcade.h"
 #include "Podium.h"
+#include "Haeon.h"
 #include "StreetCrown.h"
 #include "night_view.h"
 #include "PalaceGate.h"
@@ -227,6 +228,7 @@ struct Block
         ListeningArcade::install(*t, block->rooms, street);
         Podium::install(*t, block->rooms, street);
         RiverStops::install(*t, street);
+        Haeon::install(*t, street);
         block->rememberWindows();
         street.merge(block->rooms);
         boulevard(*t, block->signs);

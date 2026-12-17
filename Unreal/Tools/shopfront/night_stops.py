@@ -3,6 +3,7 @@
 from math import cos, pi, sin
 from pathlib import Path
 
+import haeon
 from lettering import face
 from PIL import Image, ImageDraw, ImageOps
 
@@ -166,11 +167,12 @@ def information(idx):
 
 
 def bake():
-    im = Image.new("RGB", (2048, 2048), NAVY)
+    im = Image.new("RGB", (2048, 4096), NAVY)
     for i in range(8):
         im.paste(destination(i), (1024 * (i % 2), 192 * (i // 2)))
         im.paste(timetable(i), (512 * (i % 4), 768 + 384 * (i // 4)))
         im.paste(information(i), (512 * (i % 4), 1536 + 256 * (i // 4)))
+    haeon.arrange(im, board)
     return im
 
 

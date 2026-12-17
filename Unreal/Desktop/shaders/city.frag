@@ -28,6 +28,30 @@ vec4 parkSurface(vec2 Site,vec2 Local,vec3 Tone,vec3 Stone,vec3 Grain,float Hard
     return vec4(Stone,Hard);
 }
 out vec4 frag;
+// Intersect a reflected ray with the tilted diffusers themselves. A
+// hemispheric street capture alone cannot place a ring on a nearby tile.
+vec3 reflectedPendants(vec3 origin,vec3 ray,float grain,float polish){
+    vec3 p=origin.yxz-vec3(0.,8.016,0.);
+    vec3 r=ray.yxz;
+    if(r.z<.08)return vec3(0.);
+    vec3 lightSum=vec3(0.);
+    for(int i=0;i<3;i++){
+        float ring=float(i);
+        vec2 slope=vec2(.124*(ring-1.),.149*(1.-float(i%2))-.077);
+        float reach=dot(vec3(-slope,1.),r);
+        if(reach<.08)continue;
+        float t=(3.832-.319*ring-p.z+dot(slope,p.xy))/reach;
+        if(t<=.0||t>12.)continue;
+        vec2 q=p.xy+t*r.xy;
+        vec2 radii=vec2(2.426,1.998)-ring*vec2(.53,.429);
+        float distanceM=abs(length(q/radii)-1.)*radii.y;
+        float blur=.024+t*mix(.055,.008,polish);
+        float line=exp(-distanceM*distanceM/(blur*blur+.003));
+        vec3 tint=i==2?vec3(.39,1.,.83):vec3(1.,.77,.492);
+        lightSum+=tint*(.17+.08*grain)*line/(1.+13.*blur);
+    }
+    return lightSum;
+}
 float direct(vec3 n){
  vec3 q=(light*vec4(P+n*.09,1.)).xyz*.5+.5;
  if(any(greaterThan(abs(q.xy-.5),vec2(.499))))return .6;
@@ -362,16 +386,21 @@ void main(){
     }else base=pow(texture(signs,vec2(U.x/4.,U.y)).rgb,vec3(2.2));
     metal=.1;
  }
+ // Preserve granite texture derivatives at close range, where a pixel
+ // covers less than one representable step in Seoul world coordinates.
+ vec3 clinic=clinicFrame(relativePos-(clinicOrigin-eye));
+ bool fitting=clinicOrigin.x!=0.&&abs(clinic.y)<5.175&&clinic.x>0.&&clinic.x<11.51&&clinic.z<5.99&&clinic.z>-.47;
  int finish=(layer==3&&U.x>89.99&&U.x<111.01)?int(floor(U.x*.5))*2:0;
  if(finish>=106&&(finish-104)/2>servings)discard;
  if(finish>0){
     // Triplanar coordinates in metres keep the joints and the finish in
     // scale on long rails, short handles and the horizontal surfaces.
-    vec3 local=P-concourseDoor;
+    vec3 local=fitting?clinic.yxz:relativePos-(concourseDoor-eye);
     vec2 raw=abs(n.z)>.72?local.xy:vec2(abs(n.x)>.71?local.y:local.x,local.z);
     float high=1.-smoothstep(5.,25.,dist);
     float scratch=noise(raw*vec2(113.,97.));
-    float wet=float(weather==2);
+    if(fitting)raw=abs(n.z)>.72?local.xy:vec2(abs(clinicFrame(n).y)>.7?local.y:local.x,local.z);
+    float wet=float(weather==2&&!fitting);
     if(finish==90){
         vec2 board=raw*vec2(4.2,92.);
         float warp=noise(raw*vec2(1.4,4.))*5.9+noise(raw*vec2(2.9,13.))*1.41;
@@ -396,7 +425,10 @@ void main(){
     }else if(finish==96){
         float fleck=noise(raw*vec2(81.,109.));
         vec3 aggregate=texture(granite,raw*.64).rgb;
-        base*=mix(vec3(1.02),vec3(.43+.33*fleck)+aggregate*.88,high);
+        if(fitting){
+            float grain=dot(aggregate,vec3(.2126,.7152,.0722));
+            base*=mix(.94,.67+.16*fleck+grain*.45,high);
+        }else base*=mix(vec3(1.02),vec3(.43+.33*fleck)+aggregate*.88,high);
         base*=.76+.24*smoothstep(.04,.59,local.z);
         metal=.172+wet*.48;
     }else if(finish==98){
@@ -614,6 +646,28 @@ void main(){
     vec3 sheen=finish==92?mix(vec3(.28),pow(base,vec3(.5)),.83):vec3(.66,.79,.85);
     rgb+=min(capture,vec3(2.6))*sheen*(coating+.42*fresnel);
  }
+ if(fitting&&finish>0){
+    // Receiver shadows smaller than the 13 cm probe spacing. Preserve
+    // the gap between the two pressure plates and the circular spindle.
+    if(clinic.z>.811&&clinic.z<1.149&&abs(clinic.x-8.78)<.765&&abs(clinic.y)<1.96){
+        float radius=length(clinic.xy-vec2(8.536,0.));
+        float ambient=1.-.34*(1.-smoothstep(.103,.246,radius));
+        if(clinic.z<.922){
+            vec2 q=vec2(clinic.x,abs(clinic.y));
+            vec2 gap=max(abs(q-vec2(8.4055,1.072))-vec2(.128,.324),0.);
+            vec2 feet=max(abs(q-vec2(8.861,1.072))-vec2(.074,.206),0.);
+            float spindle=1.-smoothstep(.359,.446,radius);
+            float seat=1.-smoothstep(.024,.101,min(length(gap),length(feet)));
+            ambient*=1.-.69*max(seat,spindle);
+        }
+        rgb*=ambient*(finish==96?.655:.893);
+    }
+    float polish=finish==92?.93:finish==100?.66:finish==96?.34:.0;
+    if(polish>.0){
+        vec3 ref=reflectedPendants(clinic,clinicFrame(r),noise(clinic.xy*136.),polish);
+        rgb+=ref*(.16+polish*1.29+pow(1.-clamp(dot(n,v),0.,1.),3.));
+    }
+ }
  if(finish==102){
     float wrap=.75+.25*dot(n,v);
     float paper=.89+.10*noise(P.xy*152.)+.064*noise(P.yz*84.);
@@ -651,6 +705,12 @@ void main(){
     }
  }
  if(finish==104){
+    if(fitting){
+        float grain=noise(vec2(clinic.x*42.,clinic.y*45.)+clinic.z*10.);
+        float rim=pow(1.-clamp(dot(n,v),.0,1.),3.);
+        float wax=pow(clamp(dot(clinicFrame(r),normalize(vec3(.42,.17,1.))),.0,1.),12.);
+        rgb=rgb*(.80+.27*grain)*vec3(.92,1.,.94)+base*rim*.34+vec3(.033,.049,.041)*wax;
+    }
     float back=max(0.,dot(v,-sun));
     rgb+=base*directColor*(.124+.54*lit*pow(back,3.));
  }

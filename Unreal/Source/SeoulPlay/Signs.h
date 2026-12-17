@@ -32,7 +32,7 @@ inline void streetLevel(const Tile* tile, Mesh& signs, Mesh* windows, Mesh* trim
     // Read signs in the direction an observer outside the building sees them.
     for (auto& b : tile->buildings)
     {
-        if (b.h < 5 || b.h > 145 || (b.kind & 127) == 1)
+        if (Haeon::owns(tile->key, b.id) || b.h < 5 || b.h > 145 || (b.kind & 127) == 1)
             continue;
         double area = 0;
         auto a = b.ring.back();

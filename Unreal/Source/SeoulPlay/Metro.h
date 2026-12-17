@@ -351,6 +351,7 @@ struct Parcel
     std::vector<Point> ring;
 };
 #include "Elevations.inl"
+#include "HaeonSite.inl"
 inline int laneCount(float half, bool one)
 {
     return one ? std::clamp(int(std::round(half * 2 / 3.55f)), 1, 8)
@@ -438,6 +439,7 @@ struct Tile
         }
     };
     std::vector<Barrier> barriers;
+    bool clinic = false;
     float sample(float x, float z) const
     {
         float u = std::clamp(x * .1f, 0.f, 50.f), v = std::clamp(z * .1f, 0.f, 50.f);
@@ -573,8 +575,11 @@ struct Tile
             if (len < .05f)
                 continue;
             const int bays = std::max(1, int(std::round(len / 2.75f)));
-            wall.quad({a.x, a.z, bottom}, {c.x, c.z, bottom}, c, a, tint, bays * .25f,
-                      (a.h - bottom) / 13.2f, firstBay * .25f);
+            // Keep the existing upper storeys and roof. The clinic fits
+            // its own open ground floor in this frontage after streaming.
+            const float sill = j == 2 && Haeon::owns(key, b.id) ? Haeon::level + Haeon::eave : bottom;
+            wall.quad({a.x, a.z, sill}, {c.x, c.z, sill}, c, a, tint, bays * .25f,
+                      (a.h - sill) / 13.2f, firstBay * .25f);
             firstBay += bays;
             plan.crown(roof, a, c, len, winding > 0 ? -1.f : 1.f, b.h, bays);
             // External brise-soleil over upper floors. Offset away from either winding.
@@ -1034,6 +1039,12 @@ struct Surface : AfterRain::Surface
         if (!tile)
             return {0, false, true};
         const float x = float(p.x - tile->east), z = float(-p.y - tile->south);
+        if (tile->clinic)
+        {
+            const auto room = Haeon::local(p);
+            if (Haeon::room(room))
+                return {Haeon::floorHeight(room), false, false};
+        }
         Floor out{tile->sample(x, z), false, tile->wet(x, z)};
         const double terrain = out.h;
         const bool tracking = level != AfterRain::NoLevel;

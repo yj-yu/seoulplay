@@ -23,12 +23,12 @@ STEP = np.float32(0.2)
 TRIANGLE = np.dtype([("p", "<f4", (3, 3)), ("rgb", "<u4"), ("source", "<i4")])
 
 
-def extract():
+def extract(source="Tools/pavilion_geometry.cpp"):
     with tempfile.TemporaryDirectory() as work:
         exe = Path(work) / "geometry"
         path = Path(work) / "shelter.tri"
         subprocess.run(
-            ["c++", "-std=c++20", "-O2", "-ISource/SeoulPlay", "Tools/pavilion_geometry.cpp", "-o", exe],
+            ["c++", "-std=c++20", "-O2", "-ISource/SeoulPlay", source, "-o", exe],
             cwd=ROOT,
             check=True,
         )
@@ -124,7 +124,7 @@ def direct(scene, probes, emitters):
     return energy, direction
 
 
-def scatter(scene, triangles, probes, energy, direction, samples):
+def scatter(scene, triangles, probes, energy, direction, samples, size, start, step):
     # Equal solid-angle quadrature over the sphere. At a visible diffuse hit
     # evaluate the light field just outside its own surface, facing the probe.
     p = triangles["p"]
@@ -157,11 +157,13 @@ def scatter(scene, triangles, probes, energy, direction, samples):
         ray = travel[select]
         n = normal[face]
         n[dot(n, ray) > 0.0] *= -1.0
-        x = starts[select] + ray * dist[select, None] + n * 0.143
-        cell = np.clip(np.floor((x - START) / STEP).astype("i"), 0, SIZE - 1)
-        idx = cell[:, 0] + SIZE[0] * (cell[:, 1] + SIZE[1] * cell[:, 2])
+        x = starts[select] + ray * dist[select, None] + n * (0.715 * float(step))
+        cell = np.clip(np.floor((x - start) / step).astype("i"), 0, size - 1)
+        idx = cell[:, 0] + size[0] * (cell[:, 1] + size[1] * cell[:, 2])
         axis = direction[idx]
-        strength = np.linalg.norm(axis, axis=1)
+        # Round-off in a nearly collimated beam can push the normalized
+        # first moment just above one. The diffuse remainder is nonnegative.
+        strength = np.minimum(np.linalg.norm(axis, axis=1), 1.0)
         diffuse = 0.25 * (1.0 - strength) + np.maximum(0.0, 0.91 * dot(axis, n) + 0.09 * strength)
         reflected = np.zeros_like(starts)
         reflected[select] = reflectance[face] * energy[idx] * diffuse[:, None]
@@ -169,17 +171,17 @@ def scatter(scene, triangles, probes, energy, direction, samples):
     return bounce, occlusion, access
 
 
-def bake(triangles, samples=192):
+def bake(triangles, samples=192, *, lamps=lights, size=SIZE, start=START, step=STEP):
     scene = EmbreeScene()
     mesh = TriangleMesh(scene, np.ascontiguousarray(triangles["p"]))
-    emitters = lights(triangles)
-    z, y, x = np.indices(tuple(SIZE[::-1]), dtype="f")
+    emitters = lamps(triangles)
+    z, y, x = np.indices(tuple(size[::-1]), dtype="f")
     probes = np.stack([x, y, z], axis=-1).reshape(-1, 3)
-    probes = START + (probes + 0.5) * STEP
+    probes = start + (probes + 0.5) * step
     print(len(probes), "probes,", len(emitters), "emitting patches", flush=True)
     energy, direction = direct(scene, probes, emitters)
     print("Direct", energy.mean(0), energy.max(0), flush=True)
-    bounce, occlusion, access = scatter(scene, triangles, probes, energy, direction, samples)
+    bounce, occlusion, access = scatter(scene, triangles, probes, energy, direction, samples, size, start, step)
     del mesh
     print("Reflected", bounce.mean(0), bounce.max(0), flush=True)
     # A square-root curve keeps detail in low light. Three separately

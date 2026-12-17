@@ -18,6 +18,7 @@
 #include "street_sky.h"
 #include "street_bounce.h"
 #include "concourse.h"
+#include "hand_model.h"
 #include "recital_renderer.h"
 struct Renderer
 {
@@ -39,6 +40,7 @@ struct Renderer
     StreetSky streetSky;
     StreetBounce bounce;
     ConcourseLight concourse;
+    std::unique_ptr<HandModel> handModel;
     Portraits cast;
     LensEdges edges;
     Outfits clothes;
@@ -1050,6 +1052,14 @@ struct Renderer
                 }
             }
             tide.draw(cam.vp, cam.eye, sun, g.weather);
+            V delta = HandModel::base() - cam.eye;
+            if (delta.dot(delta) < 32. * 32. && concourse.clinic.x && cam.visible(HandModel::base(), 1.))
+            {
+                if (!handModel)
+                    handModel = std::make_unique<HandModel>();
+                prepare(handModel->shader, g);
+                handModel->draw(cam, SeoulCast::Haptic::display(g.expressionTime), g.expressionTime);
+            }
             shopWindows(g, cam.vp, cam.eye, false, [&](V p) { return cam.visible(p, 490); });
         }
         showers.count = 0;

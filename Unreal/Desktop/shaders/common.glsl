@@ -21,7 +21,37 @@ vec3 street(vec3 pos,vec3 n,vec3 r,vec3 base,float gloss){
 // Three local fields on the same lattice. Use the diffuse receiver normal
 // to keep points on the front and back of thin walls in different cells.
 uniform sampler3D concourse;
-uniform vec3 concourseDoor;
+uniform vec3 concourseDoor,clinicOrigin;
+// The second field stores the clinic in (inward, right, up) metres.
+// The orthogonal basis is its own inverse. Shared normalized coordinates
+// clamp to texel centres to avoid bleeding from adjacent bricks.
+vec3 clinicFrame(vec3 d){
+    return vec3(.93334448*d.x-.35898202*d.y,.35898202*d.x+.93334448*d.y,d.z);
+}
+vec3 clinicLight(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float wrap){
+    vec3 offset=pos-clinicOrigin;
+    if(clinicOrigin.x==0.||dot(offset,offset)>241.)return vec3(0.);
+    vec3 cell=(clinicFrame(offset+n*.092)+vec3(11.2,6.133333,.8))*7.5;
+    const vec3 size=vec3(176.,92.,52.);
+    vec3 edge=min(cell,size-cell);
+    if(any(lessThanEqual(edge,vec3(0.))))return vec3(0.);
+    float fade=smoothstep(.0,6.1,min(edge.x,edge.y))*smoothstep(.0,2.,edge.z);
+    vec3 uv=(clamp(cell,vec3(.5),size-.5)+vec3(0.,0.,84.))/vec3(176.,92.,240.);
+    vec4 lamp=textureLod(concourse,uv,0.);
+    vec4 normal=textureLod(concourse,uv+vec3(0.,0.,52./240.),0.);
+    vec3 bounce=textureLod(concourse,uv+vec3(0.,0.,104./240.),0.).rgb;
+    vec3 moment=clinicFrame(normal.xyz*2.-1.);
+    float strength=min(1.,length(moment));
+    vec3 direction=moment/max(strength,.02);
+    float facing=max(.0,(dot(n,direction)+wrap+.062)/(1.062+wrap));
+    float beam=mix(.25,facing,strength);
+    float occlusion=1.-.59*smoothstep(.13,.68,lamp.a);
+    float spec=pow(clamp(dot(reflected,direction),.0,1.),16.+42.*strength)*strength;
+    float sunlit=weather==0?.81:weather==3?1.03:.93;
+    vec3 incident=8.*lamp.rgb*lamp.rgb;
+    vec3 ambient=2.74*bounce*bounce;
+    return fade*sunlit*occlusion*(1.-.47*normal.w)*(incident*(base*beam+gloss*spec)+base*ambient);
+}
 vec3 concourseVolume(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float wrap){
     if(concourseDoor.x==0.)return vec3(0.);
     vec3 cell=(pos-concourseDoor+n*.137+vec3(11.2,8.,.6))*5.;
@@ -29,10 +59,10 @@ vec3 concourseVolume(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float 
     vec3 edge=min(cell,size-cell);
     if(any(lessThanEqual(edge,vec3(0.))))return vec3(0.);
     float fade=smoothstep(.0,9.,min(edge.x,edge.y))*smoothstep(.0,2.,edge.z);
-    vec3 uv=clamp(cell,vec3(.5),size-.5)/vec3(176.,92.,84.);
+    vec3 uv=clamp(cell,vec3(.5),size-.5)/vec3(176.,92.,240.);
     vec4 direct=textureLod(concourse,uv,0.);
-    vec4 bent=textureLod(concourse,uv+vec3(0.,0.,1./3.),0.);
-    vec3 bounce=textureLod(concourse,uv+vec3(0.,0.,2./3.),0.).rgb;
+    vec4 bent=textureLod(concourse,uv+vec3(0.,0.,28./240.),0.);
+    vec3 bounce=textureLod(concourse,uv+vec3(0.,0.,56./240.),0.).rgb;
     vec3 vector=bent.xyz*2.-1.;
     float length1=min(1.,length(vector));
     vec3 direction=vector/max(.02,length1);
@@ -66,6 +96,7 @@ vec3 benchLamp(vec3 d,vec3 n,vec3 ray,vec3 base,float gloss,float spread,float p
 }
 vec3 concourseLight(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float wrap){
     vec3 result=concourseVolume(pos,n,reflected,base,gloss,wrap);
+    if(clinicOrigin.x!=0.)result+=clinicLight(pos,n,reflected,base,gloss,wrap);
     vec3 local=pos-benchOrigin;
     if(concourseDoor.x==0.||dot(local,local)>64.)return result;
     const vec3 u=vec3(.8660254,-.5,0.), back=vec3(-.5,-.8660254,0.);

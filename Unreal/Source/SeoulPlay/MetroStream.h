@@ -8,6 +8,7 @@
 #include "ListeningArcade.h"
 #include "Podium.h"
 #include "RiverStops.h"
+#include "HaeonBench.h"
 #include "PalaceGate.h"
 #include "Spire.h"
 #include "Hannam.h"
@@ -109,11 +110,17 @@ struct FSeoulStream
             Metro::ListeningArcade::install(*T, T->Shoprooms, Street);
             Metro::Podium::install(*T, T->Shoprooms, Street);
             Metro::RiverStops::install(*T, Street);
+            Metro::Haeon::install(*T, Street);
             T->Counters = SeoulCast::Retail::remember(*T, T->Shoprooms);
             Street.merge(T->Shoprooms);
         }
         else
+        {
             Metro::streetLevel(T.get(), T->Signs);
+            Metro::StreetType::Collection Unlit;
+            Metro::Haeon::install(*T, Unlit);
+        }
+        Metro::Haeon::demonstrator(*T);
         TArray<uint8> Hero;
         const FString File =
             FPaths::ProjectContentDir() / FString::Printf(TEXT("Seoul/Metro/h_%d_%d.bin"), K.first, K.second);

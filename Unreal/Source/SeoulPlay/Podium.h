@@ -211,7 +211,7 @@ struct Row
     }
     void install(const Parcel& b)
     {
-        if ((b.kind & 127) == 1 || b.h < 5.51f || b.h > 217.f || b.ring.size() < 3)
+        if (Haeon::owns(tile.key, b.id) || (b.kind & 127) == 1 || b.h < 5.51f || b.h > 217.f || b.ring.size() < 3)
             return;
         double area = 0.;
         Point prev = b.ring.back();

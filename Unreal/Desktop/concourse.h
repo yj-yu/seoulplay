@@ -10,20 +10,25 @@
 struct ConcourseLight
 {
     static constexpr int Width = 176, Length = 92, Height = 28, Unit = 4, HairUnit = 11;
+    static constexpr int ClinicHeight = 52, Depth = (Height + ClinicHeight) * 3;
     GLuint volume = 0;
-    V door{}, bench{};
+    V door{}, bench{}, clinic{};
 
     ConcourseLight()
     {
         auto data = bytes("Desktop/Concourse.vol");
         if (data.size() != 4 + Width * Length * Height * 3 * 4 || std::memcmp(data.data(), "SPL1", 4))
             throw std::runtime_error("Invalid Gangnam light field");
+        const auto field = bytes("Desktop/Haeon.vol");
+        if (field.size() != 4 + Width * Length * ClinicHeight * 3 * 4 || std::memcmp(field.data(), "HCL1", 4))
+            throw std::runtime_error("Invalid Haeon Clinic light field");
+        data.insert(data.end(), field.begin() + 4, field.end());
         glGenTextures(1, &volume);
         ActiveTexture(GL_TEXTURE0 + HairUnit);
         glBindTexture(GL_TEXTURE_3D, volume);
         ActiveTexture(GL_TEXTURE0 + Unit);
         glBindTexture(GL_TEXTURE_3D, volume);
-        TexImage3D(GL_TEXTURE_3D, 0, GL_RGBA8, Width, Length, Height * 3, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+        TexImage3D(GL_TEXTURE_3D, 0, GL_RGBA8, Width, Length, Depth, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                    data.data() + 4);
         for (int param : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER})
             glTexParameteri(GL_TEXTURE_3D, param, GL_LINEAR);
@@ -36,20 +41,23 @@ struct ConcourseLight
 
     void locate(const Surface& world, bool outside)
     {
-        door = bench = {};
-        if (outside)
-            if (const auto* tile = world.find(tileOf(ShelterDoor)))
-            {
-                auto height =
-                    tile->sample(float(ShelterDoor.x - tile->east), float(-ShelterDoor.y - tile->south));
-                door = at(ShelterDoor, height);
-                bench = at(TidalBench::location, world.elevation(TidalBench::location));
-            }
+        door = bench = clinic = {};
+        if (!outside)
+            return;
+        if (const auto* block = world.find(Metro::Haeon::block); block && block->clinic)
+            clinic = at(Metro::Haeon::door, Metro::Haeon::level);
+        if (const auto* tile = world.find(tileOf(ShelterDoor)))
+        {
+            auto height = tile->sample(float(ShelterDoor.x - tile->east), float(-ShelterDoor.y - tile->south));
+            door = at(ShelterDoor, height);
+            bench = at(TidalBench::location, world.elevation(TidalBench::location));
+        }
     }
     void apply(Program& p, bool portrait) const
     {
         p.set("concourse", portrait ? HairUnit : Unit);
         p.set("concourseDoor", door);
         p.set("benchOrigin", bench);
+        p.set("clinicOrigin", clinic);
     }
 };

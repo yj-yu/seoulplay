@@ -438,7 +438,7 @@ static void checkConcourse(Renderer& r)
     assert(field.volume && GLint(field.volume) == binding);
     glGetTexLevelParameteriv(GL_TEXTURE_3D, 0, GL_TEXTURE_DEPTH, &depth);
     glGetTexParameteriv(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, &filter);
-    assert(depth == Map::Height * 3 && filter == GL_LINEAR);
+    assert(depth == Map::Depth && filter == GL_LINEAR);
     std::vector<uint8_t> voxels(4 * Map::Width * Map::Length * depth);
     glGetTexImage(GL_TEXTURE_3D, 0, GL_RGBA, GL_UNSIGNED_BYTE, voxels.data());
     ActiveTexture(GL_TEXTURE0 + Map::HairUnit);
@@ -457,6 +457,15 @@ static void checkConcourse(Renderer& r)
     assert(read(56, 61, 10, 0, 0) < read(56, 25, 10, 0, 0));
     // A point behind the closed rear wall stays dark.
     assert(read(56, 6, 10, 0, 0) < 10);
+    // Clinic. The spindle sees the overhead diffusers. A receiver
+    // inside the cabinet must not take their direct or reflected light.
+    auto clinic = [&](int x, int y, int z, int slab, int channel) {
+        return read(x, y, z + Map::Height * 3 + slab * Map::ClinicHeight, 0, channel);
+    };
+    assert(clinic(148, 46, 16, 0, 1) > 70 && clinic(148, 46, 16, 1, 2) > 180);
+    assert(clinic(148, 46, 16, 2, 0) > 80 && clinic(148, 46, 16, 1, 3) < 40);
+    assert(clinic(149, 46, 9, 0, 0) < 5 && clinic(149, 46, 9, 2, 0) < 12);
+    assert(clinic(61, 46, 16, 1, 3) > 130);
     auto tile = std::make_shared<Tile>();
     tile->key = tileOf(ShelterDoor);
     tile->east = tile->key.first * Size;
@@ -469,8 +478,16 @@ static void checkConcourse(Renderer& r)
     assert(field.door.x == ShelterDoor.x && field.door.y == -ShelterDoor.y);
     field.locate(world, false);
     assert(!field.door.x);
+    auto lab = std::make_shared<Tile>();
+    lab->clinic = true;
+    world.tiles[Haeon::block] = lab;
+    field.locate(world, true);
+    assert(field.clinic.x == Haeon::door.x && field.clinic.y == -Haeon::door.y);
+    field.locate(world, false);
+    assert(!field.clinic.x);
     for (auto* program : {&r.city, &r.scene, &r.cast.program, &r.clothes.cloth})
-        assert(program->loc("concourseDoor") >= 0 && program->loc("concourse") >= 0);
+        assert(program->loc("concourseDoor") >= 0 && program->loc("concourse") >= 0 &&
+               program->loc("clinicOrigin") >= 0);
     assert(glGetError() == GL_NO_ERROR);
 }
 
