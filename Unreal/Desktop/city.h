@@ -23,6 +23,7 @@
 #include "bonds.h"
 #include "RaceRewind.h"
 #include "Signs.h"
+#include "ListeningArcade.h"
 #include "PalaceGate.h"
 #include "Spire.h"
 #include "Hannam.h"
@@ -157,6 +158,7 @@ struct Block
         block->center = {t->east + 250., t->south + 250., 120.};
         StreetType::Collection street;
         streetLevel(t.get(), block->signs, &block->rooms, &t->meshes[Solid], &street);
+        ListeningArcade::install(*t, block->rooms, street);
         block->rememberWindows();
         street.merge(block->rooms);
         boulevard(*t, block->signs);

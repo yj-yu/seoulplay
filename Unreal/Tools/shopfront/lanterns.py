@@ -28,7 +28,7 @@ SHORT = (
     "인쇄",
     "안경",
     "백반",
-    "쉼터",
+    "시계",
 )
 UPSTAIRS = (
     ("의수", "손길 의수공방", "손끝 감각 조율   •   2층", "#242F37", "#F9EBDC", "#E7A361"),
@@ -54,7 +54,7 @@ HOUSE = (
     ("출구", "강남역  11", "GANGNAM    /    EXIT    11", "#134942", "#FFF6E4", "#E8BC50"),
     ("제작", "이경의 녹음실", "서울   •   현장 기록실", "#602F31", "#FFE2BF", "#D2A97F"),
     ("차회", "고요 찻집", "한국 차   ·   다과", "#264B44", "#FFE6C0", "#CEA96A"),
-    ("휴식", "시간의 방", "시민 쉼터    /    REST", "#182B33", "#FFE9B7", "#91CECB"),
+    ("수리", "시간의 방", "시계 수리    /    1972", "#182B33", "#FFE9B7", "#91CECB"),
     ("기록", "우리의 목소리", "기록은 누구의 것인가", "#A25129", "#FFF1DA", "#2C3D38"),
     ("바다", "해류", "OCEAN SOUND ARCHIVE", "#17272E", "#E7F3DC", "#79C6C3"),
 )
@@ -135,7 +135,7 @@ def mark(index, canvas, bounds, pigment, trim):
             ],
             closed=True,
         )
-    elif index in (7, 15, 27, 31):
+    elif index in (7, 27, 31):
         for i in range(3):
             x0 = 1.42 + i * 2.8
             path(
@@ -190,7 +190,7 @@ def mark(index, canvas, bounds, pigment, trim):
     elif index == 25:
         path([(1, 5.7), (3.1, 5.7), (4.3, 3.4), (8.9, 3.4), (8.9, 7.1), (1, 7.1)], closed=True)
         dot(2.2, 4.1, 0.93, trim)
-    elif index == 28:
+    elif index in (15, 28):
         ring(5, 5, 4.18)
         path([(5, 2), (5, 5), (7, 5.9)], 0.5, trim)
     else:

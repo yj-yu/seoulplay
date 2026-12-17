@@ -1,5 +1,6 @@
 #include "road_plan.h"
 #include "Signs.h"
+#include "ListeningArcade.h"
 #include <array>
 #include <cassert>
 #include <filesystem>
@@ -98,6 +99,48 @@ void checkBoards(Tile& tile, const Mesh& windows)
         assert(openings.indices.at(windows.indices.size() + i) == paint.indices[i] + windows.vertices.size());
 }
 
+void checkArcade(Tile& tile)
+{
+    Mesh windows;
+    StreetType::Collection street;
+    const size_t base = tile.meshes[Solid].indices.size();
+    ListeningArcade::install(tile, windows, street);
+    if (tile.key != ListeningArcade::cell)
+    {
+        assert(windows.vertices.empty() && street.paint.vertices.empty() &&
+               tile.meshes[Solid].indices.size() == base);
+        return;
+    }
+    assert(windows.vertices.size() == 7 * 8);
+    triangles(windows, 0);
+    triangles(street.paint, 0);
+    triangles(tile.meshes[Solid], base);
+    std::set<unsigned> names;
+    for (size_t i = 0; i < street.paint.vertices.size(); i += 4)
+    {
+        const auto& a = street.paint.vertices.at(i);
+        if (a.u == float(StreetType::Fascia))
+            names.insert(a.rgb >> 16u);
+    }
+    assert((names == std::set<unsigned>{7, 16, 17, 19, 20, 21, 22}));
+    for (size_t i = 0; i < windows.vertices.size(); i += 8)
+    {
+        auto a = windows.vertices[i].p, b = windows.vertices[i + 1].p;
+        for (auto p : {a, b})
+        {
+            float gap = tile.sample(p.x, p.z) - p.h;
+            assert(gap > 0 && gap < .99f);
+        }
+        if (((windows.vertices[i].rgb >> 8) & 255u) == 1)
+        {
+            Pos mid{tile.east + (a.x + b.x) * .5f, -tile.south - (a.z + b.z) * .5f};
+            auto delta = mid - ListeningArcade::threshold;
+            assert((delta - ListeningArcade::inward * 1.43).length() < .04);
+        }
+    }
+    std::cout << (tile.meshes[Solid].indices.size() - base) / 3 << " arcade triangles. ";
+}
+
 void check(Tile& tile)
 {
     const Tile* before = &tile;
@@ -181,6 +224,7 @@ void check(Tile& tile)
         ++shops.at(row);
     }
     checkBoards(tile, windows);
+    checkArcade(tile);
     bays += count;
     most = std::max(most, count);
     parcels += tile.buildings.size();

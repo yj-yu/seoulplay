@@ -2581,6 +2581,20 @@ struct Session
         const bool listening = mode.starts_with("tide");
         if (listening)
             captureListening(mode);
+        bool arcade = mode == "arcade" || mode == "portico" || mode == "piazza" || mode == "marketRow";
+        if (arcade)
+        {
+            auto door = ListeningArcade::threshold;
+            auto eye = mode == "marketRow" ? Shelter::door + Pos{14., 12.}
+                       : mode == "piazza"  ? Shelter::door + Pos{-11., 9.}
+                       : mode == "arcade"  ? door - ListeningArcade::inward * 10.6
+                                           : door - ListeningArcade::inward * 4.3;
+            Pos d = (mode == "marketRow" ? Shelter::door + Pos{25., 26.} : door) - eye;
+            g.startWalk(eye, std::atan2(d.x, d.y));
+            g.pitch = mode == "piazza" ? -.213 : mode == "marketRow" ? -.106 : -.164;
+            g.hide = true;
+            g.view = 2;
+        }
         if (mode == "wavehall" || mode == "sounding")
         {
             bool close = mode == "sounding";
@@ -3122,7 +3136,7 @@ struct Session
                 bool stationary = every == 1 || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
-                                  listening || mode == "wavehall" || mode == "sounding" ||
+                                  arcade || listening || mode == "wavehall" || mode == "sounding" ||
                                   mode == "avenue" || mode == "garden" || mode == "gallery" || mode == "notice";
                 g.tick({stationary ? 0. : gas, turn, g.look, mode == "boost",
                         mode == "slide" && frame >= 52 && frame < 71},
