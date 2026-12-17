@@ -1,11 +1,11 @@
 // Render through the shipping HDR shader with alternating far depths and
 // uniform radiance. At full defocus the background contributes warm light,
 // but a one-pixel silhouette from the original depth buffer must disappear.
-#include "../Desktop/gl.h"
+#include "../Desktop/defocus.h"
 #include <cassert>
 #include <cstdio>
 
-constexpr int W = 256, H = 144;
+constexpr int W = 768, H = 432;
 
 static void check(int scale)
 {
@@ -29,24 +29,17 @@ static void check(int scale)
     float white = 1.f;
     GLuint light = texture(2, 1, 1, GL_DEPTH_COMPONENT32F, &white);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
-    GLuint reduced = texture(3, W / 2, H / 2, GL_RGBA16F);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    bind(3, 0);
-
-    GLuint vao, buffer;
+    GLuint vao;
     GenVertexArrays(1, &vao);
     BindVertexArray(vao);
-    GenFramebuffers(1, &buffer);
-    BindFramebuffer(GL_FRAMEBUFFER, buffer);
-    FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, reduced, 0);
-    assert(CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+    Defocus aperture;
+    bind(Defocus::Middle, frame);
+    bind(Defocus::Distant, distances);
     Program lens{"sky"};
     lens.use();
     lens.set("frame", 0);
     lens.set("depth", 1);
     lens.set("shadow", 2);
-    lens.set("background", 3);
     lens.set("light", Mat::axes({.001, 0, 0}, {0, .001, 0}, {0, 0, .001}));
     lens.set("front", V{0, 1, 0});
     lens.set("sun", V{0, 1, 0});
@@ -57,21 +50,19 @@ static void check(int scale)
     lens.set("supersampled", int(scale == 2));
     auto draw = [&](bool interior, bool focused) {
         lens.set("indoors", int(interior));
-        lens.set("focus", focused ? 1.2 : 0.);
+        glViewport(0, 0, W, H);
+        aperture.draw(lens, W, H, 0, focused ? 1.2 : 0.);
         if (focused)
         {
-            bind(3, 0);
-            BindFramebuffer(GL_FRAMEBUFFER, buffer);
-            glViewport(0, 0, W / 2, H / 2);
-            lens.set("filterStage", 1);
-            glDrawArrays(GL_TRIANGLES, 0, 3);
-            bind(3, reduced);
-            GenerateMipmap(GL_TEXTURE_2D);
+            assert(aperture.ready);
+            for (int slot : Defocus::Slot)
+            {
+                ActiveTexture(GL_TEXTURE0 + slot);
+                GLint resident{};
+                glGetIntegerv(GL_TEXTURE_BINDING_2D, &resident);
+                assert(GLuint(resident) == (slot == Defocus::Middle ? frame : distances));
+            }
         }
-        BindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, W, H);
-        lens.set("filterStage", 0);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
         std::array<uint8_t, W * 4> row{};
         glReadPixels(0, H / 2, W, 1, GL_RGBA, GL_UNSIGNED_BYTE, row.data());
         assert(glGetError() == GL_NO_ERROR);
@@ -90,9 +81,47 @@ static void check(int scale)
     std::printf("%dx AA, depth contrast %d / %d, haze %d / %d\n", scale * scale, high, low, red, blue);
     assert(high > W && low < high / 6 && red > W && red > blue);
     assert(std::abs(sunset[48] - indoors[48]) <= 1);
-    GLuint images[] = {frame, distances, light, reduced};
-    glDeleteTextures(4, images);
-    DeleteFramebuffers(1, &buffer);
+    // Half the view is a lit curtain at 2.3m, alternating one column
+    // at a time with the city behind it. At half resolution, each texel
+    // sees a whole period. The layers have different colours and the
+    // city contains a bright vertical source. The radius must not jump
+    // from column to column as the sensor crosses its reflection.
+    for (int i = 0; i < area; ++i)
+    {
+        int x = i % width / scale;
+        bool close = x < W / 4, reed = x % 2;
+        depth[i] = rawZ(close ? 1.2f : reed ? 2.3f : 88.f);
+        int distance = std::abs(x - W / 2);
+        colors[4 * i] = close ? (reed ? 212 : 18) : reed ? 13 : (distance < 4 ? 245 : 5);
+        colors[4 * i + 1] = close ? 58 : reed ? 66 : 4;
+        colors[4 * i + 2] = close ? 18 : reed ? 12 : 124;
+    }
+    bind(0, frame);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, colors.data());
+    GenerateMipmap(GL_TEXTURE_2D);
+    bind(1, distances);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_DEPTH_COMPONENT, GL_FLOAT, depth.data());
+    auto city = draw(true, false), layered = draw(true, true);
+    int edge = 0, ripple = 0, peak = 0, subject = 0;
+    for (int x = W / 2 - 16; x <= W / 2 + 16; x++)
+    {
+        int k = 4 * x;
+        edge += std::abs(int(city[k]) - city[k + 4]);
+        ripple += std::abs(int(layered[k]) - layered[k + 4]);
+        peak = std::max(peak, int(layered[k]));
+    }
+    for (int i = 32; i < 4 * (W / 4 - 16); ++i)
+        subject = std::max(subject, std::abs(int(city[i]) - layered[i]));
+    std::printf("%dx AA, alternating depths %d / %d, peak %d, in-focus delta %d\n", scale * scale, edge, ripple,
+                peak, subject);
+    assert(edge > 900 && ripple < edge / 4 && peak > 110 && subject <= 1);
+    // Round up both dimensions on an odd resize.
+    glViewport(0, 0, W - 1, H - 3);
+    aperture.draw(lens, W - 1, H - 3, 0, 1.2);
+    assert(aperture.ready && aperture.width == W / 2 && aperture.height == (H - 2) / 2);
+    assert(glGetError() == GL_NO_ERROR);
+    GLuint images[] = {frame, distances, light};
+    glDeleteTextures(3, images);
     DeleteVertexArrays(1, &vao);
 }
 

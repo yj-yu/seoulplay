@@ -4,6 +4,7 @@
 #include "night_crew.h"
 #include "lens_edges.h"
 #include "bloom.h"
+#include "defocus.h"
 #include "cloud_deck.h"
 #include "horizon.h"
 #include "shop_mirror.h"
@@ -53,8 +54,7 @@ struct Renderer
     GLuint shopRooms = 0, asphalt = 0, lanterns = 0, streetSigns = 0;
     GLuint nightStops = 0, riverDisplay = 0, roadNormal = 0;
     GLuint granite = 0, plate = 0, fleet = 0, transferCards = 0;
-    GLuint lensFrame = 0, farColor = 0;
-    int farWidth = 0, farHeight = 0;
+    Defocus aperture;
     // Four geometry samples per output pixel. Keep post and the interface
     // at display resolution. Bound the two HDR targets to 192 MiB together.
     bool highQuality = false, supersampled = false;
@@ -181,40 +181,6 @@ struct Renderer
         }
         if (!resize(width, height))
             throw std::runtime_error("OpenGL scene framebuffer incomplete");
-    }
-    // A half-resolution premultiplied background and its mip chain are
-    // only needed while using a focused lens. Unit 9 normally holds the map.
-    GLint defocus(int width, int height, GLuint output)
-    {
-        const int fw = (width + 1) / 2, fh = (height + 1) / 2;
-        ActiveTexture(GL_TEXTURE0 + 9);
-        GLint previous = 0;
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
-        if (!lensFrame)
-            GenFramebuffers(1, &lensFrame);
-        BindFramebuffer(GL_FRAMEBUFFER, lensFrame);
-        if (fw != farWidth || fh != farHeight)
-        {
-            if (farColor)
-                glDeleteTextures(1, &farColor);
-            farColor = texture(9, fw, fh, GL_RGBA16F);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, farColor, 0);
-            validate();
-            farWidth = fw;
-            farHeight = fh;
-            bind(9, GLuint(previous));
-        }
-        glViewport(0, 0, fw, fh);
-        sky.set("filterStage", 1);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-        sky.set("filterStage", 0);
-        BindFramebuffer(GL_FRAMEBUFFER, output);
-        glViewport(0, 0, width, height);
-        bind(9, farColor);
-        GenerateMipmap(GL_TEXTURE_2D);
-        return previous;
     }
     void prepare(Program& shader, const Game& g)
     {
@@ -1269,18 +1235,13 @@ struct Renderer
                         : lens.open()                 ? lens.film
                         : g.album.page == Album::Lens ? g.album.film
                                                       : 0);
-        sky.set("focus", focus);
         const bool walking = g.follow.active && !g.follow.close && focus <= 0.;
         sky.set("streetFocus", walking ? g.follow.focus : 0.);
-        sky.set("background", 9);
         sky.set("front", cam.front);
         sky.set("across", cam.across * (cam.aspect / cam.scale));
         sky.set("up", cam.up * (1. / cam.scale));
         BindVertexArray(blank);
-        GLint previous = focus > 0. ? defocus(width, height, output) : 0;
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-        if (focus > 0.)
-            bind(9, GLuint(previous));
+        aperture.draw(sky, width, height, output, focus);
         if (precipitating)
             showers.restore();
         flight.restore();

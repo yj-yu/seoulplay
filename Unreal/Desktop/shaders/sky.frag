@@ -1,4 +1,7 @@
-in vec2 U;out vec4 frag;
+in vec2 U;
+layout(location=0) out vec4 frag;
+layout(location=1) out vec4 middleLayer;
+uniform sampler2D middleField;
 uniform vec3 front,across,up,poolAxis;
 uniform sampler2D riverStars;
 uniform sampler2D frame,depth,background,streaks;
@@ -326,72 +329,89 @@ vec3 promenade(vec3 base,float range){
     return mix(base,sum/total,smoothstep(.022,.34,amount));
 }
 
-// The disc of confusion scales with inverse depth. Keep shoulder and ear
-// edges sharp. Prefilter *only* the visible background, retaining weights
-// in alpha so the reconstruction never mixes the speaker into the street.
+// The disc of confusion scales with inverse depth. Divide its footprint
+// between the sharp sensor plane and two energy-conserving scatter layers.
+// Do not use the depth at the destination pixel to change the blur kernel.
+// Otherwise a single reed draws a sharp cutout in the bridge behind it.
 float confusion(float z){
     float sharp=focus+min(.32,.14*focus);
     return smoothstep(.015,.92,1.-sharp/max(sharp,z));
 }
-vec4 farField(vec3 d){
-    vec2 texel=1./vec2(textureSize(frame,0));
-    int samples=supersampled!=0?4:2;
-    float offset=.5*float(samples-1);
-    vec3 color=vec3(0.);
-    float skySamples=0.,w=0.;
-    // The fog must lose focus with its receiver. Split the depth
-    // footprint at a street block so a nearby branch never shortens
-    // the entire light shaft through a gap in the leaves.
+float diffuseWeight(float amount){
+    return smoothstep(.011,.249,amount);
+}
+void gatherField(vec3 d){
+    ivec2 size=textureSize(frame,0);
+    int stepSize=supersampled!=0?4:2;
+    ivec2 corner=ivec2(U*vec2(size))-ivec2(stepSize/2);
+    vec3 distant=vec3(0.),middle=vec3(0.);
+    vec2 weight=vec2(0.);
+    float skySamples=0.;
+    // Keep atmospheric scattering in the layer that receives it. In
+    // particular a close stem shouldn't shorten the sunbeam behind it.
     bool haze=weather==1&&indoors==0;
     float farDepth=125.*max(.1,dot(d,front));
-    vec2 fogWeight=vec2(0.),fogDepth=vec2(0.);
-
-    for(int y=0;y<samples;y++){
-        for(int x=0;x<samples;x++){
-            vec2 uv=U+(vec2(x,y)-offset)*texel;
-            float z=textureLod(depth,uv,0.).x;
+    vec3 fogWeight=vec3(0.),fogDepth=vec3(0.);
+    for(int y=0;y<stepSize;y++){
+        for(int x=0;x<stepSize;x++){
+            ivec2 pixel=clamp(corner+ivec2(x,y),ivec2(0),size-ivec2(1));
+            float z=texelFetch(depth,pixel,0).x;
             float distanceZ=linear(z);
-            float weight=smoothstep(focus+.13,focus+.52,distanceZ);
-            if(weight==0.)continue;
-            vec4 hdr=textureLod(frame,uv,0.);
-            if(z>.999999)skySamples+=weight*(1.-clamp(hdr.a,0.,1.));
-            color+=weight*clamp(hdr.rgb,vec3(0.),vec3(32.));
+            float disc=confusion(distanceZ);
+            float fraction=diffuseWeight(disc);
+            if(fraction==0.)continue;
+            float wide=smoothstep(.26,.99,disc);
+            vec2 w=vec2(wide,1.-wide)*fraction;
+            vec4 hdr=texelFetch(frame,pixel,0);
+            if(z>.999999)skySamples+=w.x*(1.-clamp(hdr.a,0.,1.));
+            vec3 radiance=clamp(hdr.rgb,vec3(0.),vec3(32.));
+            distant+=w.x*radiance;
+            middle+=w.y*radiance;
             if(haze){
-                float r=min(distanceZ,farDepth);
-                vec2 band=distanceZ<36.?vec2(weight,0.):vec2(0.,weight);
+                vec3 band=distanceZ<36.?vec3(w.x,0.,w.y):vec3(0.,w.x,w.y);
                 fogWeight+=band;
-                fogDepth+=band*r;
+                fogDepth+=band*min(distanceZ,farDepth);
             }
-            w+=weight;
+            weight+=w;
         }
     }
-    if(skySamples>0.)color+=skySamples*sky(d);
+    if(skySamples>0.)distant+=skySamples*sky(d);
     if(haze){
-        if(fogWeight.x>0.)color+=fogWeight.x*sunMist(d,fogDepth.x/fogWeight.x);
-        if(fogWeight.y>0.)color+=fogWeight.y*sunMist(d,fogDepth.y/fogWeight.y);
+        if(fogWeight.x>0.)distant+=fogWeight.x*sunMist(d,fogDepth.x/fogWeight.x);
+        if(fogWeight.y>0.)distant+=fogWeight.y*sunMist(d,fogDepth.y/fogWeight.y);
+        if(fogWeight.z>0.)middle+=fogWeight.z*sunMist(d,fogDepth.z/fogWeight.z);
     }
-    return vec4(color,w)/float(samples*samples);
+    float area=float(stepSize*stepSize);
+    frag=vec4(distant,weight.x)/area;
+    middleLayer=vec4(middle,weight.y)/area;
 }
-vec3 lensBlur(vec3 sharp,float amount,inout float inFocus){
-    if(amount<.007)return sharp;
-    vec2 size=vec2(textureSize(background,0));
-    float radius=size.y*.017*amount;
-    float mip=max(0.,log2(max(1.,.315*radius)));
-    vec2 aperture=radius/size;
+
+// A stationary low-discrepancy pupil. Off-axis discs contract along
+// the radial direction as the front element starts to mask the iris.
+vec4 pupil(sampler2D source,vec2 size,float radius,int count){
+    vec2 axis=(U-.5)*vec2(1.18,.81);
+    float mip=max(0.,log2(max(1.,radius*(1.61*inversesqrt(float(count))))));
+    vec2 extent=radius/size;
     vec4 sum=vec4(0.);
-    // Stable progressive disc. Mip width matches the mean spacing
-    // between taps at any output resolution, including supersampling.
-    for(int i=0;i<27;i++){
-        float t=(float(i)+.5)/27.;
-        float angle=float(i)*2.3999632;
-        vec2 xy=sqrt(t)*vec2(cos(angle),sin(angle));
-        vec4 s=textureLod(background,U+aperture*xy,mip);
-        float highlight=clamp(luma(s.rgb)-.75,.0,2.);
-        sum+=s*(1.+.21*highlight)*(1.-.19*t);
+    vec2 v=vec2(1.,0.);
+    for(int i=0;i<count;i++){
+        float t=(float(i)+.5)/float(count);
+        vec2 point=v*sqrt(t);
+        point-=axis*(.42*dot(point,axis));
+        sum+=textureLod(source,U+extent*point,mip)*(1.08-.16*t);
+        v=mat2(-.73736888,.67549029,-.67549029,-.73736888)*v;
     }
-    float fade=smoothstep(.01,.31,amount)*smoothstep(.15,2.4,sum.a);
+    return sum/float(count);
+}
+vec3 lensBlur(vec3 sharp,float fade,inout float inFocus){
+    if(fade<.001)return sharp;
+    vec2 size=vec2(textureSize(background,0));
+    vec4 farLight=pupil(background,size,size.y*.0175,32);
+    vec4 midLight=pupil(middleField,size,size.y*.0069,14);
+    vec4 film=farLight+midLight;
+    fade*=smoothstep(.004,.070,film.a);
     inFocus=1.-fade;
-    return mix(sharp,sum.rgb/max(.001,sum.a),fade);
+    return mix(sharp,film.rgb/max(.0001,film.a),fade);
 }
 
 // Steam above the two servings, integrated only inside a 40 cm volume.
@@ -435,7 +455,7 @@ void main(){
  float z=texture(depth,U).r;
  vec3 d=normalize(front+across*(U.x*2.-1.)+up*(U.y*2.-1.));
  if(filterStage==1){
-    frag=farField(d);
+    gatherField(d);
     return;
  }
  vec4 litFrame=texture(frame,U);
@@ -444,6 +464,8 @@ void main(){
  // colours. The sky is procedural, so add its uncovered fraction separately.
  ivec2 pixel=ivec2(gl_FragCoord.xy);
  float coverage=0.;
+ float scattered=0.;
+ vec3 sharpColor=vec3(0.);
  if(supersampled!=0){
     pixel*=2;
     z=1.;
@@ -452,14 +474,28 @@ void main(){
         ivec2 tap=corner+ivec2(j%2,j/2);
         float sampleZ=texelFetch(depth,tap,0).r;
         if(sampleZ>.999999)coverage+=.25*(1.-clamp(texelFetch(frame,tap,0).a,0.,1.));
+        if(focus>0.){
+            float weight=diffuseWeight(confusion(linear(sampleZ)));
+            scattered+=.25*weight;
+            sharpColor+=.25*(1.-weight)*texelFetch(frame,tap,0).rgb;
+        }
         if(sampleZ<z){z=sampleZ;pixel=tap;}
+    }
+ }
+ // Mixed samples at the shoulder must keep their own radiance. A
+ // distant highlight in a single supersample must not colour the face.
+ if(focus>0.){
+    if(supersampled==0)scattered=diffuseWeight(confusion(linear(z)));
+    else if(scattered>.0001&&scattered<.9999){
+        a=sharpColor/(1.-scattered);
+        coverage=0.;
     }
  }
  // The far survey writes opaque colour then yields depth to the street.
  // Only uncovered background samples see the sky, including at roof edges.
  if(z>.999999) a+=sky(d)*(1.-clamp(litFrame.a,0.,1.));
  else {
-    if(supersampled==0)a=resolve(U,a);
+    if(supersampled==0&&scattered<.999)a=resolve(U,a);
     float len=linear(z);
     float surface=texelFetch(frame,pixel,0).a;
     if(surface>2.)a=enamelLight(a,len,pixel,surface);
@@ -488,7 +524,7 @@ void main(){
     }
  }
  if(z<=.999999&&coverage>0.)a+=sky(d)*coverage;
- float softened=focus>0.?confusion(linear(z)):0.;
+ float softened=scattered;
  // Scatter into the sharp remainder before compositing with the
  // premultiplied distant image. Fine hair is resolved over both.
  float inFocus=1.;
