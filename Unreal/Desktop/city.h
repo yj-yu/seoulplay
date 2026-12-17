@@ -11,6 +11,7 @@
 #include "pavilion.h"
 #include "noodles.h"
 #include "soundings.h"
+#include "resonance.h"
 #include "wave_hall.h"
 #include "homewalk.h"
 #include "room.h"
@@ -303,6 +304,12 @@ struct Game
     Relay relay;
     Airwave fm;
     Soundings soundings;
+    Resonance recital;
+    bool atRecital() const
+    {
+        return !map && walkingFree() && !friendWalk.active() && !home.active() && !freq.outside() &&
+               welcome.state == Welcome::Idle && inReach(ListeningArcade::threshold, 1.95);
+    }
     bool atListeningSeat() const
     {
         return soundings.published != Soundings::None && !map && walkingFree() && !friendWalk.active() &&
@@ -796,7 +803,7 @@ struct Game
     }
     bool walkingFree() const
     {
-        return !soundings.open() && !stall.open() && !fm.inside() && !relay.active() && !show.inside() && !rail.inside() &&
+        return !recital.inside() && !soundings.open() && !stall.open() && !fm.inside() && !relay.active() && !show.inside() && !rail.inside() &&
                !garden.inside() && !room.inside() && !sim.driving && !flying && !race.active &&
                !dispatch.active && !dispatch.directions.live() && request.phase == Request::Idle;
     }
@@ -978,6 +985,16 @@ struct Game
             }
             else if (home.preview && !home.waiting())
                 home.preview = 3 - home.preview;
+            return;
+        }
+        if (atRecital())
+        {
+            recital.enter(look, pitch);
+            look = 0;
+            pitch = -.151;
+            sim.walkSpeed = 0;
+            hold = 1.45;
+            paused = false;
             return;
         }
         if (atListeningSeat() || atListeningPost())
@@ -1264,8 +1281,8 @@ struct Game
     {
         // Give a pedestrian room to look up at a close tower. Keep the
         // existing ground-facing and vehicle/drone limits on either device.
-        double skyline = sim.driving || flying ? -.45 : -1.14;
-        pitch = std::clamp(pitch + delta, skyline, flying ? 1.49 : .85);
+        double skyline = sim.driving || flying ? -.45 : recital.inside() ? -1.55 : -1.14;
+        pitch = std::clamp(pitch + delta, skyline, flying || recital.inside() ? 1.49 : .85);
     }
     Pos positionNow() const
     {
@@ -1291,7 +1308,7 @@ struct Game
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
         // Later optional fields need placeholders for every preceding record.
-        bool tail = stall.done || appeal.started || soundings.save();
+        bool tail = stall.done || appeal.started || soundings.save() || recital.save();
         bool exhibition = show.policy || show.total() || relay.done || tail;
         bool extra = style || cat.friends || rail.done || lens.done || exhibition;
         if (freq.done || friendWalk.done || garden.finished || bonds.finished || extra)
@@ -1319,12 +1336,14 @@ struct Game
                 out << " " << mix;
         if (tail)
             out << " " << stall.done << " " << stall.reserved << " " << stall.clean;
-        if (appeal.started || soundings.save())
+        if (appeal.started || soundings.save() || recital.save())
             out << " " << appeal.save();
-        if (soundings.save())
+        if (soundings.save() || recital.save())
             out << " " << soundings.save();
-        if (soundings.pattern)
+        if (soundings.pattern || recital.save())
             out << " " << soundings.pattern;
+        if (recital.save())
+            out << " " << recital.save();
         out << "\n";
     }
     void read()
@@ -1337,6 +1356,7 @@ struct Game
         stall = {};
         appeal = {};
         soundings = {};
+        recital = {};
         together = {};
         show = {};
         lens = {};
@@ -1461,6 +1481,9 @@ struct Game
                 int notes;
                 if (in >> notes)
                     soundings.restorePattern(notes);
+                int record;
+                if (in >> record)
+                    recital.restore(record);
             }
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
@@ -1557,6 +1580,7 @@ struct Game
         stall.page = Hotteok::Closed;
         appeal.page = Appeal::Closed;
         soundings.turn(Soundings::Closed);
+        recital.turn(Resonance::Outside);
         together.photos.page = Album::Closed;
         fm.page = Airwave::Outside;
         show.page = Exhibition::Outside;
@@ -1672,6 +1696,12 @@ struct Game
             placeCamera();
         }
         city.pump(positionNow());
+        if (recital.inside())
+        {
+            if (!paused || !recital.mobile())
+                recital.advance(c, dt);
+            return;
+        }
         soundings.tick(dt);
         if (soundings.open())
         {
@@ -1945,6 +1975,21 @@ struct Game
             return;
         }
         V dir = at(forward(look)) * std::cos(pitch) - Up * std::sin(pitch);
+        if (recital.inside())
+        {
+            double step = .017 * std::sin(8. * recital.stride);
+            if (recital.page == Resonance::Audition)
+            {
+                auto head = Resonance::head[recital.source];
+                auto toward = (head - recital.feet) * (1. / (head - recital.feet).length());
+                camera.view(at(head - toward * 1.78, 1.53), at(toward, -.091), aspect, 1.69);
+            }
+            else if (recital.archive())
+                camera.view(at({.07, -3.26}, 1.27), {0, -1, .296}, aspect, 1.58);
+            else
+                camera.view(at(recital.feet, 1.605 + step), dir, aspect, 1.414);
+            return;
+        }
         if (cat.open())
         {
             auto point = cat.point();

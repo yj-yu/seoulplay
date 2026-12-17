@@ -17,7 +17,7 @@
 #include "street_sky.h"
 #include "street_bounce.h"
 #include "concourse.h"
-#include "tide_pool.h"
+#include "recital_renderer.h"
 struct Renderer
 {
     Program folio{"folio", false};
@@ -25,6 +25,7 @@ struct Renderer
     RainField showers;
     Bloom bloom;
     TideDisplay tide;
+    std::unique_ptr<RecitalRenderer> musicRoom;
     CloudDeck clouds;
     Horizon horizon;
     struct Model
@@ -887,6 +888,17 @@ struct Renderer
         light = Mat::rows(r * (1 / span), r.cross(sun) * (1 / span), sun * (-1. / 1300), center);
         glEnable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
+        if (g.recital.inside())
+        {
+            if (!musicRoom)
+                musicRoom = std::make_unique<RecitalRenderer>();
+            edges.active = false;
+            showers.puddles.begin(g.expressionTime, false);
+            musicRoom->draw(cam, g.recital, tide.installation, blank, lanterns, frame, w, h,
+                            int(g.soundings.wall()));
+            present(g, width, height, output, 0., true, false);
+            return;
+        }
         const bool exterior = !g.fm.inside() && !g.rail.inside() && !g.show.inside();
         concourse.locate(g.city.world, exterior && !g.workshop.open && !g.room.inside() && !g.garden.inside());
         bounce.active = false;
@@ -1097,6 +1109,12 @@ struct Renderer
             showers.draw(cam, blank, z, w, h, g.expressionTime, focus, travel, inside, streetSky);
         }
         streetSky.restore();
+        present(g, width, height, output, focus, inside, precipitating);
+    }
+    void present(Game& g, int width, int height, GLuint output, double focus, bool inside, bool precipitating)
+    {
+        const auto& cam = g.camera;
+        const auto& lens = g.lens;
         glDisable(GL_DEPTH_TEST);
         const bool scattered = bloom.filter(color, blank, width, height, supersampled, g.weather);
         BindFramebuffer(GL_FRAMEBUFFER, output);

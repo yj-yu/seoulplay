@@ -79,11 +79,13 @@ struct TidePool
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glEnable(GL_DEPTH_TEST);
         school.use();
+        school.set("ocean", 0);
         school.set("seconds", time);
         school.set("vantage", vantage);
         school.set("recovered", story);
         DrawArraysInstanced(GL_TRIANGLES, 0, 216, story == 2 ? 192 : 62);
         breach.use();
+        breach.set("ocean", 0);
         breach.set("vantage", vantage);
         breach.set("seconds", time);
         breach.set("lamp", lamp);

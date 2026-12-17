@@ -6,12 +6,14 @@ out vec4 frag;
 uniform float seconds;
 uniform int juvenile;
 uniform vec3 lamp;
+uniform int ocean;
+uniform vec3 eye;
 #include "brine.glsl"
 
 void main(){
     vec3 n=normalize(N);
-    vec3 v=normalize(vec3(0.,22.,0.)-P);
-    vec3 l=normalize(vec3(4.8,1.25,7.1)-P);
+    vec3 v=normalize((ocean!=0?eye:vec3(0.,22.,0.))-P);
+    vec3 l=normalize((ocean!=0?vec3(4.8,-11.,23.):vec3(4.8,1.25,7.1))-P);
     vec3 h=normalize(l+v);
     float rim=1.-clamp(dot(n,v),0.,1.);
     float sun=max(0.,dot(n,l));
@@ -75,6 +77,11 @@ void main(){
     if(part==5)col+=lampLight*pow(max(0.,dot(n,h)),57.)*1.99;
     if(juvenile!=0)col+=vec3(.33,.767,.95)*(.11+.74*pow(rim,2.13));
     float fade=clamp(.104-.019*P.y,.028,.31);
-    col=mix(col,vec3(.023,.291,.464),fade);
+    if(ocean!=0){
+        float path=length(P-eye);
+        vec3 transmit=exp(-path*vec3(.067,.029,.021));
+        vec3 mist=mix(vec3(.011,.192,.321),vec3(.024,.37,.492),smoothstep(-.28,.71,-v.z));
+        col=col*transmit*.49+mist*(1.-transmit)*.29;
+    }else col=mix(col,vec3(.023,.291,.464),fade);
     frag=vec4(col,1.);
 }

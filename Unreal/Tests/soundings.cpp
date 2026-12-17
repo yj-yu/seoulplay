@@ -335,6 +335,96 @@ static void run(Session& app)
         std::cout << "Walk, cancel, reload, premiere " << version
                   << ", Mapo, private receiver and one payment OK\n";
     }
+    auto& r = g.recital;
+    // Try a save with no soundings fields, then one with the full Mapo history.
+    auto signedTape = profile();
+    for (int edition : {1, 2})
+    {
+        std::ofstream(g.save) << (edition == 1 ? legacy : signedTape);
+        g.read();
+        assert(!r.save());
+        int oldTape = q.save(), oldPattern = q.pattern;
+        auto oldBalance = g.dispatch.balance;
+        press(SDLK_4);
+        assert(!g.atRecital() && !g.sim.driving);
+        walk(Shelter::door + Pos{8.67, -4.7});
+        walk(Shelter::door + Pos{8.67, 8.3});
+        walk(ListeningArcade::threshold);
+        assert(g.atRecital());
+        const Pos car = g.sim.car, street = g.sim.walker;
+        double yaw = g.look, tilt = g.pitch;
+        if (edition == 1)
+            press(SDLK_e);
+        else
+            pad(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        assert(!g.paused && r.mobile() && !g.walkingFree());
+        press(SDLK_m);
+        press(SDLK_f);
+        assert(!g.map && !g.sim.driving);
+        draw();
+        pad(SDL_CONTROLLER_BUTTON_X);
+        assert(!r.tactile);
+        press(SDLK_TAB);
+        pad(SDL_CONTROLLER_BUTTON_Y);
+        assert(r.hidden);
+        auto inside = [&](Pos p) {
+            for (int i = 0; i < 270 && (p - r.feet).length() > .12; ++i)
+            {
+                auto d = p - r.feet;
+                g.tick({1., 0., std::atan2(d.x, d.y)}, 0., 1. / 60.);
+                assert(Resonance::clear(r.feet));
+            }
+            assert((p - r.feet).length() < .16);
+            assert((g.sim.walker - street).length() < 1.e-8 && (g.sim.car - car).length() < 1.e-8);
+        };
+        auto before = profile();
+        for (int i = 0; i < 3; i++)
+        {
+            inside(Resonance::head[i] * .7);
+            assert(r.station() == i);
+            pad(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+            assert(r.page == Resonance::Audition && g.paused && r.source == i && !r.hidden);
+            pad(SDL_CONTROLLER_BUTTON_B);
+            assert(!r.active(i) && r.mobile() && !g.paused);
+            press(SDLK_e);
+            if (i == 1)
+                draw();
+            pad(SDL_CONTROLLER_BUTTON_A);
+            assert(r.active(i) && !g.paused);
+            inside({});
+        }
+        assert(r.mask == 7 && r.station() == Resonance::Hub);
+        press(SDLK_e);
+        assert(g.paused && r.page == Resonance::Master);
+        pad(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+        pad(SDL_CONTROLLER_BUTTON_B);
+        assert(r.mobile() && !r.save() && profile() == before);
+        press(SDLK_e);
+        if (edition == 2)
+            press(SDLK_LEFT);
+        assert(int(r.trial) == edition);
+        draw();
+        pad(SDL_CONTROLLER_BUTTON_A);
+        pad(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+        assert(r.source == 2 && r.page == Resonance::Receipt);
+        press(SDLK_RETURN);
+        assert(!g.paused && r.mobile());
+        pad(SDL_CONTROLLER_BUTTON_B);
+        assert(!g.paused && !r.inside() && g.look == yaw && g.pitch == tilt && g.atRecital());
+        draw();
+        g.read();
+        assert(int(r.release) == edition && r.saved == 7 && !r.inside());
+        assert(q.save() == oldTape && q.pattern == oldPattern && g.dispatch.balance == oldBalance);
+        press(SDLK_4);
+        press(SDLK_m);
+        press(SDLK_j);
+        assert(g.rail.inside());
+        draw();
+        pad(SDL_CONTROLLER_BUTTON_B);
+        assert(!g.rail.inside());
+        std::cout << "Recital " << edition
+                  << " from Gangnam on foot, each station, audition, save, lift and train\n";
+    }
     assert(SDL_JoystickDetachVirtual(id) == 0);
     app.events();
 }

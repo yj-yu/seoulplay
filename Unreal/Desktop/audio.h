@@ -2,7 +2,7 @@
 #include "city.h"
 #include "Motor.h"
 #include "kitchen_audio.h"
-#include "tide_audio.h"
+#include "recital_audio.h"
 // Phase-continuous synthesis, shared by the live mixer and offline captures.
 struct Audio
 {
@@ -10,6 +10,7 @@ struct Audio
     Metro::Motor motor;
     KitchenAudio kitchen;
     TideAudio hydrophones;
+    RecitalAudio installation;
     // Stereo street noise follows camera yaw. Smooth all gains across queued buffers.
     double passing[2]{}, road[2]{}, air[2]{}, beat = 0, heel = 0, signal = 0, phase = 0, hz = 0;
     int lastStep = 0;
@@ -527,6 +528,15 @@ struct Audio
         double bearing = at(post).dot(g.camera.across) / std::max(1., distance);
         hydrophones.render(g.soundings, distance, bearing, g.mute || (!g.soundings.open() && indoors),
                            buf.data(), count);
+        const auto& recital = g.recital;
+        bool broadcast = g.rail.inside() && recital.release == Resonance::Relay;
+        if (recital.inside())
+            std::fill(buf.begin(), buf.end(), 0.f);
+        double clock = broadcast ? g.rail.age : recital.clock;
+        double head = track ? clock - count / 48000. : clock + buffered / 48000.;
+        const bool pausedHall = g.paused && (recital.mobile() || g.rail.page == Rail::Aisle);
+        installation.render(recital, broadcast, head, AfterRain::right(g.look), g.mute || pausedHall,
+                            buf.data(), count);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)

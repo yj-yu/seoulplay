@@ -1937,6 +1937,10 @@ struct HUD
                 nearbyActivity(g, post, delta.length() < 38. ? 1 : 0,
                                meetMother ? "진동 의자 · 선영" : "일곱 초의 바다 · 이경", seaGlass,
                                meetMother ? g.atListeningSeat() : g.atListeningPost());
+            auto lobby = ListeningArcade::threshold - g.sim.walker;
+            if (lobby.length() < 36. && !g.home.active() && !g.friendWalk.active() && !g.freq.outside())
+                nearbyActivity(g, lobby, int(delta.length() < 38.) + int(post.length() < 44.),
+                               "해류 청음관  ·  발밑의 서울", seaGlass, g.atRecital());
             shadow(q.goal(), width - 36, 60, 23, ivory, 1);
             shadow(q.reported    ? "M / VIEW    다른 동네 주민 만나기"
                    : !q.accepted ? "WASD 이동    M / VIEW 지도·사잇선"
@@ -1987,6 +1991,7 @@ struct HUD
             int source = g.nearbySource();
             shadow(g.welcome.id >= 0 && !g.canSpeak(id) && g.welcome.state != Welcome::Returning
                        ? "잠시 기다리거나 마주 걸어가세요"
+                   : g.atRecital() ? "E / LB    해류 청음관    ·    지하 전시실"
                    : g.atListeningSeat() ? "E / LB    선영 옆에 앉기   ·   손끝의 답장"
                    : g.atListeningPost() ? "E / LB    이경과 대화   ·   일곱 초의 바다"
                    : g.atDiner() ? "E / LB    두 그릇   ·   주민 초대하기"
@@ -2009,7 +2014,8 @@ struct HUD
                        ? (q.reported ? "B    사건 기록     M    서울 지도" : "주황색 표식으로 걸어가세요")
                        : "M / VIEW    동네 탐방    4    강남역",
                    mid, height - 58, 20,
-                   nearId >= 0 || source >= 0 || g.canSpeak(id) || g.atTable() || g.atListeningSeat() || g.atListeningPost()
+                   nearId >= 0 || source >= 0 || g.canSpeak(id) || g.atTable() || g.atListeningSeat() ||
+                           g.atListeningPost() || g.atRecital()
                        ? seaGlass : ivory, .5);
         }
     }
@@ -3799,6 +3805,18 @@ struct HUD
         {
             box(width - 252, 32, 218, 45, ink, 5);
             text("ESC / B    승차 취소", width - 144, 43, 17, white, .5);
+            if (g.recital.release == Resonance::Relay)
+            {
+                box(34, 127, 338, 39, ink, 4);
+                text("발밑의 서울", 53, 136, 16, sea);
+                for (int i = 0; i < 3; ++i)
+                    if (g.recital.saved & (1 << i))
+                    {
+                        double pulse = std::exp(-9. * std::fmod(r.age + 1. - .17 * i, 1.));
+                        disk({154. + 17. * i, 146.}, 3. + 4. * pulse, ochre, 16);
+                    }
+                text(g.recital.tactile ? "TAB / Y   진동 끄기" : "TAB / Y   진동 켜기", 354, 137, 15, white, 1.);
+            }
             bool panel = r.heard || policy;
             Pos delta = (panel ? Rail::terminal : Rail::rider) - r.feet;
             bool ready = panel ? r.atPanel() : r.atRider();
@@ -3987,8 +4005,15 @@ struct HUD
         text("ESC / B    대화로", x + 996, height - 47, 17, dialogueFog, 1);
     }
 #include "soundings_hud.inl"
+#include "recital_hud.inl"
     void draw(const Game& g)
     {
+        if (g.recital.inside())
+        {
+            recitalView(g);
+            flush();
+            return;
+        }
         if (g.soundings.open())
         {
             listeningView(g);

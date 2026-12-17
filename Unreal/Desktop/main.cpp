@@ -800,6 +800,11 @@ struct Session
     {
         auto& g = game;
         auto& ride = g.rail;
+        if (code == SDLK_TAB && g.recital.release == Resonance::Relay)
+        {
+            g.recital.tactile = !g.recital.tactile;
+            return;
+        }
         bool accept = code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER;
         if (code == SDLK_n)
         {
@@ -1152,6 +1157,63 @@ struct Session
         g.paused = a.open() || g.shelter.open() || g.visits.open();
         cursor();
     }
+    void recitalKey(SDL_Keycode code)
+    {
+        auto& g = game;
+        auto& r = g.recital;
+        const bool enter = code == SDLK_RETURN || code == SDLK_KP_ENTER;
+        int step = code == SDLK_LEFT ? -1 : code == SDLK_RIGHT ? 1 : 0;
+        if (code == SDLK_n)
+        {
+            g.mute = !g.mute;
+            if (!capturing)
+                g.write();
+        }
+        else if (code == SDLK_TAB)
+            r.tactile = !r.tactile;
+        else if (code == SDLK_h || code == SDLK_SPACE)
+            r.hidden = !r.hidden;
+        else if (code == SDLK_ESCAPE || (r.mobile() && r.station() == Resonance::Exit &&
+                                         (code == SDLK_e || enter)))
+        {
+            if (r.mobile())
+            {
+                g.look = r.yaw;
+                g.pitch = r.pitch;
+                g.hold = 1.45;
+                r.turn(Resonance::Outside);
+            }
+            else
+                r.turn(Resonance::Floor);
+        }
+        else if (r.page == Resonance::Master)
+        {
+            if (step)
+                r.toggle();
+            else if (enter)
+            {
+                r.publish();
+                if (!capturing)
+                    g.write();
+            }
+        }
+        else if (r.page == Resonance::Receipt)
+        {
+            if (step)
+                r.next(step);
+            else if (code == SDLK_e || enter)
+                r.turn(Resonance::Floor);
+        }
+        else if (code == SDLK_e || enter)
+        {
+            if (r.mobile())
+                r.listen();
+            else if (r.page == Resonance::Audition)
+                r.toggle();
+        }
+        g.paused = r.inside() && !r.mobile();
+        cursor();
+    }
     void key(SDL_Keycode code)
     {
         auto& g = game;
@@ -1168,6 +1230,8 @@ struct Session
             qualityNotice = capturing ? 0 : 1.8;
             return;
         }
+        if (g.recital.inside())
+            return recitalKey(code);
         if (g.soundings.open())
             return soundingsKey(code);
         if (g.source.open())
@@ -1799,7 +1863,8 @@ struct Session
                 break;
             case SDL_WINDOWEVENT:
                 if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED &&
-                    (game.fm.page == Airwave::Floor || game.show.page == Exhibition::Floor ||
+                    (game.recital.mobile() || game.fm.page == Airwave::Floor ||
+                     game.show.page == Exhibition::Floor ||
                      game.room.page == Room::Floor || game.garden.page == Greenhouse::Aisle ||
                      game.rail.page == Rail::Aisle))
                 {
@@ -1920,7 +1985,17 @@ struct Session
             double impact = game.flash;
             qualityNotice = std::max(0., qualityNotice - dt);
             int beat = game.soundings.marker();
+            bool train = game.rail.inside();
+            double start = train ? game.rail.age : game.recital.clock;
             game.tick(input, climb, dt);
+            if (pad.pad && (train || game.recital.inside()))
+            {
+                double end = train ? game.rail.age : game.recital.clock;
+                int notes = game.recital.strikes(start, end, train);
+                if (notes)
+                    SDL_GameControllerRumble(pad.pad, notes & 2 ? 10700 : notes & 1 ? 6600 : 0,
+                                             notes & 4 ? 7500 : notes & 1 ? 4000 : 0, 61);
+            }
             if (beat != game.soundings.marker())
                 playPulse();
             if (pad.pad && game.flash > impact)
@@ -1934,6 +2009,59 @@ struct Session
         game.write();
     }
     // Fixed-step local replay. Each frame uses the same renderer and simulation as play().
+    void captureRecital(const std::string& mode)
+    {
+        auto& g = game;
+        auto& r = g.recital;
+        g.startWalk(ListeningArcade::threshold, .4229);
+        if (!g.atRecital())
+            throw std::runtime_error("Listening room door blocked");
+        key(SDLK_e);
+        if (!r.mobile())
+            throw std::runtime_error("Listening room did not open");
+        if (mode == "domeEntry")
+            return;
+        if (mode == "dome" || mode == "domeSky" || mode == "domeDoor")
+        {
+            r.hidden = true;
+            if (mode == "domeSky")
+                g.pitch = -1.086;
+            if (mode == "domeDoor")
+            {
+                g.look = 3.14159;
+                r.feet = {0, -.5};
+                g.pitch = -.062;
+            }
+            return;
+        }
+        for (int i : {0, 1, 2})
+        {
+            r.feet = Resonance::head[i] * .71;
+            key(SDLK_e);
+            if (r.page != Resonance::Audition)
+                throw std::runtime_error("Listening station out of reach");
+            if (mode == "domeTrack" && i == 1)
+                return;
+            key(SDLK_RETURN);
+        }
+        r.feet = {};
+        key(SDLK_e);
+        if (r.page != Resonance::Master)
+            throw std::runtime_error("Listening floor out of reach");
+        if (mode == "domeMix")
+            return;
+        key(SDLK_RIGHT);
+        if (mode == "domeShare")
+            return;
+        key(SDLK_RETURN);
+        if (mode == "domeLetter")
+            return;
+        key(SDLK_RETURN);
+        r.feet = {-1.68, -3.89};
+        g.pitch = -.237;
+        g.look = .207;
+        r.hidden = true;
+    }
     void captureListening(const std::string& mode)
     {
         auto& g = game;
@@ -2578,6 +2706,9 @@ struct Session
                 }
             }
         }
+        const bool dome = mode.starts_with("dome");
+        if (dome)
+            captureRecital(mode);
         const bool listening = mode.starts_with("tide");
         if (listening)
             captureListening(mode);
@@ -3136,7 +3267,7 @@ struct Session
                 bool stationary = every == 1 || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
-                                  arcade || listening || mode == "wavehall" || mode == "sounding" ||
+                                  arcade || dome || listening || mode == "wavehall" || mode == "sounding" ||
                                   mode == "avenue" || mode == "garden" || mode == "gallery" || mode == "notice";
                 g.tick({stationary ? 0. : gas, turn, g.look, mode == "boost",
                         mode == "slide" && frame >= 52 && frame < 71},

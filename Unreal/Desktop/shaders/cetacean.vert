@@ -6,6 +6,9 @@ layout(location=3) in float face;
 uniform float seconds;
 uniform vec3 vantage;
 uniform int juvenile;
+uniform int ocean;
+uniform vec3 eye;
+uniform mat4 vp;
 out vec3 P,N,source;
 out vec2 U;
 flat out int part;
@@ -55,6 +58,14 @@ void main(){
     float roll=.44*sin(.357*t-.744)-.068+(calf?.08:0.);
     float pitch=.168+.117*sin(.53*t+.36)+.051*sin(beat);
     float turn=.409+.243*cos(.316*t)+vantage.x*.106;
+    // A second installation wraps the player, with no intervening
+    // 2D display. Follow the actual tangent of a rising elliptical orbit.
+    float yaw=.15*t+.042*sin(t*.37)-.172-(calf?.41:0.);
+    if(ocean!=0){
+        turn=atan(6.46*sin(yaw),13.6*cos(yaw));
+        pitch=atan(2.744*sin(yaw),length(vec2(13.6*cos(yaw),6.46*sin(yaw))))+.086*sin(beat);
+        roll=.19+.31*sin(.41*t-.61);
+    }
     mat2 r=rotate(roll),q=rotate(pitch),h=rotate(turn);
     p.yz=r*p.yz; n.yz=r*n.yz;
     p.xz=q*p.xz; n.xz=q*n.xz;
@@ -65,6 +76,15 @@ void main(){
         // Keep a length of water between the calf and the sweeping
         // pectoral fin, including the low viewpoint at the listening post.
         centre+=vec3(1.78+.53*sin(t*.69),4.36,-2.61+.147*sin(.68*t));
+    }
+    if(ocean!=0){
+        centre=vec3(13.6*sin(yaw),-3.66-6.46*cos(yaw),
+                    7.33-2.744*cos(yaw)+.45*sin(2.*yaw+.3));
+        if(calf)centre+=vec3(-.67,1.61,4.15);
+        P=p+centre;
+        N=n;
+        gl_Position=vp*vec4(P-eye,1.);
+        return;
     }
     P=p+centre; N=n;
     // Off-axis virtual tank. The foreground moves more than the back

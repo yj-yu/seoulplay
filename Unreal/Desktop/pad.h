@@ -63,7 +63,7 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
-        if (game.soundings.open())
+        if (game.soundings.open() || game.recital.inside())
         {
             switch (event.button)
             {
@@ -76,8 +76,9 @@ struct Pad
             case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
                 return SDLK_DOWN;
             case SDL_CONTROLLER_BUTTON_A:
-            case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
                 return SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+                return game.recital.inside() ? SDLK_e : SDLK_RETURN;
             case SDL_CONTROLLER_BUTTON_X:
                 return SDLK_TAB;
             case SDL_CONTROLLER_BUTTON_Y:
@@ -292,6 +293,10 @@ struct Pad
             {
             case SDL_CONTROLLER_BUTTON_A:
                 return game.rail.page == Rail::Ballot ? SDLK_1 : SDLK_RETURN;
+            case SDL_CONTROLLER_BUTTON_Y:
+                return SDLK_TAB;
+            case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+                return SDLK_n;
             case SDL_CONTROLLER_BUTTON_X:
                 return SDLK_2;
             case SDL_CONTROLLER_BUTTON_B:
