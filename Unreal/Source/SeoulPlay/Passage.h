@@ -352,11 +352,11 @@ struct Blackout
                 Vec d = q - birds[i];
                 Vec delta = ray - rays[i];
                 double a = product(delta, delta);
-                double near = product(d, d);
+                double distanceSquared = product(d, d);
                 if (a < .022 && d.y > 0.)
                     value *= Score::ramp((a - .005) / .017);
-                if (near < 784.)
-                    value *= Score::ramp((near - 121.) / 663.);
+                if (distanceSquared < 784.)
+                    value *= Score::ramp((distanceSquared - 121.) / 663.);
             }
             lamp.r *= float(value);
             lamp.g *= float(value);
