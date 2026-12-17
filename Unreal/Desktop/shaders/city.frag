@@ -8,6 +8,7 @@ uniform vec3 served,pot;
 uniform sampler2D normalMap;
 uniform float cycle;
 uniform int gridLights;
+uniform vec3 notes;
 uniform sampler2D wall,office,asphalt,signs,trees,granite;
 uniform vec3 chassis,axis;
 uniform samplerCube environment;
@@ -514,6 +515,14 @@ void main(){
     float paper=.89+.10*noise(P.xy*152.)+.064*noise(P.yz*84.);
     float seam=.78+.22*smoothstep(.00,.16,abs(fract(P.z*27.)-.5));
     rgb=base*(weather==3?2.62:weather==0?.74:1.71)*paper*seam*wrap;
+ }
+ if(layer==3&&U.x>116.&&U.x<118.){
+    int mark=int(floor((fract(U.x)-.045)/.134));
+    bool wire=U.x>=117.;
+    int mask=int(wire?notes.x:notes.y);
+    float pulse=float(mark==int(mod(notes.z,7.)))*exp(-4.3*fract(notes.z));
+    bool hit=(mask & (1<<clamp(mark,0,6)))!=0;
+    rgb=(wire?vec3(1.,.58,.17):vec3(.11,.96,.82))*(hit?1.+3.8*pulse:.035+.48*pulse);
  }
  if(layer==3&&U.x>=112.&&U.x<=115.){
     if(U.x<113.5){

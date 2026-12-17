@@ -31,6 +31,11 @@ struct SubjectLight
             center = {0., 0., shot == Mirror::Bag ? 1.19 : shot == Mirror::Face ? 1.56 : .94};
             radius = shot == Mirror::Bag ? .70 : shot == Mirror::Face ? .54 : 1.65;
         }
+        else if (game.soundings.seated())
+        {
+            center = c.eye + c.front * 2.34 + Up * .11;
+            radius = 1.13;
+        }
         else if (talking && !game.gig.open())
         {
             center = c.eye + c.front * 1.76;

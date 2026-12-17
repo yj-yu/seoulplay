@@ -299,6 +299,12 @@ struct Game
     Relay relay;
     Airwave fm;
     Soundings soundings;
+    bool atListeningSeat() const
+    {
+        return soundings.published != Soundings::None && !map && walkingFree() && !friendWalk.active() &&
+               !home.active() && !freq.outside() && welcome.state == Welcome::Idle &&
+               inReach(Soundings::place(), 1.08);
+    }
     bool atListeningPost() const
     {
         return !map && walkingFree() && !friendWalk.active() && !home.active() && !freq.outside() &&
@@ -970,9 +976,12 @@ struct Game
                 home.preview = 3 - home.preview;
             return;
         }
-        if (atListeningPost())
+        if (atListeningSeat() || atListeningPost())
         {
-            soundings.approach();
+            if (atListeningSeat())
+                soundings.sit();
+            else
+                soundings.approach();
             interviewAge = 0;
             paused = true;
             return;
@@ -1310,6 +1319,8 @@ struct Game
             out << " " << appeal.save();
         if (soundings.save())
             out << " " << soundings.save();
+        if (soundings.pattern)
+            out << " " << soundings.pattern;
         out << "\n";
     }
     void read()
@@ -1443,6 +1454,9 @@ struct Game
                 int broadcast;
                 if (in >> broadcast)
                     soundings.restore(broadcast);
+                int notes;
+                if (in >> notes)
+                    soundings.restorePattern(notes);
             }
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
@@ -2167,7 +2181,16 @@ struct Game
         };
         if (soundings.open() && soundings.page != Soundings::Mapo)
         {
-            if (soundings.face())
+            if (soundings.seated())
+            {
+                const auto p = Soundings::dais;
+                double z = city.world.elevation(p);
+                double swing = .055 * std::sin(.57 * soundings.age);
+                double lens = std::min(2.9, 1.72 * aspect);
+                auto eye = at(Soundings::bench(1.2 + swing, -2.24), z + 1.19);
+                camera.view(eye, at(Soundings::bench(1.65, .11), z + .885) - eye, aspect, lens);
+            }
+            else if (soundings.face())
             {
                 auto& actor = SeoulCast::FieldContact::at(Soundings::writer);
                 conversation(Soundings::artist, Soundings::gaze, Encounters::scale(actor.seed()),

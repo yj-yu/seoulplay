@@ -2,7 +2,7 @@
 #include "TidalBench.h"
 
 // The two decks are physical controls. Only an accepted alignment, public
-// cut and later visit persist. Auditioning a cut never writes it to the wall.
+// cut, private rhythm and later visit persist. Auditioning a cut never writes it to the wall.
 struct Soundings
 {
     static constexpr int writer = 17;
@@ -22,7 +22,10 @@ struct Soundings
         Premiere,
         Return,
         Watch,
-        Mapo
+        Mapo,
+        Seat,
+        Compose,
+        Answer
     };
     Page page = Closed;
     enum Cut
@@ -37,6 +40,42 @@ struct Soundings
     int delay = 0, key = 0;
     double age = 0., playhead = 0., warning = 0., spent = 0., ripple = 5.;
     bool open() const { return page != Closed; }
+    // The public master and the local palm rest are different recordings.
+    // Bit seven distinguishes a deliberate rest from an untouched strip.
+    static constexpr int listener = 71;
+    static constexpr unsigned listenerSeed = 71u * 0x5107cu + 1;
+    static constexpr int greeting = 0b1011001;
+    int pattern = 0, draft = 0, cursor = 0;
+    bool seated() const { return page == Seat || page == Compose || page == Answer; }
+    bool motherSpeaks() const { return page == Seat || page == Answer; }
+    static AfterRain::Pos bench(double u, double v)
+    {
+        return dais + AfterRain::Pos{Metro::TidalBench::east * u - Metro::TidalBench::north * v,
+                                     Metro::TidalBench::north * u + Metro::TidalBench::east * v};
+    }
+    static AfterRain::Pos hip(bool mother) { return bench(mother ? 2.012 : 1.228, -.089); }
+    static AfterRain::Pos place() { return bench(1.15, -1.32); }
+    int notes() const { return page == Compose ? draft : pattern & 127; }
+    int marker() const { return int(std::fmod(age, 7.)); }
+    bool beat(bool mother) const { return ((mother ? greeting : notes()) & (1 << marker())) != 0; }
+    void sit()
+    {
+        if (!open() && published != None)
+        {
+            cursor = 0;
+            draft = pattern & 127;
+            turn(Seat);
+        }
+    }
+    void tap()
+    {
+        if (page == Compose)
+        {
+            draft ^= 1 << cursor;
+            ripple = 0.;
+        }
+    }
+    void restorePattern(int bits) { pattern = published != None && bits >= 128 && bits <= 255 ? bits : 0; }
     bool face() const
     {
         return page == Invite || page == Missing || page == Premiere || page == Return || page == Mapo;
@@ -62,6 +101,33 @@ struct Soundings
     };
     Lines lines() const
     {
+        if (page == Seat)
+        {
+            if (pattern)
+                return pattern == 128 ? Lines{"오늘도 일곱 칸을 비워 뒀어요. 누가 기다려 주는 건 금방 알죠.",
+                                              "같이 앉아요. 저번에 남긴 답을 바꾸고 가도 돼요."}
+                                      : Lines{"여기 손을 대 봐요. 그날 당신이 두드린 그대로죠?",
+                                              "경이가 그랬어요. 저 굽은 의자에도 단골이 생겼다고."};
+            return published == Reconstruction
+                       ? Lines{"경이가 재현한 새끼 소리, 잘 들었어요. 저한텐 분명 대답이었어요.",
+                               "지금은 옆에 앉은 분이 궁금하네요. 이쪽 손잡이로 인사해 볼래요?"}
+                       : Lines{"처음엔 고장인 줄 알았어요. 일곱 초라고 알려 주니 제 차례 같더군요.",
+                               "여기 손을 얹어 봐요. 제가 두드리는 동안 당신도 인사를 남겨요."};
+        }
+        if (page == Answer)
+        {
+            if (!notes())
+                return {"일곱 초를 그냥 두셨네요. 예전엔 그게 그렇게 불안했는데.",
+                        "같이 앉아 있는 사람이 보이니까 괜찮아요. 다음엔 제가 기다릴게요."};
+            if (notes() == greeting)
+                return {"딱 우리 모녀가 쓰던 신호예요. ‘나 여기 있어.’",
+                        "이젠 셋이 아는 인사네요. 경이 오면 한번 맞혀 보라고 해야지."};
+            if (notes() == 127)
+                return {"하나씩 꼭꼭 채워 주셨네요. 예전 녹음기 초침처럼.",
+                        "이 박자는 여기 남겨 둘게요. 일곱 초가 지나면 다시 만나요."};
+            return {"이 박자, 어디서 들어 봤나 했더니 지하철 문이 닫힐 때랑 비슷해요.",
+                    "아까까진 바다였는데 손잡이에 서울 소리가 하나 생겼네요."};
+        }
         if (page == Invite)
             return {"열한 살 때 엄마랑 동해에 마이크 두 개를 내렸어요. 저 고래 소리도 그날 들었죠.",
                     "이젠 엄마가 이 의자에 손을 얹고 들어요. 두 녹음의 박자가 맞아야 잘 울려요."};
@@ -161,7 +227,9 @@ struct Soundings
     }
     void adjust(int dx, int dy)
     {
-        if (page == Tune)
+        if (page == Compose)
+            cursor = (cursor + dx + 7) % 7;
+        else if (page == Tune)
         {
             bool before = matched();
             delay = std::clamp(delay + dx, -7, 7);
@@ -178,7 +246,9 @@ struct Soundings
     }
     void headphonesKey()
     {
-        if (page == Watch && heard)
+        if (page == Compose)
+            turn(Compose);
+        else if (page == Watch && heard)
         {
             headphones = !headphones;
             age = playhead = ripple = 0;
@@ -225,6 +295,16 @@ struct Soundings
         case Premiere:
         case Return:
             turn(Watch);
+            break;
+        case Seat:
+            turn(Compose);
+            break;
+        case Compose:
+            pattern = 128 | draft;
+            turn(Answer);
+            break;
+        case Answer:
+            turn(Closed);
             break;
         case Mapo:
             heard = true;

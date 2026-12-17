@@ -48,7 +48,9 @@ int main()
         assert(v.p.h >= h - .27 && v.p.h < h + 2.85);
         assert(std::hypot(v.p.x + tile->east - TidalBench::location.x,
                           v.p.z + tile->south + TidalBench::location.y) < 3.5);
-        if (v.u >= 114.f)
+        if (v.u >= 116.f)
+            assert(v.u < 118.f);
+        else if (v.u >= 114.f)
             ++lcd;
         else if (v.u >= 112.f)
             ++light;

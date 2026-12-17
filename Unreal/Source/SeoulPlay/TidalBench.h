@@ -193,14 +193,29 @@ inline void install(Tile& tile)
     // Vibration pads at hand height are independent of the timber slats.
     for (float u : {.566f, 1.62f, 2.673f})
     {
-        b.slab(u - .037f, u + .037f, -.121f, .44f, .425f, .65f, .03f, jade, Metal);
-        b.slab(u - .072f, u + .072f, -.22f, .455f, .649f, .673f, .065f, lip, Metal);
-        b.slab(u - .074f, u + .074f, -.227f, .45f, .67f, .683f, .063f, green, Paper);
-        b.slab(u - .078f, u + .078f, -.23f, .45f, .683f, .717f, .066f, ink, Enamel);
-        for (int j = 0; j < 7; ++j)
+        int panels = (u > 1.f && u < 2.f) ? 2 : 1;
+        b.slab(u - .037f, u + .037f, -.131f, .34f, .425f, .65f, .03f, jade, Metal);
+        for (int side = 0; side < panels; ++side)
         {
-            float v = -.11f + .052f * j;
-            b.slab(u - .046f, u + .046f, v - .006f, v + .006f, .716f, .724f, .005f, bronze, Metal);
+            float pad = u + (panels == 1 ? 0.f : side ? .087f : -.087f);
+            float v = panels == 1 ? -.24f : -.433f;
+            b.slab(pad - .075f, pad + .075f, v, .455f, .649f, .673f, .065f, lip, Metal);
+            b.slab(pad - .078f, pad + .078f, v - .004f, .45f, .67f, .683f, .063f, green, Paper);
+            b.slab(pad - .081f, pad + .081f, v - .008f, .45f, .683f, .717f, .066f, ink, Enamel);
+            for (int j = 0; j < 7; ++j)
+            {
+                float k = v + .129f + .052f * j;
+                b.slab(pad - .048f, pad + .048f, k - .006f, k + .006f, .716f, .724f, .005f, bronze, Metal);
+                if (panels == 2)
+                {
+                    float l = pad - .054f + j * .016f;
+                    // The two seven-note strips have distinct coordinates
+                    // along U. A static copper inlay remains on other hosts.
+                    m.quad(b.at(l, v + .058f, .719f), b.at(l + .012f, v + .058f, .719f),
+                           b.at(l + .012f, v + .085f, .719f), b.at(l, v + .085f, .719f), side ? milk : green,
+                           .054f, 1.f, 116.f + side + .075f + j * .134f);
+                }
+            }
         }
     }
     auto place = [&](Point p) {

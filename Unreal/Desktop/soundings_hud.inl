@@ -6,6 +6,60 @@ void listeningView(const Game& g)
     const double mid = width * .5;
     if (q.hidden)
         return;
+    if (q.motherSpeaks())
+    {
+        double x = mid - 457., y = height - 186.;
+        auto l = q.lines();
+        speaker(x, y, 914., "선영", "이경의 어머니", "손끝의 답장    /    강남역");
+        subtitle(l.first, x, y + 44., 22);
+        subtitle(l.second, x, y + 79., 22);
+        text(q.page == Soundings::Seat ? "ENTER / A    일곱 박자에 답하기" : "ENTER / A    자리에서 일어나기",
+             x, height - 50., 18, seaGlass);
+        text("ESC / B    거리로", x + 914, height - 50., 17, dialogueFog, 1.);
+        return;
+    }
+    if (q.page == Soundings::Compose)
+    {
+        double x = mid - 448., y = height - 195.;
+        dialogueShade(y);
+        subtitle("손끝의 답장", x, y, 23, dialogueGold);
+        subtitle("남기고 싶은 박자만 골라요. 일곱 칸 모두 쉬어도 좋아요.", x + 896., y + 4., 18, ivory, 1.);
+        for (int row = 0; row < 2; ++row)
+        {
+            double t = y + 53. + 37. * row;
+            U tone = row ? seaGlass : dialogueGold;
+            text(row ? "내 답장" : "선영", x, t, 17, tone);
+            for (int i = 0; i < 7; ++i)
+            {
+                bool mark = (row ? q.draft : Soundings::greeting) & (1 << i);
+                bool here = q.marker() == i;
+                double a = x + 129. + i * 111.;
+                box(a, t, 98., 23., here ? 0xa6e9ff45 : 0x5e7c9145);
+                if (here)
+                    box(a, t, 98. * std::fmod(q.age, 1.), 23., 0xb8ecff36);
+                if (mark)
+                {
+                    for (int j = -2; j <= 2; ++j)
+                    {
+                        double h = 9. - 3. * std::abs(j);
+                        box(a + 47. + j * 7., t + 11. - h, 4., h * 2., tone);
+                    }
+                }
+                else
+                    box(a + 42., t + 10., 14., 2., dialogueFog);
+                if (row && i == q.cursor)
+                {
+                    box(a, t + 26., 98., 3., tone);
+                    box(a, t - 6., 98., 3., tone);
+                }
+            }
+        }
+        text("좌우 / D-PAD   이동      SPACE / Y   박자 넣기·빼기      TAB / X   처음부터", x, height - 51., 16,
+             ivory);
+        text("ENTER / A   답장", x + 766., height - 51., 17, seaGlass, 1.);
+        text("ESC / B   취소", x + 896., height - 51., 16, dialogueFog, 1.);
+        return;
+    }
     if (q.face())
     {
         double x = mid - 477., y = height - 191.;
@@ -108,8 +162,10 @@ void listeningView(const Game& g)
     if (watch)
     {
         text("SPACE / Y    화면만 보기", x, height - 48., 17, pearl);
-        text(q.heard ? "TAB / X    수신기 전환" : "마포구에서 이경과 다시 이야기하세요.", mid, height - 48., 17,
-             aqua, .5);
+        text(q.heard      ? "TAB / X    수신기 전환"
+             : !q.pattern ? "진동 의자에서 선영과 함께 들어 보세요."
+                          : "마포구에서 이경과 다시 이야기하세요.",
+             mid, height - 48., 17, aqua, .5);
         text("ESC / B    거리로", x + span, height - 48., 17, dialogueFog, 1.);
         return;
     }

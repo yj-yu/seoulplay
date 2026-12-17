@@ -1,5 +1,6 @@
 #pragma once
 #include "city.h"
+#include "palm_rest.h"
 #include "lens_edges.h"
 #include "bloom.h"
 #include "cloud_deck.h"
@@ -217,6 +218,8 @@ struct Renderer
         clouds.apply(shader);
         if (&shader == &city)
         {
+            auto& q = g.soundings;
+            shader.set("notes", V{double(Soundings::greeting), double(q.notes()), q.seated() ? q.age : g.time});
             shader.set("districtMap", Horizon::Unit);
             shader.set("hasDistricts", int(horizon.map != 0));
         }
@@ -815,6 +818,8 @@ struct Renderer
             for (const auto& person : g.street.people)
                 if (person.seed == g.request.speaker)
                     focus = (at(person.point, person.h + 1.55) - cam.eye).dot(cam.front);
+        if (g.soundings.seated())
+            focus = 2.34;
         if (g.soundings.face() && !g.source.open())
         {
             auto p = Soundings::artist;

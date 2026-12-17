@@ -161,12 +161,19 @@ struct Session
             game.weather = 3;
         cursor();
     }
+    void playPulse()
+    {
+        const auto& q = game.soundings;
+        if (pad.pad && q.seated() && (q.beat(true) || q.beat(false)))
+            SDL_GameControllerRumble(pad.pad, q.beat(false) ? 16800 : 0, q.beat(true) ? 13900 : 0, 98);
+    }
     void soundingsKey(SDL_Keycode code)
     {
         auto& g = game;
         auto& q = g.soundings;
         bool mapo = q.page == Soundings::Mapo;
-        int record = q.save();
+        int record = q.save(), previous = q.pattern;
+        auto page = q.page;
         if (code == SDLK_ESCAPE)
             q.back();
         else if (code == SDLK_n)
@@ -181,12 +188,16 @@ struct Session
             q.adjust(0, -1);
         else if (code == SDLK_TAB)
             q.headphonesKey();
+        else if (q.page == Soundings::Compose && code == SDLK_SPACE)
+            q.tap();
         else if (q.page == Soundings::Watch && (code == SDLK_SPACE || code == SDLK_h))
             q.hidden = !q.hidden;
         else if (code == SDLK_e || code == SDLK_RETURN || code == SDLK_KP_ENTER)
             g.dispatch.balance += q.proceed();
-        if (record != q.save() || code == SDLK_n)
+        if (record != q.save() || previous != q.pattern || code == SDLK_n)
             g.write();
+        if (q.seated() && (page != q.page || code == SDLK_TAB))
+            playPulse();
         if (mapo && !q.open())
             g.source = {};
         g.interviewAge = q.age;
@@ -1656,6 +1667,7 @@ struct Session
             break;
         case SDLK_e:
             g.talk();
+            playPulse();
             cursor();
             break;
         case SDLK_k:
@@ -1907,7 +1919,10 @@ struct Session
                 pad.apply(game, input, climb, dt);
             double impact = game.flash;
             qualityNotice = std::max(0., qualityNotice - dt);
+            int beat = game.soundings.marker();
             game.tick(input, climb, dt);
+            if (beat != game.soundings.marker())
+                playPulse();
             if (pad.pad && game.flash > impact)
                 SDL_GameControllerRumble(pad.pad, 41000, 25000, 155);
             sound.mix(game, 0);
@@ -1975,7 +1990,26 @@ struct Session
         if (mode == "tidePremiere")
             return;
         step(Soundings::Watch);
-        if (mode != "tideWatch")
+        if (mode == "tideMother" || mode == "tidePlay" || mode == "tideLetter" || mode == "tideHome")
+        {
+            key(SDLK_ESCAPE);
+            g.startWalk(Soundings::place(), -.524);
+            if (mode == "tideHome")
+                return;
+            step(Soundings::Seat);
+            if (mode == "tideMother")
+                return;
+            step(Soundings::Compose);
+            for (int i = 0; i < 6; ++i)
+            {
+                if (i == 0 || i == 2 || i == 5)
+                    key(SDLK_SPACE);
+                key(SDLK_RIGHT);
+            }
+            if (mode == "tideLetter")
+                step(Soundings::Answer);
+        }
+        else if (mode != "tideWatch")
             key(SDLK_SPACE);
     }
     void capture(fs::path folder, int site, int weather, int count, std::string mode, int skip = 0)

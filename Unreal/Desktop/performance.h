@@ -10,7 +10,7 @@ inline SeoulCast::Speech::Text line(const Game& g)
 {
     if (g.supper.open())
         return {g.supper.line(g.visits)};
-    if (g.soundings.face())
+    if (g.soundings.face() || g.soundings.motherSpeaks())
     {
         auto l = g.soundings.lines();
         return {l.first, l.second};
@@ -181,6 +181,8 @@ inline ReadingPair direction(const Game& g)
         return (q.passes & DistrictJournal::bit(q.guest)) ? ReadingPair{Relief, Concern}
                                                           : ReadingPair{Attend, Warmth};
     }
+    if (g.soundings.motherSpeaks())
+        return {Attend, Warmth};
     if (g.soundings.face())
     {
         const auto& q = g.soundings;

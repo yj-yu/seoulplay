@@ -5,6 +5,42 @@
 #include <cassert>
 #include <sstream>
 
+static void checkHands()
+{
+    // Test the same skeleton and breathing motion used for both the
+    // portrait and the street. Coordinates are in the bench tangent frame.
+    for (bool mother : {false, true})
+    {
+        double size = Encounters::scale(mother ? Soundings::listenerSeed : Encounters::walkerSeed);
+        int arm = int(mother);
+        auto local = [&](SeoulCast::Point p) {
+            auto relative =
+                SeoulCast::turn({}, 0., mother ? .082 : -.082).apply(p - SeoulCast::Point{0., 0., .946f});
+            return V{(mother ? 2.012 : 1.228) - size * relative.y, -.089 - size * relative.x,
+                     .56 + size * relative.z};
+        };
+        for (int i = 0; i < 240; ++i)
+        {
+            unsigned style = SeoulCast::outfitFor(mother ? Soundings::listener : SeoulCast::Player);
+            auto motion = SeoulCast::Motion::sample(0., 0., 0., 2.85, size, i * .047, style, .56);
+            PalmRest::reach(motion, mother, i % 2);
+            const auto pose = SeoulCast::pose(motion);
+            auto contact = local(pose[6 + 5 * arm].apply(SeoulCast::grasp(arm, style & 1).center));
+            assert(std::abs(contact.x - (mother ? 1.707 : 1.533)) < .046);
+            assert(contact.y > -.41 && contact.y < -.195 && contact.z > .727 && contact.z < .81);
+            for (int leg : {0, 1})
+            {
+                // The front edge is at -0.335 m. Leave room for trousers.
+                int k = 3 + 5 * leg;
+                auto knee = local(pose[k].apply(SeoulCast::pivots[k]));
+                auto ankle = local(pose[k + 1].apply(SeoulCast::pivots[k + 1]));
+                assert(knee.y < -.43 && ankle.y < -.43);
+            }
+        }
+    }
+    std::cout << "Both palm rests and 480 seated poses clear the front edge\n";
+}
+
 static void checkMix()
 {
     Soundings q;
@@ -24,11 +60,11 @@ static void checkMix()
             assert(std::isfinite(v) && std::abs(v) < .5f);
         return tape;
     };
-    auto energy = [&](auto& song, double from, double to, bool difference = false) {
+    auto energy = [&](auto& song, double from, double to, bool difference = false, int ear = 0) {
         double sum = 0.;
         for (int i = int(rate * from); i < int(rate * to); ++i)
         {
-            double v = song[i * 2] - (difference ? song[i * 2 + 1] : .0);
+            double v = song[i * 2 + ear] - (difference ? song[i * 2 + 1] : .0);
             sum += v * v;
         }
         return std::sqrt(sum / ((to - from) * rate));
@@ -62,6 +98,45 @@ static void checkMix()
     auto far = record(rate, 512, 26.);
     auto near = record(rate, 512, 2.);
     assert(!energy(far, 0., 1.) && energy(near, 0., 1.) > .01);
+    q.sit();
+    q.proceed();
+    auto hands = record(7 * rate, 347);
+    assert(energy(hands, .034, .168, false, 1) > 2. * energy(hands, .034, .168));
+    assert(energy(hands, .034, .168, false, 1) > 3. * energy(hands, 1.034, 1.168, false, 1));
+    q.adjust(1, 0);
+    q.tap();
+    auto duet = record(7 * rate, 318);
+    assert(energy(duet, 1.034, 1.168) > 3. * energy(hands, 1.034, 1.168));
+    assert(energy(duet, 1.034, 1.168) > 2. * energy(duet, 1.034, 1.168, false, 1));
+    assert(duet == record(7 * rate, 2400));
+    std::set<std::string> responses;
+    for (int pattern = 0; pattern < 128; ++pattern)
+    {
+        q.restore(4);
+        q.sit();
+        q.proceed();
+        assert(q.page == Soundings::Compose);
+        for (int i = 0; i < 7; ++i)
+        {
+            if (pattern & (1 << i))
+                q.tap();
+            q.adjust(1, 0);
+        }
+        assert(!q.cursor && !q.pattern && q.draft == pattern);
+        assert(!q.proceed() && q.page == Soundings::Answer && q.pattern == 128 + pattern);
+        responses.insert(q.lines().second);
+        q.restorePattern(q.pattern);
+        assert(q.notes() == pattern && q.published == Soundings::Reconstruction);
+    }
+    assert(responses.size() == 4);
+    for (int pattern : {-1, 0, 1, 127, 256, 257, 65535})
+    {
+        q.restorePattern(pattern);
+        assert(!q.pattern);
+    }
+    q.restore(3);
+    q.restorePattern(145);
+    assert(!q.pattern);
     std::cout << "Aligned hydrophones, channel separation, seven beats, master gap and distance rolloff OK\n";
 }
 
@@ -222,6 +297,39 @@ static void run(Session& app)
         assert(q.mix() == 3 - version && q.wall() == version && q.headphones);
         pad(SDL_CONTROLLER_BUTTON_A);
         assert(!q.open() && !g.paused && g.dispatch.balance == balance + Soundings::fee);
+        walk(Soundings::place());
+        assert(g.atListeningSeat());
+        auto beforeNotes = profile();
+        pad(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        assert(q.page == Soundings::Seat);
+        draw();
+        pad(SDL_CONTROLLER_BUTTON_A);
+        assert(q.page == Soundings::Compose && !q.draft);
+        pad(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+        pad(SDL_CONTROLLER_BUTTON_Y);
+        assert(q.draft == 64);
+        pad(SDL_CONTROLLER_BUTTON_X);
+        assert(!q.age && q.draft == 64);
+        press(SDLK_ESCAPE);
+        assert(!q.pattern && profile() == beforeNotes);
+        press(SDLK_e);
+        press(SDLK_RETURN);
+        assert(q.page == Soundings::Compose && !q.draft);
+        int pattern = version == 1 ? Soundings::greeting : 0;
+        for (int i = 0; i < 7; ++i)
+        {
+            if (pattern & (1 << i))
+                press(SDLK_SPACE);
+            pad(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+        }
+        draw();
+        pad(SDL_CONTROLLER_BUTTON_A);
+        assert(q.page == Soundings::Answer);
+        press(SDLK_RETURN);
+        assert(!q.open() && !g.paused && q.pattern == 128 + pattern);
+        g.read();
+        assert(q.heard && q.pattern == 128 + pattern && q.wall() == version && q.notes() == pattern);
+        assert(g.dispatch.balance == balance + Soundings::fee);
         press(SDLK_1);
         assert(g.sim.driving && q.published == version);
         std::cout << "Walk, cancel, reload, premiere " << version
@@ -233,6 +341,7 @@ static void run(Session& app)
 
 int main()
 {
+    checkHands();
     checkMix();
     assert(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) == 0);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);

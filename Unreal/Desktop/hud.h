@@ -1931,10 +1931,12 @@ struct HUD
             auto delta = Supper::door - g.sim.walker;
             if (delta.length() < 38.)
                 nearbyActivity(g, delta, 0, "두 그릇  ·  심야 국수", honeyLight, g.atDiner());
-            auto post = Soundings::artist - g.sim.walker;
+            bool meetMother = g.soundings.published != Soundings::None && !g.soundings.pattern;
+            auto post = (meetMother ? Soundings::place() : Soundings::artist) - g.sim.walker;
             if (post.length() < 44. && !g.home.active() && !g.friendWalk.active() && !g.freq.outside())
-                nearbyActivity(g, post, delta.length() < 38. ? 1 : 0, "일곱 초의 바다 · 이경",
-                               seaGlass, g.atListeningPost());
+                nearbyActivity(g, post, delta.length() < 38. ? 1 : 0,
+                               meetMother ? "진동 의자 · 선영" : "일곱 초의 바다 · 이경", seaGlass,
+                               meetMother ? g.atListeningSeat() : g.atListeningPost());
             shadow(q.goal(), width - 36, 60, 23, ivory, 1);
             shadow(q.reported    ? "M / VIEW    다른 동네 주민 만나기"
                    : !q.accepted ? "WASD 이동    M / VIEW 지도·사잇선"
@@ -1985,6 +1987,7 @@ struct HUD
             int source = g.nearbySource();
             shadow(g.welcome.id >= 0 && !g.canSpeak(id) && g.welcome.state != Welcome::Returning
                        ? "잠시 기다리거나 마주 걸어가세요"
+                   : g.atListeningSeat() ? "E / LB    선영 옆에 앉기   ·   손끝의 답장"
                    : g.atListeningPost() ? "E / LB    이경과 대화   ·   일곱 초의 바다"
                    : g.atDiner() ? "E / LB    두 그릇   ·   주민 초대하기"
                    : (Supper::door - g.sim.walker).length() < 7 && g.walkingFree()
@@ -2006,7 +2009,7 @@ struct HUD
                        ? (q.reported ? "B    사건 기록     M    서울 지도" : "주황색 표식으로 걸어가세요")
                        : "M / VIEW    동네 탐방    4    강남역",
                    mid, height - 58, 20,
-                   nearId >= 0 || source >= 0 || g.canSpeak(id) || g.atTable() || g.atListeningPost()
+                   nearId >= 0 || source >= 0 || g.canSpeak(id) || g.atTable() || g.atListeningSeat() || g.atListeningPost()
                        ? seaGlass : ivory, .5);
         }
     }

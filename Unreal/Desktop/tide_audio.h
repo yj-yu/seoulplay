@@ -11,6 +11,7 @@ struct TideAudio
     static constexpr double rate = 48000., tau = 6.283185307179586;
     double clock = 0., gain = 0., previous[2]{}, carry[2]{};
     int mode = 0, splice = 0;
+    double lastAge = 0.;
     unsigned seed = 51371;
     struct Water
     {
@@ -81,15 +82,18 @@ struct TideAudio
                           : q.open()      ? 600
                                           : 700 + int(q.published);
         double level = q.open() ? 1. : .56 * std::pow(1. - distance / 23., 2.);
-        if (state != mode)
+        int stateId = q.seated() ? 900 + int(q.page) : state;
+        bool rewind = q.age < lastAge;
+        lastAge = q.age;
+        if (stateId != mode || (q.seated() && rewind))
         {
             // Click-free edit at any cursor position, including D-pad
             // taps in the middle of a loud wave packet.
             splice = 672;
             carry[0] = previous[0];
             carry[1] = previous[1];
-            mode = state;
-            clock = tuning ? q.age : q.screening() ? q.playhead : q.spent;
+            mode = stateId;
+            clock = tuning || q.seated() ? q.age : q.screening() ? q.playhead : q.spent;
         }
         const bool monitor = q.screening() || !q.open();
         auto cut = q.mix();
@@ -113,6 +117,25 @@ struct TideAudio
                 double swell = .73 + .22 * std::cos(t * tau / 6.);
                 left = water[0].sample(seed) * swell;
                 right = water[1].sample(seed) * swell;
+                if (q.seated())
+                {
+                    // The mother and the player's two palm rests resonate
+                    // in a different register and on opposite sides.
+                    constexpr double pitch[] = {146.83, 220., 246.94, 293.66, 329.63, 246.94, 220.};
+                    int n = int(std::fmod(clock, 7.));
+                    double s = clock - std::floor(clock);
+                    double envelope = edge(s, .61, .017, .59) * std::exp(-2.7 * s);
+                    double p = tau * pitch[n] * s;
+                    double tick = .074 * envelope * std::sin(p * .5);
+                    double a = Soundings::greeting & (1 << n)
+                                   ? tick + .089 * envelope * (std::sin(p) + .16 * std::sin(2.01 * p))
+                                   : 0.;
+                    double b = q.notes() & (1 << n)
+                                   ? tick + .085 * envelope * (std::sin(1.5 * p) + .23 * std::sin(3.01 * p))
+                                   : 0.;
+                    left += b + .29 * a;
+                    right += a + .29 * b;
+                }
                 if (monitor)
                 {
                     double dry = track(t, cut, markers);

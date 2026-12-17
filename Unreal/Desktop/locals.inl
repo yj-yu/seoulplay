@@ -39,17 +39,21 @@ const bool mixer = outdoors && field < DistrictStart && (s.player() - Soundings:
 const int sourceId = mixer ? Soundings::writer : field;
 const auto* source = sourceId >= DistrictStart ? &SeoulCast::FieldContact::at(sourceId) : nullptr;
 const Pos sourcePoint = mixer ? Soundings::artist : source ? Testimony::point(sourceId, g.dispatch) : Pos{};
-for (int index = source ? -7 : firstLocal;
+const bool atBench = g.soundings.seated();
+const bool listening = mixer && g.soundings.published != Soundings::None;
+for (int index = listening ? -8 : source ? -7 : firstLocal;
      index < firstPath + int(g.footTraffic.paths.size()); ++index)
 {
+    bool mother = index == -8;
     bool informant = index == -7;
-    if (!informant && index < firstLocal)
+    bool sitting = mother || (index == -4 && atBench);
+    if (!mother && !informant && index < firstLocal)
         continue;
     if ((radio && index != -3) || (train && index >= 0) || (gallery && index >= (g.show.policy ? 0 : -4)))
         break;
     if ((gallery || train) && index == -4)
         continue;
-    bool seated = dining || (train && index >= -3);
+    bool seated = sitting || dining || (train && index >= -3);
     if ((pair && index > -5) || (g.bonds.scene() && index > -6))
         break;
     bool visitor = index == -6;
@@ -120,7 +124,17 @@ for (int index = source ? -7 : firstLocal;
         continue;
     if (g.supper.open() && (!dining || !witness))
         continue;
-    if (informant)
+    if (sitting)
+    {
+        fixed.point = Soundings::hip(mother);
+        fixed.seed = mother ? Soundings::listenerSeed : Encounters::walkerSeed;
+        fixed.h = g.city.world.elevation(Soundings::dais) + .56 - .946 * Encounters::scale(fixed.seed);
+        fixed.yaw = 2.617993878 + (mother ? .082 : -.082);
+        fixed.clock = g.expressionTime + (mother ? 1.34 : .0);
+        turnTime = g.interviewAge;
+        speaking = mother && g.soundings.motherSpeaks() && turnTime < 3.15;
+    }
+    else if (informant)
     {
         fixed.point = sourcePoint;
         if ((fixed.point - s.player()).length() > 111.)
@@ -284,7 +298,9 @@ for (int index = source ? -7 : firstLocal;
     const auto* path = index >= firstPath ? &g.footTraffic.paths[index - firstPath] : nullptr;
     const auto& r = index < 0 ? fixed : path ? path->walker
                                      : commuter ? g.crossing[index - residents] : g.street.people[index];
-    if (source && !informant && !self && (r.point - sourcePoint).length() <
+    if (index >= 0 && listening && (r.point - Soundings::hip(true)).length() < (atBench ? 3.6 : .94))
+        continue;
+    if (source && !informant && !self && !mother && (r.point - sourcePoint).length() <
         (g.source.open() || g.soundings.face() ? 3.55 : .9))
         continue;
     if (commuter)
@@ -333,7 +349,8 @@ for (int index = source ? -7 : firstLocal;
             std::abs(delta.y * along.x - delta.x * along.y) < 1.35)
             continue;
     }
-    V jacket = informant ? Portraits::linear(source->dye)
+    V jacket = mother ? V{.273,.068,.051}
+                : informant ? Portraits::linear(source->dye)
                 : commuter ? Portraits::linear(SeoulCast::streetColor(r.seed))
                 : self      ? (look[Mirror::Jacket] ? pigment(Mirror::Jacket) : coat[outfit])
                               : witness ? wardrobe[district % 12]
@@ -375,7 +392,7 @@ for (int index = source ? -7 : firstLocal;
             away = g.relay.giver.axis;
         yaw = std::atan2(away.x, away.y);
     }
-    const int identity = informant ? (source->person == SeoulCast::Robot ? Request::courier :
+    const int identity = mother ? 0 : informant ? (source->person == SeoulCast::Robot ? Request::courier :
                                        source->alloy() ? Request::technician : 0) : Request::identity(r.seed);
     bool bot = !commuter && identity == Request::courier;
     bool attendant = bot && !train && !gallery && !radio && index == -2;
@@ -400,18 +417,20 @@ for (int index = source ? -7 : firstLocal;
         continue;
     if (attendant && !shadow)
         scene.set("attendant", 1);
-    bool detailed = !bot && (informant || witness || self || client || hostFace || dist < 36.);
-    const unsigned person = informant ? source->person : witness ? unsigned(district)
+    bool detailed = !bot && (mother || informant || witness || self || client || hostFace || dist < 36.);
+    const unsigned person = mother ? unsigned(Soundings::listener) : informant ? source->person : witness ? unsigned(district)
                         : hostFace ? SeoulCast::Shelter + (role == Shelter::Host ? 0u : 1u)
                         : self ? SeoulCast::Player + look[Mirror::Cut]
                         : path ? path->person
                         : commuter ? SeoulCast::Commuter + (unsigned(index - residents) * 7 + 4) % SeoulCast::CommuterCount
                         : SeoulCast::Client + identity;
+    if (listening && commuter && person == Soundings::listener && dist < 35.)
+        continue;
     const unsigned style = SeoulCast::outfitFor(person, self ? outfit : 0);
     const double cadence = commuter && !path ? 4.17 : index >= 0 ? 5.14 : greeted ? 4.35 : 2.85;
     const double speed = self || visitor ? s.walkSpeed : path ? 1.06 + .06 * (r.seed % 11) : 1.44;
     auto walk = SeoulCast::Motion::sample(r.stride, r.gait, speed, cadence, size, r.clock,
-                                           style, seated ? (train ? .525 : .565) : 0.);
+                                           style, sitting ? .56 : seated ? (train ? .525 : .565) : 0.);
     bool bag = commuter && detailed && SeoulCast::Market::carrying(person);
     // Keep hands free for crossing pedestrians and for the market tote.
     const auto phone = path && detailed
@@ -429,6 +448,8 @@ for (int index = source ? -7 : firstLocal;
                      (dinnerLine || selecting || (informant && closeUp) ||
                       (witness && (g.visits.open() || g.studioConversation())) ||
                       (hostFace && g.shelter.open() && g.shelter.speaker == role) || (closeClient && !radio));
+    if (mother)
+        interview = g.soundings.motherSpeaks();
     const double lineAge = selecting     ? r.clock
                            : dinnerLine  ? g.supper.clock
                            : closeClient ? g.relay.age
@@ -442,6 +463,33 @@ for (int index = source ? -7 : firstLocal;
         palm.curl = .17 + .61 * walk.running;
     if (dining && witness && detailed)
         SeoulCast::Acting::dine(walk, hands, person, r.clock, delivery.cue);
+    if (sitting)
+    {
+        // Match the two palm positions on the shared strip without
+        // interpenetrating. The free hand folds over the outside knee.
+        int finger = int(mother);
+        int freeSide = 1 - finger;
+        auto& song = g.soundings;
+        double step = atBench ? song.age : g.time;
+        double t = step - std::floor(step);
+        bool hit = atBench ? song.beat(mother) : (Soundings::greeting & (1 << int(std::fmod(step,7.))));
+        double tap = hit ? std::exp(-110. * (t - .135) * (t - .135)) : .0;
+        PalmRest::reach(walk, mother, tap);
+        // The platform rests on a sloping pavement. Plant each foot at
+        // its own height while keeping the pelvis fixed to the seat.
+        for (int i = 0; i < 2; ++i)
+        {
+            auto& l = walk.leg[i];
+            auto foot = r.point + forward(yaw) * (l.reach * size) + right(yaw) * ((i ? .092 : -.092) * size);
+            double pavement = g.city.world.elevation(foot) - (r.h - .56 + .946 * size);
+            l.ankle = SeoulCast::Motion::sole(0., style & 1) + pavement / size;
+            SeoulCast::Motion::solve(l, .56 / size);
+        }
+        hands.palm[finger].twist = mother ? -1.24 : 1.24;
+        hands.palm[finger].pitch = -.048 - tap * .065;
+        hands.palm[finger].curl = .074 + tap * .086;
+        hands.palm[freeSide].curl = .16;
+    }
     const bool relaxed = detailed && !bot && !self && !pair && !seated && !subject && !strolling && !radio &&
                          !guitarist && !train && !gallery && !bag;
     if (relaxed && (interview || index < 0))
@@ -495,7 +543,7 @@ for (int index = source ? -7 : firstLocal;
             scene.set("bagRain", V{});
     };
     V waist = models.at("LocalBody0").pivot;
-    bool carrying = self && !outfit && g.post.bag;
+    bool carrying = self && !sitting && !outfit && g.post.bag;
     Mat torso =
         joint((self || (witness && strolling)) ? "Shell"
               : slim                           ? "Body1"
@@ -516,10 +564,10 @@ for (int index = source ? -7 : firstLocal;
     if (guitarist)
         draw("LocalGuitar",
              torso * Mat::axes({0, -.964, .266}, {0, -.266, -.964}, {1, 0, 0}, {.214, .083, .092}));
-    if ((self && !outfit && !carrying) ||
+    if ((self && !sitting && !outfit && !carrying) ||
         ((commuter || informant) && detailed && SeoulCast::serviceFor(person) == SeoulCast::Kit::Pack))
         gearLayer("LocalCityPack", torso);
-    if (self && !outfit && !carrying && !g.relay.active())
+    if (self && !sitting && !outfit && !carrying && !g.relay.active())
     {
         for (int i = 0; i < 8; ++i)
         {
@@ -558,7 +606,7 @@ for (int index = source ? -7 : firstLocal;
             if (g.post.progress[i] >= Post::settled)
                 draw("LocalPin" + std::to_string(i), torso);
     }
-    if (self && outfit)
+    if (self && !sitting && outfit)
     {
         gearLayer("LocalGear" + std::to_string(outfit), torso);
         if (outfit == Workshop::Quilt && buttons)
@@ -601,11 +649,16 @@ for (int index = source ? -7 : firstLocal;
                   .038 * step(1.14 * beat + .95) - .26 * ease;
         nod = -.038 - .15 * ease + .018 * step(1.49 * beat + .06);
     }
-    const double neckPitch = interview || scanning ? nod
+    if (mother && interview)
+        gazeYaw += .39 + .105 * std::sin(1.63 * r.clock);
+    const double neckPitch = sitting && !interview ? -.17 + .065 * std::sin(1.86 * r.clock)
+                            : interview || scanning ? nod
                             : guitarist  ? -.07 + .062 * std::cos(rhythm) - .17 * wave
                             : speaking   ? .046 * std::sin(turnTime * 5.)
                                          : walk.headPitch;
-    const double neckYaw = interview || scanning ? gazeYaw
+    const double neckYaw = sitting && !interview ? (mother ? 1. : -1.) *
+                               ((atBench ? .34 : .076) + .097 * std::sin(.75 * r.clock))
+                           : interview || scanning ? gazeYaw
                            : subject             ? (self ? -.128 : .128)
                            : pair                ? r.glance
                            : witness && (g.visits.open() || g.studioConversation())
@@ -637,6 +690,8 @@ for (int index = source ? -7 : firstLocal;
     if (self)
         gear = carrying || outfit == Workshop::Quilt ? Kit::Sling
              : outfit == Workshop::Guide ? Kit::Guide : Kit::Pack;
+    if (sitting)
+        gear = Kit::None;
     Mat head = joint(slim ? "Head1" : (r.seed & 4) ? "Head2" : "Head0", torso, waist,
                      neckPitch, neckYaw, tilt);
     if (detailed)
@@ -663,7 +718,12 @@ for (int index = source ? -7 : firstLocal;
         {
             phone.attend(mood, r.glance, walk.headPitch, dist / size);
         }
-        if (interview)
+        if (sitting)
+        {
+            double close = atBench ? (mother && interview ? .31 : .19) : .025;
+            mood.attend((mother ? 1. : -1.) * close, atBench && interview ? .015 : -.132);
+        }
+        else if (interview)
         {
             auto local = [&](int col) { return V{head.v[col], head.v[col + 4], head.v[col + 8]}; };
             V toEye = listener - local(3) - local(0) * .075 - local(2) * .035;
@@ -681,7 +741,7 @@ for (int index = source ? -7 : firstLocal;
                   passLight, damp);
     }
     using SeoulCast::Prop;
-    if (self || client || hostFace || witness || (informant && !bot) || (commuter && detailed))
+    if (mother || self || client || hostFace || witness || (informant && !bot) || (commuter && detailed))
     {
         constexpr Prop fittings[] = {Prop::None, Prop::Round, Prop::Lens, Prop::Phones};
         Prop accessory = self ? fittings[look[Mirror::Accessory]] : SeoulCast::headgear(person);
