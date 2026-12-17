@@ -6,7 +6,7 @@
 // reflected observer through the same glass and moving marine sculpture.
 struct RecitalRenderer
 {
-    Program openWater{"abyss", false}, timber{"recital", false};
+    Program openWater{"abyss", false}, timber{"recital", false}, medusa{"medusa", false};
     Geometry room, floor;
     GLuint frame = 0, image = 0, depth = 0;
     int w = 0, h = 0;
@@ -118,14 +118,32 @@ struct RecitalRenderer
             // Avoid sampling a surface that is attached to the current FBO.
             bind(0, mirror ? lettering : image);
             room.draw();
+            if (!mirror)
+                floor.draw();
+            if (notes.dot(notes) > 0.)
+            {
+                // The projected comb jellies light through each other. Add
+                // radiance while keeping the underlying opaque depth intact.
+                use(medusa);
+                medusa.set("hit", hit);
+                medusa.set("activeNotes", notes);
+                medusa.set("solo", r.page == Resonance::Audition ? r.source : -1);
+                BindVertexArray(triangle);
+                glDepthMask(GL_FALSE);
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_ONE, GL_ONE);
+                constexpr int facets = 80 * 25 + 4 * 52 * 4 + 22 * 37;
+                DrawArraysInstanced(GL_TRIANGLES, 0, facets * 6, 12);
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                glDisable(GL_BLEND);
+                glDepthMask(GL_TRUE);
+            }
             if (mirror)
             {
                 BindFramebuffer(GL_FRAMEBUFFER, scene);
                 bind(0, image);
                 GenerateMipmap(GL_TEXTURE_2D);
             }
-            else
-                floor.draw();
         }
         for (int i = 0; i < 2; ++i)
             bind(i, GLuint(old[i]));
