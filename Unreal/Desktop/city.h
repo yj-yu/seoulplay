@@ -32,6 +32,7 @@
 #include "night_view.h"
 #include "night_crew.h"
 #include "hand_story.h"
+#include "flight_story.h"
 #include "PalaceGate.h"
 #include "Spire.h"
 #include "Hannam.h"
@@ -383,6 +384,7 @@ struct Game
     Resonance recital;
     NightRide night;
     HandStory hands;
+    FlightStory theatre;
     bool atRecital() const
     {
         return !map && walkingFree() && !friendWalk.active() && !home.active() && !freq.outside() &&
@@ -897,10 +899,11 @@ struct Game
         paused = studio.open();
     }
 #include "hand_service.inl"
+#include "flight_service.inl"
 #include "night_service.inl"
     bool walkingFree() const
     {
-        return !hands.open() && !night.open() && !recital.inside() && !soundings.open() && !stall.open() && !fm.inside() && !relay.active() && !show.inside() && !rail.inside() &&
+        return !theatre.open() && !hands.open() && !night.open() && !recital.inside() && !soundings.open() && !stall.open() && !fm.inside() && !relay.active() && !show.inside() && !rail.inside() &&
                !garden.inside() && !room.inside() && !sim.driving && !flying && !race.active &&
                !dispatch.active && !dispatch.directions.live() && request.phase == Request::Idle;
     }
@@ -1082,6 +1085,13 @@ struct Game
             }
             else if (home.preview && !home.waiting())
                 home.preview = 3 - home.preview;
+            return;
+        }
+        if (auto who = theatreUse(); who != FlightStory::None)
+        {
+            theatre.begin(who);
+            sim.walkSpeed = 0;
+            paused = theatre.open();
             return;
         }
         if (auto who = clinicUse(); who != HandStory::None)
@@ -1418,7 +1428,7 @@ struct Game
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
         // Later optional fields need placeholders for every preceding record.
-        bool lateRide = night.save() || hands.save();
+        bool lateRide = night.save() || hands.save() || theatre.save();
         bool tail = stall.done || appeal.started || soundings.save() || recital.save() || lateRide;
         bool exhibition = show.policy || show.total() || relay.done || tail;
         bool extra = style || cat.friends || rail.done || lens.done || exhibition;
@@ -1457,8 +1467,10 @@ struct Game
             out << " " << recital.save();
         if (lateRide)
             out << " " << night.save();
-        if (hands.save())
+        if (hands.save() || theatre.save())
             out << " " << hands.save();
+        if (theatre.save())
+            out << " " << theatre.save();
         out << "\n";
     }
     void read()
@@ -1474,6 +1486,7 @@ struct Game
         recital = {};
         night = {};
         hands = {};
+        theatre = {};
         together = {};
         show = {};
         lens = {};
@@ -1611,6 +1624,9 @@ struct Game
                     if (!night.policy)
                         hands.delivered = hands.replied = false;
                 }
+                unsigned sightings;
+                if (in >> sightings)
+                    theatre.restore(sightings);
             }
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
@@ -1718,6 +1734,7 @@ struct Game
         recital.turn(Resonance::Outside);
         night.close();
         hands.close();
+        theatre.close();
         together.photos.page = Album::Closed;
         fm.page = Airwave::Outside;
         show.page = Exhibition::Outside;
@@ -1833,6 +1850,18 @@ struct Game
             placeCamera();
         }
         city.pump(positionNow());
+        if (theatre.open())
+        {
+            unsigned previous = theatre.save();
+            if (theatre.page == FlightStory::Focus)
+                theatre.move(c.turn * dt * .543, c.gas * dt * .543);
+            theatre.tick(dt);
+            expressionTime += dt;
+            interviewAge = theatre.age;
+            if (previous != theatre.save())
+                write();
+            return;
+        }
         if (hands.open())
         {
             hands.tick(dt);
@@ -2101,6 +2130,8 @@ struct Game
     void aim(double aspect)
     {
         follow.active = false;
+        if (theatre.open())
+            return theatreCamera(aspect);
         if (hands.open())
             return clinicCamera(aspect);
         if (night.open())

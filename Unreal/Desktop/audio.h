@@ -5,6 +5,7 @@
 #include "recital_audio.h"
 #include "night_audio.h"
 #include "hand_audio.h"
+#include "theatre_music.h"
 // Phase-continuous synthesis, shared by the live mixer and offline captures.
 struct Audio
 {
@@ -15,6 +16,7 @@ struct Audio
     RecitalAudio installation;
     NightAudio night;
     HandAudio fingers;
+    TheatreMusic river;
     // Stereo street noise follows camera yaw. Smooth all gains across queued buffers.
     double passing[2]{}, road[2]{}, air[2]{}, beat = 0, heel = 0, signal = 0, phase = 0, hz = 0;
     int lastStep = 0;
@@ -553,6 +555,24 @@ struct Audio
         double room = !ride.active() ? std::max(0., 1. - range / 10.) : 0.;
         fingers.render(g.hands, room, console.dot(g.camera.across) / std::max(.01, range),
                        g.mute || (g.paused && !g.hands.open()), buf.data(), count);
+        const auto& play = g.theatre;
+        V stage = at(HanStage::place(0., 16.), HanStage::level + 2.);
+        auto to = stage - g.camera.eye;
+        double distanceToStage = std::sqrt(to.dot(to));
+        double audience = play.open() ? 1. : indoors ? 0. : HanStage::ease((64. - distanceToStage) / 46.);
+        if (audience > 0. || river.gain > 0.)
+        {
+            auto now = play.clock(g.expressionTime);
+            auto young = Passage::path(2, now);
+            V crane = at(HanStage::place(young.x, young.y), young.z) - g.camera.eye;
+            double flightPan = crane.norm().dot(g.camera.across);
+            double speaker = play.open() ? 0. : to.norm().dot(g.camera.across);
+            // The field recording may run in slow motion. Keep the
+            // physical instrument on the uninterrupted live sound clock.
+            double musicTime = play.taped() ? g.expressionTime + play.offset : now;
+            river.render(play, musicTime + (track ? -count : buffered) / 48000., audience, speaker,
+                         flightPan, g.mute || (g.paused && !play.open()), buf.data(), count);
+        }
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)

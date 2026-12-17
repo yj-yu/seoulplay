@@ -302,4 +302,66 @@ struct Flock
             append(Bird(id, t), id);
     }
 };
+// Projection from the dark side of the walkway. Keep each bird clear
+// of on-axis glare and dim a second shell around the actual flight path.
+// The fixed interval needs no per-bird positions.
+struct Blackout
+{
+    enum Plan
+    {
+        Rehearsal,
+        Tagged,
+        Scheduled
+    };
+    Plan plan;
+    std::array<Vec, family> birds{};
+    double level = 1.;
+    Blackout(Plan selected, double t) : plan(selected)
+    {
+        if (plan == Scheduled)
+        {
+            auto phase = std::fmod(t, season);
+            if (phase < 0.)
+                phase += season;
+            level = 1. - Score::ramp((phase - 1.) / 1.4) * Score::ramp((11.8 - phase) / 1.4);
+        }
+        else
+        {
+            for (int i = 0; i < count(); ++i)
+                birds[i] = Bird(i, t).position;
+        }
+    }
+    int count() const { return plan == Scheduled ? 0 : plan == Tagged ? 3 : 2; }
+    static Vec bearing(Vec p)
+    {
+        auto d = p - Vec{0., 17.62, 15.42};
+        return d * (1. / std::max(1., d.y));
+    }
+    void shade(Score& score) const
+    {
+        std::array<Vec, family> rays{};
+        for (int i = 0; i < count(); ++i)
+            rays[i] = bearing(birds[i]);
+        for (auto& lamp : score.lamps)
+        {
+            Vec q{lamp.x, lamp.y, lamp.z};
+            auto ray = bearing(q);
+            double value = level;
+            for (int i = 0; i < count(); ++i)
+            {
+                Vec d = q - birds[i];
+                Vec delta = ray - rays[i];
+                double a = product(delta, delta);
+                double near = product(d, d);
+                if (a < .022 && d.y > 0.)
+                    value *= Score::ramp((a - .005) / .017);
+                if (near < 784.)
+                    value *= Score::ramp((near - 121.) / 663.);
+            }
+            lamp.r *= float(value);
+            lamp.g *= float(value);
+            lamp.b *= float(value);
+        }
+    }
+};
 } // namespace Metro::Passage

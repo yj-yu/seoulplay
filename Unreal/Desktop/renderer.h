@@ -20,6 +20,7 @@
 #include "concourse.h"
 #include "hand_model.h"
 #include "flight_display.h"
+#include "theatre_crew.h"
 #include "recital_renderer.h"
 struct Renderer
 {
@@ -907,6 +908,8 @@ struct Renderer
     {
         auto& cam = g.camera;
         auto& lens = g.lens;
+        if (g.theatre.speaking())
+            return 1.32 - .12 * HanStage::ease((g.theatre.age + 3.22 * g.theatre.chapter) / 6.);
         if (g.hands.open())
             return g.clinicFocus();
         if (g.night.speaking())
@@ -1060,8 +1063,10 @@ struct Renderer
             tide.draw(cam.vp, cam.eye, sun, g.weather);
             if (!g.room.inside() && !g.garden.inside() && !g.workshop.open)
             {
-                flight.draw(cam, frame, w, h, g.expressionTime, g.weather);
-                birds.draw(cam, g.expressionTime, g.weather, sun);
+                auto t = g.theatre.clock(g.expressionTime);
+                auto plan = Passage::Blackout::Plan(g.theatre.applied());
+                flight.draw(cam, frame, w, h, t, g.weather, plan, g.theatre.taped());
+                birds.draw(cam, t, g.weather, sun);
             }
             V delta = HandModel::base() - cam.eye;
             if (delta.dot(delta) < 32. * 32. && concourse.clinic.x && cam.visible(HandModel::base(), 1.))

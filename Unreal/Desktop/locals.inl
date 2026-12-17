@@ -88,13 +88,22 @@ if (clinicCast)
         p.hail = p.worker ? g.hands.wave() : 0.;
         passengers.push_back(p);
     }
+const int firstTheatre = firstSeat + int(passengers.size());
+const auto venue = HanStage::local(s.player());
+if (outdoors && !g.night.active() && !g.garden.inside() && !g.room.inside() &&
+    !g.theatre.taped() && !g.theatre.camera() && std::abs(venue.x) < 102. && std::abs(venue.y) < 102.)
+    TheatreCrew::gather(passengers, g.theatre, g.expressionTime, s.player());
 for (int index = listening ? -8 : source ? -7 : firstLocal;
      index < firstSeat + int(passengers.size()); ++index)
 {
     const auto* riding = index >= firstSeat ? &passengers[index - firstSeat] : nullptr;
     const bool operating = riding && riding->operating;
     const bool nurse = riding && riding->nurse, worker = riding && riding->worker;
-    const bool clinicMember = index >= firstClinic;
+    const int guest = index - firstTheatre;
+    const bool crewLine = g.theatre.speaking() && guest == (g.theatre.who == FlightStory::Hani ? 0 : 1);
+    if (index == -4 && g.theatre.open())
+        continue;
+    const bool clinicMember = index >= firstClinic && index < firstTheatre;
     const bool clinicLine = clinicMember && g.hands.speaking() && (g.hands.target == HandStory::Suan ? nurse : worker);
     if (index == -4 && g.hands.open())
         continue;
@@ -417,7 +426,8 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
             std::abs(delta.y * along.x - delta.x * along.y) < 1.35)
             continue;
     }
-    V jacket = worker ? V{.705,.119,.016} : nurse ? wardrobe[NightRide::nurse % 12]
+    V jacket = guest == 0 ? V{.078, .293, .294} : guest == 1 ? V{.476, .114, .066}
+                : worker ? V{.705,.119,.016} : nurse ? wardrobe[NightRide::nurse % 12]
                 : mother ? V{.273,.068,.051}
                 : informant ? Portraits::linear(source->dye)
                 : commuter ? Portraits::linear(SeoulCast::streetColor(r.seed))
@@ -482,9 +492,9 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         turnTime = radio ? g.fm.speech : g.relay.age;
         speaking = turnTime < 3.15 && (!radio || (g.fm.page != Airwave::Floor && g.fm.page != Airwave::Edit));
     }
-    if (nightLine || clinicLine)
+    if (nightLine || clinicLine || crewLine)
     {
-        turnTime = clinicLine ? g.hands.age : g.night.age;
+        turnTime = crewLine ? g.theatre.age : clinicLine ? g.hands.age : g.night.age;
         speaking = turnTime < 4.65;
     }
     if (!shadow && index >= 0 && !g.camera.visible(at(r.point, r.h + 1.), 1.63))
@@ -520,7 +530,7 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
     if (index >= 0 && !riding && !bot && !closeClient)
         walk.commute(r.seed, r.clock, r.stride, bag);
     phone.pose(walk);
-    if (!bot && (!riding || clinicMember) && !seated && !fitting && !radio && !gallery && !train && !g.room.inside() &&
+    if (!bot && (!riding || clinicMember || guest >= 0) && !seated && !fitting && !radio && !gallery && !train && !g.room.inside() &&
         !g.garden.inside() && !posing && dist < 24.)
         walk.plant(SeoulCast::footing(g.city.world, walk, r.point, r.h, yaw, size, dist));
     bool subject = posing && (self || visitor);
@@ -531,9 +541,10 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
                       (hostFace && g.shelter.open() && g.shelter.speaker == role) || (closeClient && !radio));
     if (mother)
         interview = g.soundings.motherSpeaks();
-    if (nightLine || clinicLine)
+    if (nightLine || clinicLine || crewLine)
         interview = true;
-    const double lineAge = clinicLine ? g.hands.age
+    const double lineAge = crewLine ? g.theatre.age
+                           : clinicLine ? g.hands.age
                            : nightLine ? g.night.age
                            : selecting     ? r.clock
                            : dinnerLine  ? g.supper.clock
@@ -728,7 +739,7 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         nod = -.023 + .021 * std::sin(1.82 * r.clock) - .051 * ease +
               (delivery.duration ? delivery.nod + .012 * delivery.jaw
                                  : speaking ? .033 * std::sin(beat * 5.28) + .013 * std::sin(beat * 9.) : 0.);
-        if (nightLine || clinicLine)
+        if (nightLine || clinicLine || crewLine)
             gazeYaw += std::clamp(toLens * .256, -.235, .235);
         gazeYaw -= .026 * delivery.glance;
         nod -= watch * .173;
@@ -748,7 +759,8 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
     }
     if (mother && interview)
         gazeYaw += .39 + .105 * std::sin(1.63 * r.clock);
-    const double neckPitch = sitting && !interview ? -.17 + .065 * std::sin(1.86 * r.clock)
+    const double neckPitch = guest >= 2 && guest < 8 ? .251 + .052 * std::sin(.815 * r.clock)
+                            : sitting && !interview ? -.17 + .065 * std::sin(1.86 * r.clock)
                             : interview || scanning ? nod
                             : guitarist  ? -.07 + .062 * std::cos(rhythm) - .17 * wave
                             : speaking   ? .046 * std::sin(turnTime * 5.)
@@ -788,7 +800,7 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         gear = carrying || outfit == Workshop::Quilt ? Kit::Sling
              : outfit == Workshop::Guide ? Kit::Guide : Kit::Pack;
     if (sitting || riding)
-        gear = nurse ? Kit::Pass : Kit::None;
+        gear = guest == 0 ? Kit::Guide : guest == 1 || nurse ? Kit::Pass : Kit::None;
     Mat head = joint(slim ? "Head1" : (r.seed & 4) ? "Head2" : "Head0", torso, waist,
                      neckPitch, neckYaw, tilt);
     if (detailed)

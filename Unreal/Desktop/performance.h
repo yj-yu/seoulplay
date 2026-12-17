@@ -8,6 +8,11 @@ namespace Performance
 // replies, controls and archive labels all stay out of the performance.
 inline SeoulCast::Speech::Text line(const Game& g)
 {
+    if (g.theatre.speaking())
+    {
+        auto speech = g.theatre.lines();
+        return {speech.a, speech.b};
+    }
     if (g.hands.speaking())
     {
         auto lines = g.hands.lines(g.night.policy, g.visits.answer(NightRide::nurse));
@@ -181,6 +186,8 @@ inline void remember(SeoulCast::Expression& face, const Game& game, unsigned per
 inline ReadingPair direction(const Game& g)
 {
     using enum Reading;
+    if (g.theatre.speaking())
+        return g.theatre.rule ? ReadingPair{Warmth, Concern} : ReadingPair{Attend, Doubt};
     if (g.hands.speaking())
     {
         if (g.hands.page == HandStory::Result)

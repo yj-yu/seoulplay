@@ -63,7 +63,7 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
-        if (game.hands.open() || game.soundings.open() || game.recital.inside() || game.night.open())
+        if (game.theatre.open() || game.hands.open() || game.soundings.open() || game.recital.inside() || game.night.open())
         {
             switch (event.button)
             {
@@ -742,6 +742,16 @@ struct Pad
         if (!pad || g.map)
             return;
         double x = axis(SDL_CONTROLLER_AXIS_RIGHTX), y = axis(SDL_CONTROLLER_AXIS_RIGHTY);
+        if (g.theatre.open())
+        {
+            if (g.theatre.page == FlightStory::Focus)
+            {
+                x += axis(SDL_CONTROLLER_AXIS_LEFTX);
+                y += axis(SDL_CONTROLLER_AXIS_LEFTY);
+                g.theatre.move(x * dt * .54, -y * dt * .54);
+            }
+            return;
+        }
         if (g.hands.open())
             return g.hands.look(x * dt * 1.46, y * dt * .75);
         if (g.paused)

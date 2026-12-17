@@ -3,6 +3,11 @@ void captureStage(const std::string& mode)
 {
     auto& g = game;
     using HanStage::place;
+    if (mode == "pierHani" || mode == "pierDo" || mode == "pierRecord" || mode == "pierScope" ||
+        mode == "pierSee" || mode == "pierClue" || mode == "pierChoice" || mode == "pierBlackout" ||
+        mode == "pierConfirm" || mode == "pierDebut" || mode == "pierReply" || mode == "pierTag" ||
+        mode == "pierQuiet")
+        return captureFlight(mode);
     if (mode == "pierMap" || mode == "pierArrival")
     {
         g.onFoot();
@@ -87,4 +92,89 @@ void followCranes(const std::string& mode)
     auto d = aim - g.drone;
     g.look = std::atan2(d.x, d.y);
     g.pitch = std::atan2(eye.z - p.z, d.length());
+}
+// Fixed-step checkpoints. Both previews run through the optical controls,
+// save bits and prompts used by a player. No capture touches a profile.
+void captureFlight(const std::string& mode)
+{
+    using F = FlightStory;
+    auto& g = game;
+    auto& q = g.theatre;
+    q = {};
+    g.onFoot();
+    key(SDLK_m);
+    key(SDLK_3);
+    auto visit = [&](F::Role who) {
+        auto p = F::point(who);
+        auto at =
+            HanStage::place(who >= F::Hani ? p + Pos{who == F::Hani ? 1.41 : -1.41, .49} : p - Pos{0., 1.54});
+        auto d = F::actor(who) - at;
+        g.startWalk(at, std::atan2(d.x, d.y));
+        if (g.theatreUse() != who)
+            throw std::runtime_error("Unreachable at theatre");
+        key(SDLK_e);
+        if (!q.open() || q.who != who)
+            throw std::runtime_error("Missing observer");
+    };
+    auto next = [&]() { key(SDLK_RETURN); };
+    auto sightings = [&](F::Role who, bool record) {
+        visit(who);
+        next();
+        if (q.page != F::Focus)
+            throw std::runtime_error("Missing camera feed");
+        if (record)
+        {
+            for (int i = 0; i < 390 && q.page == F::Focus; ++i)
+            {
+                auto delta = q.mark() - q.aim;
+                if (i > 151)
+                    q.move(std::clamp(delta.x, -.009, .009), std::clamp(delta.y, -.009, .009));
+                g.tick({}, 0., 1. / 60.);
+            }
+            if (q.page != F::Snapshot)
+                throw std::runtime_error("Unfinished observation");
+        }
+    };
+    if (mode == "pierHani" || mode == "pierDo")
+    {
+        visit(mode == "pierHani" ? F::Hani : F::Dokyeong);
+        return;
+    }
+    if (mode == "pierSee" || mode == "pierRecord" || mode == "pierScope" || mode == "pierClue")
+    {
+        if (mode == "pierSee")
+            visit(F::Lead);
+        else
+            sightings(mode == "pierClue" ? F::Young : F::Lead, mode != "pierScope");
+        return;
+    }
+    for (auto member : {F::Hani, F::Dokyeong})
+    {
+        visit(member);
+        next();
+        next();
+    }
+    for (auto id : {F::Lead, F::Partner, F::Young})
+    {
+        sightings(id, true);
+        next();
+    }
+    visit(F::Partner);
+    if (q.page != F::Choice)
+        throw std::runtime_error("Missing rule choice");
+    if (mode == "pierBlackout" || mode == "pierQuiet" || mode == "pierReply")
+        key(SDLK_RIGHT);
+    if (mode == "pierChoice" || mode == "pierBlackout")
+        return;
+    next();
+    if (mode == "pierConfirm")
+        return;
+    next();
+    if (mode == "pierReply")
+    {
+        key(SDLK_ESCAPE);
+        visit(F::Dokyeong);
+    }
+    if (mode == "pierTag" || mode == "pierQuiet")
+        key(SDLK_SPACE);
 }

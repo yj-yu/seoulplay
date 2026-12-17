@@ -150,7 +150,7 @@ struct Session
     }
     void cursor()
     {
-        bool menu = (game.paused && !game.hands.open() && game.lens.page != StreetLens::Finder) || game.map;
+        bool menu = (game.paused && !game.theatre.open() && !game.hands.open() && game.lens.page != StreetLens::Finder) || game.map;
         SDL_SetRelativeMouseMode(menu ? SDL_FALSE : SDL_TRUE);
         SDL_ShowCursor(menu ? SDL_ENABLE : SDL_DISABLE);
     }
@@ -1230,6 +1230,12 @@ struct Session
             qualityNotice = capturing ? 0 : 1.8;
             return;
         }
+        if (g.theatre.open())
+        {
+            g.theatreInput(code);
+            cursor();
+            return;
+        }
         if (g.hands.open())
         {
             auto previous = g.hands.sequence;
@@ -1964,7 +1970,12 @@ struct Session
                 }
                 break;
             case SDL_MOUSEMOTION:
-                if (game.hands.open())
+                if (game.theatre.open())
+                {
+                    if (game.theatre.page == FlightStory::Focus)
+                        game.theatre.move(e.motion.xrel * .00124, -e.motion.yrel * .00124);
+                }
+                else if (game.hands.open())
                     game.hands.look(e.motion.xrel * .0031, e.motion.yrel * .0027);
                 else if (game.night.open() && !game.paused)
                     game.night.look(e.motion.xrel * .0029, e.motion.yrel * .0029);
@@ -2015,7 +2026,10 @@ struct Session
             bool train = game.rail.inside();
             double start = train ? game.rail.age : game.recital.clock;
             auto page = game.night.page;
+            int flash = game.theatre.sequence;
             game.tick(input, climb, dt);
+            if (pad.pad && flash != game.theatre.sequence && game.theatre.cue == 4)
+                SDL_GameControllerRumble(pad.pad, 7400, 3100, 163);
             if (pad.pad && page != game.night.page && game.night.platform() >= 0)
                 SDL_GameControllerRumble(pad.pad, 6300, 2900, 85);
             if (pad.pad && (train || game.recital.inside()))

@@ -1884,6 +1884,8 @@ struct HUD
     {
         if (g.home.active())
             return walkingTogether(g);
+        if (g.nearTheatre())
+            return theatreNearby(g);
         auto& q = g.shelter;
         double mid = width * .5;
         int nearId = g.neighbour();
@@ -4064,8 +4066,15 @@ struct HUD
 #include "recital_hud.inl"
 #include "night_hud.inl"
 #include "hand_hud.inl"
+#include "flight_hud.inl"
     void draw(const Game& g)
     {
+        if (g.theatre.open())
+        {
+            theatreView(g);
+            flush();
+            return;
+        }
         if (g.hands.open())
         {
             clinicView(g);

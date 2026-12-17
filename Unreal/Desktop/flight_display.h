@@ -114,7 +114,8 @@ struct FlightDisplay
         if (ripples)
             bind(unit, GLuint(previous));
     }
-    void draw(const Camera& cam, GLuint frame, int w, int h, double time, int weather)
+    void draw(const Camera& cam, GLuint frame, int w, int h, double time, int weather,
+              Passage::Blackout::Plan rule, bool observing)
     {
         using namespace HanFlight;
         auto c = Score::centre;
@@ -128,6 +129,7 @@ struct FlightDisplay
         if (!front && !ripples)
             return;
         score.play(time);
+        Passage::Blackout(rule, time).shade(score);
         if (!buffer.vao)
         {
             buffer.start();
@@ -147,7 +149,7 @@ struct FlightDisplay
         dots.set("origin", at(HanStage::origin));
         axis = std::hypot(d.x, d.y) > .001 ? V{d.x, d.y, 0.}.norm() : V{1., 0., 0.};
         dots.set("axis", axis);
-        double fade = HanStage::ease((range - std::sqrt(d.dot(d))) / 470.);
+        double fade = (observing ? .176 : 1.) * HanStage::ease((range - std::sqrt(d.dot(d))) / 470.);
         dots.set("gain", fade * (weather == 0 ? 2.21 : weather == 1 ? 2.11 : weather == 2 ? 1.76 : 1.27));
         dots.set("day", fade * (weather == 0 ? 1. : weather == 1 ? .82 : weather == 2 ? .69 : .0));
         glEnable(GL_BLEND);
