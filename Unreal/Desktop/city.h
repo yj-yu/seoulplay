@@ -27,6 +27,7 @@
 #include "ListeningArcade.h"
 #include "Podium.h"
 #include "Haeon.h"
+#include "HanStage.h"
 #include "StreetCrown.h"
 #include "night_view.h"
 #include "night_crew.h"
@@ -231,6 +232,7 @@ struct Block
         Podium::install(*t, block->rooms, street);
         RiverStops::install(*t, street);
         Haeon::install(*t, street);
+        HanStage::install(*t, street);
         block->rememberWindows();
         street.merge(block->rooms);
         boulevard(*t, block->signs);
@@ -814,6 +816,23 @@ struct Game
         auto d = sim.walker - Supper::door;
         return walkingFree() && std::abs(d.x) < 1.54 && d.y > -.65 && d.y < 1.5 &&
                inReach(Supper::door + Pos{0, 1.35}, 2.45);
+    }
+    bool canVisitPier() const
+    {
+        // On foot with no route, Y is free. If the player is navigating,
+        // the same button still cancels the route on the map.
+        return notebookAvailable() && journal.target < 0 && !dispatch.directions.live();
+    }
+    void visitPier()
+    {
+        if (!canVisitPier())
+            return;
+        travel(2);
+        auto start = HanStage::place(-23.4, .318);
+        auto direction = HanStage::place(-5.02, 3.3) - start;
+        city.prime(start);
+        startWalk(start, std::atan2(direction.x, direction.y));
+        pitch = .096;
     }
     void visitDiner()
     {

@@ -121,6 +121,8 @@ AI 한은 잃어버린 일곱 초에 새끼 고래의 대답이 있었을 거라
 
 맑은 낮에 `T`를 세 번 눌러 심야로 바꿔 보세요. 11번 출구 안내등을 지나 목재 처마를 따라가면 시간의 방 오른쪽에 [국숫집 두 그릇](#두-그릇)이 있습니다. 비가 올 때는 처마와 가로수 아래에서 달라지는 빗줄기를 살펴보세요.
 
+한남대교 서쪽 수변극장은 `HanStage.h`와 `HanStageSite.inl`의 동일한 곡선을 두 타일에서 재구성합니다. 남단 강변에서 보행로로 들어가거나 길 안내를 끈 뒤 도보 지도에서 `3 / Y`로 입구에 내려 보세요. PC의 조명은 `python3 Tools/han_stage_light.py`로 다시 굽습니다. `Tests/han_stage.cpp`는 보행자와 난간, 조작대의 충돌과 경사로 왕복을 검사합니다.
+
 해온의원 로비와 의수 모형은 `Haeon.h`와 `HapticHand.h`에서 생성합니다. UE 5.6 타일은 정지 상태의 모형을 배치하고 PC 실행판은 손가락 관절을 따로 움직입니다. 의원의 형상이나 조명을 바꾸면 `Unreal` 폴더에서 `python3 Tools/haeon_light.py`를 실행해 `Desktop/Haeon.vol`을 다시 만드세요. 오프라인 계산에 C++20, NumPy, embreex를 사용합니다. 정류장과 의원 안내판은 `python3 Tools/shopfront/night_stops.py`로 만듭니다.
 
 광장 조명 데이터는 `Desktop/Concourse.vol`에 있습니다. 건물, 전등, 식탁 배치를 수정한 뒤에는 `Unreal` 폴더에서 `python3 Tools/pavilion_light.py`로 다시 생성하세요. 조리 중 움직이는 음식은 고정 조명의 그늘을 굽는 단계에서 제외합니다.

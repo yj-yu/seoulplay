@@ -206,6 +206,30 @@ vec3 deciduous(vec3 n,vec3 view,float light,float d){
     return color;
 }
 
+// Intersect the reflected ray with the two swept eaves in HanStage.h.
+// Keep the actual strip spacing even on wet boards at oblique angles.
+vec3 underWing(vec3 p,vec3 ray,float polish,float blur){
+    if(ray.z<.067||abs(p.x)>29.||p.z>4.74)return vec3(0.);
+    float travel=(5.08-p.z)/ray.z;
+    float u=0.,v=0.;
+    for(int i=0;i<3;i++){
+        vec2 q=p.xy+travel*ray.xy;
+        u=q.x/(15.*(1.-.081*cos(3.14159265*v)));
+        float bend=u*u;
+        v=(q.y-1.16-3.14*bend)/max(2.,10.78-3.9*bend);
+        float height=5.129+1.341*sin(3.14159265*clamp(v,.0,1.))-1.34*sin(3.14159265*abs(u))
+                         +bend*(2.11+1.42*v*v);
+        travel=mix(travel,(height-p.z)/ray.z,.78);
+    }
+    float edges=min(1.-abs(u),min(v,1.-v));
+    float valid=smoothstep(-.081,.051,edges);
+    float repeat=(u*48.+48.5)*.25;
+    float rib=abs(fract(repeat+.5)-.5);
+    float radius=.055+.101*blur;
+    float spread=exp(-rib*rib/(radius*radius));
+    float glow=weather==3?.42:weather==1?.28:weather==2?.37:.084;
+    return vec3(1.,.713,.417)*(spread/(1.+blur)+.192)*polish*valid*glow;
+}
 void main(){
  vec4 leaf=vec4(1.);
  bool detailedLeaf=layer==7 && U.x>1.5 && U.x<7.5;
@@ -392,6 +416,10 @@ void main(){
  bool fitting=clinicOrigin.x!=0.&&abs(clinic.y)<5.175&&clinic.x>0.&&clinic.x<11.51&&clinic.z<5.99&&clinic.z>-.47;
  int finish=(layer==3&&U.x>89.99&&U.x<111.01)?int(floor(U.x*.5))*2:0;
  if(finish>=106&&(finish-104)/2>servings)discard;
+ vec3 onPier=hanFrame(relativePos-(hanOrigin-eye));
+ bool promenade=hanOrigin.x!=0.&&onPier.x>-329.&&onPier.x<33.&&onPier.y>-3.3&&onPier.y<39.3&&
+                onPier.z>-5.05&&onPier.z<9.48&&finish>0;
+ bool decking=promenade&&finish==90&&n.z>.86&&onPier.z<.025;
  if(finish>0){
     // Triplanar coordinates in metres keep the joints and the finish in
     // scale on long rails, short handles and the horizontal surfaces.
@@ -400,6 +428,7 @@ void main(){
     float high=1.-smoothstep(5.,25.,dist);
     float scratch=noise(raw*vec2(113.,97.));
     if(fitting)raw=abs(n.z)>.72?local.xy:vec2(abs(clinicFrame(n).y)>.7?local.y:local.x,local.z);
+    if(promenade)raw=abs(n.z)>.72?onPier.yx:vec2(abs(hanFrame(n).x)>.72?onPier.y:onPier.x,onPier.z);
     float wet=float(weather==2&&!fitting);
     if(finish==90){
         vec2 board=raw*vec2(4.2,92.);
@@ -407,6 +436,23 @@ void main(){
         float grain=noise(board+vec2(0.,warp));
         base*=.69+.37*grain+.143*scratch+.15*noise(raw*vec2(2.,23.));
         metal=.26+.12*grain;
+        if(decking){
+            float boardId=floor(raw.y*5.);
+            float end=abs(fract(raw.x*.53+hash(vec2(boardId,74.1)))-.5);
+            float width=max(pixelM*.312,.0014);
+            float crease=1.-smoothstep(.001-width,.001+width,end);
+            float bolts=length(vec2(abs(end-.011),abs(abs(fract(raw.y*5.)-.5)-.34)*.106));
+            float head=1.-smoothstep(.002-width,.002+width,bolts);
+            float sheltered=smoothstep(.0,1.,min(14.6-abs(onPier.x),min(onPier.y-1.72,10.86-onPier.y)));
+            float moisture=(1.-.75*sheltered)*(wet+.28*float(weather==1));
+            float ends=(1.-smoothstep(.006,.046,width));
+            base*=1.-.57*ends*crease-.15*moisture;
+            base=mix(base,vec3(.186,.156,.101),head*ends);
+            pool=moisture*(.55+.45*noise(raw*vec2(1.7,6.)));
+            metal=.127+.24*pool+.1*grain;
+            vec2 warp2=vec2(grain-.52,scratch-.51)*(.026-.019*pool)*high;
+            n=normalize(n+vec3(warp2,0.));
+        }
     }else if(finish==92){
         float streak=noise(raw*vec2(5.5,244.));
         base*=.52+.39*streak+.18*high*scratch;
@@ -645,6 +691,17 @@ void main(){
     float coating=finish==92?.46:finish==94?.27:.075;
     vec3 sheen=finish==92?mix(vec3(.28),pow(base,vec3(.5)),.83):vec3(.66,.79,.85);
     rgb+=min(capture,vec3(2.6))*sheen*(coating+.42*fresnel);
+ }
+ if(promenade){
+    float gloss=finish==92?.92:finish==100?.37:decking?.214+pool*.87:.051;
+    rgb+=underWing(onPier,hanFrame(r),gloss,noise(onPier.xy*97.)*(.65-.38*pool));
+    if(decking&&abs(onPier.x)<20.){
+        vec2 box=abs(onPier.xy-vec2(sign(onPier.x)*6.58,6.79))-vec2(1.24,2.21);
+        float bed=length(max(box,vec2(0.)));
+        float console=length(vec2(onPier.x-8.*clamp(round(onPier.x/8.),-1.,1.),onPier.y-17.62));
+        float shade=max(1.-smoothstep(.396,.827,console),1.-smoothstep(.0,.671,bed));
+        rgb*=1.-.5*shade;
+    }
  }
  if(fitting&&finish>0){
     // Receiver shadows smaller than the 13 cm probe spacing. Preserve
@@ -894,6 +951,7 @@ void main(){
  if(n.z>.88){
     if((weather==1||weather==2) && layer==0 && metal>.01)
        surface=(weather==1?.027:.11)+.43*pool;
+    if(decking&&weather!=0)surface=.046+.38*pool;
     if(layer==4||paint){
        if(weather==1)surface=.018+.386*pool;
        if(weather==3)surface=.07+.253*pool;

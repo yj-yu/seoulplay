@@ -217,6 +217,11 @@ struct HUD
             return -1;
         return DistrictStart + int(u / 44) + int(v / 38) * 5;
     }
+    bool pierHit(double x, double y) const
+    {
+        double dx = (x - .5) * width, dy = y * height - (height - mapSize()) * .5 - 18;
+        return std::abs(dx) < 197 && dy > 0 && dy < 58;
+    }
     bool railHit(double x, double y) const
     {
         double u = x * width - (width + mapSize()) * .5 - 24;
@@ -338,6 +343,17 @@ struct HUD
                                      : "골목 고양이"),
                  a + 54, h + 12, 17);
             text(print("%02d / 25", std::popcount(g.cat.friends)), a + 403, h + 13, 16, amber, 1);
+        }
+        if (g.canVisitPier())
+        {
+            Pos point = project(HanStage::origin);
+            disk(point, 8, dark);
+            disk(point, 5, amber);
+            double a = width * .5 - 197, top = y + 18;
+            box(a, top, 394, 58, 0x071b26f7, 6);
+            box(a + 8, top + 9, 3, 40, amber);
+            text("한남 수변극장", a + 25, top + 15, 21, white);
+            text("3 / Y   산책로 입구로", a + 368, top + 18, 17, amber, 1.);
         }
         auto here = project(g.positionNow());
         disk(here, 9, dark);

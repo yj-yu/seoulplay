@@ -352,6 +352,7 @@ struct Parcel
 };
 #include "Elevations.inl"
 #include "HaeonSite.inl"
+#include "HanStageSite.inl"
 inline int laneCount(float half, bool one)
 {
     return one ? std::clamp(int(std::round(half * 2 / 3.55f)), 1, 8)
@@ -439,7 +440,7 @@ struct Tile
         }
     };
     std::vector<Barrier> barriers;
-    bool clinic = false;
+    bool clinic = false, promenade = false;
     float sample(float x, float z) const
     {
         float u = std::clamp(x * .1f, 0.f, 50.f), v = std::clamp(z * .1f, 0.f, 50.f);
@@ -1023,6 +1024,8 @@ struct Surface : AfterRain::Surface
         if (!t)
             return floor;
         double support;
+        if (t->promenade && HanStage::support(p, support) && std::abs(floor - support) < .45)
+            return support;
         if (t->clinic && Haeon::support(p, support) && std::abs(floor - support) < .3)
             return support;
         double terrain = t->sample(float(p.x - t->east), float(-p.y - t->south));
@@ -1043,6 +1046,8 @@ struct Surface : AfterRain::Surface
             return {0, false, true};
         const float x = float(p.x - tile->east), z = float(-p.y - tile->south);
         double support;
+        if (tile->promenade && HanStage::support(p, support))
+            return {support, false, false};
         if (tile->clinic && Haeon::support(p, support))
             return {support, false, false};
         Floor out{tile->sample(x, z), false, tile->wet(x, z)};

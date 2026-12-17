@@ -1688,6 +1688,12 @@ struct Session
         }
         if (g.map)
         {
+            if (code == SDLK_3 && g.canVisitPier())
+            {
+                g.visitPier();
+                cursor();
+                return;
+            }
             if (code == SDLK_h)
             {
                 g.enterRoom();
@@ -1858,7 +1864,7 @@ struct Session
                         key(SDLK_TAB);
                         break;
                     case SDL_CONTROLLER_BUTTON_Y:
-                        key(SDLK_BACKSPACE);
+                        key(game.canVisitPier() ? SDLK_3 : SDLK_BACKSPACE);
                         break;
                     case SDL_CONTROLLER_BUTTON_B:
                         key(SDLK_ESCAPE);
@@ -1933,6 +1939,8 @@ struct Session
                         gridSelected = true;
                         game.selectDistrict(item);
                     }
+                    else if (game.canVisitPier() && hud.pierHit(mx, my) && e.button.button == SDL_BUTTON_LEFT)
+                        key(SDLK_3);
                     else if (game.notebookAvailable() && hud.railHit(mx, my) &&
                              e.button.button == SDL_BUTTON_LEFT)
                         key(SDLK_j);
@@ -2033,6 +2041,7 @@ struct Session
     // Fixed-step local replay. Each frame uses the same renderer and simulation as play().
     #include "night_capture.inl"
     #include "hand_capture.inl"
+    #include "han_capture.inl"
     void captureRecital(const std::string& mode)
     {
         auto& g = game;
@@ -2807,6 +2816,9 @@ struct Session
             g.hide = true;
             g.pitch = close ? -.56 : -.298;
         }
+        const bool pier = mode.starts_with("pier");
+        if (pier)
+            captureStage(mode);
         const bool clinicStory = mode.starts_with("hand") && mode != "hand";
         if (clinicStory)
             captureHands(mode);
@@ -3379,7 +3391,7 @@ struct Session
                     double target = g.race.limit();
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
-                bool stationary = every == 1 || clinicStory || clinicView || treeStudy || coach || stopView || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
+                bool stationary = every == 1 || (pier && mode != "pierWalk") || clinicStory || clinicView || treeStudy || coach || stopView || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
                                   arcade || dome || listening || mode == "wavehall" || mode == "sounding" ||

@@ -1,0 +1,55 @@
+// Direct views through the same street, first-person and flight cameras.
+void captureStage(const std::string& mode)
+{
+    auto& g = game;
+    using HanStage::place;
+    if (mode == "pierMap" || mode == "pierArrival")
+    {
+        g.onFoot();
+        key(SDLK_m);
+        if (mode == "pierArrival")
+            key(SDLK_3);
+        return;
+    }
+    auto watch = [&](Pos from, Pos target, double pitch, bool third = false) {
+        auto d = place(target) - place(from);
+        g.city.prime(place(from));
+        g.startWalk(place(from), std::atan2(d.x, d.y));
+        g.view = third ? 0 : 2;
+        g.pitch = pitch;
+        g.hide = true;
+    };
+    if (mode == "pierEntry")
+        return watch({-21.87, 1.1}, {-12., 1.19}, -.057);
+    if (mode == "pierGarden")
+        return watch({-2., 2.841}, {-6.54, 6.81}, .183);
+    if (mode == "pierConsole")
+        return watch({1.542, 15.214}, {-.53, 18.16}, .174);
+    if (mode == "pierCrest")
+        return watch({.46, .018}, {-1.726, 14.5}, -.131);
+    if (mode == "pierSouth")
+        return watch({-326, 35.88}, {-280, 36.}, .104);
+    if (mode == "pierBend")
+        return watch({-180, HanStage::spine(-180.)}, {-129, HanStage::spine(-129.)}, .052);
+    if (mode == "pierBridge")
+        return watch({-15., 6.4}, {8., -22.}, -.19);
+    if (mode == "pierDeck")
+        return watch({-20., 1.12}, {0, 8.7}, .044);
+    if (mode == "pierWest")
+        return watch({1.5, 19.432}, {63., 208.}, .017);
+    if (mode == "pierWatch")
+        return watch({-2.63, 18.911}, {40., 183.}, -.004, true);
+    if (mode == "pierWalk")
+        return watch({-29., .27}, {0., .17}, .116, true);
+    if (mode == "pierReturn")
+        return watch({5., 18.25}, {0., 1.5}, -.04);
+    bool high = mode == "pierAir";
+    auto eye = place(high ? Pos{-65., 89.} : Pos{-26., 33.12});
+    auto sight = place(0., 6.5);
+    watch({0., 1.1}, {0., 14.}, 0.);
+    g.flying = true;
+    g.drone = eye;
+    g.altitude = high ? 43.8 : 9.85;
+    g.look = std::atan2(sight.x - eye.x, sight.y - eye.y);
+    g.pitch = std::atan2(g.altitude - 17.6, (sight - eye).length());
+}

@@ -9,6 +9,7 @@
 #include "Podium.h"
 #include "RiverStops.h"
 #include "HaeonBench.h"
+#include "HanStage.h"
 #include "PalaceGate.h"
 #include "Spire.h"
 #include "Hannam.h"
@@ -111,6 +112,7 @@ struct FSeoulStream
             Metro::Podium::install(*T, T->Shoprooms, Street);
             Metro::RiverStops::install(*T, Street);
             Metro::Haeon::install(*T, Street);
+            Metro::HanStage::install(*T, Street);
             T->Counters = SeoulCast::Retail::remember(*T, T->Shoprooms);
             Street.merge(T->Shoprooms);
         }
@@ -119,6 +121,7 @@ struct FSeoulStream
             Metro::streetLevel(T.get(), T->Signs);
             Metro::StreetType::Collection Unlit;
             Metro::Haeon::install(*T, Unlit);
+            Metro::HanStage::install(*T, Unlit);
         }
         Metro::Haeon::demonstrator(*T);
         TArray<uint8> Hero;

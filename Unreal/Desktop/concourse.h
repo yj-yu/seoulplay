@@ -10,9 +10,10 @@
 struct ConcourseLight
 {
     static constexpr int Width = 176, Length = 92, Height = 28, Unit = 4, HairUnit = 11;
-    static constexpr int ClinicHeight = 52, Depth = (Height + ClinicHeight) * 3;
+    static constexpr int ClinicHeight = 52, StageHeight = 36;
+    static constexpr int Depth = (Height + ClinicHeight + StageHeight) * 3;
     GLuint volume = 0;
-    V door{}, bench{}, clinic{};
+    V door{}, bench{}, clinic{}, stage{};
 
     ConcourseLight()
     {
@@ -23,6 +24,11 @@ struct ConcourseLight
         if (field.size() != 4 + Width * Length * ClinicHeight * 3 * 4 || std::memcmp(field.data(), "HCL1", 4))
             throw std::runtime_error("Invalid Haeon Clinic light field");
         data.insert(data.end(), field.begin() + 4, field.end());
+        const auto canopy = bytes("Desktop/HanStage.vol");
+        if (canopy.size() != 4 + Width * Length * StageHeight * 3 * 4 ||
+            std::memcmp(canopy.data(), "HST1", 4))
+            throw std::runtime_error("Invalid Hannam theatre light field");
+        data.insert(data.end(), canopy.begin() + 4, canopy.end());
         glGenTextures(1, &volume);
         ActiveTexture(GL_TEXTURE0 + HairUnit);
         glBindTexture(GL_TEXTURE_3D, volume);
@@ -41,9 +47,11 @@ struct ConcourseLight
 
     void locate(const Surface& world, bool outside)
     {
-        door = bench = clinic = {};
+        door = bench = clinic = stage = {};
         if (!outside)
             return;
+        if (const auto* block = world.find(Metro::HanStage::stage); block && block->promenade)
+            stage = at(Metro::HanStage::origin, Metro::HanStage::level);
         if (const auto* block = world.find(Metro::Haeon::block); block && block->clinic)
             clinic = at(Metro::Haeon::door, Metro::Haeon::level);
         if (const auto* tile = world.find(tileOf(ShelterDoor)))
@@ -59,5 +67,6 @@ struct ConcourseLight
         p.set("concourseDoor", door);
         p.set("benchOrigin", bench);
         p.set("clinicOrigin", clinic);
+        p.set("hanOrigin", stage);
     }
 };

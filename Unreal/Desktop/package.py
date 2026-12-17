@@ -76,6 +76,7 @@ with zipfile.ZipFile(opt.output, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as 
     add(here / "PLAY.txt", "PLAY.txt")
     add(here / "Concourse.vol", "Desktop/Concourse.vol")
     add(here / "Haeon.vol", "Desktop/Haeon.vol")
+    add(here / "HanStage.vol", "Desktop/HanStage.vol")
     for name in required:
         add(here / "data" / name, "Desktop/data/" + name)
     for section in ("Heads", "Hair", "Expressions"):

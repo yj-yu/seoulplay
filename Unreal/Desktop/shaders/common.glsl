@@ -39,10 +39,10 @@ vec3 clinicLight(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float wrap
     vec3 edge=min(cell,size-cell);
     if(any(lessThanEqual(edge,vec3(0.))))return vec3(0.);
     float fade=smoothstep(.0,6.1,min(edge.x,edge.y))*smoothstep(.0,2.,edge.z);
-    vec3 uv=(clamp(cell,vec3(.5),size-.5)+vec3(0.,0.,84.))/vec3(176.,92.,240.);
+    vec3 uv=(clamp(cell,vec3(.5),size-.5)+vec3(0.,0.,84.))/vec3(176.,92.,348.);
     vec4 lamp=textureLod(concourse,uv,0.);
-    vec4 normal=textureLod(concourse,uv+vec3(0.,0.,52./240.),0.);
-    vec3 bounce=textureLod(concourse,uv+vec3(0.,0.,104./240.),0.).rgb;
+    vec4 normal=textureLod(concourse,uv+vec3(0.,0.,52./348.),0.);
+    vec3 bounce=textureLod(concourse,uv+vec3(0.,0.,104./348.),0.).rgb;
     vec3 moment=clinicWorld(normal.xyz*2.-1.);
     float strength=min(1.,length(moment));
     vec3 direction=moment/max(strength,.02);
@@ -62,10 +62,10 @@ vec3 concourseVolume(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float 
     vec3 edge=min(cell,size-cell);
     if(any(lessThanEqual(edge,vec3(0.))))return vec3(0.);
     float fade=smoothstep(.0,9.,min(edge.x,edge.y))*smoothstep(.0,2.,edge.z);
-    vec3 uv=clamp(cell,vec3(.5),size-.5)/vec3(176.,92.,240.);
+    vec3 uv=clamp(cell,vec3(.5),size-.5)/vec3(176.,92.,348.);
     vec4 direct=textureLod(concourse,uv,0.);
-    vec4 bent=textureLod(concourse,uv+vec3(0.,0.,28./240.),0.);
-    vec3 bounce=textureLod(concourse,uv+vec3(0.,0.,56./240.),0.).rgb;
+    vec4 bent=textureLod(concourse,uv+vec3(0.,0.,28./348.),0.);
+    vec3 bounce=textureLod(concourse,uv+vec3(0.,0.,56./348.),0.).rgb;
     vec3 vector=bent.xyz*2.-1.;
     float length1=min(1.,length(vector));
     vec3 direction=vector/max(.02,length1);
@@ -81,6 +81,37 @@ vec3 concourseVolume(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float 
     vec3 indirect=bounce*bounce*2.;
     return fade*shadow*fixture*(1.-bent.w*dim)*
            (incident*(base*diffuse+gloss*glint)+1.68*base*indirect);
+}
+
+// Third brick, in bridge station/outward/up metres. The horizontal
+// transform is orthogonal and symmetric in the renderer's east/south frame.
+uniform vec3 hanOrigin;
+vec3 hanFrame(vec3 d){
+    return vec3(-.59579375*d.x-.80313748*d.y,-.80313748*d.x+.59579375*d.y,d.z);
+}
+vec3 hanLight(vec3 pos,vec3 n,vec3 ray,vec3 base,float gloss,float wrap){
+    vec3 d=pos-hanOrigin;
+    if(dot(d,d)>1264.)return vec3(0.);
+    vec3 cell=(hanFrame(d+n*.152)+vec3(23.1,3.7,.53))/.2625;
+    const vec3 size=vec3(176.,92.,36.);
+    vec3 edge=min(cell,size-cell);
+    if(any(lessThanEqual(edge,vec3(0.))))return vec3(0.);
+    float fade=smoothstep(0.,5.,min(edge.x,edge.y))*smoothstep(.0,2.,edge.z);
+    vec3 uv=(clamp(cell,vec3(.5),size-.5)+vec3(0.,0.,240.))/vec3(176.,92.,348.);
+    vec4 lamps=textureLod(concourse,uv,0.);
+    vec4 moment=textureLod(concourse,uv+vec3(0.,0.,36./348.),0.);
+    vec3 ambient=textureLod(concourse,uv+vec3(0.,0.,72./348.),0.).rgb;
+    vec3 direction=hanFrame(moment.xyz*2.-1.);
+    float len=min(1.,length(direction));
+    direction/=max(.02,len);
+    float facing=max(.0,(dot(n,direction)+.092+wrap)/(1.092+wrap));
+    float soft=mix(.295,facing,len);
+    float spec=pow(clamp(dot(direction,ray),0.,1.),9.+40.*len)*len;
+    vec3 indirect=2.48*ambient*ambient;
+    vec3 direct=8.*lamps.rgb*lamps.rgb;
+    float occlusion=1.-.58*smoothstep(.19,.72,lamps.a);
+    float gain=weather==3?1.43:weather==2?1.12:weather==1?.88:.27;
+    return fade*gain*occlusion*(base*(direct*soft+indirect)+direct*(gloss*spec));
 }
 
 // Near-field emitters in the timber seat. The two long lamps are
@@ -99,6 +130,7 @@ vec3 benchLamp(vec3 d,vec3 n,vec3 ray,vec3 base,float gloss,float spread,float p
 }
 vec3 concourseLight(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float wrap){
     vec3 result=concourseVolume(pos,n,reflected,base,gloss,wrap);
+    if(hanOrigin.x!=0.)result+=hanLight(pos,n,reflected,base,gloss,wrap);
     if(clinicOrigin.x!=0.)result+=clinicLight(pos,n,reflected,base,gloss,wrap);
     vec3 local=pos-benchOrigin;
     if(concourseDoor.x==0.||dot(local,local)>64.)return result;
