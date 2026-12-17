@@ -83,6 +83,48 @@ void trails(const Game& g)
             particles.push_back({float(p.x), float(p.y), float(p.z), u, v, float(alpha), float(mode)});
         }
     };
+    // Change only the reflective film, leaving road lettering, lane paint
+    // and the underlying dirt visible as the tread channels drain water.
+    auto water = [&](const Tread& rubber) {
+        for (const auto& m : rubber.wakes)
+        {
+            V r = m.a - c.eye;
+            if (r.dot(r) > 74. * 74.)
+                continue;
+            double wet = std::clamp(1. - (g.time - m.born) / Tread::refill, 0., 1.);
+            quad(m.a, m.b, Up.cross(m.b - m.a).norm() * (.25 - .068 * wet),
+                 m.strength * wet * wet * (3. - 2. * wet), -2);
+        }
+    };
+    bool opposing = g.weather == 2 && g.race.active && g.rival.clock.active && g.rival.clearOf(g.sim);
+    if (g.weather == 2)
+    {
+        water(g.tread);
+        if (opposing)
+            water(g.opponentTread);
+        // Ambient traffic owns short lane segments. Stop at the segment
+        // boundary rather than projecting a straight trail across a turn.
+        for (const auto& car : g.flow.cars)
+        {
+            if (car.speed < 2.8 || car.path.len < .001)
+                continue;
+            V r = at(car.p, car.h) - c.eye;
+            if (r.dot(r) > 57. * 57.)
+                continue;
+            const double back = car.bus ? 2.83 : 1.425;
+            const double len = std::min(car.along - back, car.speed * 1.18);
+            if (len < .1)
+                continue;
+            V axis = at(car.path.axis, (car.path.h1 - car.path.h0) / car.path.len);
+            V side = Up.cross(axis);
+            for (double q : {-1., 1.})
+            {
+                V p = at(car.p, car.h + .044) - axis * back + side * (q * (car.bus ? 1.054 : .91));
+                quad(p, p - axis * len, side * (car.bus ? .26 : .187), std::min(1., car.speed * .053), -3);
+            }
+        }
+    }
+    const auto worn = GLsizei(particles.size());
     for (const auto& foot : contacts)
     {
         auto spread = foot.axis * .31;
@@ -137,25 +179,48 @@ void trails(const Game& g)
             quad(a, b, Up.cross(b - a).norm() * .255, .82, 5);
         }
     }
-    for (const auto& m : g.tread.marks)
-    {
-        double fade = std::clamp((11. - g.time + m.born) / 4., 0., 1.);
-        auto d = m.b - c.eye;
-        if (d.dot(d) < 190. * 190.)
-            quad(m.a, m.b, Up.cross(m.b - m.a).norm() * .138, fade * m.strength, 0);
-    }
-    for (const auto& p : g.tread.puffs)
-    {
-        double age = g.time - p.born;
-        if (age < 0 || age >= p.life)
-            continue;
-        auto center = p.initial + p.drift * (1. - std::exp(-age * 1.84)) * .543 +
-                      Up * (age * age * (p.spray ? -1.46 : .45));
-        double width = p.width + age * (p.spray ? .94 : 1.28);
-        V height = c.up * (width * (p.spray ? .75 : 1.));
-        quad(center - height, center + height, c.across * width, p.density * (1 - age / p.life),
-             p.spray ? 2 : 1);
-    }
+    auto spray = [&](const Tread& rubber) {
+        for (const auto& m : rubber.marks)
+        {
+            double fade = std::clamp((11. - g.time + m.born) / 4., 0., 1.);
+            auto d = m.b - c.eye;
+            if (d.dot(d) < 190. * 190.)
+                quad(m.a, m.b, Up.cross(m.b - m.a).norm() * .138, fade * m.strength, 0);
+        }
+        for (const auto& p : rubber.puffs)
+        {
+            double age = g.time - p.born;
+            if (age < 0 || age >= p.life)
+                continue;
+            auto center = p.initial + p.drift * (1. - std::exp(-age * 1.84)) * .543 +
+                          Up * (age * age * (p.spray ? -1.46 : .45));
+            double width = p.width + age * (p.spray ? .94 : 1.28);
+            V height = c.up * (width * (p.spray ? .75 : 1.));
+            quad(center - height, center + height, c.across * width, p.density * (1 - age / p.life),
+                 p.spray ? 2 : 1);
+        }
+        if (g.weather != 2)
+            return;
+        for (const auto& bead : rubber.drops)
+        {
+            const double age = g.time - bead.born;
+            V p = bead.p + bead.drift * age - Up * (4.905 * age * age);
+            if (age < 0. || p.z < bead.p.z - .11 || !c.visible(p, .48))
+                continue;
+            V relative = p - c.eye;
+            double range = std::sqrt(relative.dot(relative));
+            if (range > 29.)
+                continue;
+            V trail = (bead.drift - Up * (9.81 * age)) * .0084;
+            V cross = c.front.cross(trail).norm();
+            double width = std::max(bead.radius, range * .0011);
+            double alpha = .66 * bead.radius / width * std::clamp((29. - range) * .13, 0., 1.);
+            quad(p - trail, p + trail, cross * width, alpha, 7);
+        }
+    };
+    spray(g.tread);
+    if (opposing)
+        spray(g.opponentTread);
     const auto& s = g.sim;
     if (s.boosting && s.driving && !g.flying && g.view != 2)
     {
@@ -181,10 +246,16 @@ void trails(const Game& g)
     BindBuffer(GL_ARRAY_BUFFER, ribbons.buffers[0]);
     BufferData(GL_ARRAY_BUFFER, particles.size() * sizeof(FXVertex), particles.data(), GL_STREAM_DRAW);
     glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
+    if (worn)
+    {
+        glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+        glDrawArrays(GL_TRIANGLES, 0, worn);
+    }
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
-    glDrawArrays(GL_TRIANGLES, 0, int(particles.size()));
+    glDrawArrays(GL_TRIANGLES, worn, int(particles.size()) - worn);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);

@@ -291,7 +291,7 @@ struct Game
     Sprint race;
     Rival rival;
     RaceRewind replay;
-    Tread tread;
+    Tread tread, opponentTread;
     Phone::Pad touch;
     Phone::Hud overlay;
     Phone::Garage garage;
@@ -1622,7 +1622,7 @@ struct Game
         arrived = 0;
         prize = 0;
         fovKick = lean = 0;
-        tread = {};
+        tread = opponentTread = {};
         flash = 0;
         brake = false;
         hold = 0;
@@ -1827,7 +1827,7 @@ struct Game
             pitch = .19;
             look = sim.yaw;
             brake = false;
-            tread = {};
+            tread = opponentTread = {};
             ghost.step(race, sim);
             return;
         }
@@ -1881,7 +1881,14 @@ struct Game
         tread.step(sim, start, yaw, z, time, dt, brake, weather == 2);
         if (active)
         {
+            const auto& other = rival.car;
+            Pos from = other.car;
+            double heading = other.yaw, level = other.carZ;
             rival.tick(race, dt);
+            if (weather == 2 && rival.clock.active && rival.clearOf(sim))
+                opponentTread.step(other, from, heading, level, time, dt, false, true);
+            else if (!opponentTread.wakes.empty())
+                opponentTread = {};
             replay.remember(race, sim, rival);
             ghost.step(race, sim);
         }

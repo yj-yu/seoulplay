@@ -3,7 +3,17 @@ in vec3 P;
 out vec4 frag;
 void main(){
     float edge=length(Q.xy);
-    if(Q.w<-.5){
+    if(Q.w< -1.5){
+        float missing=1.-smoothstep(.56,1.,abs(Q.x));
+        float land=mix(.65,1.,smoothstep(-.64,.45,cos(Q.x*17.)));
+        land=mix(land,.826,smoothstep(.08,.39,fwidth(Q.x)));
+        float refill=Q.w< -2.5?1.-smoothstep(-1.,1.,Q.y):1.;
+        frag=vec4(0.,0.,0.,.84*missing*land*refill*Q.z);
+    }else if(Q.w>6.5){
+        float alpha=(1.-smoothstep(.14,.92,edge))*Q.z;
+        float glint=.32+.48*noise(P.xy*7.1);
+        frag=vec4(vec3(.64,.82,1.06)*glint,alpha);
+    }else if(Q.w<-.5){
         frag=vec4(.003,.005,.008,Q.z*exp(-4.*edge*edge));
     }else if(Q.w>4.5 && Q.w<5.5){
         frag=vec4(.05,1.72,2.15,Q.z*(1.-smoothstep(.6,1.,abs(Q.x))));
