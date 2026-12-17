@@ -2187,8 +2187,13 @@ struct Session
         else if (mode != "tideWatch")
             key(SDLK_SPACE);
     }
-    void capture(fs::path folder, int site, int weather, int count, std::string mode, int skip = 0)
+    void capture(fs::path folder, int site, int weather, int count, std::string mode, int skip = 0,
+                 int fps = 20)
     {
+        if (fps != 20 && fps != 30 && fps != 60)
+            throw std::runtime_error("Capture rate must be 20, 30 or 60");
+        if (count < 1)
+            throw std::runtime_error("Capture requires at least one frame");
         capturing = true;
         fs::create_directories(folder);
         auto& g = game;
@@ -3361,10 +3366,26 @@ struct Session
             key(SDLK_g);
         std::ofstream track(folder / "audio.f32", std::ios::binary);
         int choosing = 0;
-        int every = count == 1 && skip == 0 ? 1 : 3;
+        // Still images use a single deterministic update. For moving shots
+        // keep the simulation at 60 Hz and the soundtrack at 48 kHz.
+        const bool still = count == 1 && skip == 0;
+        const int every = still ? 1 : 60 / fps;
+        if (!track)
+            throw std::runtime_error("Cannot open capture audio");
+        if (!still)
+        {
+            // Start the wind-advected projection at the common origin of
+            // the take, not at a different first exposure for each rate.
+            SDL_GL_GetDrawableSize(window, &width, &height);
+            if (width <= 0 || height <= 0)
+                throw std::runtime_error("Capture has no render target");
+            g.aim(double(width) / height);
+            renderer.skyAt(g, width);
+        }
         for (int frame = -skip; frame < count; ++frame)
         {
-            if (mode == "rewind" && frame + skip == 188)
+            const auto tick = (int64_t(frame) + skip) * every;
+            if (mode == "rewind" && tick == 188 * 3)
                 key(SDLK_z);
             for (int i = 0; i < every; i++)
             {
@@ -3395,8 +3416,9 @@ struct Session
                     turn = std::clamp(std::remainder(std::atan2(delta.x, delta.y) - g.sim.yaw, 6.2831853) * 2.,
                                       -1., 1.);
                 }
-                if (mode == "slide" && frame >= 52)
-                    turn = frame < 70 ? .86 : -.28;
+                const auto slide = int64_t(frame) * every + i;
+                if (mode == "slide" && slide >= 52 * 3)
+                    turn = slide < 70 * 3 ? .86 : -.28;
                 if (mode == "orbit")
                     g.look += .0022;
                 double gas = 1.;
@@ -3405,13 +3427,13 @@ struct Session
                     double target = g.race.limit();
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
-                bool stationary = every == 1 || (pier && mode != "pierWalk") || clinicStory || clinicView || treeStudy || coach || stopView || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
+                bool stationary = still || (pier && mode != "pierWalk") || clinicStory || clinicView || treeStudy || coach || stopView || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
                                   arcade || dome || listening || mode == "wavehall" || mode == "sounding" ||
                                   mode == "avenue" || mode == "garden" || mode == "gallery" || mode == "notice";
                 g.tick({stationary ? 0. : gas, turn, g.look, mode == "boost",
-                        mode == "slide" && frame >= 52 && frame < 71},
+                        mode == "slide" && slide >= 52 * 3 && slide < 71 * 3},
                        0, 1. / 60.);
             }
             if (frame < 0)
@@ -3419,7 +3441,7 @@ struct Session
             if (coach)
             {
                 Metro::Flow::Car bus{};
-                double travel = mode == "coachPass" ? -5. + .232 * (frame + skip) : 0.;
+                double travel = mode == "coachPass" ? -5. + 4.64 * double(tick) / 60. : 0.;
                 bus.p = coachStop + coachAxis * travel;
                 bus.h = g.city.world.elevation(bus.p);
                 bus.yaw = std::atan2(coachAxis.x, coachAxis.y);
@@ -3434,7 +3456,9 @@ struct Session
             }
             if (mode == "pierFeather" || mode == "pierPlume" || mode == "pierFamily")
                 followCranes(mode);
-            sound.mix(g, 2400, &track);
+            if (mode == "pierRise" || mode == "pierSail" || mode == "pierApproach")
+                travelStage(mode, double(tick) / 60.);
+            sound.mix(g, 48000 / fps, &track);
             display();
             if (glGetError())
                 throw std::runtime_error("OpenGL draw failed");
@@ -3445,7 +3469,13 @@ struct Session
             out << "P6\n" << width << " " << height << "\n255\n";
             for (int y = height - 1; y >= 0; --y)
                 out.write(pixels.data() + y * width * 3, width * 3);
+            out.close();
+            if (!out || !track)
+                throw std::runtime_error("Unable to write captured frame or audio");
         }
+        track.close();
+        if (!track)
+            throw std::runtime_error("Unable to complete capture audio");
         std::cout << "Residents " << g.street.people.size() << "  ";
         std::cout << "Frames " << count << " speed " << g.sim.velocity * 3.6 << " gates " << g.race.passed
                   << "\n";
@@ -3516,7 +3546,8 @@ int main(int argc, char** argv)
                 if (site < 0 || site >= ((mode == "race" || mode == "rewind") ? TotalEvents : SiteCount))
                     throw std::runtime_error("Invalid site");
                 session.capture(argv[2], site, std::clamp(std::atoi(argv[4]), 0, 3), std::atoi(argv[5]), mode,
-                                argc > 8 ? std::clamp(std::atoi(argv[8]), 0, 4000) : 0);
+                                argc > 8 ? std::clamp(std::atoi(argv[8]), 0, 4000) : 0,
+                                argc > 9 ? std::atoi(argv[9]) : 20);
             }
             else
                 session.play();

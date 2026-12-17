@@ -973,6 +973,11 @@ struct Renderer
             focus = 1.92;
         return focus;
     }
+    void skyAt(const Game& g, int width)
+    {
+        sun = (g.weather == 1 ? V{-.84, -.34, .31} : V{-.61, -.57, .91}).norm();
+        clouds.update(blank, g.camera.eye, sun, g.weather, g.time, width, maxTexture);
+    }
     void render(Game& g, int width, int height, GLuint output = 0)
     {
         sizeScene(width, height);
@@ -984,8 +989,7 @@ struct Renderer
         auto& cam = g.camera;
         auto& blocks = g.city.resident;
         const auto [center, span] = shadowArea(g);
-        sun = (g.weather == 1 ? V{-.84, -.34, .31} : V{-.61, -.57, .91}).norm();
-        clouds.update(blank, cam.eye, sun, g.weather, g.time, width, maxTexture);
+        skyAt(g, width);
         V r = sun.cross(Up).norm();
         light = Mat::rows(r * (1 / span), r.cross(sun) * (1 / span), sun * (-1. / 1300), center);
         glEnable(GL_DEPTH_TEST);

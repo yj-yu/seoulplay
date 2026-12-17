@@ -178,3 +178,39 @@ void captureFlight(const std::string& mode)
     if (mode == "pierTag" || mode == "pierQuiet")
         key(SDLK_SPACE);
 }
+
+// Travelling architecture cameras. Eye and target are both in local
+// metres and use the same free camera, LOD and exposure as the city.
+void travelStage(const std::string& mode, double t)
+{
+    auto& g = game;
+    double u = std::clamp(t / 7., .0, 1.);
+    Pos eye, aim;
+    double z, height;
+    if (mode == "pierRise")
+    {
+        eye = {-57. + 53. * u, 79. - 34. * u};
+        aim = {-7. + 16. * u, 2.16 - 22. * u};
+        z = 6.78 + 30. * u;
+        height = 16.37 + 6. * u;
+    }
+    else if (mode == "pierSail")
+    {
+        eye = {-18.28 + 34. * u, 36.71 + 2. * u};
+        aim = {-4.61 + 8. * u, 4.81};
+        z = 12.88 + 6.92 * u;
+        height = 18.653;
+    }
+    else
+    {
+        eye = {-31. + 29. * u, 1.22 + 1.13 * u};
+        aim = {-7.96 + 9.4 * u, 3.191 + 29. * u * u * u};
+        z = 15.324 + u * .574;
+        height = 19.23 + 7.72 * u * u;
+    }
+    g.drone = HanStage::place(eye);
+    auto d = HanStage::place(aim) - g.drone;
+    g.altitude = z;
+    g.look = std::atan2(d.x, d.y);
+    g.pitch = std::atan2(z - height, d.length());
+}
