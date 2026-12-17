@@ -1,5 +1,6 @@
 in vec2 U;out vec4 frag;
-uniform vec3 front,across,up;
+uniform vec3 front,across,up,poolAxis;
+uniform sampler2D riverStars;
 uniform sampler2D frame,depth,background,streaks;
 uniform int precipitating;
 uniform sampler2D lightSpill;
@@ -146,6 +147,17 @@ vec3 reflectedScene(vec3 base,vec3 ray,float z,float surface){
         }
     }
     vec3 r=reflect(ray,normalize(vec3(tilt,1.)));
+    if(water && dot(poolAxis.xy,poolAxis.xy)>.5 && r.z>.0){
+        // Sample the directions seen in a ripple, even if the source
+        // lights are outside the lens. The pan follows the camera, not
+        // the surface, so the reflection stays attached when walking.
+        vec2 axes=vec2(dot(r.xy,vec2(-poolAxis.y,poolAxis.x)),dot(r.xy,poolAxis.xy));
+        vec2 uv=vec2(atan(axes.x,axes.y),atan(r.z,max(.0001,length(axes))));
+        uv=uv*vec2(1.,4.)/6.2831853+vec2(.5,0.);
+        vec3 stars=textureLod(riverStars,uv,clamp(.5+pitch*5.,.5,2.7)).rgb;
+        float fade=(1.-smoothstep(246.,320.,z))*smoothstep(.006,.069,r.z);
+        base+=stars*fade*(.11+.75*pow(1.+ray.z,3.));
+    }
     if(!water&&r.z<.006)return base;
     vec4 town=vec4(0.);
     vec3 plate=base;

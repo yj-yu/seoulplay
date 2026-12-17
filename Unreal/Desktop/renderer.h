@@ -19,6 +19,7 @@
 #include "street_bounce.h"
 #include "concourse.h"
 #include "hand_model.h"
+#include "flight_display.h"
 #include "recital_renderer.h"
 struct Renderer
 {
@@ -27,6 +28,7 @@ struct Renderer
     RainField showers;
     Bloom bloom;
     TideDisplay tide;
+    FlightDisplay flight;
     std::unique_ptr<RecitalRenderer> musicRoom;
     CloudDeck clouds;
     Horizon horizon;
@@ -974,6 +976,7 @@ struct Renderer
         footprints.clear();
         paving.plane = {};
         g.aim(double(w) / h);
+        flight.ripples = false;
         auto& cam = g.camera;
         auto& blocks = g.city.resident;
         const auto [center, span] = shadowArea(g);
@@ -1054,6 +1057,8 @@ struct Renderer
                 }
             }
             tide.draw(cam.vp, cam.eye, sun, g.weather);
+            if (!g.room.inside() && !g.garden.inside() && !g.workshop.open)
+                flight.draw(cam, frame, w, h, g.expressionTime, g.weather);
             V delta = HandModel::base() - cam.eye;
             if (delta.dot(delta) < 32. * 32. && concourse.clinic.x && cam.visible(HandModel::base(), 1.))
             {
@@ -1226,6 +1231,7 @@ struct Renderer
         BindFramebuffer(GL_FRAMEBUFFER, output);
         glViewport(0, 0, width, height);
         prepare(sky, g);
+        flight.sample(sky);
         sky.set("lightPass", int(scattered));
         sky.set("lightSpill", Bloom::Unit);
         sky.set("supersampled", int(supersampled));
@@ -1264,6 +1270,7 @@ struct Renderer
             bind(9, GLuint(previous));
         if (precipitating)
             showers.restore();
+        flight.restore();
         edges.restore();
         if (scattered)
             bloom.restore();

@@ -35,10 +35,16 @@ void captureStage(const std::string& mode)
         return watch({-15., 6.4}, {8., -22.}, -.19);
     if (mode == "pierDeck")
         return watch({-20., 1.12}, {0, 8.7}, .044);
+    if (mode == "pierCrane")
+        return watch({1.5, 19.432}, {19., 242.}, -.164);
+    if (mode == "pierPond")
+        return watch({.73, 19.681}, {19., 242.}, -.006);
+    if (mode == "pierFirst")
+        return watch({-5.23, 14.65}, {14., 225.}, -.239, true);
     if (mode == "pierWest")
         return watch({1.5, 19.432}, {63., 208.}, .017);
     if (mode == "pierWatch")
-        return watch({-2.63, 18.911}, {40., 183.}, -.004, true);
+        return watch({-2.63, 18.911}, {40., 183.}, -.261, true);
     if (mode == "pierWalk")
         return watch({-29., .27}, {0., .17}, .116, true);
     if (mode == "pierReturn")
