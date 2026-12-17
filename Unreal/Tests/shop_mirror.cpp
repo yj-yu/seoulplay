@@ -14,6 +14,60 @@ static std::array<double, 4> project(const Camera& lens, V world)
     return value;
 }
 
+int pavingChecks()
+{
+    int checks = 0;
+    for (double shift : {0., -11791.1, 18400.047})
+        for (double slope : {-.087, 0., .063})
+            for (double bank : {-.072, 0., .024})
+                for (double yaw : {.0, .73, 1.5, 4.4})
+                    for (double size : {.82, 1.79, 3.75})
+                    {
+                        Camera view;
+                        V eye{shift, shift * .68, 9. + size};
+                        view.view(eye, {std::cos(yaw), std::sin(yaw), -.13}, 16. / 9., 1.73);
+                        auto sample = [&](Pos p, double h) {
+                            assert(std::abs(h - 9.) < 2.);
+                            return 9. + (p.x - eye.x) * slope + (-p.y - eye.y) * bank;
+                        };
+                        V plane = ShopMirror::roadPlane(view, 9., sample);
+                        double dist = std::sqrt(plane.dot(plane));
+                        assert(dist > .25);
+                        V n = plane.norm(), expected = V{-slope, -bank, 1.}.norm();
+                        assert(std::abs(n.dot(expected) - 1.) < 1.e-9);
+                        assert(std::abs(dist - size * n.z) < 1.e-7);
+                        auto film = ShopMirror::reflected(view, n, dist);
+                        for (double d : {2., 4.5, 11., 26., 52.})
+                        {
+                            V p = eye + V{std::cos(yaw), std::sin(yaw), 0.} * d;
+                            p.z = sample(Pos{p.x, -p.y}, 9.);
+                            auto road = project(film, p);
+                            auto stripe = project(film, p + n * .01);
+                            assert(road[2] + road[3] < .0 && stripe[2] + stripe[3] < .0);
+                            for (double height : {.061, .34, 3., 10., 29.})
+                            {
+                                V point = p + Up * height;
+                                V reflected = point - n * (2. * (point - p).dot(n));
+                                auto image = project(film, point);
+                                auto main = project(view, reflected);
+                                assert(image[2] + image[3] > .0);
+                                for (int axis : {0, 1, 3})
+                                    assert(std::abs(main[axis] - image[axis]) < .00002);
+                                ++checks;
+                            }
+                        }
+                    }
+    Camera vi;
+    vi.view(V{0., 0., 2.}, {.1, 1., 0.}, 1.7, 1.31);
+    auto screen = [&](double h) { return ShopMirror::roadPlane(vi, 1., [&](Pos, double) { return h; }); };
+    assert(screen(1.).z == 1.);
+    assert(screen(-15.).z == .0);
+    assert(screen(2.1).z == .0);
+    vi.view(V{0., 0., 2.}, {.1, 1., 1.8}, 1.7, 1.31);
+    assert(screen(1.).z == .0);
+    return checks;
+}
+
 int main()
 {
     int checks = 0;
@@ -65,5 +119,6 @@ int main()
                 }
         }
     }
+    std::cout << pavingChecks() << " wet-road projection checks passed.\n";
     std::cout << checks << " pane and virtual-image projection checks passed.\n";
 }

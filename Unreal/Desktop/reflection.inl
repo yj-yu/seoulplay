@@ -290,7 +290,7 @@ void staffPass(const Game& g)
         bind(slots[i], previous[i]);
 }
 
-ShopMirror glazing;
+ShopMirror glazing, paving;
 void reflectCrowd(Game& g)
 {
     glazing.strength = 0.;
@@ -327,7 +327,27 @@ void reflectCrowd(Game& g)
     }
     glazing.observer = saved.eye;
     glazing.plane = {n.x, n.y, distance};
-    glazing.target(w, h, supersampled);
+    reflectedStreet(g, glazing, n, distance, best->center, false);
+}
+
+void reflectRain(Game& g)
+{
+    const double h = g.sim.driving ? g.sim.carZ : g.sim.walkerZ;
+    paving.plane = ShopMirror::roadPlane(g.camera, h, [&](Pos p, double level) {
+        return g.city.world.heightAt(p, level);
+    });
+    if (paving.plane.z <= 0.)
+        return;
+    const double distance = std::sqrt(paving.plane.dot(paving.plane));
+    reflectedStreet(g, paving, paving.plane * (1. / distance), distance, g.camera.eye, true);
+}
+
+// Both planes share one reflection pipeline. Only the dominant glazing
+// uses the material in the shop shader. Paving is applied after opaques.
+void reflectedStreet(Game& g, ShopMirror& target, V n, double distance, V center, bool ground)
+{
+    const Camera saved = g.camera;
+    target.target(w, h, supersampled);
     g.camera = ShopMirror::reflected(saved, n, distance);
     glazing.drawing = true;
     // Both shadow atlases were built relative to the original lens.
@@ -340,8 +360,15 @@ void reflectCrowd(Game& g)
     for (int i = 0; i < subjectLight.count; ++i)
         subjectLight.map[i] = oldContact[i] * translate;
     glFrontFace(GL_CW);
-    auto nearby = [&](V center) {
-        V delta = center - best->center;
+    auto nearby = [&](V point) {
+        V delta = point - center;
+        if (ground)
+        {
+            // Reflect the full neighbouring block if a seam lies in the foreground.
+            double x = std::max(0., std::abs(delta.x) - 250.);
+            double y = std::max(0., std::abs(delta.y) - 250.);
+            return x * x + y * y < 215. * 215. && g.camera.visible(point, 490.);
+        }
         return std::abs(delta.x) < 284. && std::abs(delta.y) < 284.;
     };
     if (highQuality)
@@ -357,11 +384,14 @@ void reflectCrowd(Game& g)
                 continue;
             for (int layer = 0; layer <= Count + 1; ++layer)
             {
+                if (ground && (layer == Asphalt || layer == Ground || layer == Water))
+                    continue;
                 city.set("layer", layer);
                 b.draw(layer);
             }
         }
         city.set("captureEnv", 0);
+        tide.draw(g.camera.vp, g.camera.eye, sun, g.weather);
         shopWindows(g, g.camera.vp, g.camera.eye, true, nearby);
     }
     else

@@ -75,6 +75,73 @@ vec3 belowGlass(vec3 origin,vec3 ray,vec3 skyColor){
     return mix(skyColor,field,smoothstep(.009,.109,aim)*smoothstep(34.,74.,origin.z));
 }
 
+// Average subpixel surface relief toward its DC component. At a grazing
+// angle a single output pixel can cover metres of asphalt in the travel
+// direction, even when the curb next to it is still sharply resolved.
+float microField(vec2 p,float frequency,float footprint){
+    float visibility=1.-smoothstep(.21,1.07,footprint*frequency);
+    return .5+visibility*(noise(p*frequency)-.5);
+}
+
+float residualWet(vec2 p,float scale,float bed,float rut){
+    float drainage=microField(p+vec2(57.,19.),.104,scale);
+    float ripples=microField(p,.326,scale);
+    float fines=microField(p,1.354,scale);
+    float valley=.27*drainage+.397*ripples+.225*fines+.139*bed;
+    float level=weather==2?.414:weather==3?.532:.597;
+    float support=.066+.055*smoothstep(.06,.66,scale);
+    return smoothstep(level-support,level+support,valley-.064*rut);
+}
+
+bool roadPaint(){
+    if(layer!=3||scheme!=1||U.x<-.001||U.x>64.)return false;
+    // These are the colours emitted by Tile::street. Exclude the civic
+    // square inlays, letters and all lights recessed into the road.
+    bool chalk=C.r>.926&&C.g>.895&&C.b>.78;
+    bool yellow=C.r>.91&&C.g>.638&&C.g<.765&&C.b<.29;
+    return chalk||yellow||distance(C,vec3(25.,133.,217.)/255.)<.003;
+}
+
+void roadway(inout vec3 n,inout vec3 base,inout float metal,inout float pool,float range,
+             float scale,bool paint){
+    vec2 st=P.xy*.18;
+    vec3 mineral=texture(asphalt,st).rgb;
+    vec3 rough=texture(normalMap,st).xyz*2.-1.;
+    float macro=microField(P.xy,.47,scale);
+    float grain=microField(P.xy,12.18,scale);
+    float spread=smoothstep(.11,.56,fwidth(U.y));
+    float side=abs(fract(U.y)-.5);
+    float tracks=mix(1.-smoothstep(.027,.134,abs(side-.246)),.312,spread);
+    float seam=smoothstep(.479,.499,side)*(1.-smoothstep(15.,55.,range));
+    float rain=float(weather==2);
+    float evening=float(weather==1);
+    float night=float(weather==3);
+    pool=weather==0?.0:residualWet(P.xy,scale,mineral.r,paint?.19:tracks);
+    float sheen=weather==2?.313:weather==3?.172:weather==1?.079:.031;
+    float fine=1.-smoothstep(.045,.437,scale);
+    float ridge=.83+.23*macro+.081*grain;
+    if(paint){
+        // Glass bead paint embeds the same mineral grain. Let a few dark
+        // flecks show through on close inspection without erasing a stripe.
+        float fleck=microField(P.xy,79.,scale);
+        float binder=smoothstep(.16,.37,.68*fleck+.32*grain);
+        float pigment=mix(.21,.927,binder)*(.81+.34*mineral.r)*ridge;
+        float width=fwidth(U.y)*6.;
+        float loss=.48*smoothstep(.143,1.26,width)+.18*smoothstep(.9,4.,scale);
+        base=base*pigment*(1.-.198*rain-.079*evening-.091*pool);
+        base=mix(base,vec3(.057,.069,.087),loss);
+        metal=sheen*.55+.187*pool;
+    }else{
+        float dust=.94-.093*tracks-.071*seam;
+        base*=mix(vec3(1.058),mineral*1.91,.655)*ridge*dust;
+        base*=1.-.237*rain-.111*evening-.063*night-.229*pool;
+        metal=mix(sheen*(.91+.12*tracks),.682-.243*night,pool);
+        metal*=.876+.2*macro;
+    }
+    vec2 normal=rough.xy*(.362-.137*rain)*(1.-.775*pool)*(paint?.64:1.);
+    n=normalize(n+vec3(normal*fine,0.));
+}
+
 void main(){
  vec4 leaf=vec4(1.);
  if(layer==7){leaf=texture(trees,U);if(leaf.a<.42)discard;}
@@ -83,6 +150,8 @@ void main(){
  vec3 n=normalize(cross(dFdx(relativePos),dFdy(relativePos))),v=normalize(-relativePos);
  if(dot(n,v)<0.) n=-n;
  float dist=length(relativePos);
+ float pixelM=length(fwidth(relativePos.xy));
+ bool paint=roadPaint()&&n.z>.82;
  // Exclude neighbouring tower faces that would cut through a room at the same height.
  if(indoors==1 && dist<9.)discard;
  float lit=direct(n)*skylightAt(P);
@@ -208,27 +277,8 @@ void main(){
         bump+=sign(uv)*bevel*.39*(1.-.37*pool);
         n=normalize(n+vec3(bump*fine,0.));
     }
- }else if(layer==4){
-    metal=weather==2?.64:weather==3?.25:.045;
-    vec2 st=P.xy*.18;
-    vec3 pavement=texture(asphalt,st).rgb;
-    float side=abs(fract(U.y)-.5);
-    float tracks=1.-smoothstep(.024,.134,abs(side-.246));
-    float seam=smoothstep(.482,.498,side)*(1.-smoothstep(15.,55.,dist));
-    vec3 roughNormal=texture(normalMap,st).xyz*2.-1.;
-    n=normalize(n+vec3(roughNormal.xy,0.)*(weather==2?.17:.37)*(1.-smoothstep(18.,72.,dist)));
-    base*=mix(vec3(1.12),pavement*1.82,.6)*(.95+.1*noise(P.xy*.5));
-    base*=1.-.092*tracks-.11*seam;
-    metal*=.91+.13*tracks;
-    if(weather==1||weather==2){
-        float level=weather==1?.62:.42;
-        float relief=.62*noise(P.xy*.34)+.3*noise(P.xy*1.36)+.16*pavement.r-.084*tracks;
-        pool=smoothstep(level-.075,level+.081,relief);
-        metal=mix(metal,.73,pool);
-        base*=1.-.30*pool;
-        n=normalize(mix(n,vec3(0.,0.,1.),pool*.78));
-    }
-    if(weather==2)metal*=.25+.75*noise(st*4.);
+ }else if(layer==4||paint){
+    roadway(n,base,metal,pool,dist,pixelM,paint);
  }else if(layer==6){
     if(U.x>21.5){
         float row=(U.y*4096.-3584.)/128.;
@@ -598,13 +648,15 @@ void main(){
  if(layer==3 && U.x < -13. && U.x > -17.){
     bool median=U.x< -15.;
     float edge=abs(U.x+(median?16.:14.));
+    float spread=fwidth(U.y);
     float module=fract((U.y+.65*edge)/2.);
     float inset=smoothstep(.035,.096,module)*(1.-smoothstep(.77,.85,module));
     float pulse=pow(.5+.5*cos((U.y-7.*cycle)*.523599),6.);
     vec3 tint=median?vec3(1.,.51,.095):vec3(.15,.86,.93);
-    float fine=1.-smoothstep(22.,72.,dist);
-    float lamp=mix(.46,inset*(1.-smoothstep(.29,.42,edge)),fine);
-    rgb=rgb*.12+tint*lamp*(.37+1.55*pulse)*(weather==3?.54:1.);
+    float fine=(1.-smoothstep(.15,1.45,spread))*(1.-smoothstep(22.,72.,dist));
+    pulse=mix(pulse,.2256,smoothstep(.8,5.1,spread));
+    float lamp=mix(.355,inset*(1.-smoothstep(.29,.42,edge)),fine);
+    rgb=rgb*.12+tint*lamp*(.267+1.18*pulse)*(weather==3?.54:1.);
  }
  if(layer==3 && U.x < -19.){
     int lens=int(round(-20.-U.x));
@@ -728,10 +780,12 @@ void main(){
  if(n.z>.88){
     if((weather==1||weather==2) && layer==0 && metal>.01)
        surface=(weather==1?.027:.11)+.43*pool;
-    if(weather==1 && layer==4)surface=.022+.39*pool;
-    if(weather==3&&layer==4)surface=.07+.19*smoothstep(.23,.73,noise(P.xy*.38));
-    if(weather==2&&layer==4)
-       surface=.14+.36*smoothstep(.22,.74,noise(P.xy*.49)+noise(P.xy*3.1)*.17);
+    if(layer==4||paint){
+       if(weather==1)surface=.018+.386*pool;
+       if(weather==3)surface=.07+.253*pool;
+       if(weather==2)surface=.147+.401*pool;
+       if(paint&&weather!=0)surface*=.526;
+    }
  }
  frag=vec4(rgb,captureEnv==1?1.:surface);
 }

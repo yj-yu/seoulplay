@@ -922,6 +922,7 @@ struct Renderer
         sizeScene(width, height);
         contacts.clear();
         footprints.clear();
+        paving.plane = {};
         g.aim(double(w) / h);
         auto& cam = g.camera;
         auto& blocks = g.city.resident;
@@ -975,6 +976,9 @@ struct Renderer
         if (nearSun)
             streetSun.read();
         reflectCrowd(g);
+        if (supersampled && exterior && g.weather != 0 && !g.flying && !g.map && !g.workshop.open &&
+            !g.room.inside() && !g.garden.inside())
+            reflectRain(g);
         staffPass(g);
         BindFramebuffer(GL_FRAMEBUFFER, frame);
         glViewport(0, 0, w, h);
@@ -1177,6 +1181,10 @@ struct Renderer
         sky.set("streaks", RainField::Unit);
         sky.set("frame", 3);
         sky.set("depth", 4);
+        sky.set("wetPlane", paving.plane);
+        sky.set("wetCity", 5);
+        if (paving.plane.z > 0.)
+            bind(5, paving.film);
         sky.set("velocity", g.flying ? 0. : std::abs(g.sim.velocity));
         sky.set("burst", g.fovKick);
         sky.set("exposure", lens.open() ? std::exp2(lens.ev * .5) : 1.);

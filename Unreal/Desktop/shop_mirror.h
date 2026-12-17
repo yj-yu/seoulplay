@@ -1,10 +1,9 @@
 #pragma once
 #include "city.h"
 
-// One bounded planar pass for the dominant street window. The
-// environment cube still supplies buildings, ground and sky. At the
-// plane itself the reflected camera has the same screen coordinates
-// as the main lens, so no world-space lookup texture is necessary.
+// Bounded planar views for a street window and the wet pavement. On
+// the plane the reflection shares screen coordinates with the main lens.
+// The clip and view matrices stay relative to the eye, even on a slope.
 struct ShopMirror
 {
     GLuint frame = 0, film = 0, depth = 0;
@@ -21,7 +20,7 @@ struct ShopMirror
         result.front = reflect(view.front);
         result.across = reflect(view.across);
         result.up = reflect(view.up);
-        result.vp = view.vp * Mat::rows(reflect({1, 0, 0}), reflect({0, 1, 0}), Up);
+        result.vp = view.vp * Mat::rows(reflect({1, 0, 0}), reflect({0, 1, 0}), reflect(Up));
         // Clip 25 mm in front of the glass. A plane coincident with a
         // storefront could otherwise render into its own reflection.
         // The reflected near plane
@@ -34,9 +33,33 @@ struct ShopMirror
         auto* m = result.vp.v;
         m[8] = float(n.x * scale) - m[12];
         m[9] = float(n.y * scale) - m[13];
-        m[10] = -m[14];
+        m[10] = float(n.z * scale) - m[14];
         m[11] = -float((distance + .025) * scale);
         return result;
+    }
+
+    // Express the plane as (unit normal) * eye distance for the composite.
+    // Estimate grade across the patch in front of the lens. Ignore curbs,
+    // jumps to another deck and ground too far below a bridge.
+    template <class Sample>
+    static V roadPlane(const Camera& lens, double level, Sample height)
+    {
+        if (lens.front.z >= lens.up.z / lens.scale || lens.eye.z - level > 17.)
+            return {};
+        V axis = V{lens.front.x, lens.front.y, 0.}.norm();
+        V atGround = lens.eye + axis * std::clamp(3.4 * (lens.eye.z - level), 2., 9.);
+        const Pos p{atGround.x, -atGround.y};
+        const double h = height(p, level);
+        if (std::abs(h - level) > 2.15)
+            return {};
+        auto grade = [&](Pos d) {
+            double a = height(p - d, h), b = height(p + d, h);
+            return std::abs(a + b - 2. * h) < .053 && std::abs(a - b) < 1.55 ? (b - a) / 8. : 0.;
+        };
+        V normal = V{-grade({4., 0.}), grade({0., 4.}), 1.}.norm();
+        atGround.z = h;
+        double gap = normal.dot(lens.eye - atGround);
+        return gap > .25 && gap <= 16. ? normal * gap : V{};
     }
 
     static double score(const Camera& lens, const Block::Display& pane)

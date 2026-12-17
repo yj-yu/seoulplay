@@ -74,6 +74,36 @@ vec3 impact(vec2 grid,float spacing,float footprint){
     float strength=fade*(.0047/width);
     return vec3(v/max(.001,dist)*((outer*u+inner*w)*.107),outer+.52*inner)*strength;
 }
+// A camera mirrored below the nearest surface sees traffic, shopfronts
+// and building tops that are occluded or off-screen in the main view.
+// Blend back to screen tracing on ramps, kerbs and stacked overpasses.
+uniform vec3 wetPlane;
+uniform sampler2D wetCity;
+vec4 mirroredRoad(vec3 ray,vec3 origin,vec2 tilt,float surface,float z,float clarity){
+    if(wetPlane.z<=0.||z>102.||surface<.012)return vec4(0.);
+    float distance=length(wetPlane);
+    vec3 n=wetPlane/distance;
+    float away=abs(dot(origin,n)+distance);
+    float support=.074+.0065*z;
+    float weight=(1.-smoothstep(support,support*2.82,away))*(1.-smoothstep(39.,102.,z));
+    if(weight<.002)return vec4(0.);
+    // Map the perturbed ray back to the reflected film. A local wave
+    // affects the part of the ray after the bounce, not the camera leg.
+    vec3 d=reflect(reflect(ray,normalize(n+vec3(tilt,0.))),n);
+    d=mix(ray,d,.62);
+    vec2 q=.5+.5*vec2(dot(d,across)/dot(across,across),dot(d,up)/dot(up,up))/max(.01,dot(d,front));
+    weight*=1.-smoothstep(.488,.501,max(abs(q.x-.5),abs(q.y-.5)));
+    float rough=1.-smoothstep(.043,.423,surface);
+    vec2 spread=vec2(.00092,.00245)*(.52+1.48*rough+.88*(1.-clarity));
+    vec4 tap=textureLod(wetCity,q,0.)*.32;
+    vec2 d1=spread*vec2(.56,.67),d2=spread*vec2(-.46,1.23);
+    tap+=.17*(textureLod(wetCity,q+d1,0.)+textureLod(wetCity,q-d1,0.)
+             +textureLod(wetCity,q+d2,0.)+textureLod(wetCity,q-d2,0.));
+    // The base material already contains the prefiltered sky term.
+    // No reflected geometry means that term should be left alone.
+    float a=clamp(tap.a,0.,1.);
+    return vec4(tap.rgb/max(.05,a),weight*a);
+}
 // Reflections use the depth and HDR colour already rendered for this eye.
 // Walk in screen space with perspective-correct depth, then refine a crossing.
 // Off-screen and occluded rays keep the analytic sky reflection.
@@ -83,7 +113,12 @@ vec3 reflectedScene(vec3 base,vec3 ray,float z,float surface){
     vec3 origin=ray*(z/dot(ray,front));
     vec2 p=origin.xy+eye.xy;
     vec2 wave=vec2(noise(p*1.9),noise(p*vec2(1.2,2.7)+time*.26))-.5;
-    float slope=water?.078:mix(.029,.004,smoothstep(.05,.45,surface));
+    float pitch=z*2.*length(up)/float(textureSize(frame,0).y);
+    float span=pitch/max(.014,-ray.z);
+    // Vanishing-point ripples become a rough, dimmer reflection. Suppress
+    // near-ground rays that would immediately hit their own lane.
+    float clarity=water?1.:1.-smoothstep(.083,.724,span);
+    float slope=water?.078:mix(.020,.0035,smoothstep(.05,.45,surface))*clarity;
     vec2 tilt=wave*slope;
     if(precipitating!=0&&z<17.){
         float footprint=z*(2.*length(up)/float(textureSize(frame,0).y))/max(.15,-ray.z);
@@ -111,9 +146,18 @@ vec3 reflectedScene(vec3 base,vec3 ray,float z,float surface){
         }
     }
     vec3 r=reflect(ray,normalize(vec3(tilt,1.)));
+    if(!water&&r.z<.006)return base;
+    vec4 town=vec4(0.);
+    vec3 plate=base;
+    if(!water){
+        town=mirroredRoad(ray,origin,tilt,surface,z,clarity);
+        float amount=surface*(.55+.45*clarity)*(1.-smoothstep(.52,.92,-ray.z));
+        plate=mix(base,base*.37+min(vec3(4.),town.rgb),amount);
+        if(town.a>.998)return plate;
+    }
     vec3 end=origin+r*(water?550.:155.);
     float farZ=dot(end,front);
-    if(farZ<z+.1)return base;
+    if(farZ<z+.1)return mix(base,plate,town.a);
     vec2 delta=.5*vec2(dot(end,across)/dot(across,across),dot(end,up)/dot(up,up))/farZ+.5-U;
     float start=1./z, stop=1./farZ, prev=0.;
     for(int i=1;i<=32;i++){
@@ -136,14 +180,20 @@ vec3 reflectedScene(vec3 base,vec3 ray,float z,float surface){
             if(residual>.24+along*.021 || along-z<.17)break;
             float edge=1.-smoothstep(.41,.5,max(abs(q.x-.5),abs(q.y-.5)));
             float amount=edge*abs(surface)*(1.-smoothstep(.52,.92,-ray.z));
+            if(!water){
+                amount*=.27+.73*clarity;
+                amount*=smoothstep(.013,.039,r.z)*(1.-smoothstep(79.,235.,z));
+            }
+            if(amount<.004)break;
             vec3 hit=textureLod(frame,q,0.).rgb;
-            vec2 blur=vec2(.00038,.00135)*(water?1.:mix(2.8,.5,smoothstep(.05,.45,surface)));
+            vec2 blur=vec2(.00038,.00135)*(water?1.:mix(3.1,.51,smoothstep(.05,.45,surface))+
+                                          1.87*(1.-clarity));
             hit=.52*hit+.24*(textureLod(frame,q-blur,0.).rgb+textureLod(frame,q+blur,0.).rgb);
-            return mix(base,base*.39+min(hit,vec3(4.)),amount);
+            return mix(mix(base,base*.39+min(hit,vec3(4.)),amount),plate,town.a);
         }
         prev=t;
     }
-    return base;
+    return mix(base,plate,town.a);
 }
 // Reconstruct view space in metres (positive depth). Take the shorter
 // neighbour on each axis so silhouettes don't produce false normals.
