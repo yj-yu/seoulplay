@@ -1670,13 +1670,20 @@ int main(int argc, char** argv)
                     }
                     assert(filled > depthMap.size() / 100 && filled < depthMap.size());
                 }
-                for (auto [target, width, height] :
-                     {std::tuple{r.frame, r.w, r.h}, std::tuple{r.lensFrame, r.farWidth, r.farHeight}})
+                const auto& aperture = r.aperture;
+                assert(aperture.ready && aperture.film[0] && aperture.film[1]);
+                std::vector<float> coverage(size_t(aperture.width) * aperture.height);
+                for (auto [target, width, height, layer] :
+                     {std::tuple{r.frame, r.w, r.h, 0},
+                      std::tuple{aperture.frame, aperture.width, aperture.height, 0},
+                      std::tuple{aperture.frame, aperture.width, aperture.height, 1}})
                 {
                     assert(target && width && height);
                     BindFramebuffer(GL_FRAMEBUFFER, target);
                     std::vector<float> light(size_t(width) * height * 4);
+                    glReadBuffer(GL_COLOR_ATTACHMENT0 + layer);
                     glReadPixels(0, 0, width, height, GL_RGBA, GL_FLOAT, light.data());
+                    glReadBuffer(GL_COLOR_ATTACHMENT0);
                     assert(glGetError() == GL_NO_ERROR);
                     for (auto value : light)
                         assert(std::isfinite(value));
@@ -1697,6 +1704,17 @@ int main(int argc, char** argv)
                         }
                         assert(enamel > 0 && enamel * 12 < skin);
                         assert(skin > light.size() / 4000 && skin < light.size() / 12);
+                    }
+                    else
+                    {
+                        // Each depth sample can contribute to both blur layers,
+                        // but their combined coverage cannot exceed a full pixel.
+                        for (size_t k = 0; k < coverage.size(); ++k)
+                        {
+                            float weight = light[4 * k + 3];
+                            coverage[k] += weight;
+                            assert(weight >= 0 && coverage[k] <= 1.001f);
+                        }
                     }
                 }
                 const auto& edges = r.edges;
