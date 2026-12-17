@@ -411,6 +411,7 @@ template <typename Visible> void shopWindows(const Game& g, const Mat& vp, V eye
     }
     workers.upload(shop, eye, capture);
     shop.set("rooms", 6);
+    shop.set("lanterns", 7);
     shop.set("environment", 12);
     shop.set("mirrorFilm", 5);
     shop.set("mirrorPlane", glazing.plane);
@@ -418,6 +419,7 @@ template <typename Visible> void shopWindows(const Game& g, const Mat& vp, V eye
     if (!capture && glazing.strength > 0.)
         bind(5, glazing.film);
     bind(6, shopRooms);
+    bind(7, lanterns);
     for (const auto& [key, block] : g.city.resident)
     {
         V offset = block->center - eye;
@@ -425,6 +427,7 @@ template <typename Visible> void shopWindows(const Game& g, const Mat& vp, V eye
         if (block->shopfronts.count && offset.dot(offset) < limit * limit && visible(block->center))
             block->shopfronts.draw();
     }
+    bind(7, streetSigns);
     bind(6, asphalt);
     if (!capture && workers.count)
         bind(CounterView::Slot, prior);

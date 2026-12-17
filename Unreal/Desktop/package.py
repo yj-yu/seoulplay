@@ -40,6 +40,7 @@ required = [
             "SeoulWall",
             "Granite",
             "Shoprooms",
+            "QuarterSigns",
             "SeoulMap",
             "SeoulOffice",
             "asphalt",

@@ -1,5 +1,5 @@
 #pragma once
-#include "Metro.h"
+#include "StreetType.h"
 
 namespace Metro::Shopfront
 {
@@ -53,6 +53,7 @@ class Frontage
     {
         float x, z;
         unsigned type;
+        bool lettering;
     };
     struct Cell
     {
@@ -62,6 +63,7 @@ class Frontage
     };
     std::vector<Cell> blocks;
     const Tile& district;
+    StreetType::Collection* boards;
 
     static int band(float x) { return std::clamp(int(std::floor(x * Grid / Size)), 0, Grid - 1); }
 
@@ -102,7 +104,7 @@ class Frontage
     struct Face
     {
         Point a, b;
-        float x, z, nx, nz, score;
+        float x, z, nx, nz, score, roof;
         unsigned type, seed;
     };
     std::vector<Face> choices;
@@ -113,13 +115,15 @@ class Frontage
         // dense block before reusing a storefront within forty metres.
         float spacing[16];
         std::fill_n(spacing, 16, 1600.f);
-        bool overlap = false;
+        bool overlap = false, space = true;
         visit(f.x - 40, f.z - 40, f.x + 40, f.z + 40, [&](const Cell& block) {
             for (const auto& neighbour : block.shops)
             {
                 float dx = f.x - neighbour.x, dz = f.z - neighbour.z;
                 float d = dx * dx + dz * dz;
                 overlap |= d < 20.25f;
+                if (neighbour.lettering && d < 104.f)
+                    space = false;
                 spacing[neighbour.type] = std::min(spacing[neighbour.type], d);
             }
         });
@@ -134,12 +138,18 @@ class Frontage
         }
         if (spacing[type] < 256.f)
             return;
-        nearby(f.x, f.z).shops.push_back({f.x, f.z, type});
         append(rooms, trim, f.a, f.b, std::hypot(f.b.x - f.a.x, f.b.z - f.a.z) * .195f, type, f.seed);
+        const bool lettering = boards && boards->tenant(
+            trim, f.a, f.b, f.roof, type, StreetType::Collection::variation(district.key, f.seed, type), space,
+            [&](Point p) {
+                return clear(p.x, p.z) && std::abs(district.sample(p.x, p.z) + 3.12f - p.h) < .38f;
+            });
+        nearby(f.x, f.z).shops.push_back({f.x, f.z, type, lettering});
     }
 
   public:
-    explicit Frontage(const Tile& tile) : blocks(Grid * Grid), district(tile)
+    explicit Frontage(const Tile& tile, StreetType::Collection* street = nullptr)
+        : blocks(Grid * Grid), district(tile), boards(street)
     {
         for (const auto& plot : tile.buildings)
             visit(plot.x0 - .35f, plot.z0 - .35f, plot.x1 + .35f, plot.z1 + .35f,
@@ -156,7 +166,7 @@ class Frontage
         }
     }
 
-    void consider(Point a, Point b, unsigned type, unsigned seed)
+    void consider(Point a, Point b, unsigned type, unsigned seed, float roof = 0)
     {
         float x = (a.x + b.x) * .5f, z = (a.z + b.z) * .5f;
         float dx = b.x - a.x, dz = b.z - a.z;
@@ -196,7 +206,7 @@ class Frontage
             if (std::abs(district.sample(px, pz) - h) > .38f || !clear(px + nx * .84f, pz + nz * .84f))
                 return;
         }
-        choices.push_back({a, b, x, z, nx, nz, best, type, seed});
+        choices.push_back({a, b, x, z, nx, nz, best, roof, type, seed});
     }
 
     void finish(Mesh& rooms, Mesh& trim)

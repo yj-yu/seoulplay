@@ -3,7 +3,8 @@
 #include <optional>
 namespace Metro
 {
-inline void streetLevel(const Tile* tile, Mesh& signs, Mesh* windows, Mesh* trim)
+inline void streetLevel(const Tile* tile, Mesh& signs, Mesh* windows, Mesh* trim,
+                        StreetType::Collection* street = nullptr)
 {
     for (const auto& light : tile->signals)
     {
@@ -27,7 +28,7 @@ inline void streetLevel(const Tile* tile, Mesh& signs, Mesh* windows, Mesh* trim
     }
     std::optional<Shopfront::Frontage> frontage;
     if (windows && trim)
-        frontage.emplace(*tile);
+        frontage.emplace(*tile, street);
     // Read signs in the direction an observer outside the building sees them.
     for (auto& b : tile->buildings)
     {
@@ -61,7 +62,7 @@ inline void streetLevel(const Tile* tile, Mesh& signs, Mesh* windows, Mesh* trim
             float rise = half * .39f;
             if (frontage)
             {
-                frontage->consider(pt(-half, 0), pt(half, 0), unsigned(row), unsigned(seq));
+                frontage->consider(pt(-half, 0), pt(half, 0), unsigned(row), unsigned(seq), b.base + b.h);
                 if (seq % 4 == 0)
                     continue;
             }

@@ -23,7 +23,7 @@ def save(im, name):
 for piece in ("Portrait", "SkinNormal", "Epidermis", "Cloth", "ClothNormal", "Transit"):
     save(Image.open(here.parent / "Art/Cast" / (piece + ".png")).convert("RGBA"), piece)
 
-for key in ("SeoulWall", "SeoulOffice", "Plate", "SeoulMap", "Granite", "Shoprooms"):
+for key in ("SeoulWall", "SeoulOffice", "Plate", "SeoulMap", "Granite", "Shoprooms", "QuarterSigns"):
     save(Image.open(here.parent / "Art" / (key + ".png")).convert("RGBA"), key)
 save(Image.open(here.parents[1] / "assets/asphalt_02_Diffuse.jpg").convert("RGBA"), "asphalt")
 

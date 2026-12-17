@@ -8,6 +8,47 @@ float finish=bytesIn.z/255.;
 vec2 unitOrigin=vec2(fract(storey*.25)*4096.,floor(storey*.25)*2048.);
 vec2 pixel=vec2(1./4096.,1./8192.);
 vec2 foot=fwidth(Pane);
+// Two-sided blades, square pictograms and upper-floor plaques. Their
+// per-cell trim is physical geometry. Recess the lit ink behind acrylic
+// and retain its colour in the street probe when it is raining.
+if(Pane.x>3.5){
+    float pattern=bytesIn.x;
+    vec2 dims=vec2(128.,512.);
+    vec2 origin=vec2(fract(pattern/16.)*2048.,floor(pattern/16.)*512.);
+    vec2 st=vec2(Pane.x-4.,Pane.y);
+    if(Pane.x>7.5){
+        st.x-=4.;
+        dims=vec2(512.,128.);
+        origin=vec2(fract(pattern*.25)*2048.,1024.+floor(pattern*.25)*128.);
+        if(pattern>=16.){
+            origin=vec2(1024.+fract(pattern*.5)*1024.,1536.+floor((pattern-16.)*.5)*128.);
+        }
+    }else if(Pane.x>5.5){
+        st.x-=2.;
+        dims=vec2(128.,128.);
+        origin=vec2(fract(pattern*.125)*1024.,1536.+floor(pattern*.125)*128.);
+    }
+    vec2 scale=dims-11.;
+    float sizeOfPixel=max(scale.x*foot.x,scale.y*foot.y);
+    float printMip=clamp(log2(max(.001,sizeOfPixel)),0.,3.);
+    vec2 gap=min(st,1.-st)*scale;
+    float rim=min(gap.x,gap.y);
+    float fringe=1.-smoothstep(.25,2.2+.32*sizeOfPixel,rim);
+    vec2 shift=vec2(-Sight.x,Sight.y)*(.7+.68*(1.-Sight.z))/scale;
+    vec2 uv=(origin+5.5+scale*clamp(st+shift,0.,1.))/2048.;
+    vec3 ink=READ_LANTERN(uv,printMip).rgb;
+    float lightness=dot(ink,vec3(.24,.63,.13));
+    float tone=.80+.41*finish;
+    float reading=mix(.78,1.81*tone,Night);
+    float hot=smoothstep(.36,.88,lightness);
+    float bulb=1.-.36*exp(-rim*.25);
+    float hairline=exp(-abs(rim-1.75))*(1.-smoothstep(2.,5.,sizeOfPixel));
+    vec3 paper=ink*ink*reading*bulb*(.94+hot*.18);
+    vec3 edgeTint=vec3(.64,.49,.34);
+    vec3 housing=mix(paper,edgeTint*.12,fringe)+edgeTint*.16*hairline;
+    float gloss=.014+.11*pow(1.-clamp(Sight.z,0.,1.),3.)+.022*Rain+.09*fringe;
+    return SHOP_FINISH(housing,gloss);
+}
 // Eight guard texels protect to mip four even at a cell corner.
 // Preserve sub-texel footprints until after the virtual depth has
 // been applied. Clamping at the glass first would blur a close view.

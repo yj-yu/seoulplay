@@ -99,9 +99,15 @@ struct FSeoulStream
             return Grid;
         }();
         T->greenery(Trees.GetData(), Trees.Num(), &T->Canopy);
-        Metro::streetLevel(T.get(), T->Signs, WithShops ? &T->Shoprooms : nullptr);
         if (WithShops)
+        {
+            Metro::StreetType::Collection Street;
+            Metro::streetLevel(T.get(), T->Signs, &T->Shoprooms, &T->meshes[Metro::Solid], &Street);
             T->Counters = SeoulCast::Retail::remember(*T, T->Shoprooms);
+            Street.merge(T->Shoprooms);
+        }
+        else
+            Metro::streetLevel(T.get(), T->Signs);
         TArray<uint8> Hero;
         const FString File =
             FPaths::ProjectContentDir() / FString::Printf(TEXT("Seoul/Metro/h_%d_%d.bin"), K.first, K.second);

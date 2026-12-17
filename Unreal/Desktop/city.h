@@ -155,8 +155,10 @@ struct Block
         Hannam::finish(*t);
         block->tile = t;
         block->center = {t->east + 250., t->south + 250., 120.};
-        streetLevel(t.get(), block->signs, &block->rooms);
+        StreetType::Collection street;
+        streetLevel(t.get(), block->signs, &block->rooms, &t->meshes[Solid], &street);
         block->rememberWindows();
+        street.merge(block->rooms);
         boulevard(*t, block->signs);
         WaveHall::bezel(*t);
         Civic::gallery(*t, t->meshes[Solid], block->signs);

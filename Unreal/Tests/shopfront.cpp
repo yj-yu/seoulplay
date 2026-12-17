@@ -37,6 +37,67 @@ void triangles(const Mesh& geo, size_t from)
     }
 }
 
+std::array<size_t, 3> formats{};
+std::array<size_t, 32> trades{};
+
+void checkBoards(Tile& tile, const Mesh& windows)
+{
+    Mesh signs, trim, openings;
+    StreetType::Collection street;
+    streetLevel(&tile, signs, &openings, &trim, &street);
+    // No change to the shopkeeper list or the seed used for their shift.
+    assert(openings.indices == windows.indices && openings.vertices.size() == windows.vertices.size());
+    auto same = [](const Vertex& a, const Vertex& b) {
+        assert(a.p.x == b.p.x && a.p.z == b.p.z && a.p.h == b.p.h);
+        assert(a.u == b.u && a.v == b.v && a.rgb == b.rgb);
+    };
+    const auto& paint = street.paint;
+    assert(paint.vertices.size() % 4 == 0 && paint.indices.size() * 2 == 3 * paint.vertices.size());
+    assert(paint.vertices.size() <= 12 * (windows.vertices.size() / 8));
+    triangles(trim, 0);
+    triangles(paint, 0);
+    for (size_t i = 0; i < paint.vertices.size(); i += 4)
+    {
+        const auto& a = paint.vertices.at(i);
+        const auto& b = paint.vertices.at(i + 1);
+        const auto& c = paint.vertices.at(i + 2);
+        const unsigned key = a.rgb >> 16;
+        const float width = std::hypot(b.p.x - a.p.x, b.p.z - a.p.z);
+        const float height = c.p.h - b.p.h;
+        assert(key < 32 && width > .69f && a.p.h == b.p.h);
+        assert(a.v == 1 && c.v == 0 && b.u == a.u + 1 && a.rgb == c.rgb);
+        for (auto v : {a, b})
+            assert(v.p.h - tile.sample(v.p.x, v.p.z) > 2.87f);
+        if (a.u == float(StreetType::Fascia))
+        {
+            ++formats[2];
+            assert(key < 16 && std::abs(width - 4 * height) < .0002);
+            continue;
+        }
+        assert(a.u == float(StreetType::Blade) || a.u == float(StreetType::Stamp));
+        bool tall = a.u == float(StreetType::Blade);
+        assert(std::abs(width * (tall ? 4 : 1) - height) < .0005);
+        ++formats[tall ? 0 : 1];
+        ++trades.at(key);
+        // The other side has readable lettering, reversed tangent and
+        // a real housing with an air gap rather than coplanar faces.
+        const auto& d = paint.vertices.at(i + 4);
+        const auto& e = paint.vertices.at(i + 5);
+        assert(a.u == d.u && a.rgb == d.rgb && b.p.h == d.p.h);
+        float distance = std::hypot(b.p.x - d.p.x, b.p.z - d.p.z);
+        assert(distance > .19f && distance < .25f);
+        assert(std::abs(a.p.x - b.p.x + d.p.x - e.p.x) < .0002f);
+        assert(std::abs(a.p.z - b.p.z + d.p.z - e.p.z) < .0002f);
+        i += 4;
+    }
+    street.merge(openings);
+    assert(openings.vertices.size() == windows.vertices.size() + paint.vertices.size());
+    for (size_t i = 0; i < windows.vertices.size(); ++i)
+        same(windows.vertices[i], openings.vertices.at(i));
+    for (size_t i = 0; i < paint.indices.size(); ++i)
+        assert(openings.indices.at(windows.indices.size() + i) == paint.indices[i] + windows.vertices.size());
+}
+
 void check(Tile& tile)
 {
     const Tile* before = &tile;
@@ -119,6 +180,7 @@ void check(Tile& tile)
         }
         ++shops.at(row);
     }
+    checkBoards(tile, windows);
     bays += count;
     most = std::max(most, count);
     parcels += tile.buildings.size();
@@ -160,6 +222,13 @@ int main(int argc, char** argv)
     }
     for (auto n : shops)
         assert(n > 0);
+    for (auto n : formats)
+        assert(n > 0);
+    if (full)
+        for (auto n : trades)
+            assert(n > 0);
+    std::cout << formats[0] << " double-sided blade signs, " << formats[1] << " hanging badges, " << formats[2]
+              << " upper-floor names. ";
     assert(loaded >= (full ? 2600u : 25u));
     std::cout << loaded << " distinct tiles, " << parcels << " buildings, " << bays
               << " projected windows in 16 styles, max " << most << " per tile. Previously " << candidates

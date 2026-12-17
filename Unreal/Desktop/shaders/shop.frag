@@ -2,7 +2,7 @@ in vec3 relativePos;
 in vec2 paneUV;
 flat in vec3 storeCode;
 uniform int captureEnv;
-uniform sampler2D rooms,mirrorFilm;
+uniform sampler2D rooms,mirrorFilm,lanterns;
 uniform vec3 mirrorFrame,mirrorPlane;
 uniform samplerCube environment;
 out vec4 frag;
@@ -45,6 +45,7 @@ vec3 behindCounter(vec3 background,vec2 spot,vec2 slope,float endAt,vec3 normal,
 #define SHOP_WORKERS
 
 #define SHOP_FINISH vec4
+#define READ_LANTERN(uv,mip) textureLod(lanterns,uv,mip)
 #define READ_SHOP(uv,mip) textureLod(rooms,uv,mip)
 vec4 arcade(vec2 Pane,vec3 Store,vec3 Sight,float Night,float Rain,float DistanceM,float WetClock,vec3 PaneNormal){
 #include "shoproom.glsl"

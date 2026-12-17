@@ -112,9 +112,13 @@ def shop_projection(node, wire, color):
     atlas = node(ue.MaterialExpressionTextureObject, -1220, 240)
     atlas.set_editor_property("texture", get_texture("Shoprooms.png", False))
     atlas.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    lanterns = node(ue.MaterialExpressionTextureObject, -1220, 70)
+    lanterns.set_editor_property("texture", get_texture("QuarterSigns.png", False))
+    lanterns.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
     room = node(ue.MaterialExpressionCustom, -380, 145)
     parameters = {
         "ShopAtlas": atlas,
+        "Lanterns": lanterns,
         "Store": color,
         "Pane": node(ue.MaterialExpressionTextureCoordinate, -1220, 420),
         "SurfaceToEye": node(ue.MaterialExpressionCameraVectorWS, -1220, 580),
@@ -157,6 +161,7 @@ def shop_projection(node, wire, color):
         ("vec4", "float4"),
         ("mix(", "lerp("),
         ("fract(", "frac("),
+        ("READ_LANTERN(", "Texture2DSampleLevel(Lanterns,LanternsSampler,"),
         ("READ_SHOP(", "Texture2DSampleLevel(ShopAtlas,ShopAtlasSampler,"),
     ):
         body = body.replace(source, target)

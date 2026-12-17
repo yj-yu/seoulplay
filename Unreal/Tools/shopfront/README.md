@@ -5,10 +5,24 @@ playable interiors or change collision, saves or interactions. A tile has
 one extra mesh batch for all the shop glass and fascias. The original signs
 are still available for older Unreal builds missing the new material.
 
+## Projecting signs
+
+`python3 Tools/shopfront/lanterns.py` rebuilds the blade, emblem and fascia sheet
+with the same Hangul faces and paints as the shops. The two upper bands hold 32
+vertical signs. The bottom half fits 16 upstairs nameplates, 32 square emblems
+and eight station panels. Each print has a five-pixel edge guard. The two targets
+use the same linear samples and apply the transfer curve in `shoproom.glsl`.
+
+`StreetType.h` fits real brackets and cases to the local roofline, testing for
+other plots and ground clearance on both sides of each door. Each blade carries
+two prints facing in opposite directions. UV ranges 4–5, 6–7 and 8–9 separate
+them from the normal window and fascia quads. Keep these prints out of the shop
+counter scan. Merge them into the same batch immediately afterwards.
+
 ## Authoring
 
-Run from `Unreal`. The checked-in `Art/Shoprooms.png` is enough to build the
-game. To edit a prop, use the matching set constructor in `interiors.py`.
+Run from `Unreal`. The game ships with `Art/Shoprooms.png` and `Art/QuarterSigns.png`.
+To edit a prop, use the matching set constructor in `interiors.py`.
 The models, packaging, branding, sleeve designs, book covers and travel
 prints are original procedural art. The photo studio prints are six crops
 of SeoulPlay's own character renderer. See `Tools/cast/source.py` for the

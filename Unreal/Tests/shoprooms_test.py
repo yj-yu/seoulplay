@@ -77,5 +77,36 @@ def check_shoprooms():
         print("Windows upload and Unreal source atlas match byte for byte.")
 
 
+def check_boards():
+    with Image.open(ROOT / "Art/QuarterSigns.png") as sheet:
+        assert sheet.size == (2048, 2048) and sheet.mode == "RGB"
+        cards = np.asarray(sheet.convert("RGBA"))
+    regions = set()
+    for left, top, width, height, cols, count in (
+        (0, 0, 128, 512, 16, 32),
+        (0, 1024, 512, 128, 4, 16),
+        (0, 1536, 128, 128, 8, 32),
+        (1024, 1536, 512, 128, 2, 8),
+    ):
+        for index in range(count):
+            x = left + index % cols * width
+            y = top + index // cols * height
+            cell = cards[y : y + height, x : x + width]
+            assert cell.shape == (height, width, 4)
+            for axis in (0, 1):
+                rows = cell.swapaxes(0, axis)
+                assert (rows[:5] == rows[0, 0]).all()
+                assert (rows[-5:] == rows[0, 0]).all()
+            assert cell[:, :, :3].std() > 20
+            regions.add(sha256(cell.tobytes()).digest())
+    assert len(regions) == 88
+    path = ROOT / "Desktop/data/QuarterSigns.raw"
+    if path.exists():
+        with path.open("rb") as raw:
+            assert raw.read(8) == pack("<II", 2048, 2048)
+            assert raw.read() == cards.tobytes()
+    print("Verified 88 unique lettering and pictogram cells with five texels of padding.")
+
 if __name__ == "__main__":
+    check_boards()
     check_shoprooms()
