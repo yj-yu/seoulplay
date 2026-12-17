@@ -1,6 +1,6 @@
-# SeoulPlay 2035 · PC 알파 43 · 손의 주인
+# SeoulPlay 2035 · PC 알파 44 · 빈 하늘 한 칸
 
-![의수 손가락이 스스로 펴지는 순간을 보여 주는 차윤](../../docs/pc-haeon-cha.jpg)
+![한남 수변극장 위를 지나는 한남대교](../../docs/pc-hannam-waterfront.jpg)
 
 Windows x64와 Linux x86-64용 싱글 플레이 알파입니다. 위 화면은 Windows 실행 파일을 Wine과 소프트웨어 OpenGL로 구동해 캡처했습니다. 이 버전은 SDL2와 OpenGL 3.3을 사용합니다. [Unreal Engine 프로젝트](../README.md)와 지형, 건물, 도로, 교통, 주행, 배달, 스프린트 판정 코드를 공유합니다.
 
@@ -8,7 +8,27 @@ Windows x64와 Linux x86-64용 싱글 플레이 알파입니다. 위 화면은 W
 
 ZIP 전체를 풀고 Windows에서는 `SeoulPlay.exe`, Linux에서는 `./SeoulPlay`를 실행합니다. 그래픽 드라이버가 OpenGL 3.3을 지원해야 합니다. 인터넷이나 별도 게임 계정은 필요 없습니다. 배포본은 서명하지 않았습니다.
 
+### 한남 수변극장에서 시작하는 ‘빈 하늘 한 칸’
+
+강남역 도보 상태에서 `M / VIEW`를 눌러 지도를 엽니다. 길 안내 중이라면 `Backspace / Y`로 먼저 안내를 끄세요. 지도에서 `3 / Y`로 한남 수변극장을 찾아갑니다. 강남역으로 돌아가려면 `4`를 누르세요. 차나 선행 의뢰 없이 시작할 수 있습니다.
+
+1. 극장 안에서 조류 조사원 하늬와 조명 기사 도경을 만납니다. `E / LB`로 말을 걸고 `Enter / A`로 대화를 마치세요. 주민 둘과 강 쪽 관측대 세 곳을 찾는 순서는 자유입니다.
+2. 관측대 가까이에서 `E / LB`를 누르고 `Enter / A`로 관측을 시작합니다. 마우스, `WASD`, 패드 스틱으로 노란 표식의 새를 동그라미 안에 잠시 붙들어 두세요. `Tab / X`를 누르면 느려집니다. 놓치면 같은 장면이 다시 나옵니다.
+3. 대화 둘과 관측 셋을 마치고 아무 관측대에서나 `E / LB`를 누르세요. 좌우로 두 공연을 미리 봅니다. `Enter / A`로 검토한 뒤 한 번 더 눌러 확정합니다. 검토할 때는 `Esc / B`로 물러날 수 있습니다. 조사비 12,600원은 한 번만 지급됩니다.
+4. 강물에 비친 불빛과 두 사람의 다음 이야기가 달라집니다. 관측대를 다시 열고 `Enter / A`를 눌러 객석, 수면, 비행 중인 새의 시점을 오가세요. `Space / Y`로 안내를 감추거나 다시 켭니다. `Esc / B`로 나옵니다.
+
+<details>
+<summary>조명 방식 두 가지의 차이</summary>
+
+![한강 위에서 두 조명 방식을 비교하는 화면](../../docs/pc-hannam-decision.jpg)
+
+**여울 AI 개별 추적**은 새가 지나는 곳만 어둡게 합니다. 마지막 곡과 조명팀 수당은 유지되지만 새가 쉬어 가는 곳까지 30일간 기록됩니다. **시간제 소등**은 고리의 위치를 지우고 8초간 공연 조명을 전부 끕니다. 대관 시간 때문에 앙코르가 빠지고 조명팀의 일당도 줄어듭니다.
+
+</details>
+
 ### 해온의원에서 시작하는 ‘손의 주인’
+
+![의수를 보여 주는 차윤](../../docs/pc-haeon-cha.jpg)
 
 ![강남대로 보도에서 경사로로 이어지는 야간 의수 조정실](../../docs/pc-haeon-clinic.jpg)
 
@@ -441,7 +461,7 @@ python3 Tools/gate_letters.py --check
 
 `./SeoulPlay --capture /tmp/seoul 18 1 1 1920 creditHQ`로 성동구 노을의 기록실 선택 화면을 재현할 수 있습니다. `viewfinder`, `credit`, `silver`, `pathlight`는 각각 구도, 선택, 은염 필름, 재방문 안내입니다. 모드 이름 끝에 `HQ`를 붙이면 4x SSAA를 요청합니다. 캡처는 프로필에 사진을 저장하지 않습니다.
 
-`Unreal/`에서 실행합니다. 마지막 명령은 SDL 창에 표시할 장면을 PPM과 48 kHz 스테레오 실수 PCM으로 내보냅니다. 캡처 인자는 폴더, 출발지 번호, 날씨 번호, 프레임 수, 가로 해상도와 모드 순서입니다. 여러 장을 출력할 때 게임 시간을 초당 20장으로 고정합니다. 프레임 수는 실시간 성능 지표로 쓸 수 없습니다.
+`Unreal/`에서 실행합니다. 마지막 명령은 SDL 창에 표시할 장면을 PPM과 48 kHz 스테레오 실수 PCM으로 내보냅니다. 캡처 인자는 폴더, 출발지 번호, 날씨 번호, 프레임 수, 가로 해상도와 모드 순서입니다. 모드 뒤에 생략 가능한 인자 두 개가 더 있습니다. 녹화 전에 건너뛸 출력 프레임 수와 초당 프레임 수입니다. 기본값은 0과 20입니다. 20, 30, 60fps 모두 초당 60번 물리를 계산합니다. 한 장만 요청하고 건너뛰지 않으면 첫 물리 계산 후의 화면이 나옵니다. 프레임 수는 실시간 성능 지표로 쓸 수 없습니다.
 
 ```bash
 python3 Tests/check.py
@@ -451,7 +471,13 @@ g++ -std=c++20 -O3 -ISource/SeoulPlay Tools/contracts.cpp -o /tmp/contracts
 /tmp/contracts > /tmp/routes.inl && cmp /tmp/routes.inl Source/SeoulPlay/ContractRoutes.inl
 g++ -std=c++20 -O3 -ISource/SeoulPlay Tools/network.cpp -o /tmp/network
 /tmp/network /tmp/nav.bin && cmp /tmp/nav.bin Content/Seoul/Metro/navigation.bin
-# 마지막 인자는 녹화 전에 진행할 프레임 수입니다. 초당 20프레임입니다.
+# Linux에서 Desktop/build.sh linux로 빌드한 후 같은 SDL_SDK로 확인합니다.
+python3 Tests/pc_stories.py
+python3 Tests/capture_rate.py Desktop/build/SeoulPlay
+# 한남대교 아래에서 1초를 건너뛰고 3초 녹화합니다.
+SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/han 2 3 90 1920 pierSailHQ 30 30
+ffmpeg -framerate 30 -i /tmp/han/%05d.ppm -f f32le -ar 48000 -ac 2 -i /tmp/han/audio.f32 -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart /tmp/han.mp4
+# 속도를 생략하면 초당 20프레임입니다.
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/skyline 4 3 180 1280 race 75
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/drive 0 1 150 1280 race
 # 서울의 창. 장소 번호는 0~10입니다. panoramaUI는 안내 포함, panorama는 안내를 숨깁니다.
