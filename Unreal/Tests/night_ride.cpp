@@ -201,6 +201,14 @@ static void run(Session& app)
     auto open = [&](int number) {
         auto& s = stops[number];
         assert(g.nightStop() == number);
+        // No client may walk through a kiosk's interaction circle. In
+        // Gangnam a technician used to give you a ticket instead of a job.
+        for (const auto& client : g.street.people)
+            for (int k = 0; k <= 4 * client.steps; ++k)
+            {
+                auto p = client.start + client.axis * (.25 * k);
+                assert((p - s.kiosk()).length() >= callRadius + .8);
+            }
         press(SDLK_e);
         assert(q.page == B::Board && q.origin.x == g.sim.walker.x && !g.walkingFree());
         assert(q.from == number);

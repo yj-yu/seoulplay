@@ -5,7 +5,7 @@ int nightStop() const
     if (!walkingFree() || map || paused || friendWalk.active() || home.active() || freq.outside() ||
         bonds.page != Bonds::Closed || welcome.state != Welcome::Idle)
         return -1;
-    int id = RiverStops::closest(sim.walker, 2.42);
+    int id = RiverStops::closest(sim.walker, RiverStops::callRadius);
     if (id < 0)
         return -1;
     const auto& s = RiverStops::stops[id];

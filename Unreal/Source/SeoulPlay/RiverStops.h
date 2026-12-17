@@ -39,6 +39,7 @@ constexpr Platform stops[] = {{0, 34., 18.315, 0.},     {1, 337., 25.47, .03},  
                               {3, 1447., 24.06, .001},  {4, 50., -18.31, 0.},     {5, 331., -20.20, .01},
                               {6, 731., -10.56, -.008}, {7, 1446., -15.16, -.004}};
 
+constexpr double callRadius = 2.42;
 inline int closest(Pos p, double radius)
 {
     if (std::abs(p.x - 4130.) > 325. + radius || std::abs(p.y + 6890.) > 775. + radius)

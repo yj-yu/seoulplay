@@ -26,11 +26,11 @@ void recitalView(const Game& g)
         scrim(0, 0, 399, 183, .81, .65);
         shadow("해류 청음관   /   B1", 36, 30, 16, seaGlass);
         shadow("발밑의 서울", 36, 54, 27, ivory);
-        int near = r.station();
+        int stationId = r.station();
         for (int i = 0; i < 3; i++)
         {
             double y = 108 + i * 28.;
-            bool here = near == i;
+            bool here = stationId == i;
             disk({39., y}, 4.5, here || r.active(i) ? dye[i] : 0x96adbc92, 16);
             shadow(r.tracks[i].object, 55, y - 11, 16, here || r.active(i) ? ivory : dialogueFog);
             band(i, 190, y, 103, r.active(i));
@@ -40,12 +40,12 @@ void recitalView(const Game& g)
         shadow(r.tactile ? "TAB / X   진동 끄기" : "TAB / X   진동 켜기", width - 36, 82, 15, dialogueFog, 1.);
         shadow(g.mute ? "N / RB   소리 켜기" : "N / RB   소리 끄기", width - 36, 58, 15, dialogueFog, 1.);
         dialogueShade(height - 63.);
-        if (near >= 0 && near < 3)
-            subtitle(print("E / LB   %s    ·    %s", r.tracks[near].location, r.tracks[near].object), mid,
-                     height - 64., 21, dye[near], .5);
-        else if (near == Resonance::Hub && r.mask)
+        if (stationId >= 0 && stationId < 3)
+            subtitle(print("E / LB   %s    ·    %s", r.tracks[stationId].location, r.tracks[stationId].object), mid,
+                     height - 64., 21, dye[stationId], .5);
+        else if (stationId == Resonance::Hub && r.mask)
             subtitle("E / LB    바닥의 파형에 소리를 모아 듣기", mid, height - 64., 21, seaGlass, .5);
-        else if (near == Resonance::Exit)
+        else if (stationId == Resonance::Exit)
             subtitle("E / LB    강남역 11번 출구로", mid, height - 64., 21, dialogueGold, .5);
         else
             subtitle(r.mask ? "가운데 물결 위에서 녹음하거나 다른 소리를 더하세요"

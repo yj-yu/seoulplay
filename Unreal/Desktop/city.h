@@ -1529,16 +1529,21 @@ struct Game
         crossingCrowd(crossing, flow, city.world, sim.player());
         if (sampling)
         {
-            for (const auto& spot : Encounters::spots)
-            {
-                if ((spot.resident - sim.player()).length() > 145)
-                    continue;
+            auto reserve = [&](Pos point, double radius) {
+                if ((point - sim.player()).length() > 145)
+                    return;
                 std::erase_if(street.people, [&](const auto& actor) {
-                    auto delta = spot.resident - actor.start;
+                    auto delta = point - actor.start;
                     double along = std::clamp(Flow::dot(delta, actor.axis), 0., double(actor.steps));
-                    return (delta - actor.axis * along).length() < 2.6;
+                    return (delta - actor.axis * along).length() < radius;
                 });
-            }
+            };
+            for (const auto& spot : Encounters::spots)
+                reserve(spot.resident, 2.6);
+            // A walking client and a bus ticket both use E / LB. Keep
+            // the entire path beyond panel reach plus conversation space.
+            for (const auto& stop : RiverStops::stops)
+                reserve(stop.kiosk(), RiverStops::callRadius + .82);
         }
         footTraffic.tick(street, city.world, sim, dt, sampling);
     }
