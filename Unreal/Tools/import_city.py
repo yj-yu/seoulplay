@@ -105,6 +105,24 @@ def shader(name, data):
     else:
         base = node(ue.MaterialExpressionConstant3Vector, -710, 0)
         base.set_editor_property("constant", ue.LinearColor(*data["rgb"], 1.0))
+    if name == "WindowE":
+        material.set_editor_property("blend_mode", ue.BlendMode.BLEND_TRANSLUCENT)
+        material.set_editor_property("two_sided", False)
+        material.set_editor_property(
+            "translucency_lighting_mode", ue.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING
+        )
+        connect(scalar(.29, 540), prop.MP_OPACITY)
+    if name == "RouteE":
+        uv = node(ue.MaterialExpressionTextureCoordinate, -1520, -370)
+        shift = node(ue.MaterialExpressionScalarParameter, -1760, -710)
+        shift.set_editor_property("parameter_name", "LineOffset")
+        vertical = node(ue.MaterialExpressionAppendVector, -1440, -670)
+        zero = node(ue.MaterialExpressionConstant, -1760, -840)
+        offset = node(ue.MaterialExpressionAdd, -1140, -520)
+        for src, dst, pin in ((zero, vertical, "A"), (shift, vertical, "B"),
+                              (vertical, offset, "B"), (uv, offset, "A"), (offset, base, "UVs")):
+            if not edit.connect_material_expressions(src, "", dst, pin):
+                raise RuntimeError("Coach route UV connection failed")
     connect(base, prop.MP_BASE_COLOR)
     connect(scalar(data["metal"], 130), prop.MP_METALLIC)
     if data["nor"]:
@@ -187,7 +205,7 @@ assets.save_directory(PACKAGE, only_if_is_dirty=False, recursive=True)
 for label in ["Ground", "Wall", "Office", "Solid", "Asphalt", "Water", "StreetSigns", "SeoulTrees", "Shoprooms", "Pavilion", "Diner"]:
     if not assets.does_asset_exist(PACKAGE + "/M_Metro_" + label):
         raise RuntimeError("Missing metro material " + label)
-for label in ("SeoulMap", "PhoneHud", "StreetSigns", "SeoulTrees", "Granite", "Shoprooms", "QuarterSigns", "Pavilion", "Diner", "Folios"):
+for label in ("SeoulMap", "CoachAtlas", "PhoneHud", "StreetSigns", "SeoulTrees", "Granite", "Shoprooms", "QuarterSigns", "Pavilion", "Diner", "Folios"):
     if not assets.does_asset_exist(PACKAGE + "/T_" + label):
         raise RuntimeError("Missing texture " + label)
 (ROOT / "Saved" / "CityImported.txt").write_text(str(len(palette["meshes"])), encoding="ascii")

@@ -167,6 +167,17 @@ bool ARainPawn::LoadDistrict()
             L->SetAttenuationRadius(Num(A, 4) > 100 ? 1450 : 540);
             L->RegisterComponent();
         }
+    // Older baked districts retain their original buses until the entire
+    // low-floor set is present. Passenger cars use their own wheel pivots.
+    if (MetroPlay)
+    {
+        for (const TCHAR* Label : {TEXT("Cityliner"), TEXT("CoachWheel"), TEXT("CoachGlass")})
+        {
+            const FString Path = FString::Printf(TEXT("/Game/Baked/SM_%s.SM_%s"), Label, Label);
+            if (auto* Model = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn))
+                Assets.Add(Label, Model);
+        }
+    }
     // Retain the stock pair until both player assets have been imported.
     // The commuter pool below always uses the lighter city meshes.
     auto* Tour =
@@ -753,6 +764,8 @@ void ARainPawn::Tick(float Delta)
 void ARainPawn::UpdateTraffic()
 {
     int32 CarsUsed = 0, BusCount = 0;
+    const bool bCoach = Assets.Contains(TEXT("Cityliner")) && Assets.Contains(TEXT("CoachWheel")) &&
+                        Assets.Contains(TEXT("CoachGlass"));
     // Use the traffic mesh pool without adding a collision object to the race.
     const auto& Driver = Stream->Rival.car;
     const double Range = (Sim.car - Driver.car).length();
@@ -779,7 +792,35 @@ void ARainPawn::UpdateTraffic()
         if (Car.bus)
         {
             if (CityBuses.Num() == BusCount)
-                CityBuses.Add(Part(TEXT("Bus"), RootComponent, FVector::ZeroVector));
+            {
+                auto* Model = Part(bCoach ? TEXT("Cityliner") : TEXT("Bus"), RootComponent, FVector::ZeroVector);
+                CityBuses.Add(Model);
+                if (bCoach)
+                {
+                    auto* Windows = Part(TEXT("CoachGlass"), Model, FVector::ZeroVector);
+                    Windows->SetCastShadow(false);
+                    int32 RouteSlot = Model->GetMaterialIndex(TEXT("RouteE"));
+                    int32 TailSlot = Model->GetMaterialIndex(TEXT("Brake"));
+                    RoutePanels.Add(RouteSlot == INDEX_NONE ? nullptr :
+                                    Model->CreateDynamicMaterialInstance(RouteSlot));
+                    CoachTails.Add(TailSlot == INDEX_NONE ? nullptr :
+                                   Model->CreateDynamicMaterialInstance(TailSlot));
+                    for (int32 I = 0; I < 4; ++I)
+                        CoachWheels.Add(Part(TEXT("CoachWheel"), Model,
+                                             FVector(I < 2 ? 283. : -283., I % 2 ? -105.4 : 105.4, 45.)));
+                }
+            }
+            if (bCoach)
+            {
+                if (RoutePanels[BusCount])
+                    RoutePanels[BusCount]->SetScalarParameterValue(TEXT("LineOffset"), (Car.paint % 4) * .125f);
+                if (CoachTails[BusCount])
+                    CoachTails[BusCount]->SetScalarParameterValue(TEXT("BrakePower"),
+                                                                  Car.speed < Car.cruise - 1 ? 5.f : 1.15f);
+                const double Roll = -FMath::RadiansToDegrees(Car.roll * (.355 / .45));
+                for (int32 I = 0; I < 4; ++I)
+                    CoachWheels[BusCount * 4 + I]->SetRelativeRotation(FRotator(Roll, 0, 0));
+            }
             Body = CityBuses[BusCount++].Get();
         }
         else
@@ -813,7 +854,7 @@ void ARainPawn::UpdateTraffic()
     for (int32 I = CarsUsed; I < Commuters.Num(); ++I)
         Commuters[I]->SetVisibility(false, true);
     for (int32 I = BusCount; I < CityBuses.Num(); ++I)
-        CityBuses[I]->SetVisibility(false);
+        CityBuses[I]->SetVisibility(false, true);
 }
 
 void ARainPawn::Animate()

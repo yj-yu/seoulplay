@@ -18,6 +18,7 @@ uniform vec3 phoneTint,transit;
 uniform sampler2D passMap;
 uniform vec3 bagRain;
 #include "fabric_rain.glsl"
+#include "bus.glsl"
 
 float meterLine(vec2 p,vec2 a,vec2 b){
     vec2 d=b-a;
@@ -166,7 +167,8 @@ void main(){
     // Droplets stay in the same place on the clear coat as the car
     // steers. Keep the edge of each bead below the pixel Nyquist limit.
     float glaze=0.;
-    if(coachwork==1 && weather==2 && (code==1||code==5)){
+    if(weather==2 && ((coachwork==1 && (code==1||code==5)) ||
+                      (coachwork==3 && code>=78 && code<=81))){
         vec3 axis=abs(transpose(mat3(model))*n);
         vec2 uv=axis.z>max(axis.x,axis.y)?localPoint.xy:
                 axis.y>axis.x?localPoint.xz:localPoint.yz;
@@ -190,6 +192,7 @@ void main(){
     vec3 r=reflect(-v,n),env=sky(r);
     float lod=code==5||(code>=28&&code<=31)?.6:code==1?1.1:2.6;
     if(coachwork==1&&code==1)lod=weather==2?.46:.73;
+    if(coachwork==3&&code>=78&&code<=81)lod=code==81?.57:1.04;
     if(code==72 || code==74 || code==76)lod=coachwork==2?1.15+1.6*smoothstep(8.,35.,roadSpeed):1.37;
     if(code==22||code==60)
         lod=clamp(log2(max(1.,.5*float(textureSize(environment,0).x)*length(fwidth(r)))),.42,2.7);
@@ -565,7 +568,8 @@ void main(){
             float rotation=smoothstep(1.,8.,roadSpeed);
             float peel=noise(localPoint.xz*450.)-.5;
             float grain=(1.-rotation)*(1.-smoothstep(.0011,.006,length(fwidth(localPoint))));
-            float groove=smoothstep(.349,.355,length(localPoint.xz))*smoothstep(.64,.97,tread);
+            float radius=coachwork==3?.45:.355;
+            float groove=smoothstep(radius-.006,radius,length(localPoint.xz))*smoothstep(.64,.97,tread);
             color*=1.+grain*(.64*peel-.65*groove);
             shine=weather==2?.093:.017;
         }
@@ -593,6 +597,10 @@ void main(){
         float visibility=1.-smoothstep(.004,.019,fwidth(localPoint.y));
         color*=1.-.54*notch*visibility;
         color+=vec3(.082,.004,.004)*braking;
+    }
+    if(coachwork==3){
+        frag=riverline(color,base,n,v,env,key*lit*spec,glaze);
+        return;
     }
     float fog=1.-exp(-pow(length(P-eye)*.00065,1.8));
     frag=vec4(mix(ghost==1?vec3(.05,.84,1.)*(.24+.77*abs(n.z)):color,haze(),fog),1.);

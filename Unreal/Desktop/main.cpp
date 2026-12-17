@@ -2441,6 +2441,22 @@ struct Session
                 }
             }
         }
+        // Repeatable curb-side inspection of the same vehicle that runs in traffic.
+        const bool coach = mode == "riverline" || mode == "coachRear" || mode == "coachSide" ||
+                           mode == "coachCab" || mode == "coachPass";
+        Pos coachAxis{.93358, .35837}, coachSide{coachAxis.y, -coachAxis.x};
+        Pos coachStop = Pos{4377, -7605} - coachAxis * 37.6 + coachSide * 11.;
+        if (coach)
+        {
+            Pos eye = coachStop + coachAxis * (mode == "coachRear" ? -8.4 : mode == "coachSide" ? 1.8 :
+                                              mode == "coachCab" ? 6.72 : 8.16) +
+                      coachSide * (mode == "coachCab" ? 1.61 : mode == "coachSide" ? 8.22 : 5.25);
+            Pos target = coachStop + coachAxis * (mode == "coachCab" ? 4.04 : mode == "coachRear" ? -.91 : 1.14);
+            g.startWalk(eye, std::atan2(target.x - eye.x, target.y - eye.y));
+            g.view = 2;
+            g.pitch = .025;
+            g.hide = true;
+        }
         if (mode == "avenue" || mode == "crossing")
         {
             Pos axis{.93358, .35837}, across{axis.y, -axis.x};
@@ -3264,7 +3280,7 @@ struct Session
                     double target = g.race.limit();
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
-                bool stationary = every == 1 || storefront || transit || mode == "wave" || mode == "welcome" ||
+                bool stationary = every == 1 || coach || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
                                   arcade || dome || listening || mode == "wavehall" || mode == "sounding" ||
@@ -3275,6 +3291,22 @@ struct Session
             }
             if (frame < 0)
                 continue;
+            if (coach)
+            {
+                Metro::Flow::Car bus{};
+                double travel = mode == "coachPass" ? -5. + .232 * (frame + skip) : 0.;
+                bus.p = coachStop + coachAxis * travel;
+                bus.h = g.city.world.elevation(bus.p);
+                bus.yaw = std::atan2(coachAxis.x, coachAxis.y);
+                bus.roll = travel / .355;
+                bus.cruise = 11.;
+                bus.speed = mode == "coachPass" ? 4.64 : 0.;
+                bus.paint = mode == "coachRear" ? 1 : mode == "coachSide" ? 2 : mode == "coachCab" ? 3 : 0;
+                bus.bus = true;
+                bus.path = {bus.p - coachAxis * 5., bus.p + coachAxis * 5., coachAxis, bus.h, bus.h, 10., 5., 1, 0};
+                std::erase_if(g.flow.cars, [&](const auto& c) { return (c.p - bus.p).length() < 12.; });
+                g.flow.cars.push_back(bus);
+            }
             sound.mix(g, 2400, &track);
             display();
             if (glGetError())

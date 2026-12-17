@@ -42,12 +42,18 @@ UE 5.6에서는 `M_Metro_Solid`를 다시 생성해 `GridLights` 파라미터와
 
 ### GT 차량
 
-`Art/Meshes/CoupeGT.fbx`와 `WheelGT.fbx`는 차체 원점, 타이어 반경과 도장 슬롯을 기존 차량과 공유합니다. UE에서는 `Build.ps1 -Play`로 두 메시와 머티리얼을 가져옵니다. 기존 프로젝트에 둘 중 하나가 없으면 플레이어 차도 기존 모델로 표시됩니다. PC 독립 실행판에서는 58m 안의 플레이어와 라이벌만 정밀 모델을 사용합니다. 주변 교통 차량은 기존 모델을 씁니다.
+`Art/Meshes/CoupeGT.fbx`와 `WheelGT.fbx`는 차체 원점, 타이어 반경과 도장 슬롯을 기존 차량과 공유합니다. UE에서는 `Build.ps1 -Play`로 두 메시와 머티리얼을 가져옵니다. 기존 프로젝트에 둘 중 하나가 없으면 플레이어 차도 기존 모델로 표시됩니다. PC 독립 실행판에서는 58m 안의 플레이어와 라이벌만 정밀 모델을 사용합니다. 일반 승용차는 기존 모델을 씁니다.
+
+### 한강순환 저상 전기버스
+
+`Cityliner`, `CoachGlass`, `CoachWheel`은 교통 버스용 차체, 유리와 바퀴입니다. UE 교통 모드에서 세 모델이 모두 있으면 바퀴 회전, 제동등과 네 가지 가상 노선 표시를 사용합니다. PC 독립 실행판은 133m 안에서 정밀 차량으로 전환합니다. 가까이에서는 운전기사와 승객이 보입니다. 차체, 바퀴, 창을 모두 합해 한 대당 36,038개 삼각형입니다. 노선색과 전광판은 가상 설정입니다.
 
 기본 차량 FBX를 교체했거나 `Tools/export_assets.py`로 팔레트를 다시 만든 뒤에는 아래 순서로 정밀 차체와 휠을 재생성합니다. Blender 4.3에서 실행합니다.
 
 ```sh
 blender -b -t 4 --python-exit-code 1 -P Tools/grand_tour.py
+python3 Tools/night_letters.py
+blender -b -t 4 --python-exit-code 1 -P Tools/nightbus.py
 blender -b -t 4 --python-exit-code 1 -P Tests/roundtrip.py
 ```
 

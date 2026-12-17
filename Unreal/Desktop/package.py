@@ -28,6 +28,7 @@ required = [
         s + ".raw"
         for s in [
             "Plate",
+            "CoachAtlas",
             "Portrait",
             "SkinNormal",
             "Epidermis",

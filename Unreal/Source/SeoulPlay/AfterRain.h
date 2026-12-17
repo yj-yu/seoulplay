@@ -113,6 +113,9 @@ class ARainPawn : public APawn
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Buses;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Commuters;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> CityBuses;
+    UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> CoachWheels;
+    UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> RoutePanels;
+    UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> CoachTails;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Tyres;
     void UpdateTraffic();
     void StreetLights(float Delta);

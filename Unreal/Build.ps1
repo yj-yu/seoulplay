@@ -29,7 +29,7 @@ foreach ($file in @($landmarks.file) + @("trees.grid", "roadwork.bin", "navigati
 }
 foreach ($file in @("Content\Seoul\Cast\Heads.bin", "Content\Seoul\Cast\Hair.bin", "Content\Seoul\Cast\Wardrobe.bin", "Content\Seoul\Cast\Equipment.bin",
                      "Content\Seoul\Cast\Expressions.bin",
-                     "Art\Granite.png", "Art\Shoprooms.png", "Art\QuarterSigns.png", "Art\Folios.png", "Art\Cast\Portrait.png", "Art\Cast\SkinNormal.png", "Art\Cast\Epidermis.png",
+                     "Art\CoachAtlas.png", "Art\Granite.png", "Art\Shoprooms.png", "Art\QuarterSigns.png", "Art\Folios.png", "Art\Cast\Portrait.png", "Art\Cast\SkinNormal.png", "Art\Cast\Epidermis.png",
                      "Art\Cast\Cloth.png", "Art\Cast\ClothNormal.png", "Art\Cast\Transit.png")) {
     if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $file))) { throw "Missing source art $file" }
 }

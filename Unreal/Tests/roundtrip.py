@@ -16,6 +16,32 @@ for name, names in slots.items():
     assert len(mesh.vertices) > 0 and len(mesh.polygons) > 0 and mesh.uv_layers, name
     assert sorted(names) == sorted(m.name for m in mesh.materials), name
     assert len(set(p.material_index for p in mesh.polygons)) == len(names), name
+    if name in ("Cityliner", "CoachWheel", "CoachGlass"):
+        mesh.calc_loop_triangles()
+        assert all(p.area > 1e-12 for p in mesh.polygons), name
+        assert all(abs(n.vector.length - 1) < .005 for n in mesh.corner_normals)
+        if name == "Cityliner":
+            assert 9.61 < ob.dimensions.x < 9.81 and 2.62 < ob.dimensions.y < 2.9
+            assert 2.91 < ob.dimensions.z < 3.1
+            assert 16500 <= len(mesh.loop_triangles) <= 37000
+            panels = [p for p in mesh.polygons if mesh.materials[p.material_index].name == "RouteE"]
+            assert len(panels) >= 6
+            for panel in panels:
+                coords = [mesh.uv_layers.active.data[j].uv for j in panel.loop_indices]
+                assert all(0 < u.x < 1 and .875 < u.y < 1 for u in coords)
+                assert (max(u.y for u in coords) - min(u.y for u in coords)) > .10
+                assert abs(panel.normal.z) < .01
+        elif name == "CoachGlass":
+            assert names == ["WindowE"] and ob.dimensions.z > 2.0
+            # This convex shell renders one sheet per ray, with outward normals.
+            assert all(p.normal.xy.dot(p.center.xy) > 0 for p in mesh.polygons)
+        else:
+            assert 3800 <= len(mesh.loop_triangles) <= 10000
+            assert abs(ob.dimensions.y - .312) < .002
+            for axis in (0, 2):
+                values = [(ob.matrix_world @ v.co)[axis] for v in mesh.vertices]
+                assert abs(min(values) + .45) < .001 and abs(max(values) - .45) < .001
+        print("Riverline asset", name, len(mesh.loop_triangles))
     if name in ("WheelGT", "CoupeGT"):
         # Import in metres again and catch a wrong axis, a missing UV
         # layer, an inverted scale, or a partial template export.

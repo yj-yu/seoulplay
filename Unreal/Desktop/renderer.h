@@ -1,6 +1,7 @@
 #pragma once
 #include "city.h"
 #include "palm_rest.h"
+#include "riverline.h"
 #include "lens_edges.h"
 #include "bloom.h"
 #include "cloud_deck.h"
@@ -44,7 +45,7 @@ struct Renderer
     std::map<std::string, Model> models;
     GLuint sunmap = 0, frame = 0, color = 0, z = 0, blank = 0;
     GLuint shopRooms = 0, asphalt = 0, lanterns = 0, streetSigns = 0;
-    GLuint granite = 0, plate = 0, transferCards = 0;
+    GLuint granite = 0, plate = 0, fleet = 0, transferCards = 0;
     GLuint lensFrame = 0, farColor = 0;
     int farWidth = 0, farHeight = 0;
     // Four geometry samples per output pixel. Keep post and the interface
@@ -72,6 +73,7 @@ struct Renderer
         asset(0, "SeoulWall");
         asset(1, "SeoulOffice");
         granite = asset(5, "Granite");
+        fleet = asset(5, "CoachAtlas");
         plate = asset(5, "Plate");
         shopRooms = displayAtlas(6);
         asphalt = asset(6, "asphalt");
@@ -451,6 +453,8 @@ struct Renderer
             if (!shadow && detail)
                 scene.set("coachwork", 0);
         };
+        const bool riverline = models.count("Cityliner") && models.count("CoachWheel") && models.count("CoachGlass");
+        std::vector<std::pair<double, Mat>> panes;
         for (auto& c : g.flow.cars)
         {
             V p = at(c.p, c.h);
@@ -459,7 +463,30 @@ struct Renderer
             if (shadow && (c.p - g.positionNow()).length() > 130)
                 continue;
             Mat m = Mat::model(c.p, c.h + .018, c.yaw, std::atan2(c.path.h1 - c.path.h0, c.path.len));
-            if (c.bus)
+            auto offset = p - g.camera.eye;
+            double distance2 = offset.dot(offset);
+            if (c.bus && riverline && distance2 < 133. * 133.)
+            {
+                if (!shadow)
+                {
+                    bind(5, fleet);
+                    scene.set("coachwork", 3);
+                    scene.set("busLine", c.paint % 4);
+                    scene.set("braking", c.speed < c.cruise - 1 ? 1. : 0.);
+                    scene.set("roadSpeed", c.speed);
+                }
+                draw("Cityliner", m);
+                for (double axle : {-2.83, 2.83})
+                    for (double side : {-1.054, 1.054})
+                        draw("CoachWheel", m * Mat::rotate(-c.roll * (.355 / .45), {axle, side, .45}));
+                if (!shadow)
+                {
+                    panes.emplace_back(distance2, m);
+                    scene.set("coachwork", 0);
+                    bind(5, plate);
+                }
+            }
+            else if (c.bus)
                 draw("Bus", m);
             else
                 car(m, c.paint, c.roll, 0, c.speed < c.cruise - 1);
@@ -628,6 +655,23 @@ struct Renderer
                          root * Mat::axes({a, b, 0}, {-b, a, 0}, Up, {-.036, sign * .354, -.063}));
                 }
             }
+        }
+        // Only composite the visible face of each window, after the occupants
+        // and street have written depth. Alpha belongs to the reflection pass.
+        if (!panes.empty())
+        {
+            std::sort(panes.begin(), panes.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+            scene.set("coachwork", 3);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glDepthMask(GL_FALSE);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+            for (const auto& pane : panes)
+                draw("CoachGlass", pane.second);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
+            scene.set("coachwork", 0);
         }
     }
     void preview(Game& g, int width, int height)

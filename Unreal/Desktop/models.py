@@ -17,7 +17,7 @@ out.mkdir(exist_ok=True)
 materials = json.loads((root / "Art/palette.json").read_text())["materials"]
 parts = json.loads((root / "Content/Seoul/City.json").read_text())["parts"]
 with (out / "vehicles.bin").open("wb") as file:
-    for name in ["Coupe", "Wheel", "CoupeGT", "WheelGT", "Bus", *("Rider" + p for p in parts)]:
+    for name in ["Coupe", "Wheel", "CoupeGT", "WheelGT", "Bus", "Cityliner", "CoachGlass", "CoachWheel", *("Rider" + p for p in parts)]:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.import_scene.fbx(
             filepath=str(root / "Art/Meshes" / (name + ".fbx")), use_image_search=False
@@ -52,6 +52,19 @@ with (out / "vehicles.bin").open("wb") as file:
                 "IntakeGT": 75,
                 "SmokeGT": 76,
                 "EnamelGT": 77,
+                "LapisE": 78,
+                "PearlE": 79,
+                "SealE": 80,
+                "WindowE": 81,
+                "RouteE": 82,
+                "VinylE": 83,
+                "CeilingE": 84,
+                "RiderE": 85,
+                "RailE": 86,
+                "CoveE": 87,
+                "StepE": 88,
+                "SeatE": 89,
+                "ReefE": 90,
             }.get(mat, 0)
             for i in tri.loops:
                 p = ob.matrix_world @ mesh.vertices[mesh.loops[i].vertex_index].co
