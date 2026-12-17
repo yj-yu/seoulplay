@@ -63,7 +63,7 @@ struct Pad
     {
         if (!pad || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) != event.which)
             return SDLK_UNKNOWN;
-        if (game.soundings.open() || game.recital.inside() || game.night.open())
+        if (game.hands.open() || game.soundings.open() || game.recital.inside() || game.night.open())
         {
             switch (event.button)
             {
@@ -739,9 +739,13 @@ struct Pad
     }
     void apply(Game& g, AfterRain::Controls& controls, double& up, double dt)
     {
-        if (!pad || g.map || g.paused)
+        if (!pad || g.map)
             return;
         double x = axis(SDL_CONTROLLER_AXIS_RIGHTX), y = axis(SDL_CONTROLLER_AXIS_RIGHTY);
+        if (g.hands.open())
+            return g.hands.look(x * dt * 1.46, y * dt * .75);
+        if (g.paused)
+            return;
         if (g.night.open())
             return g.night.look(x * dt * 2.26, y * dt * 1.52);
         if (x != 0 || y != 0)

@@ -443,7 +443,7 @@ template <typename Visible> void shopWindows(const Game& g, const Mat& vp, V eye
     shop.set("rooms", 6);
     shop.set("lanterns", 7);
     shop.set("stopMap", 13);
-    shop.set("activeStop", V{double(g.night.platform()), g.night.door() > .7 ? 20. : 19., 0.});
+    shop.set("activeStop", V{double(g.night.platform()), g.night.door() > .7 ? 20. : 19., double(g.hands.method)});
     shop.set("environment", 12);
     shop.set("mirrorFilm", 5);
     shop.set("mirrorPlane", glazing.plane);

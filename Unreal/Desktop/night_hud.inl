@@ -59,6 +59,14 @@ void nightView(const Game& g)
         }
         box(x + 28, y + 356, 362, 1, 0x99c8ef53);
         auto hint = q.terminal()                     ? "건너편 정류장에서 돌아갈 수 있어요."
+                    : q.to % 4 == 1                  ? "해온의원    /    도보 이야기   ·   손의 주인"
+                    : q.updated()                    ? (q.requestSignal == HandStory::Local ?
+                                                          "두 번 누르기 적용    ·    TAB / X   원래 규칙" :
+                                                          "손바닥 펴기 적용    ·    TAB / X   원래 규칙")
+                    : q.holdsStory() && q.requestSignal && q.policy ? (q.stopping() ?
+                                                          "손짓 정차    ·    TAB / X   새 신호 적용" :
+                                                          "막차 우선    ·    TAB / X   새 신호 적용")
+                    : q.holdsStory() && q.requestSignal ? "도착 전 확인    /    차윤의 정차 요청"
                     : q.holdsStory() && !q.policy    ? "동행 사건    /    접수 0명    ·    수안"
                     : q.holdsStory() && q.stopping() ? "해온의원 손짓 정차를 적용합니다."
                     : q.holdsStory()                 ? "막차 환승을 먼저 보장합니다."
@@ -75,7 +83,7 @@ void nightView(const Game& g)
     }
     if (q.page == B::Letter)
     {
-        const bool hand = q.stopping();
+        const bool hand = q.policy == B::Hand;
         double x = mid - 398, y = height * .5 - 201;
         box(x, y, 796, 402, 0x0a1929f7);
         box(x, y, 796, 4, approach);
@@ -91,7 +99,8 @@ void nightView(const Game& g)
                   : "차윤 씨가 집에 닿았다는 문자는 그릇을 다 씻고도 한참 뒤에 왔어요.",
              x + 35, y + 228, 20, milk);
         box(x + 35, y + 284, 726, 1, 0x99c8ef61);
-        text(hand ? "이후에도 강남역에서 북쪽으로 갈 때 차윤과 함께 탑니다."
+        text(q.requestSignal ? "첫 운행의 답장입니다. 단말기에서 이번 운행에 적용할 신호를 고르세요." :
+             hand ? "이후에도 강남역에서 북쪽으로 갈 때 차윤과 함께 탑니다."
                   : "강남역에서 북쪽으로 갈 때 다음 차와의 환승을 지킵니다.",
              x + 35, y + 305, 17, approach);
         text(print("내가 확인한 단서   %d / 3", std::popcount(unsigned(q.report))), x + 35, y + 353, 16,
@@ -108,7 +117,7 @@ void nightView(const Game& g)
         if (check)
         {
             scrim(0, 0, 541, 175, .88, .73);
-            shadow("접수 0명   /   해온의원", 42, 31, 24, milk);
+            shadow(q.requestSignal ? "접수 1명   /   해온의원" : "접수 0명   /   해온의원", 42, 31, 24, milk);
             const char* names[] = {"한의 기록", "정류장", "수안"};
             for (int i = 0; i < 3; i++)
             {
@@ -124,6 +133,15 @@ void nightView(const Game& g)
             if (q.focus == 1)
                 lines = {"주황색 소매가 올라간다. 손바닥 판독기에는 불이 들어오지 않는다.",
                          "누군가 정류장 끝까지 나와 운전석 쪽으로 손을 흔든다."};
+            if (q.requestSignal && q.focus == 0)
+                lines = {"해온의원에서 한 분이 호출했어요. 여섯 분은 신논현역 막차를 기다립니다.",
+                         "정차하면 환승 시간이 7초 모자랍니다. 어느 쪽을 먼저 보시겠어요?"};
+            if (q.requestSignal && q.focus == 1)
+                lines = q.requestSignal == HandStory::Local ?
+                        B::Line{"주황색 소매가 잠깐 들썩인다. 손목이 두 번 울린다.",
+                                "운전석에 이름이 없는 호출 번호가 하나 뜬다."} :
+                        B::Line{"주황색 소매가 반쯤 올라간다. 정차등이 켜진다.",
+                                "손짓 연구회 표식 아래에 동작을 저장했다는 글이 뜬다."};
             if (q.readTime > 0.)
                 shadow("기록함", width - 41, 39, 18, approach, 1.);
         }
@@ -162,7 +180,8 @@ void nightView(const Game& g)
             double u = mid + (i == 1 ? -445 : 12);
             box(u, y + 62, 433, 98, pick ? 0x164d80f7 : 0x0e1e2ddb);
             box(u, y + 62, 433, 3, pick ? amberLamp : 0x456376ff);
-            text(i == 1 ? "손짓을 보고 정차한다" : "한의 환승 계획을 따른다", u + 21, y + 81, 23,
+            text(i == 1 ? (q.requestSignal ? "요청을 받아 정차한다" : "손짓을 보고 정차한다") :
+                           "한의 환승 계획을 따른다", u + 21, y + 81, 23,
                  pick ? milk : dialogueFog);
             text(i == 1 ? "차윤이 타고 여섯 명은 막차를 놓친다." : "여섯 명이 갈아타고 차윤은 남는다.", u + 21,
                  y + 123, 17, pick ? amberLamp : dialogueFog);
@@ -186,6 +205,10 @@ void nightView(const Game& g)
         if (q.newChoice)
             subtitle("승객 검토 수당   +8,700 KRW     ·     다음 정류장 단말기에 답장이 왔습니다", mid, y + 88,
                      17, amberLamp, .5);
+        else if (q.to == 1)
+            subtitle("손의 주인   ·   오른쪽 통로를 돌아 정류장 뒤 해온의원으로 걸어가세요", mid, y + 88, 17, amberLamp, .5);
+        else if (g.hands.delivered && !g.hands.replied)
+            subtitle("손의 주인   ·   해온의원으로 돌아가 차윤과 이야기하세요", mid, y + 88, 17, amberLamp, .5);
         text(q.age < .82 ? "문이 열립니다" : "ENTER / A    내리기", mid, height - 50, 20, approach, .5);
         return;
     }
@@ -224,6 +247,7 @@ void nightView(const Game& g)
             {
                 const char* line = q.holdsStory() && (q.draft || q.policy)
                                        ? q.pickedUp     ? "차윤이 탔습니다. 옆자리에서 이야기해 보세요."
+                                         : q.stopping() && q.requestSignal && q.honor ? "정차 요청 접수    /    해온의원"
                                          : q.stopping() ? "손짓 정차    /    해온의원"
                                                         : "급행    /    막차 환승 우선"
                                        : "다음 정차지를 확인하세요.";

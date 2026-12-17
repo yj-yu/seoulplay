@@ -29,6 +29,8 @@
 #include "Haeon.h"
 #include "StreetCrown.h"
 #include "night_view.h"
+#include "night_crew.h"
+#include "hand_story.h"
 #include "PalaceGate.h"
 #include "Spire.h"
 #include "Hannam.h"
@@ -378,6 +380,7 @@ struct Game
     Soundings soundings;
     Resonance recital;
     NightRide night;
+    HandStory hands;
     bool atRecital() const
     {
         return !map && walkingFree() && !friendWalk.active() && !home.active() && !freq.outside() &&
@@ -874,10 +877,11 @@ struct Game
         }
         paused = studio.open();
     }
+#include "hand_service.inl"
 #include "night_service.inl"
     bool walkingFree() const
     {
-        return !night.open() && !recital.inside() && !soundings.open() && !stall.open() && !fm.inside() && !relay.active() && !show.inside() && !rail.inside() &&
+        return !hands.open() && !night.open() && !recital.inside() && !soundings.open() && !stall.open() && !fm.inside() && !relay.active() && !show.inside() && !rail.inside() &&
                !garden.inside() && !room.inside() && !sim.driving && !flying && !race.active &&
                !dispatch.active && !dispatch.directions.live() && request.phase == Request::Idle;
     }
@@ -1061,9 +1065,16 @@ struct Game
                 home.preview = 3 - home.preview;
             return;
         }
+        if (auto who = clinicUse(); who != HandStory::None)
+        {
+            hands.begin(who);
+            sim.walkSpeed = 0;
+            paused = hands.open();
+            return;
+        }
         if (int stop = nightStop(); stop >= 0)
         {
-            night.openAt(stop, sim.walker, look, pitch);
+            night.openAt(stop, sim.walker, look, pitch, hands.service());
             sim.walkSpeed = 0;
             return;
         }
@@ -1388,7 +1399,8 @@ struct Game
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
         // Later optional fields need placeholders for every preceding record.
-        bool tail = stall.done || appeal.started || soundings.save() || recital.save() || night.save();
+        bool lateRide = night.save() || hands.save();
+        bool tail = stall.done || appeal.started || soundings.save() || recital.save() || lateRide;
         bool exhibition = show.policy || show.total() || relay.done || tail;
         bool extra = style || cat.friends || rail.done || lens.done || exhibition;
         if (freq.done || friendWalk.done || garden.finished || bonds.finished || extra)
@@ -1416,16 +1428,18 @@ struct Game
                 out << " " << mix;
         if (tail)
             out << " " << stall.done << " " << stall.reserved << " " << stall.clean;
-        if (appeal.started || soundings.save() || recital.save() || night.save())
+        if (appeal.started || soundings.save() || recital.save() || lateRide)
             out << " " << appeal.save();
-        if (soundings.save() || recital.save() || night.save())
+        if (soundings.save() || recital.save() || lateRide)
             out << " " << soundings.save();
-        if (soundings.pattern || recital.save() || night.save())
+        if (soundings.pattern || recital.save() || lateRide)
             out << " " << soundings.pattern;
-        if (recital.save() || night.save())
+        if (recital.save() || lateRide)
             out << " " << recital.save();
-        if (night.save())
+        if (lateRide)
             out << " " << night.save();
+        if (hands.save())
+            out << " " << hands.save();
         out << "\n";
     }
     void read()
@@ -1440,6 +1454,7 @@ struct Game
         soundings = {};
         recital = {};
         night = {};
+        hands = {};
         together = {};
         show = {};
         lens = {};
@@ -1570,6 +1585,13 @@ struct Game
                 unsigned journeys;
                 if (in >> journeys)
                     night.restore(journeys);
+                unsigned agreement;
+                if (in >> agreement)
+                {
+                    hands.restore(agreement);
+                    if (!night.policy)
+                        hands.delivered = hands.replied = false;
+                }
             }
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
@@ -1611,6 +1633,9 @@ struct Game
             // the entire path beyond panel reach plus conversation space.
             for (const auto& stop : RiverStops::stops)
                 reserve(stop.kiosk(), RiverStops::callRadius + .82);
+            for (auto point : HandStory::route())
+                reserve(point, 1.39);
+            reserve(HandStory::benchPoint(), 3.67);
         }
         footTraffic.tick(street, city.world, sim, dt, sampling);
     }
@@ -1673,6 +1698,7 @@ struct Game
         soundings.turn(Soundings::Closed);
         recital.turn(Resonance::Outside);
         night.close();
+        hands.close();
         together.photos.page = Album::Closed;
         fm.page = Airwave::Outside;
         show.page = Exhibition::Outside;
@@ -1788,6 +1814,18 @@ struct Game
             placeCamera();
         }
         city.pump(positionNow());
+        if (hands.open())
+        {
+            hands.tick(dt);
+            expressionTime += dt;
+            interviewAge = hands.age;
+            return;
+        }
+        if (!paused)
+        {
+            hands.tick(dt);
+            hands.follow(sim.walker, dt);
+        }
         if (night.open())
             return tickNight(dt);
         if (recital.inside())
@@ -2044,6 +2082,8 @@ struct Game
     void aim(double aspect)
     {
         follow.active = false;
+        if (hands.open())
+            return clinicCamera(aspect);
         if (night.open())
             return NightView::frame(camera, night, city.world, aspect);
         if (posing())

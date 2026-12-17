@@ -150,7 +150,7 @@ struct Session
     }
     void cursor()
     {
-        bool menu = (game.paused && game.lens.page != StreetLens::Finder) || game.map;
+        bool menu = (game.paused && !game.hands.open() && game.lens.page != StreetLens::Finder) || game.map;
         SDL_SetRelativeMouseMode(menu ? SDL_FALSE : SDL_TRUE);
         SDL_ShowCursor(menu ? SDL_ENABLE : SDL_DISABLE);
     }
@@ -1230,6 +1230,19 @@ struct Session
             qualityNotice = capturing ? 0 : 1.8;
             return;
         }
+        if (g.hands.open())
+        {
+            auto previous = g.hands.sequence;
+            g.clinicInput(code);
+            if (pad.pad && g.hands.sequence != previous)
+            {
+                int note = g.hands.instrument;
+                SDL_GameControllerRumble(pad.pad, note < 0 ? 11900 : note >= 6 ? 8700 : 2900, 2500,
+                                         note < 0 ? 149 : note >= 6 ? 98 : 46);
+            }
+            cursor();
+            return;
+        }
         if (g.night.open())
             return g.nightInput(code);
         if (g.recital.inside())
@@ -1943,7 +1956,9 @@ struct Session
                 }
                 break;
             case SDL_MOUSEMOTION:
-                if (game.night.open() && !game.paused)
+                if (game.hands.open())
+                    game.hands.look(e.motion.xrel * .0031, e.motion.yrel * .0027);
+                else if (game.night.open() && !game.paused)
                     game.night.look(e.motion.xrel * .0029, e.motion.yrel * .0029);
                 else if (game.lens.open())
                     game.lens.turn(e.motion.xrel * .0029, e.motion.yrel * .0029);
@@ -2017,6 +2032,7 @@ struct Session
     }
     // Fixed-step local replay. Each frame uses the same renderer and simulation as play().
     #include "night_capture.inl"
+    #include "hand_capture.inl"
     void captureRecital(const std::string& mode)
     {
         auto& g = game;
@@ -2791,6 +2807,9 @@ struct Session
             g.hide = true;
             g.pitch = close ? -.56 : -.298;
         }
+        const bool clinicStory = mode.starts_with("hand") && mode != "hand";
+        if (clinicStory)
+            captureHands(mode);
         const bool clinicView = mode == "clinicFront" || mode == "clinicDoor" || mode == "clinicLobby" ||
                                 mode == "clinicDesk" || mode == "clinicExit" || mode == "clinicWide" ||
                                 mode == "clinicModel";
@@ -3360,7 +3379,7 @@ struct Session
                     double target = g.race.limit();
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
-                bool stationary = every == 1 || clinicView || treeStudy || coach || stopView || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
+                bool stationary = every == 1 || clinicStory || clinicView || treeStudy || coach || stopView || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
                                   arcade || dome || listening || mode == "wavehall" || mode == "sounding" ||

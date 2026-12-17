@@ -1925,14 +1925,31 @@ struct HUD
                      19);
             }
         }
+        auto help = g.clinicUse();
+        auto goal = g.hands.next();
+        bool visiting = g.inClinicQuarter() && (g.sim.walker - Haeon::door).length() < 25.;
+        if (visiting && goal != HandStory::None)
+        {
+            bool inside = Haeon::local(g.sim.walker).y >= 4.4;
+            bool waitingHere = goal == HandStory::Platform && !g.hands.reached() &&
+                               (HandStory::reader() - g.sim.walker).length() < 2.49;
+            auto name = waitingHere ? "차윤을 기다리기"
+                      : goal == HandStory::Platform ? (g.hands.reached() ? "정류장 · 신호 시험" : "차윤 따라가기")
+                      : !inside ? "해온의원 · 손의 주인"
+                      : goal == HandStory::Cha ? (g.hands.delivered ? "차윤 · 뒷이야기" : "야간 청소 · 차윤")
+                      : goal == HandStory::Suan ? "야간 병동 · 수안" : "의수 시험대";
+            auto point = g.hands.guide(g.sim.walker, goal);
+            nearbyActivity(g, point - g.sim.walker, 0, name, seaGlass, goal == help);
+        }
         int station = RiverStops::closest(g.sim.walker, 49.);
         bool service = station >= 0 && !g.friendWalk.active() && !g.freq.outside() &&
                        !g.home.active() && g.walkingFree() && g.bonds.page == Bonds::Closed;
         if (service)
         {
             auto& stop = RiverStops::stops[station];
-            bool route = !g.night.policy && station == 0;
-            nearbyActivity(g, stop.kiosk() - g.sim.walker, g.localWalk() ? 3 : 0,
+            bool route = !g.night.policy && station == 0 && !g.hands.verified;
+            nearbyActivity(g, stop.kiosk() - g.sim.walker, g.localWalk() ? 3 : visiting && goal ? 1 : 0,
+                           g.hands.verified && !g.hands.delivered && station == 0 ? "N42  ·  손의 주인" :
                            route ? "N42  ·  접수 0명" : g.night.policy && !g.night.answered ? "N42  ·  새 답장"
                            : stop.terminal() ? "N42  ·  종점" : "N42  ·  심야버스",
                            honeyLight, g.nightStop() >= 0);
@@ -2003,7 +2020,17 @@ struct HUD
             int source = g.nearbySource();
             shadow(g.welcome.id >= 0 && !g.canSpeak(id) && g.welcome.state != Welcome::Returning
                        ? "잠시 기다리거나 마주 걸어가세요"
+                   : help == HandStory::Cha ? "E / LB    차윤과 대화"
+                   : help == HandStory::Suan ? "E / LB    수안과 대화"
+                   : help == HandStory::Platform ? "E / LB    차윤과 정차 신호 시험"
+                   : visiting && g.hands.waiting() && (HandStory::reader() - g.sim.walker).length() < 2.49 ?
+                       "차윤이 도착하면 함께 신호를 시험하세요"
+                   : help == HandStory::Bench && g.hands.waiting() ? "차윤을 따라 나가기    ·    E / LB    기록 보기"
+                   : help == HandStory::Bench ? "E / LB    의수 시험대    ·    손의 주인"
                    : g.nightStop() >= 0 ? "E / LB    N42 심야버스   ·   승차 단말기"
+                   : visiting && g.hands.waiting() ? "차윤을 따라 정류장으로 가세요"
+                   : visiting && goal && Haeon::local(g.sim.walker).y < 4.42 ? "정류장 뒤 해온의원으로 걸어가세요"
+                   : visiting && goal && !g.hands.outside() ? "차윤과 수안 사이에 의수 시험대가 있어요"
                    : g.atRecital() ? "E / LB    해류 청음관    ·    지하 전시실"
                    : g.atListeningSeat() ? "E / LB    선영 옆에 앉기   ·   손끝의 답장"
                    : g.atListeningPost() ? "E / LB    이경과 대화   ·   일곱 초의 바다"
@@ -2028,7 +2055,7 @@ struct HUD
                        : "M / VIEW    동네 탐방    4    강남역",
                    mid, height - 58, 20,
                    nearId >= 0 || source >= 0 || g.canSpeak(id) || g.atTable() || g.atListeningSeat() ||
-                           g.atListeningPost() || g.atRecital() || g.nightStop() >= 0
+                           g.atListeningPost() || g.atRecital() || g.nightStop() >= 0 || help
                        ? seaGlass : ivory, .5);
         }
     }
@@ -4020,8 +4047,15 @@ struct HUD
 #include "soundings_hud.inl"
 #include "recital_hud.inl"
 #include "night_hud.inl"
+#include "hand_hud.inl"
     void draw(const Game& g)
     {
+        if (g.hands.open())
+        {
+            clinicView(g);
+            flush();
+            return;
+        }
         if (g.night.open())
         {
             nightView(g);

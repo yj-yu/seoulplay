@@ -904,6 +904,8 @@ struct Renderer
     {
         auto& cam = g.camera;
         auto& lens = g.lens;
+        if (g.hands.open())
+            return g.clinicFocus();
         if (g.night.speaking())
             return g.night.passenger ? 1.51 : .919;
         double focus =
@@ -1058,7 +1060,7 @@ struct Renderer
                 if (!handModel)
                     handModel = std::make_unique<HandModel>();
                 prepare(handModel->shader, g);
-                handModel->draw(cam, SeoulCast::Haptic::display(g.expressionTime), g.expressionTime);
+                handModel->draw(cam, g.hands.signal(g.expressionTime), g.expressionTime);
             }
             shopWindows(g, cam.vp, cam.eye, false, [&](V p) { return cam.visible(p, 490); });
         }

@@ -13,6 +13,11 @@ if(Pane.x>15.5){
     float id=bytesIn.x;
 #ifdef PC_DEPARTURES
     if(id==18. && activeStop.x==storey)id=activeStop.y;
+    if(activeStop.z>.5){
+        if(id==37.)id+=activeStop.z;
+        if(id==40.&&activeStop.z==1.)id=42.;
+        if(id==41.&&activeStop.z==2.)id=43.;
+    }
 #endif
     vec2 panel=vec2(Pane.x-16.,Pane.y);
     vec2 size=vec2(1024.,192.);

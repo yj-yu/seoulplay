@@ -1,4 +1,4 @@
-"""Riverline's live route line and the in-cabin transfer display. 16 rows."""
+"""Riverline's live route line and the in-cabin transfer display."""
 
 from lettering import kr
 from PIL import Image, ImageDraw
@@ -20,12 +20,16 @@ NOTICES = (
     ("신호 대기", "잠시 후 출발합니다", "N42", SILK),
     ("한   /   변경", "해온의원 정차", "환승 지연", AMBER),
     ("한   /   유지", "신논현역 직행", "환승 보장", MINT),
+    ("익명 신호", "해온의원   두 번 누름", "접수   1명", MINT),
+    ("손짓 연구회", "해온의원   손짓 수신", "접수   1명", MINT),
+    ("해온의원", "승객이 타고 있습니다", "익명 호출", MINT),
 )
 
 
 def display():
-    im = Image.new("RGB", (1024, 2048), INK)
-    for i in range(16):
+    rows = len(STATIONS) * 2 + len(NOTICES)
+    im = Image.new("RGB", (1024, 128 * rows), INK)
+    for i in range(rows):
         tile = Image.new("RGB", (2048, 256), INK)
         pen = ImageDraw.Draw(tile)
 

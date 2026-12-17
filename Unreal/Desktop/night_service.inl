@@ -90,6 +90,8 @@ void nightInput(SDL_Keycode code)
     }
     else if (step)
         q.choose(step);
+    else if (code == SDLK_TAB && q.page == B::Board && q.policy && q.requestSignal && q.holdsStory())
+        q.honor = !q.honor;
     else if (code == SDLK_TAB && q.page == B::Running)
         q.angle((q.camera + 1) % B::Views);
     else if ((code == SDLK_SPACE || code == SDLK_h) && q.mobile())
@@ -170,7 +172,10 @@ void tickNight(double dt)
     if (q.page == NightRide::Arrive && !q.committed)
     {
         dispatch.balance += q.arrive();
-        if (q.firstTrip || q.newChoice)
+        const bool recorded = q.holdsStory() && q.requestSignal && q.honor && q.pickedUp && !hands.delivered;
+        if (recorded)
+            hands.delivered = true;
+        if (q.firstTrip || q.newChoice || recorded)
             write();
     }
 }

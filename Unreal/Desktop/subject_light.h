@@ -25,7 +25,12 @@ struct SubjectLight
             game.soundings.face() || game.source.open() || game.shelter.open() || game.visits.open() || game.studioConversation();
         const bool posed = game.posing() || game.album.page == Album::Lens || game.bonds.scene() ||
                            game.friendWalk.pair() || game.relay.modal() || game.request.phase == Request::Offer;
-        if (game.night.speaking())
+        if (game.hands.speaking() || game.hands.street())
+        {
+            center = c.eye + c.front * game.clinicFocus();
+            radius = game.hands.street() ? 1.16 : .713;
+        }
+        else if (game.night.speaking())
         {
             center = c.eye + c.front * (game.night.passenger ? 1.54 : .96);
             radius = .72;

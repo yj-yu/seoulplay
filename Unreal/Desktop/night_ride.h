@@ -67,6 +67,10 @@ struct NightRide
 
     Page page = Away;
     Metro::RiverStops::Motion path;
+    // The clinic's signed test is a separate record. A passenger can
+    // still choose to apply the historic vote on an individual ticket.
+    int requestSignal = 0;
+    bool honor = true;
     int from = 0, to = 0, stage = 0, focus = 0, draft = 0, seen = 0, camera = 0;
     bool passenger = false, hidden = false, pickedUp = false, newChoice = false, firstTrip = false,
          committed = false;
@@ -113,7 +117,8 @@ struct NightRide
     bool terminal() const { return Metro::RiverStops::stops[from].terminal(); }
     bool holdsStory() const { return from == 0 && to >= 2 && to <= 3; }
     bool investigating() const { return holdsStory() && !policy && !draft; }
-    bool stopping() const { return (draft ? draft : policy) == Hand; }
+    bool updated() const { return holdsStory() && requestSignal && policy && honor && !draft; }
+    bool stopping() const { return updated() || (draft ? draft : policy) == Hand; }
     static Pos meeting() { return Metro::RiverStops::stops[1].at(2.116, .978); }
     bool workerWaiting() const
     {
@@ -128,7 +133,7 @@ struct NightRide
     int monitor() const
     {
         if (reviewing())
-            return 8;
+            return requestSignal == 1 ? 16 : requestSignal == 2 ? 17 : 8;
         if (page == Arrive)
             return 9;
         if (page == Doors || page == Calling)
@@ -136,7 +141,7 @@ struct NightRide
         if (page == Closing || page == Leaving)
             return 11;
         if (page == Collect)
-            return 12;
+            return requestSignal == 1 && honor ? 18 : 12;
         if (path.waiting)
             return 13;
         if (holdsStory() && announcement > 0. && !pickedUp && draft)
@@ -156,6 +161,20 @@ struct NightRide
     };
     Line lines(int history) const
     {
+        if (requestSignal && page == Check)
+            return {"검사는 끝났어요. 차윤 씨가 직접 버스를 불렀대요.",
+                    "도착 예정 시각은 그대로예요. 오늘도 제겐 이 차 한 대뿐이에요."};
+        if (requestSignal && honor && passenger && pickedUp)
+            return requestSignal == 1 ?
+                Line{"주머니 안에서 두 번 눌렀어요. 기사님 쪽에는 번호 하나만 떴대요.",
+                     "한 손이 안 움직일 땐 누가 그 번호를 눌러 주죠?"} :
+                Line{"손을 다 펴기도 전에 정차등이 켜졌어요. 같은 조 언니도 이걸 쓴대요.",
+                     "내일은 그냥 인사를 해 보려고요. 내릴 사람한테요."};
+        if (updated() || (honor && requestSignal && draft == Hand))
+            return pickedUp ? Line{"차윤 씨가 빌려 간 우산을 돌려줬어요. 여기 제 발밑에 있어요.",
+                                   "저랑 다섯 명은 환승을 놓쳤어요. 다음엔 그 시간표도 고칠 수 있을까요?"}
+                            : Line{"신호가 왔대요. 오늘은 해온의원에 서요.",
+                                   "한이 멈출 사람을 찾았네요. 놓칠 사람도 알고 있고요."};
         if (page == Check)
             return {"저 주황색 소매 보여요? 야간 청소 끝낸 차윤 씨예요.",
                     "그런데 오늘 나한테도 시간이 딱 이 차 한 대예요."};
@@ -192,11 +211,12 @@ struct NightRide
         camera = view;
         yaw = pitch = 0.;
     }
-    void openAt(int id, Pos p, double look, double tilt)
+    void openAt(int id, Pos p, double look, double tilt, int notice = 0)
     {
         unsigned memory = save();
         *this = {};
         restore(memory);
+        requestSignal = notice;
         from = id;
         to = terminal() ? id : id == 0 ? 2 : id == 7 ? 6 : id + dir();
         origin = p;

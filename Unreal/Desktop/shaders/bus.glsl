@@ -49,7 +49,7 @@ vec4 riverline(vec3 color,vec3 base,vec3 n,vec3 v,vec3 env,vec3 direct,float gla
             if(serviceBoard>0 && !(q.z>2.46 && q.x< -3.2 && abs(q.y)>1.15)){
                 float id=q.z<2.53?float(noticeBoard):float(serviceBoard-1);
                 vec2 panel=clamp((U*2048.-vec2(6.))/vec2(2036.,244.),0.,1.);
-                vec2 signUV=(vec2(4.,128.*id+4.)+panel*vec2(1016.,120.))/vec2(1024.,2048.);
+                vec2 signUV=(vec2(4.,128.*id+4.)+panel*vec2(1016.,120.))/vec2(textureSize(passMap,0));
                 texel=pow(texture(passMap,signUV).rgb,vec3(2.04));
             }
             // Resolve individual diffusers only above the sampling limit.

@@ -4,6 +4,7 @@
 #include "kitchen_audio.h"
 #include "recital_audio.h"
 #include "night_audio.h"
+#include "hand_audio.h"
 // Phase-continuous synthesis, shared by the live mixer and offline captures.
 struct Audio
 {
@@ -13,6 +14,7 @@ struct Audio
     TideAudio hydrophones;
     RecitalAudio installation;
     NightAudio night;
+    HandAudio fingers;
     // Stereo street noise follows camera yaw. Smooth all gains across queued buffers.
     double passing[2]{}, road[2]{}, air[2]{}, beat = 0, heel = 0, signal = 0, phase = 0, hz = 0;
     int lastStep = 0;
@@ -546,6 +548,11 @@ struct Audio
         if (ride.active() && !ride.inCabin())
             opening = (at(ride.vehicle.p, ride.vehicle.h + 1.1) - g.camera.eye).norm();
         night.render(ride, opening.dot(g.camera.across), g.weather == 2, g.mute || g.paused, buf.data(), count);
+        auto console = at(Haeon::place(Haeon::spindle), Haeon::level + 1.37) - g.camera.eye;
+        double range = std::sqrt(console.dot(console));
+        double room = !ride.active() ? std::max(0., 1. - range / 10.) : 0.;
+        fingers.render(g.hands, room, console.dot(g.camera.across) / std::max(.01, range),
+                       g.mute || (g.paused && !g.hands.open()), buf.data(), count);
         if (track)
             track->write((char*)buf.data(), buf.size() * sizeof(float));
         if (device)
