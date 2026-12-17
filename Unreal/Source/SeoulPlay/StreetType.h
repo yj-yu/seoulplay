@@ -13,7 +13,8 @@ enum Form
     Fascia = 8,
     Tenant = 10,
     Poster = 12,
-    Lobby = 14
+    Lobby = 14,
+    Stop = 16
 };
 
 struct Frame

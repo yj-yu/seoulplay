@@ -45,6 +45,7 @@ struct Renderer
     std::map<std::string, Model> models;
     GLuint sunmap = 0, frame = 0, color = 0, z = 0, blank = 0;
     GLuint shopRooms = 0, asphalt = 0, lanterns = 0, streetSigns = 0;
+    GLuint nightStops = 0, roadNormal = 0;
     GLuint granite = 0, plate = 0, fleet = 0, transferCards = 0;
     GLuint lensFrame = 0, farColor = 0;
     int farWidth = 0, farHeight = 0;
@@ -84,7 +85,8 @@ struct Renderer
         asset(9, "SeoulMap");
         asset(10, "trees");
         transferCards = asset(13, "Transit");
-        asset(13, "roadNormal");
+        nightStops = asset(13, "NightStops");
+        roadNormal = asset(13, "roadNormal");
         asset(14, "phone", true);
         asset(12, "rail"); // 2D on the same unit as the cube probe, in a separate program.
         horizon.upload(distant.get());

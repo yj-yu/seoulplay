@@ -8,6 +8,33 @@ float finish=bytesIn.z/255.;
 vec2 unitOrigin=vec2(fract(storey*.25)*4096.,floor(storey*.25)*2048.);
 vec2 pixel=vec2(1./4096.,1./8192.);
 vec2 foot=fwidth(Pane);
+// Screen-printed local route plates, backlit maps and request panels.
+if(Pane.x>15.5){
+    float id=bytesIn.x;
+    vec2 panel=vec2(Pane.x-16.,Pane.y);
+    vec2 size=vec2(1024.,192.);
+    vec2 origin=vec2(fract(id*.5)*2048.,floor(id*.5)*192.);
+    if(id>=16.){
+        size=vec2(512.,256.);
+        origin=vec2(fract(id*.25)*2048.,1536.+floor((id-16.)*.25)*256.);
+    }else if(id>=8.){
+        size=vec2(512.,384.);
+        origin=vec2(fract(id*.25)*2048.,768.+floor((id-8.)*.25)*384.);
+    }
+    vec2 spanPx=size-11.;
+    float dx=max(foot.x*spanPx.x,foot.y*spanPx.y);
+    float lod=clamp(log2(max(.001,dx)),.0,3.);
+    vec2 uv=(origin+5.5+panel*spanPx)/2048.;
+    vec3 ink=READ_TRANSIT(uv,lod).rgb;
+    vec2 gap=min(panel,1.-panel)*spanPx;
+    float cap=min(gap.x,gap.y);
+    float inset=1.-smoothstep(1.,3.+dx*.64,cap);
+    float power=mix(.91,1.64,Night);
+    if(id>=8.&&id<16.)power*=.73;
+    float spec=.014+.13*pow(1.-clamp(Sight.z,.0,1.),3.)+.023*Rain;
+    vec3 enamel=ink*ink*power*(.99-.71*inset);
+    return SHOP_FINISH(enamel,spec);
+}
 if(Pane.x>13.5){
 #include "atrium.glsl"
 }

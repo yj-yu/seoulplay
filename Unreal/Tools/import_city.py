@@ -48,10 +48,10 @@ def get_texture(file, normal):
             tex.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_NORMALMAP)
             tex.set_editor_property("flip_green_channel", True)
             tex.set_editor_property("srgb", False)
-        elif file in ("Granite.png", "Shoprooms.png", "QuarterSigns.png"):
+        elif file in ("Granite.png", "Shoprooms.png", "QuarterSigns.png", "NightStops.png"):
             tex.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_BC7)
             tex.set_editor_property("srgb", False)
-            if file in ("Shoprooms.png", "QuarterSigns.png"):
+            if file in ("Shoprooms.png", "QuarterSigns.png", "NightStops.png"):
                 # Explicit per-layer mips must remain resident at street level.
                 tex.set_editor_property("max_texture_size", 8192 if file == "Shoprooms.png" else 4096)
                 tex.set_editor_property("never_stream", True)
@@ -205,7 +205,7 @@ assets.save_directory(PACKAGE, only_if_is_dirty=False, recursive=True)
 for label in ["Ground", "Wall", "Office", "Solid", "Asphalt", "Water", "StreetSigns", "SeoulTrees", "Shoprooms", "Pavilion", "Diner"]:
     if not assets.does_asset_exist(PACKAGE + "/M_Metro_" + label):
         raise RuntimeError("Missing metro material " + label)
-for label in ("SeoulMap", "CoachAtlas", "PhoneHud", "StreetSigns", "SeoulTrees", "Granite", "Shoprooms", "QuarterSigns", "Pavilion", "Diner", "Folios"):
+for label in ("SeoulMap", "CoachAtlas", "PhoneHud", "StreetSigns", "SeoulTrees", "Granite", "Shoprooms", "QuarterSigns", "NightStops", "Pavilion", "Diner", "Folios"):
     if not assets.does_asset_exist(PACKAGE + "/T_" + label):
         raise RuntimeError("Missing texture " + label)
 (ROOT / "Saved" / "CityImported.txt").write_text(str(len(palette["meshes"])), encoding="ascii")

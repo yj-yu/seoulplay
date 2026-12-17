@@ -109,6 +109,33 @@ def check_boards():
             assert raw.read() == cards.tobytes()
     print("Verified 104 unique ads, lettering and pictogram cells with five texels of padding.")
 
+
+def check_stops():
+    with Image.open(ROOT / "Art/NightStops.png") as sheet:
+        assert sheet.size == (2048, 2048) and sheet.mode == "RGB"
+        pixels = np.asarray(sheet.convert("RGBA"))
+    designs = set()
+    for top, width, height, cols in ((0, 1024, 192, 2), (768, 512, 384, 4), (1536, 512, 256, 4)):
+        for i in range(8):
+            x, y = width * (i % cols), top + height * (i // cols)
+            rect = pixels[y : y + height, x : x + width]
+            assert rect.shape == (height, width, 4)
+            assert rect[:, :, :3].std() > 20
+            for axis in (0, 1):
+                rows = rect.swapaxes(0, axis)
+                assert (rows[:5] == rows[0, 0]).all()
+                assert (rows[-5:] == rows[0, 0]).all()
+            designs.add(sha256(rect.tobytes()).digest())
+    assert len(designs) == 24
+    path = ROOT / "Desktop/data/NightStops.raw"
+    if path.exists():
+        with path.open("rb") as raw:
+            assert raw.read(8) == pack("<II", 2048, 2048)
+            assert raw.read() == pixels.tobytes()
+    print("Verified the 24 bilingual N42 destination, map and status panels.")
+
+
 if __name__ == "__main__":
+    check_stops()
     check_boards()
     check_shoprooms()

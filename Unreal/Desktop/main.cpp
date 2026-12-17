@@ -2457,6 +2457,23 @@ struct Session
             g.pitch = .025;
             g.hide = true;
         }
+        const bool stopView = mode == "stopFront" || mode == "stopMap" || mode == "stopRear" ||
+                              mode == "stopShelf" || mode == "stopSide";
+        if (stopView)
+        {
+            const auto& stop = RiverStops::stops[mode == "stopRear" ? 2 : mode == "stopShelf" ? 1 : 0];
+            bool rear = mode == "stopRear", side = mode == "stopSide";
+            Pos eye = mode == "stopMap" ? stop.at(1.07, .968)
+                      : rear            ? stop.at(-4.59, 6.23)
+                      : side            ? stop.at(-7.6, 1.07)
+                      : stop.at(4.4, -5.3);
+            Pos aim = mode == "stopMap" ? stop.at(2.21, 3.43) : stop.at(.14, 2.75);
+            g.city.prime(eye);
+            g.startWalk(eye, std::atan2(aim.x - eye.x, aim.y - eye.y));
+            g.view = 2;
+            g.pitch = mode == "stopMap" ? .021 : -.071;
+            g.hide = true;
+        }
         const bool highStreet = mode == "highStreet" || mode == "atrium" || mode == "riverOffice";
         if (highStreet)
         {
@@ -3292,7 +3309,7 @@ struct Session
                     double target = g.race.limit();
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
-                bool stationary = every == 1 || coach || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
+                bool stationary = every == 1 || coach || stopView || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
                                   arcade || dome || listening || mode == "wavehall" || mode == "sounding" ||

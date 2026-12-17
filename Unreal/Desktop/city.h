@@ -26,6 +26,7 @@
 #include "Signs.h"
 #include "ListeningArcade.h"
 #include "Podium.h"
+#include "RiverStops.h"
 #include "PalaceGate.h"
 #include "Spire.h"
 #include "Hannam.h"
@@ -162,6 +163,7 @@ struct Block
         streetLevel(t.get(), block->signs, &block->rooms, &t->meshes[Solid], &street);
         ListeningArcade::install(*t, block->rooms, street);
         Podium::install(*t, block->rooms, street);
+        RiverStops::install(*t, street);
         block->rememberWindows();
         street.merge(block->rooms);
         boulevard(*t, block->signs);

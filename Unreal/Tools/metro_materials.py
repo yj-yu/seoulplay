@@ -115,10 +115,14 @@ def shop_projection(node, wire, color):
     lanterns = node(ue.MaterialExpressionTextureObject, -1220, 70)
     lanterns.set_editor_property("texture", get_texture("QuarterSigns.png", False))
     lanterns.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    transit = node(ue.MaterialExpressionTextureObject, -1220, -100)
+    transit.set_editor_property("texture", get_texture("NightStops.png", False))
+    transit.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
     room = node(ue.MaterialExpressionCustom, -380, 145)
     parameters = {
         "ShopAtlas": atlas,
         "Lanterns": lanterns,
+        "N42Map": transit,
         "Store": color,
         "Pane": node(ue.MaterialExpressionTextureCoordinate, -1220, 420),
         "SurfaceToEye": node(ue.MaterialExpressionCameraVectorWS, -1220, 580),
@@ -162,6 +166,7 @@ def shop_projection(node, wire, color):
         ("vec4", "float4"),
         ("mix(", "lerp("),
         ("fract(", "frac("),
+        ("READ_TRANSIT(", "Texture2DSampleLevel(N42Map,N42MapSampler,"),
         ("READ_LANTERN(", "Texture2DSampleLevel(Lanterns,LanternsSampler,"),
         ("READ_SHOP(", "Texture2DSampleLevel(ShopAtlas,ShopAtlasSampler,"),
     ):

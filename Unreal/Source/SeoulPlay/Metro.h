@@ -421,6 +421,23 @@ struct Tile
         bool roadside{};
     };
     std::vector<Trunk> trunks;
+    // Freestanding street furniture has a smaller collision footprint
+    // than its canopy. Keep the public aisle below the roof walkable.
+    struct Barrier
+    {
+        Pos center, axis;
+        double halfWidth, halfDepth, height;
+        bool covers(Pos p, double r, double level) const
+        {
+            if (level != AfterRain::NoLevel && std::abs(height - level) > 2.2)
+                return false;
+            Pos d = p - center;
+            double x = std::max(0., std::abs(d.x * axis.x + d.y * axis.y) - halfWidth);
+            double y = std::max(0., std::abs(d.x * axis.y - d.y * axis.x) - halfDepth);
+            return x * x + y * y <= r * r;
+        }
+    };
+    std::vector<Barrier> barriers;
     float sample(float x, float z) const
     {
         float u = std::clamp(x * .1f, 0.f, 50.f), v = std::clamp(z * .1f, 0.f, 50.f);
@@ -1115,6 +1132,12 @@ struct Surface : AfterRain::Surface
         }
         bool hit = false;
         nearby(p, 130 + r, [&](const Tile& t, float x, float z) {
+            for (const auto& box : t.barriers)
+                if(box.covers(p, r, level))
+                {
+                    hit = true;
+                    return;
+                }
             for (const auto& b : t.buildings)
             {
                 if (hit)
