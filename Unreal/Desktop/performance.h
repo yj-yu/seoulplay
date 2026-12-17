@@ -187,7 +187,18 @@ inline ReadingPair direction(const Game& g)
 {
     using enum Reading;
     if (g.theatre.speaking())
-        return g.theatre.rule ? ReadingPair{Warmth, Concern} : ReadingPair{Attend, Doubt};
+    {
+        const auto& q = g.theatre;
+        if (q.isolated)
+            return {Doubt, Relief};
+        if (q.rule == FlightStory::Interval)
+            return q.who == FlightStory::Hani ? ReadingPair{Relief, Resolve} : ReadingPair{Concern, Wry};
+        if (q.rule)
+            return {Warmth, Concern};
+        if (q.chapter)
+            return q.who == FlightStory::Hani ? ReadingPair{Relief, Concern} : ReadingPair{Resolve, Wry};
+        return q.who == FlightStory::Dokyeong ? ReadingPair{Warmth, Attend} : ReadingPair{Attend, Doubt};
+    }
     if (g.hands.speaking())
     {
         if (g.hands.page == HandStory::Result)

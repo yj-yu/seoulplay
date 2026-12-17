@@ -1,6 +1,7 @@
 #pragma once
 #include "Metro.h"
 #include "Passage.h"
+#include "cue_scan.h"
 
 // The consoles replay the same family at three different focal lengths.
 // No menu decision can substitute for keeping the sight on the correct
@@ -47,6 +48,15 @@ struct FlightStory
     Pos aim{};
     int lens = 0, sequence = 0, cue = 0, chapter = 0;
     bool hidden = false, slower = false;
+    CueScan scan;
+    bool reviewing = false, isolated = false, eyepiece = false;
+    double replyAt = 0.;
+    double voiceTime() const { return isolated ? age - replyAt : age; }
+    bool inspecting() const { return speaking() && reviewing; }
+    bool through() const { return inspecting() && !isolated && eyepiece; }
+    double study() const { return inspecting() ? Metro::HanStage::ease(age / 1.44) : 0.; }
+    double eyeDistance() const { return 1.143 - .446 * study(); }
+    bool hasRecord() const { return save() || scan.proof; }
     bool open() const { return page != Closed; }
     bool staff() const { return who == Hani || who == Dokyeong; }
     bool speaking() const { return page == Talk; }
@@ -58,11 +68,13 @@ struct FlightStory
     bool seen(Role target) const { return target < 3 && (found & (1u << target)); }
     static unsigned bit(Role member) { return member == Hani ? 1 : member == Dokyeong ? 2 : 0; }
     unsigned save() const { return found | (heard << 3) | (unsigned(rule) << 5) | (reply << 7); }
-    void restore(unsigned word)
+    static bool validRecord(unsigned word) { return word <= 511 && (word & 96) != 96; }
+    void restore(unsigned word, unsigned optical = 0)
     {
         *this = {};
-        if (word > 511 || (word & 96) == 96)
+        if (!validRecord(word))
             return;
+        scan.proof = optical == 1;
         found = word & 7;
         heard = (word >> 3) & 3;
         if (ready())
@@ -73,7 +85,7 @@ struct FlightStory
     static constexpr Pos point(Role id)
     {
         return id == Hani       ? Pos{-4.19, 8.57}
-               : id == Dokyeong ? Pos{4.19, 8.24}
+               : id == Dokyeong ? Pos{CueScan::lensX, CueScan::lensY}
                                 : Pos{(int(id) - 1) * 8., 17.62};
     }
     static Pos actor(Role id) { return Metro::HanStage::place(point(id)); }
@@ -151,6 +163,7 @@ struct FlightStory
     }
     void turn(Page where)
     {
+        reviewing = isolated = eyepiece = false;
         page = where;
         age = 0.;
         hidden = false;
@@ -188,6 +201,19 @@ struct FlightStory
         case Focus:
             break;
         case Talk:
+            if (inspecting())
+            {
+                if (isolated)
+                    turn(Talk);
+                else
+                {
+                    isolated = scan.mark();
+                    if (isolated)
+                        replyAt = age;
+                    note(isolated ? 4 : 3);
+                }
+                return;
+            }
             if (rule)
             {
                 reply |= bit(who);
@@ -236,6 +262,11 @@ struct FlightStory
     }
     void cancel()
     {
+        if (inspecting())
+        {
+            turn(Talk);
+            return;
+        }
         if (page == Consent)
         {
             turn(Choice);
@@ -247,6 +278,19 @@ struct FlightStory
     {
         if (hidden)
             return;
+        if (speaking() && who == Dokyeong)
+        {
+            if (!reviewing)
+            {
+                reviewing = true;
+                age = 0.;
+                scan.begin();
+                note(1);
+            }
+            else if (!isolated)
+                scan.toggle();
+            return;
+        }
         if (page == Focus)
             slower = !slower;
         if (camera() && page != Consent)
@@ -256,6 +300,12 @@ struct FlightStory
     {
         if (hidden)
             return;
+        if (inspecting())
+        {
+            if (!isolated && x != 0.)
+                scan.jog(x * 2.5);
+            return;
+        }
         if (page == Focus)
         {
             aim.x = std::clamp(aim.x + x, -.614, .614);
@@ -283,6 +333,37 @@ struct FlightStory
             return {k * product(right, d), k * product(up, d)};
         }
     };
+    // The collector can tilt but cannot pan. Every body must cross the
+    // same vertical slit. The optical rig stores the inclinations at the
+    // three samples, without saving either names or a position history.
+    Optics collector() const
+    {
+        using namespace Metro::Passage;
+        constexpr Vec origin{CueScan::lensX, CueScan::lensY, Metro::HanStage::level + 1.602};
+        struct Index
+        {
+            double at, grade;
+        };
+        static const auto key = [](Vec eye) {
+            std::array<Index, 3> shots{};
+            for (int i = 0; i < 3; i++)
+            {
+                double t = CueScan::center(i);
+                Vec offset = path(i, t) - eye;
+                shots[i] = {t, offset.z / offset.y};
+            }
+            return shots;
+        }(origin);
+        double grade = key[0].grade;
+        for (int i = 1; i < 3; i++)
+        {
+            const Index a = key[i - 1], b = key[i];
+            double smooth = Metro::HanStage::ease((scan.cursor - a.at - .16) / (b.at - a.at - .32));
+            grade += smooth * (b.grade - a.grade);
+        }
+        Vec front = unit({0., 1., grade - .015}), right = {1., 0., 0.};
+        return {origin, front, right, cross(right, front), 17.4};
+    }
     static double crossing(int id) { return id == 0 ? 5. : id == 1 ? 5.74 : 7.04; }
     static double extent(int id) { return id == 0 ? .655 : id == 1 ? .774 : .64; }
     static Optics scope(int id)
@@ -312,6 +393,8 @@ struct FlightStory
     bool centered() const { return page == Focus && error() <= radius(); }
     double clock(double outside) const
     {
+        if (inspecting())
+            return scan.cursor;
         if (taped())
             return recordTime();
         if (choosing())
@@ -320,10 +403,12 @@ struct FlightStory
             return 2.64 + age;
         return outside + offset;
     }
-    Rule applied() const { return choosing() ? offer : rule; }
+    Rule applied() const { return inspecting() ? Unset : choosing() ? offer : rule; }
     void tick(double dt)
     {
         age += dt;
+        if (inspecting() && !isolated)
+            scan.tick(dt);
         if (page != Focus || hidden)
             return;
         // Substep at the recording rate so a long frame cannot jump a
@@ -355,6 +440,34 @@ struct FlightStory
     };
     Speech lines() const
     {
+        if (inspecting())
+        {
+            if (isolated)
+                return {"세 번째 그림자 보였죠? 여울도 빛이 끊긴 건 잡았어요.",
+                        "그게 새인지는 사람이 확인하라고 이 칸을 비워 뒀네요."};
+            return {"", ""};
+        }
+        if (scan.proof)
+        {
+            if (who == Hani && rule == Follow)
+                return {"처음으로 고리 둘 옆에 관측 셋이라고 떴어요.",
+                        "셋째가 잠든 섬은 지켰을까요? 제 이름으로도 열리는 기록인데."};
+            if (who == Hani && rule == Interval)
+                return {"머문 섬의 좌표는 지웠어요. 세 번의 그림자는 남겼고요.",
+                        "내일은 제가 세어 볼게요. 마지막에 지나간 게 새였는지도요."};
+            if (who == Dokyeong && rule == Follow)
+                return {"막내 몫까지 수당이 나왔어요. 세 번째 신호는 제가 서명했죠.",
+                        "다음에 여울이 그 신호를 믿고 불을 켜면, 누가 한 번 더 볼까요?"};
+            if (who == Dokyeong && rule == Interval)
+                return {"세 번의 그림자만 남았어요. 다음 공연에 그 간격대로 소리를 넣었죠.",
+                        "막내가 만든 화음인데, 정작 내일은 그 친구가 쉴 차례래요."};
+            if (!chapter && who == Hani)
+                return {"도경 씨 안경에 세 번 찍혔다면서요. 전 셋을 봤어요.",
+                        "같은 그림자를 두 번 본 건 아닌지, 강 건너 기록도 받아 보려고요."};
+            if (!chapter && who == Dokyeong)
+                return {"빛이 끊긴 세 순간을 음으로 찍었어요. 들리죠?",
+                        "제 작업일지에만 따로 표시할게요. 고리 기록과 섞이면 안 되니까."};
+        }
         if (rule == Follow)
         {
             if (who == Hani)

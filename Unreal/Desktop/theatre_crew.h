@@ -34,6 +34,8 @@ inline void gather(std::vector<Riverline::Passenger>& people, const FlightStory&
             r.seed = F::seed(role);
             r.point = F::actor(role);
             d = F::facing(role);
+            if (q.inspecting() && role == F::Dokyeong)
+                d = Metro::HanStage::out;
             if (!q.speaking())
             {
                 auto to = player - r.point;

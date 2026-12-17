@@ -37,6 +37,7 @@ void theatreInput(SDL_Keycode code)
 {
     auto& q = theatre;
     auto old = q.save();
+    bool prior = q.scan.proof;
     auto paid = q.rule;
     if (code == SDLK_ESCAPE)
         q.cancel();
@@ -53,6 +54,11 @@ void theatreInput(SDL_Keycode code)
         q.move(.046, 0.);
     else if (code == SDLK_LEFT || code == SDLK_a)
         q.move(-.046, 0.);
+    else if (q.inspecting() && (code == SDLK_w || code == SDLK_UP || code == SDLK_s || code == SDLK_DOWN))
+    {
+        if (!q.isolated && !q.hidden)
+            q.eyepiece = !q.eyepiece;
+    }
     else if (code == SDLK_UP || code == SDLK_w)
         q.move(0., .046);
     else if (code == SDLK_DOWN || code == SDLK_s)
@@ -64,7 +70,7 @@ void theatreInput(SDL_Keycode code)
         dispatch.balance += FlightStory::fee;
         q.offset = 2.64 - expressionTime;
     }
-    if (old != q.save())
+    if (old != q.save() || prior != q.scan.proof)
         write();
     paused = q.open();
     if (!paused)
@@ -76,6 +82,12 @@ void theatreCamera(double aspect)
     const auto& q = theatre;
     auto pos = [](F::Vec p) { return at(HanStage::place(p.x, p.y), p.z); };
     auto axis = [](F::Vec d) { return at(HanStage::along * d.x + HanStage::out * d.y, d.z); };
+    if (q.through())
+    {
+        auto view = q.collector();
+        camera.view(pos(view.eye), axis(view.front), aspect, view.lens);
+        return;
+    }
     if (q.speaking())
     {
         bool left = q.who == F::Hani;
@@ -86,6 +98,18 @@ void theatreCamera(double aspect)
         Pos normal = f * std::cos(turn) + Pos{f.y, -f.x} * std::sin(turn);
         double size = Encounters::scale(F::seed(q.who));
         double base = HanStage::level;
+        if (q.inspecting())
+        {
+            const auto direction = HanStage::out, side = HanStage::along;
+            const double agePull = q.study();
+            const double arc = .381 - .33 * agePull + .162 * std::cos(q.age * .65);
+            Pos move = direction * std::cos(arc) + side * std::sin(arc);
+            V eye = at(center + move * q.eyeDistance(), base + size * (1.628 - .058 * agePull));
+            V target = at(center + direction * .104 + side * (.012 * std::cos(q.age * .72)),
+                          base + size * (1.568 + .053 * agePull));
+            camera.view(eye, target - eye, aspect, std::min(3.84 + 1.54 * agePull, aspect * 3.47));
+            return;
+        }
         double push = 1.42 - .128 * HanStage::ease(age / 6.);
         V eye = at(center + normal * push, base + 1.616 * size + .016 * std::cos(.819 * age));
         V d = at(center + f * .093, base + 1.551 * size) - eye;

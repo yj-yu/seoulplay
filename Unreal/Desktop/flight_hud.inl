@@ -82,7 +82,8 @@ void theatreView(const Game& g)
     scrim(0, 0, 518, 167, .87, .83);
     box(41, 35, 4, 55, brass);
     shadow("한남 수변극장    /    빈 하늘 한 칸", 62, 26, 20, paper);
-    auto label = q.page == F::Talk      ? (q.who == F::Hani ? "물새 조사단" : "비단조명 협동조합")
+    auto label = q.inspecting()         ? (q.isolated ? "잔광    ·    세 번째 신호" : "잔광    ·    검광 안경")
+                 : q.page == F::Talk    ? (q.who == F::Hani ? "물새 조사단" : "비단조명 협동조합")
                  : q.page == F::Gallery ? "한강 상공    ·    생중계"
                  : q.page == F::Debut   ? "첫 무대"
                  : q.choosing()         ? "빛이 비키는 자리"
@@ -91,6 +92,80 @@ void theatreView(const Game& g)
     scrim(width, 0, -407, 150, .88, .78);
     shadow("SPACE / Y   화면 숨기기", width - 42, 30, 16, paper, 1.);
     shadow(g.mute ? "N / RB   소리 켜기" : "N / RB   음소거", width - 42, 61, 16, fog, 1.);
+    if (q.inspecting() && !q.isolated)
+    {
+        const auto& scan = q.scan;
+        double w = std::min(934., width - 132.), x = mid - w * .5, y = height - 195.;
+        dialogueShade(y - 31.);
+        const char* hint =
+            scan.warning > 0.
+                ? (scan.rejected < 0 ? "여기선 빛이 끊기지 않았어요. 좌우로 기록을 돌려 보세요."
+                                     : "고리에도 남은 신호예요. 위쪽이 비어 있는 순간을 찾아보세요.")
+                : "고리 신호 없이 빛만 끊긴 순간을 표시하세요.";
+        subtitle(hint, mid, y - 22, 22, scan.warning > 0. ? brass : paper, .5);
+        double left = x + 125., span = w - 254.;
+        box(x, y + 18, w, 94, 0x06151ee8, 7);
+        double marker = left + span * (scan.cursor - CueScan::start) / (CueScan::finish - CueScan::start);
+        int hit = CueScan::channel(scan.cursor);
+        constexpr U cyan = 0x8dddeeff, grid = 0x426374bb;
+        for (int row = 0; row < 2; ++row)
+        {
+            U tint = row ? cyan : brass;
+            double base = y + 55 + row * 38.;
+            text(row ? "검광 안경" : "여울 고리", x + 21, base - 20, 17, tint);
+            line({left, base}, {left + span, base}, 1., grid);
+            double previous = base;
+            constexpr int points = 164;
+            for (int i = 1; i <= points; ++i)
+            {
+                double u = double(i) / points;
+                double t = CueScan::start + u * (CueScan::finish - CueScan::start);
+                double flux = 0.;
+                for (int bird = 0; bird < 2 + row; bird++)
+                    flux = std::max(flux, CueScan::strength(bird, t));
+                double crest = base - 22. * flux;
+                line({left + span * (i - 1) / points, previous}, {left + span * u, crest}, 2.44, tint);
+                previous = crest;
+            }
+        }
+        box(marker - 1., y + 25, 2., 80., hit == 2 ? mint : paper);
+        box(marker - 4., y + 25, 8., 4., hit == 2 ? mint : paper);
+        text(scan.held ? "정지" : "재생", x + w - 22, y + 33, 15, fog, 1.);
+        text(print("%.2f s", scan.cursor), x + w - 22, y + 68, 19, paper, 1.);
+        box(width - 328, 95, 286, 37, 0x06151ee8, 6);
+        text(q.through() ? "W / 방향키 위    안경으로" : "W / 방향키 위    도경의 시점", width - 56, 102, 17,
+             mint, 1.);
+        if (q.through())
+        {
+            // The reticle is the optical axis. Leave its centre open so
+            // the bird's legs, head and identification ring remain visible.
+            double high = height * .196, low = height * .556;
+            U mark = hit < 0 ? paper : hit == 2 ? cyan : brass;
+            for (double yEdge : {high, low})
+            {
+                box(mid - 2., yEdge - 6., 4., 12., mark);
+                for (int step = 1; step <= 13; step++)
+                {
+                    double length = step % 4 == 0 ? 14. : 6.;
+                    for (double side : {-1., 1.})
+                    {
+                        double xMark = mid + side * step * 17.;
+                        box(xMark - 1.65, yEdge - length * .5 - .8, 3.3, length + 1.6, 0x02101b61);
+                        box(xMark - .7, yEdge - length * .5, 1.4, length, 0xfff9eebe);
+                    }
+                }
+            }
+            auto status = hit < 0 ? "대기" : hit == 2 ? "검광" : "고리   +   검광";
+            box(mid - 91., high - 62., 182., 35., 0x06131ee8, 4);
+            text(status, mid, high - 56., 17, mark, .5);
+        }
+        subtitle(scan.held ? "좌우   미세 조정     ·     TAB / X   재생     ·     ENTER / A   표시     ·     "
+                             "ESC / B   대화로"
+                           : "좌우   미세 조정     ·     TAB / X   정지     ·     ENTER / A   표시     ·     "
+                             "ESC / B   대화로",
+                 mid, height - 54, 18, mint, .5);
+        return;
+    }
     if (q.page == F::Focus)
     {
         auto screenPoint = [&](Pos u) { return Pos{mid + u.x * height, height * (.5 - u.y)}; };
@@ -157,6 +232,11 @@ void theatreView(const Game& g)
                            : q.lens == 1 ? "강물"
                                          : "객석"),
              58, 123, 17, mint);
+        if (q.scan.proof)
+        {
+            box(41, 163, 327, 38, night, 5);
+            text("도경의 기록    ·    고리 2    검광 3", 58, 172, 16, paper);
+        }
         scrim(mid - 543, height, 1086, -143, .92, .86);
         if (first)
             subtitle(q.rule == F::Follow ? "세 마리가 지날 때만 조명이 비켜 납니다.   ·   위치 기록 30일 보관"
@@ -223,7 +303,11 @@ void theatreView(const Game& g)
         box(41, 115, 245, 42, night, 4);
         text(print("기록 완료   /   %d 번째 관측", std::popcount(q.found)), 57, 125, 17, mint);
     }
-    auto action = visit && q.rule       ? "안부 기록"
+    if (visit && q.who == F::Dokyeong && !q.inspecting())
+        subtitle(q.scan.proof ? "TAB / X    잔광 다시 보기" : "TAB / X    검광 안경 보기", 48, height - 50, 17,
+                 brass);
+    auto action = q.isolated            ? "대화로"
+                  : visit && q.rule     ? "안부 기록"
                   : visit && !q.chapter ? "계속 듣기"
                   : visit               ? "대화 마치기"
                   : !clue               ? "관측 시작"
@@ -231,5 +315,5 @@ void theatreView(const Game& g)
                   : q.found == F::all   ? "거리로   ·   남은 이야기 듣기"
                                         : "다음 관측대로";
     subtitle(print("ENTER / A     %s", action), mid, height - 50, 18, mint, .5);
-    subtitle("ESC / B    닫기", width - 48, height - 50, 16, fog, 1.);
+    subtitle(q.isolated ? "ESC / B    대화로" : "ESC / B    닫기", width - 48, height - 50, 16, fog, 1.);
 }

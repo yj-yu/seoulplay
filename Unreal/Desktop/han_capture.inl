@@ -3,10 +3,11 @@ void captureStage(const std::string& mode)
 {
     auto& g = game;
     using HanStage::place;
-    if (mode == "pierHani" || mode == "pierDo" || mode == "pierRecord" || mode == "pierScope" ||
-        mode == "pierSee" || mode == "pierClue" || mode == "pierChoice" || mode == "pierBlackout" ||
-        mode == "pierConfirm" || mode == "pierDebut" || mode == "pierReply" || mode == "pierTag" ||
-        mode == "pierQuiet")
+    if (mode == "pierGate" || mode == "pierGateFilm" || mode == "pierStudy" || mode == "pierGlass" ||
+        mode == "pierProof" || mode == "pierMark" || mode == "pierHani" || mode == "pierDo" ||
+        mode == "pierRecord" || mode == "pierScope" || mode == "pierSee" || mode == "pierClue" ||
+        mode == "pierChoice" || mode == "pierBlackout" || mode == "pierConfirm" || mode == "pierDebut" ||
+        mode == "pierReply" || mode == "pierTag" || mode == "pierQuiet")
         return captureFlight(mode);
     if (mode == "pierMap" || mode == "pierArrival")
     {
@@ -135,6 +136,27 @@ void captureFlight(const std::string& mode)
                 throw std::runtime_error("Unfinished observation");
         }
     };
+    if (mode == "pierGate" || mode == "pierGateFilm" || mode == "pierStudy" || mode == "pierGlass" ||
+        mode == "pierProof" || mode == "pierMark")
+    {
+        visit(F::Dokyeong);
+        key(SDLK_TAB);
+        if (!q.inspecting())
+            throw std::runtime_error("Missing cue review");
+        if (mode == "pierMark" || mode == "pierProof")
+        {
+            for (int i = 0; i < 540 && CueScan::channel(q.scan.cursor) != 2; ++i)
+                g.tick({}, 0., 1. / 60.);
+            key(SDLK_TAB);
+            if (mode == "pierProof")
+                next();
+        }
+        if (mode == "pierGate" || mode == "pierGateFilm")
+            key(SDLK_UP);
+        if (mode == "pierGlass" || mode == "pierGateFilm")
+            key(SDLK_SPACE);
+        return;
+    }
     if (mode == "pierHani" || mode == "pierDo")
     {
         visit(mode == "pierHani" ? F::Hani : F::Dokyeong);

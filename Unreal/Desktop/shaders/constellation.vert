@@ -2,7 +2,7 @@
 layout(location=0)in vec3 point;
 layout(location=1)in vec4 lamp;
 uniform mat4 vp;
-uniform vec3 eye,origin,axis;
+uniform vec3 eye,origin,axis,collector;
 uniform float lens,gain,day;
 uniform vec2 viewport;
 uniform int pool;
@@ -19,7 +19,13 @@ void main(){
     float range=length(p);
     float width=.5*lens*viewport.y*lamp.a/max(.1,clip.w);
     float energy=1.;
-    if(pool!=0){
+    if(pool==2){
+        vec3 offset=point-collector;
+        vec2 angle=vec2(atan(offset.x,offset.y),atan(offset.z,length(offset.xy)));
+        clip=vec4(angle*vec2(1.25,2.5)-vec2(0.,.625),0.,1.);
+        range=length(offset);
+        width=lamp.a*viewport.x/(1.6*max(1.,range));
+    }else if(pool!=0){
         // Mirror the eye across the mean water height of 3.20 m.
         p.z+=2.*(eye.z-3.2);
         vec2 a=vec2(dot(p.xy,vec2(-axis.y,axis.x)),dot(p.xy,axis.xy));

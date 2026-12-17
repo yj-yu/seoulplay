@@ -265,5 +265,6 @@ void main(){
         shade+=tape*(key*(.45+2.7*retro)+vec3(.527,.592,.564)*(.36+.41*grazing));
     }
     shade=shade*ambient+lamp;
+    if(studio==0)shade=apronLight(shade,pos,n,v,base,.22);
     frag=vec4(studio==1?pow(max(shade,vec3(0.)),vec3(1./2.2)):shade,1.);
 }

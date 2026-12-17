@@ -11,10 +11,11 @@ using F = FlightStory;
 static void audio()
 {
     constexpr int count = 48000 * 13;
-    auto play = [=](int batch, F::Rule rule, bool mute = false) {
+    auto play = [=](int batch, F::Rule rule, bool mute = false, bool proof = false) {
         TheatreMusic stage;
         F q;
         q.rule = rule;
+        q.scan.proof = proof;
         std::vector<float> y(2 * count);
         for (int k = 0; k < count; k += batch)
             stage.render(q, k / 48000., 1., -.35, .38, mute, y.data() + k * 2, std::min(batch, count - k));
@@ -43,13 +44,54 @@ static void audio()
     std::cout << "music peak " << peak << " difference " << diff << " energy in rest " << band[0] << "/"
               << band[1] << " call " << signal[0] << "/" << signal[1] << "\n";
     assert(peak > .085 && peak < .6 && diff < .0001 && band[0] > band[1] * 4. && signal[1] > band[1] * 2.);
+    auto trace = play(2400, F::Follow, false, true), again = play(4096, F::Follow, false, true);
+    auto dark = play(4096, F::Interval, false, true);
+    auto muted = play(2400, F::Follow, true, true);
+    double change[3][2]{};
+    const auto& timing = TheatreMusic::crossings();
+    for (int i = 0; i < count; i++)
+        for (int ear = 0; ear < 2; ear++)
+        {
+            int p = 2 * i + ear;
+            assert(std::isfinite(trace[p]) && muted[p] == 0.f && std::abs(trace[p] - again[p]) < .0001f);
+            assert(std::abs(trace[p]) < .6f && std::abs(dark[p]) < .6f);
+            if (i < timing[0])
+                assert(trace[p] == a[p] && dark[p] == c[p]);
+            for (int j = 0; j < 3; j++)
+            {
+                if (i > timing[j] && i < timing[j] + 6000)
+                {
+                    // Same attack at the same sample, with or without the blackout.
+                    auto delta = trace[p] - a[p];
+                    assert(std::abs(delta - (dark[p] - c[p])) < 1.e-5f);
+                    change[j][ear] += delta * delta;
+                }
+            }
+        }
+    for (auto& pair : change)
+        assert(pair[0] + pair[1] > 1.);
+    assert(change[0][0] > change[0][1] * 3. && change[2][1] > change[2][0] * 3.);
+    std::cout << "Three distinct optical harmonics, two policies and sample timing OK\n";
+    TheatreMusic music;
+    F inspect;
+    inspect.begin(F::Dokyeong);
+    inspect.compare();
+    float samples[512]{};
+    for (int i : {0, 1, 2, 1, 0})
+    {
+        inspect.scan.cursor = CueScan::center(i);
+        music.render(inspect, .0, 1., 0., .0, false, samples, 256);
+        assert(music.glass[i].age == 256);
+        music.render(inspect, .0, 1., 0., .0, false, samples, 256);
+        assert(music.glass[i].age == 512);
+    }
     for (int j = 1; j <= 5; j++)
     {
-        TheatreMusic music;
+        TheatreMusic cueMusic;
         F q;
         q.note(j);
         float y[2048]{};
-        music.render(q, 0., 1., 0., 0., false, y, 1024);
+        cueMusic.render(q, 0., 1., 0., 0., false, y, 1024);
         assert(*std::max_element(y, y + 2048) > .004);
     }
 }
@@ -67,8 +109,28 @@ static void state()
         if (word > 511 || (word & 96) == 96)
             assert(q.save() == 0);
         F round;
+        for (unsigned extra : {0u, 1u, 2u, 255u})
+        {
+            round.restore(word, extra);
+            assert(round.save() == q.save() &&
+                   round.scan.proof == (extra == 1 && word <= 511 && (word & 96) != 96));
+        }
         round.restore(q.save());
+        assert(!round.scan.proof);
         assert(q.save() == round.save());
+    }
+    F gate;
+    for (int i = 0; i < 3; i++)
+    {
+        gate.scan.cursor = CueScan::center(i);
+        auto sight = gate.collector().project(F::Bird(i, gate.scan.cursor).position);
+        assert(std::abs(sight.x) < .00001 && sight.y > .1 && sight.y < .16);
+        for (double dx : {-.125, .125})
+        {
+            gate.scan.cursor = CueScan::center(i) + dx;
+            auto side = gate.collector().project(F::Bird(i, gate.scan.cursor).position);
+            assert(side.x * dx > 0 && std::abs(side.x) < .52);
+        }
     }
     for (auto id : {F::Lead, F::Partner, F::Young})
     {
@@ -185,13 +247,21 @@ static void visit(Session& app)
     auto reload = [&]() {
         auto word = q.save(), hand = g.hands.save(), ride = g.night.save();
         auto data = profile();
+        bool proof = q.scan.proof;
         auto balance = g.dispatch.balance;
         g.read();
-        assert(!q.open() && word == q.save() && g.dispatch.balance == balance);
+        assert(!q.open() && q.scan.proof == proof && word == q.save() && g.dispatch.balance == balance);
         assert(g.hands.save() == hand && g.night.save() == ride);
         g.write();
         assert(profile() == data);
     };
+    q.scan.proof = true;
+    g.write();
+    reload();
+    assert(!q.save() && q.scan.proof);
+    std::ofstream(g.save) << early;
+    g.read();
+    assert(!q.hasRecord());
     auto mouse = [&](int x, int y) {
         SDL_Event e{};
         e.type = SDL_MOUSEMOTION;
@@ -261,11 +331,96 @@ static void visit(Session& app)
         reload();
     };
     auto xz = [](double x, double y) { return HanStage::place(x, y); };
+    auto inspect = [&](bool follow) {
+        assert(q.who == F::Dokyeong && !q.scan.proof && q.speaking());
+        auto balance = g.dispatch.balance;
+        unsigned before = q.save();
+        // Leave mid-utterance. Aborting a lookup or marking an empty
+        // moment must never advance the dialogue or pay the performance.
+        press(SDLK_TAB);
+        assert(q.inspecting() && !q.scan.held && q.clock(0.) == CueScan::start);
+        step(8);
+        confirm();
+        assert(q.scan.held && !q.isolated && q.scan.warning > 0. && q.scan.rejected == -1);
+        back();
+        assert(!q.inspecting() && q.speaking() && q.save() == before && !q.scan.proof);
+        pad(SDL_CONTROLLER_BUTTON_X);
+        step(18);
+        pad(SDL_CONTROLLER_BUTTON_X);
+        double stop = q.scan.cursor;
+        step(100);
+        assert(q.inspecting() && q.scan.held && q.scan.cursor == stop);
+        press(SDLK_RIGHT);
+        assert(q.scan.cursor > stop);
+        pad(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+        assert(std::abs(q.scan.cursor - stop) < 1.e-6);
+        press(SDLK_TAB);
+        assert(!q.scan.held);
+        for (int i = 0; i < 3; i++)
+        {
+            if (i == 1)
+                draw();
+            for (int j = 0; j < 64 && CueScan::channel(q.scan.cursor) != i; ++j)
+            {
+                if (!i)
+                    step(10);
+                else if (i == 1)
+                    pad(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+                else
+                    press(SDLK_d);
+            }
+            assert(CueScan::channel(q.scan.cursor) == i);
+            if (i == 1)
+            {
+                press(SDLK_w);
+                assert(q.through());
+                if (follow)
+                    draw();
+                pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+                assert(!q.through());
+            }
+            if (i == 2)
+            {
+                pad(SDL_CONTROLLER_BUTTON_DPAD_UP);
+                assert(q.through());
+                draw();
+                pad(SDL_CONTROLLER_BUTTON_Y);
+                assert(q.hidden);
+                confirm();
+                assert(!q.isolated && !q.scan.proof);
+                press(SDLK_SPACE);
+            }
+            if (follow)
+                confirm();
+            else
+                press(SDLK_RETURN);
+            assert(q.scan.held && q.isolated == (i == 2) && q.scan.proof == (i == 2));
+            assert(q.scan.rejected == i && (q.scan.warning > 0.) == (i != 2));
+            assert(q.save() == before && g.dispatch.balance == balance);
+        }
+        assert(q.voiceTime() == 0. && !q.through());
+        double final = q.scan.cursor;
+        press(SDLK_a);
+        draw();
+        assert(q.scan.cursor == final && q.voiceTime() > 0. && q.age > q.voiceTime());
+        if (follow)
+            back();
+        else
+            confirm();
+        assert(!q.inspecting() && q.speaking() && q.save() == before && q.scan.proof);
+        // Close without finishing the surrounding conversation. The new
+        // observation was saved at the moment it was marked.
+        back();
+        reload();
+        assert(q.scan.proof && q.save() == before && g.dispatch.balance == balance);
+        walk(xz(2.85, 8.075));
+        reach(F::Dokyeong);
+    };
     for (bool follow : {true, false})
     {
         std::ofstream(g.save) << early;
         g.read();
-        assert(!q.save());
+        assert(!q.save() && !q.scan.proof);
         if (follow)
         {
             g.night.restore(NightRide::ticket(0, 2) | (unsigned(NightRide::Express) << 16) | (7u << 18));
@@ -300,6 +455,8 @@ static void visit(Session& app)
         reload();
         walk(xz(2.74, 8.07));
         reach(F::Dokyeong);
+        if (follow)
+            inspect(follow);
         confirm();
         confirm();
         assert(q.heard == 3);
@@ -342,6 +499,9 @@ static void visit(Session& app)
         walk(xz(.0, 14.2));
         walk(xz(2.99, 8.073));
         reach(F::Dokyeong);
+        if (!follow)
+            inspect(follow);
+        assert(q.scan.proof);
         confirm();
         assert(q.reply == 2);
         reload();

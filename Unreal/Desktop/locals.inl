@@ -91,7 +91,8 @@ if (clinicCast)
 const int firstTheatre = firstSeat + int(passengers.size());
 const auto venue = HanStage::local(s.player());
 if (outdoors && !g.night.active() && !g.garden.inside() && !g.room.inside() &&
-    !g.theatre.taped() && !g.theatre.camera() && std::abs(venue.x) < 102. && std::abs(venue.y) < 102.)
+    !g.theatre.taped() && !g.theatre.through() && !g.theatre.camera() &&
+    std::abs(venue.x) < 102. && std::abs(venue.y) < 102.)
     TheatreCrew::gather(passengers, g.theatre, g.expressionTime, s.player());
 for (int index = listening ? -8 : source ? -7 : firstLocal;
      index < firstSeat + int(passengers.size()); ++index)
@@ -494,8 +495,8 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
     }
     if (nightLine || clinicLine || crewLine)
     {
-        turnTime = crewLine ? g.theatre.age : clinicLine ? g.hands.age : g.night.age;
-        speaking = turnTime < 4.65;
+        turnTime = crewLine ? g.theatre.voiceTime() : clinicLine ? g.hands.age : g.night.age;
+        speaking = turnTime < 4.65 && !(crewLine && g.theatre.inspecting() && !g.theatre.isolated);
     }
     if (!shadow && index >= 0 && !g.camera.visible(at(r.point, r.h + 1.), 1.63))
         continue;
@@ -543,7 +544,7 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         interview = g.soundings.motherSpeaks();
     if (nightLine || clinicLine || crewLine)
         interview = true;
-    const double lineAge = crewLine ? g.theatre.age
+    const double lineAge = crewLine ? g.theatre.voiceTime()
                            : clinicLine ? g.hands.age
                            : nightLine ? g.night.age
                            : selecting     ? r.clock
@@ -745,6 +746,17 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         nod -= watch * .173;
         tilt += side * 2.7 + .018 * std::sin(r.clock * 1.037 + .33);
     }
+    if (crewLine && g.theatre.inspecting())
+    {
+        // Look through the bridge of the visor towards the real light
+        // bank. The eyes lead a small turn as the recording travels.
+        const auto& q = g.theatre;
+        double travel = (q.scan.cursor - 6.31) * .045;
+        listener = at(r.point + HanStage::out * 19. + HanStage::along * (travel * 24.), r.h + 6.36);
+        gazeYaw = travel * .38 - walk.twist + .015 * std::sin(r.clock * 1.37);
+        nod = .215 + .013 * std::sin(1.61 * r.clock);
+        tilt *= .55;
+    }
     if (scanning)
     {
         // Reacquire the listener after reading the badge. Short holds
@@ -854,6 +866,11 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
     {
         constexpr Prop fittings[] = {Prop::None, Prop::Round, Prop::Lens, Prop::Phones};
         Prop accessory = self ? fittings[look[Mirror::Accessory]] : SeoulCast::headgear(person);
+        if (guest == 1 && detailed)
+        {
+            crewFrame = head * cast.headgearFit(person, Prop::Lens);
+            hasGlasses = true;
+        }
         const auto mount = [&] { return head * cast.headgearFit(person, accessory); };
         switch (accessory)
         {

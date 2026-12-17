@@ -85,6 +85,22 @@ struct TheatreMusic
         }
     } room;
     String strings[16]{}, button;
+    // A separate set of harmonics lets the optical gate play in either
+    // direction without rewinding the room, the wind or the string bed.
+    String glass[3]{};
+    int lastHit = -1;
+    inline static constexpr int pitch[3] = {74, 81, 88};
+    static const std::array<int, 3>& crossings()
+    {
+        static const std::array<int, 3> onsets = [] {
+            std::array<int, 3> times{};
+            for (int i = 0; i < 3; ++i)
+                times[i] = int(std::lround(CueScan::center(i) * rate));
+            return times;
+        }();
+        return onsets;
+    }
+    void strikeGlass(int bird) { glass[bird].pluck(pitch[bird], bird == 2 ? .145 : .097, (bird - 1) * .6); }
     std::uint32_t random = 37467;
     double grain = 0., foam = 0., shore = 0., flow = 0., gain = 0., pan = 0., light = 0., cursor = 0.;
     int count = -1, serial = 0, slot = 0;
@@ -151,6 +167,9 @@ struct TheatreMusic
             light = 0.;
             count = -1;
             serial = q.sequence;
+            for (auto& chime : glass)
+                chime.age = -1;
+            lastHit = -1;
             return;
         }
         if (q.sequence != serial)
@@ -161,12 +180,23 @@ struct TheatreMusic
         }
         if (count < 0 || std::abs(std::remainder(head - count / double(rate), 31.2)) > .19)
             seek(head);
+        int hit = q.inspecting() ? CueScan::channel(q.scan.cursor) : -1;
+        if (hit >= 0 && hit != lastHit)
+            strikeGlass(hit);
+        lastHit = hit;
+        const auto& onsets = crossings();
         double target = wet * (q.speaking() ? .43 : q.taped() ? .55 : 1.);
         double observing = q.centered() && !q.hidden ? .011 : .0;
         for (int i = 0; i < samples; ++i)
         {
             if (count % step == 0)
                 strike(count / step);
+            // Once found, the intervals become part of every performance.
+            // Like the live birds, the short echo survives a lighting pause.
+            if (q.scan.proof && !q.inspecting())
+                for (int bird = 0; bird < 3; ++bird)
+                    if (count == onsets[bird])
+                        strikeGlass(bird);
             double l = 0., r = 0.;
             for (auto& str : strings)
                 str.play(l, r);
@@ -204,6 +234,8 @@ struct TheatreMusic
                 cursor * std::sin(tau * 697. * count / rate) * (.52 + .48 * std::sin(tau * count * 4. / rate));
             l = l * (1. - .42 * pan) + wild * (.72 - .53 * lane) + breeze + tick;
             r = r * (1. + .42 * pan) + wild * (.72 + .53 * lane) + .83 * breeze + .003 * shore + tick;
+            for (auto& chime : glass)
+                chime.play(l, r);
             button.play(l, r);
             out[2 * i] += float(gain * l);
             out[2 * i + 1] += float(gain * r);

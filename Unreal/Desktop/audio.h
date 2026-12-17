@@ -569,7 +569,7 @@ struct Audio
             double speaker = play.open() ? 0. : to.norm().dot(g.camera.across);
             // The field recording may run in slow motion. Keep the
             // physical instrument on the uninterrupted live sound clock.
-            double musicTime = play.taped() ? g.expressionTime + play.offset : now;
+            double musicTime = play.taped() || play.inspecting() ? g.expressionTime + play.offset : now;
             river.render(play, musicTime + (track ? -count : buffered) / 48000., audience, speaker,
                          flightPan, g.mute || (g.paused && !play.open()), buf.data(), count);
         }

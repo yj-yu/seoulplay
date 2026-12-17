@@ -114,6 +114,29 @@ vec3 hanLight(vec3 pos,vec3 n,vec3 ray,vec3 base,float gloss,float wrap){
     return fade*gain*occlusion*(base*(direct*soft+indirect)+direct*(gloss*spec));
 }
 
+// White-balance the apron for the cool river facing the warm soffit.
+// The reflected wash is the integrated solid angle of the light bank.
+// Keep the effect off characters seen through the deck or across the road.
+uniform vec3 stageIrradiance;
+vec3 apronLight(vec3 lit,vec3 pos,vec3 n,vec3 v,vec3 albedo,float sheen){
+    if(hanOrigin.x==0.||weather==0)return lit;
+    vec3 p=hanFrame(pos-hanOrigin);
+    float footprint=(1.-smoothstep(11.,19.,abs(p.x)))*
+            (1.-smoothstep(9.,13.,abs(p.y-9.)))*(1.-smoothstep(2.9,5.1,abs(p.z-1.4)));
+    if(footprint<.001)return lit;
+    float strength=weather==3?1.:weather==1?.31:.61;
+    vec3 gaze=hanFrame(n);
+    float soft=clamp(.16+.84*dot(gaze,vec3(-.63,.70,.338)),0.,1.);
+    float foil=clamp(dot(gaze,vec3(.59,-.78,.18)),0.,1.);
+    float edge=pow(max(.0,1.-clamp(dot(n,v),0.,1.)),2.);
+    float gloss=pow(max(.0,dot(hanFrame(reflect(-v,n)),vec3(-.32,.905,.28))),19.);
+    vec3 lamp=stageIrradiance*vec3(2.14,6.8,13.66);
+    vec3 result=lit*vec3(.45,.588,.796);
+    result+=lamp*(albedo*soft+sheen*(.062*gloss+.097*edge));
+    result+=vec3(1.,.534,.22)*foil*(.084*albedo+.108*edge*sheen);
+    return mix(lit,result,footprint*strength);
+}
+
 // Near-field emitters in the timber seat. The two long lamps are
 // integrated along the closest part of the rail. Their falloff reaches
 // the actor's coat, the pavement and the curved lid of each deck.

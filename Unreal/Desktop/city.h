@@ -1428,7 +1428,7 @@ struct Game
             << home.finished << " " << home.adaptive << " " << post.save() << " " << room.photo + 1;
         unsigned style = mirror.save();
         // Later optional fields need placeholders for every preceding record.
-        bool lateRide = night.save() || hands.save() || theatre.save();
+        bool lateRide = night.save() || hands.save() || theatre.hasRecord();
         bool tail = stall.done || appeal.started || soundings.save() || recital.save() || lateRide;
         bool exhibition = show.policy || show.total() || relay.done || tail;
         bool extra = style || cat.friends || rail.done || lens.done || exhibition;
@@ -1467,10 +1467,12 @@ struct Game
             out << " " << recital.save();
         if (lateRide)
             out << " " << night.save();
-        if (hands.save() || theatre.save())
+        if (hands.save() || theatre.hasRecord())
             out << " " << hands.save();
-        if (theatre.save())
+        if (theatre.hasRecord())
             out << " " << theatre.save();
+        if (theatre.scan.proof)
+            out << " 1";
         out << "\n";
     }
     void read()
@@ -1626,7 +1628,11 @@ struct Game
                 }
                 unsigned sightings;
                 if (in >> sightings)
-                    theatre.restore(sightings);
+                {
+                    unsigned optical = 0;
+                    in >> optical;
+                    theatre.restore(sightings, optical);
+                }
             }
             dispatch.balance = std::clamp<int64_t>(dispatch.balance, 0, 1000000000000LL);
         }
@@ -1855,6 +1861,8 @@ struct Game
             unsigned previous = theatre.save();
             if (theatre.page == FlightStory::Focus)
                 theatre.move(c.turn * dt * .543, c.gas * dt * .543);
+            if (theatre.inspecting() && std::abs(c.turn) > .16)
+                theatre.move(c.turn * dt * .55, 0.);
             theatre.tick(dt);
             expressionTime += dt;
             interviewAge = theatre.age;

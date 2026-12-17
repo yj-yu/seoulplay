@@ -817,6 +817,8 @@ void main(){
         vec3 bounced=mix(vec3(1.),enamel,.25+.36*wrap);
         color+=tableside*bounced*(strand?.90:.453)*(.38+.62*shadowKey);
     }
+    if(studio==0&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW||kind==BRISTLE||kind==LASH))
+        color=apronLight(color,P,n,v,base,kind==SKIN?.75:.47);
     vec3 sensor=studio==1?pow(max(color,vec3(0.)),vec3(1./2.2)):color;
     frag=composite(vec4(sensor,fringePass!=0?coverage:studio==1?1.:1.+tissue));
 }

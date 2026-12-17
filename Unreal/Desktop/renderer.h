@@ -21,6 +21,7 @@
 #include "concourse.h"
 #include "hand_model.h"
 #include "flight_display.h"
+#include "cue_glasses.h"
 #include "theatre_crew.h"
 #include "recital_renderer.h"
 struct Renderer
@@ -32,6 +33,7 @@ struct Renderer
     TideDisplay tide;
     FlightDisplay flight;
     RiverCranes birds;
+    CueGlasses cueGlasses;
     std::unique_ptr<RecitalRenderer> musicRoom;
     CloudDeck clouds;
     Horizon horizon;
@@ -343,6 +345,7 @@ struct Renderer
                 portrait.set("pores", 9);
                 portrait.set("epidermis", 3);
                 portrait.set("studio", studio);
+                portrait.set("stageIrradiance", flight.incident);
                 subjectLight.apply(portrait, false);
                 if (bounce.active)
                     bind(StreetBounce::Unit, bounce.coefficients);
@@ -354,6 +357,7 @@ struct Renderer
             cloth.set("fabric", 1);
             cloth.set("relief", 6);
             cloth.set("studio", studio);
+            cloth.set("stageIrradiance", flight.incident);
             cloth.set("casting", portraitDepth || localSun ? 2 : int(shadow));
             if (localSun)
                 cloth.set("light", streetSun.map);
@@ -370,7 +374,22 @@ struct Renderer
                 if (!shadow)
                     lenses.emplace_back(key + "Glass", head);
             };
+            Mat crewFrame{};
+            bool hasGlasses = false;
 #include "locals.inl"
+            if (hasGlasses)
+            {
+                if (shadow)
+                {
+                    shader.use();
+                    cueGlasses.castShadow(shader, crewFrame);
+                }
+                else
+                {
+                    cueGlasses.draw(crewFrame, g.camera, g.theatre, flight, g.weather, sun, glazing.drawing);
+                    scene.use();
+                }
+            }
             if (!lenses.empty())
             {
                 scene.use();
@@ -874,6 +893,10 @@ struct Renderer
     {
         auto& cam = g.camera;
         auto& lens = g.lens;
+        if (g.theatre.through())
+            return 0.;
+        if (g.theatre.inspecting())
+            return g.theatre.eyeDistance() - .118;
         if (g.theatre.speaking())
             return 1.32 - .12 * HanStage::ease((g.theatre.age + 3.22 * g.theatre.chapter) / 6.);
         if (g.hands.open())
@@ -951,7 +974,8 @@ struct Renderer
         footprints.clear();
         paving.plane = {};
         g.aim(double(w) / h);
-        flight.ripples = false;
+        flight.ripples = flight.reflecting = false;
+        flight.incident = {};
         auto& cam = g.camera;
         auto& blocks = g.city.resident;
         const auto [center, span] = shadowArea(g);
@@ -1035,7 +1059,7 @@ struct Renderer
             {
                 auto t = g.theatre.clock(g.expressionTime);
                 auto plan = Passage::Blackout::Plan(g.theatre.applied());
-                flight.draw(cam, frame, w, h, t, g.weather, plan, g.theatre.taped());
+                flight.draw(cam, frame, w, h, t, g.weather, plan, g.theatre.taped() || g.theatre.through());
                 birds.draw(cam, t, g.weather, sun);
             }
             V delta = HandModel::base() - cam.eye;

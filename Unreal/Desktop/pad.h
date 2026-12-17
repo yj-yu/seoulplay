@@ -744,7 +744,7 @@ struct Pad
         double x = axis(SDL_CONTROLLER_AXIS_RIGHTX), y = axis(SDL_CONTROLLER_AXIS_RIGHTY);
         if (g.theatre.open())
         {
-            if (g.theatre.page == FlightStory::Focus)
+            if (g.theatre.page == FlightStory::Focus || g.theatre.inspecting())
             {
                 x += axis(SDL_CONTROLLER_AXIS_LEFTX);
                 y += axis(SDL_CONTROLLER_AXIS_LEFTY);

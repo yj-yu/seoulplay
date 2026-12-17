@@ -1,5 +1,5 @@
 #pragma once
-#include "Passage.h"
+#include "flight_story.h"
 
 // Close bird passes share the same approach with the sound and scope.
 // Build the feather vanes only if a bird is large enough to see.
@@ -56,43 +56,55 @@ struct FlightDisplay
     Geometry buffer;
     bool ripples = false;
     V axis{};
-    GLuint pool = 0, film = 0;
+    GLuint pool = 0, film = 0, eyeFrame = 0, eyeFilm = 0;
+    bool reflecting = false;
+    V incident{};
     GLint previous = 0;
 
     ~FlightDisplay()
     {
+        if (eyeFrame)
+            DeleteFramebuffers(1, &eyeFrame);
+        if (eyeFilm)
+            glDeleteTextures(1, &eyeFilm);
         if (pool)
             DeleteFramebuffers(1, &pool);
         if (film)
             glDeleteTextures(1, &film);
     }
-    void atlas()
+    // Render the water from the virtual camera below the river. The
+    // narrower field for the curved lenses is centred on the wearer.
+    // A dialogue camera may face away from the formation entirely.
+    void atlas(bool glasses)
     {
+        GLuint& target = glasses ? eyeFrame : pool;
+        GLuint& image = glasses ? eyeFilm : film;
+        const int w = glasses ? 1024 : span, h = glasses ? 512 : span / 4;
         ActiveTexture(GL_TEXTURE0 + unit);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
-        if (!pool)
+        if (!target)
         {
-            GenFramebuffers(1, &pool);
-            BindFramebuffer(GL_FRAMEBUFFER, pool);
-            film = texture(unit, span, span / 4, GL_R11F_G11F_B10F);
+            GenFramebuffers(1, &target);
+            BindFramebuffer(GL_FRAMEBUFFER, target);
+            image = texture(unit, w, h, GL_R11F_G11F_B10F);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 4);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-            FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, film, 0);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, glasses ? 6 : 4);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, glasses ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+            FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, image, 0);
             if (CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
                 throw std::runtime_error("River light target incomplete");
         }
         else
         {
-            BindFramebuffer(GL_FRAMEBUFFER, pool);
-            bind(unit, film);
+            BindFramebuffer(GL_FRAMEBUFFER, target);
+            bind(unit, image);
         }
-        glViewport(0, 0, span, span / 4);
+        glViewport(0, 0, w, h);
         glClear(GL_COLOR_BUFFER_BIT);
         glDisable(GL_DEPTH_TEST);
-        dots.set("pool", 1);
-        Uniform2f(dots.loc("viewport"), span, span / 4);
+        dots.set("pool", glasses ? 2 : 1);
+        Uniform2f(dots.loc("viewport"), float(w), float(h));
         DrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, buffer.count);
         GenerateMipmap(GL_TEXTURE_2D);
         bind(unit, GLuint(previous));
@@ -121,15 +133,36 @@ struct FlightDisplay
         auto c = Score::centre;
         V mid = at(HanStage::place(c.x, c.y), c.z);
         V d = mid - cam.eye;
+        incident = {};
+        reflecting = ripples = false;
         constexpr double range = 1960.;
         if (d.dot(d) > range * range)
             return;
         bool front = cam.visible(mid, 211.);
         ripples = cam.eye.z > 3.2 && d.dot(d) < 810. * 810. && cam.visible({mid.x, mid.y, 6.4 - mid.z}, 245.);
-        if (!front && !ripples)
+        auto seat = FlightStory::point(FlightStory::Dokyeong);
+        V wearer = at(HanStage::place(seat), HanStage::level + 1.602);
+        auto gap = wearer - cam.eye;
+        bool nearby = gap.dot(gap) < 28. * 28.;
+        reflecting = gap.dot(gap) < 8. * 8. && cam.visible(wearer, .37);
+        if (!front && !ripples && !nearby)
             return;
         score.play(time);
         Passage::Blackout(rule, time).shade(score);
+        // Integrate the lit area seen from the apron. The warm moon and
+        // blue wake do not have the same spectrum. The dimming mask must
+        // affect the stage lights in a close shot even when off screen.
+        if (nearby)
+        {
+            for (const auto& l : score.lamps)
+            {
+                V d{l.x - seat.x, l.y - seat.y, l.z - wearer.z};
+                double area = l.diameter * l.diameter;
+                incident = incident + V{l.r, l.g, l.b} * (area / std::max(1., d.dot(d)));
+            }
+            if (!front && !ripples && !reflecting)
+                return;
+        }
         if (!buffer.vao)
         {
             buffer.start();
@@ -156,9 +189,15 @@ struct FlightDisplay
         glBlendFunc(GL_ONE, GL_ONE);
         glDepthMask(GL_FALSE);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
-        if (ripples)
+        if (ripples || reflecting)
         {
-            atlas();
+            if (ripples)
+                atlas(false);
+            if (reflecting)
+            {
+                dots.set("collector", V{seat.x, seat.y, wearer.z});
+                atlas(true);
+            }
             BindFramebuffer(GL_FRAMEBUFFER, frame);
             glViewport(0, 0, w, h);
         }
