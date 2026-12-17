@@ -48,6 +48,6 @@ with tempfile.TemporaryDirectory() as work:
         "-I",
         "Source/SeoulPlay",
     ]
-    for test in ("metro", "navigation", "street_tree", "station_shelter", "station_kitchen", "haeon", "han_stage", "han_flight", "palace", "architecture", "duel", "hannam", "circuit"):
+    for test in ("metro", "navigation", "street_tree", "station_shelter", "station_kitchen", "haeon", "han_stage", "han_flight", "crane_passage", "palace", "architecture", "duel", "hannam", "circuit"):
         subprocess.run([*compile_flags, f"Tests/{test}.cpp", "-o", str(exe)], cwd=root, check=True)
         subprocess.run([exe], cwd=root, check=True)

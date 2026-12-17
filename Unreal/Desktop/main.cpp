@@ -3418,6 +3418,8 @@ struct Session
                 std::erase_if(g.flow.cars, [&](const auto& c) { return (c.p - bus.p).length() < 12.; });
                 g.flow.cars.push_back(bus);
             }
+            if (mode == "pierFeather" || mode == "pierPlume" || mode == "pierFamily")
+                followCranes(mode);
             sound.mix(g, 2400, &track);
             display();
             if (glGetError())

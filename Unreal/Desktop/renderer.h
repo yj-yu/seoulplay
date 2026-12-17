@@ -29,6 +29,7 @@ struct Renderer
     Bloom bloom;
     TideDisplay tide;
     FlightDisplay flight;
+    RiverCranes birds;
     std::unique_ptr<RecitalRenderer> musicRoom;
     CloudDeck clouds;
     Horizon horizon;
@@ -1058,7 +1059,10 @@ struct Renderer
             }
             tide.draw(cam.vp, cam.eye, sun, g.weather);
             if (!g.room.inside() && !g.garden.inside() && !g.workshop.open)
+            {
                 flight.draw(cam, frame, w, h, g.expressionTime, g.weather);
+                birds.draw(cam, g.expressionTime, g.weather, sun);
+            }
             V delta = HandModel::base() - cam.eye;
             if (delta.dot(delta) < 32. * 32. && concourse.clinic.x && cam.visible(HandModel::base(), 1.))
             {

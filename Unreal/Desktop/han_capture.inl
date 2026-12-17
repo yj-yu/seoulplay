@@ -19,6 +19,14 @@ void captureStage(const std::string& mode)
         g.pitch = pitch;
         g.hide = true;
     };
+    if (mode == "pierFeather" || mode == "pierPlume" || mode == "pierFamily")
+    {
+        watch({1., 15.6}, {21., 210.}, -.15);
+        g.flying = true;
+        g.drone = place(0., 52.);
+        g.altitude = 31.;
+        return;
+    }
     if (mode == "pierEntry")
         return watch({-21.87, 1.1}, {-12., 1.19}, -.057);
     if (mode == "pierGarden")
@@ -58,4 +66,25 @@ void captureStage(const std::string& mode)
     g.altitude = high ? 43.8 : 9.85;
     g.look = std::atan2(sight.x - eye.x, sight.y - eye.y);
     g.pitch = std::atan2(g.altitude - 17.6, (sight - eye).length());
+}
+
+// Travel beside the bird using the free camera and the actual flock clock.
+void followCranes(const std::string& mode)
+{
+    using namespace Metro::Passage;
+    bool wide = mode == "pierFamily", rear = mode == "pierPlume";
+    int id = wide ? 1 : rear ? 2 : 0;
+    auto& g = game;
+    auto bird = Bird(id, g.expressionTime);
+    double sweep = .78 * std::sin(g.expressionTime * .91);
+    auto eye = bird.frame(wide   ? Vec{.96, -25., 1.2}
+                          : rear ? Vec{-1.922, -1.53 + sweep * .41, 1.081}
+                                 : Vec{1.12 + sweep * .63, -3.097, -.29});
+    auto p = bird.position;
+    auto aim = HanStage::place(p.x, p.y);
+    g.drone = HanStage::place(eye.x, eye.y);
+    g.altitude = eye.z;
+    auto d = aim - g.drone;
+    g.look = std::atan2(d.x, d.y);
+    g.pitch = std::atan2(eye.z - p.z, d.length());
 }

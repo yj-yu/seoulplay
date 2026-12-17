@@ -1,5 +1,49 @@
 #pragma once
-#include "HanFlight.h"
+#include "Passage.h"
+
+// Close bird passes share the same approach with the sound and scope.
+// Build the feather vanes only if a bird is large enough to see.
+struct RiverCranes
+{
+    Program shader{"flock", false};
+    Passage::Flock flock;
+    Geometry buffer;
+    void draw(const Camera& cam, double t, int weather, V sun)
+    {
+        using namespace Passage;
+        flock.mesh.clear();
+        for (int i = 0; i < family; ++i)
+        {
+            Bird bird(i, t);
+            auto p = bird.position;
+            V pos = at(HanStage::place(p.x, p.y), p.z);
+            auto d = pos - cam.eye;
+            if (cam.visible(pos, 1.49) && d.dot(d) < 512. * 512.)
+                flock.append(bird, i);
+        }
+        if (flock.mesh.empty())
+            return;
+        using Feather = Passage::Vertex;
+        if (!buffer.vao)
+        {
+            buffer.start();
+            buffer.attrib(0, 3, offsetof(Feather, x), sizeof(Feather));
+            buffer.attrib(1, 4, offsetof(Feather, r), sizeof(Feather));
+            buffer.attrib(2, 3, offsetof(Feather, nx), sizeof(Feather));
+            buffer.attrib(3, 3, offsetof(Feather, u), sizeof(Feather));
+        }
+        BindVertexArray(buffer.vao);
+        BindBuffer(GL_ARRAY_BUFFER, buffer.buffers[0]);
+        BufferData(GL_ARRAY_BUFFER, flock.mesh.size() * sizeof(Feather), flock.mesh.data(), GL_STREAM_DRAW);
+        shader.use();
+        shader.set("vp", cam.vp);
+        shader.set("eye", cam.eye);
+        shader.set("origin", at(HanStage::origin));
+        shader.set("weather", weather);
+        shader.set("sun", sun);
+        glDrawArrays(GL_TRIANGLES, 0, GLsizei(flock.mesh.size()));
+    }
+};
 
 // One instance stream, two views. Reflect the whole formation in the
 // river, including the lights above and to either side of the screen.
