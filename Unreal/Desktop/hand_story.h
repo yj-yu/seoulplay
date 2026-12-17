@@ -424,7 +424,8 @@ struct HandStory
     }
     void advance()
     {
-        if (hidden)
+        // In the street, the illuminated cuff is enough to play by.
+        if (hidden && page != StreetTest)
         {
             hidden = false;
             return;
@@ -530,21 +531,64 @@ struct HandStory
         }
         return s;
     }
-    bool testingPressure() const
+    // Read the same gate as test(). A single amber strip asks for a pause.
+    // Two mint strips mean "now", including with all prompts hidden. A third
+    // is a receipt, never a preview. The order also works without colour.
+    enum Lamp
     {
-        return method == Local && (page == StreetTest || (page == Result && age < 1.));
+        Fault = -1,
+        Dark,
+        Wait,
+        Ready,
+        Received
+    };
+    Lamp lamp() const
+    {
+        if (page == Result)
+            return Received;
+        if (page != StreetTest)
+            return Dark;
+        if (method == Shared ? handClear() : second())
+            return Ready;
+        if (warning > 0. && cueAge < .32)
+            return Fault;
+        return method == Local && pulseTime < 0 ? Dark : Wait;
+    }
+    // As Cha describes the mop, let the player see the power stroke,
+    // the spring opening the fingers, then the empty palm. This example
+    // can never dial the bus or authorize sharing.
+    double demonstration() const
+    {
+        if (page != Conversation || target != Cha || !line || verified)
+            return 0.;
+        return Metro::RiverStops::ease(age / .776) * Metro::RiverStops::ease((5.9 - age) / 1.24);
+    }
+    double recoil() const
+    {
+        return Metro::RiverStops::ease((age - .38) / .371) * Metro::RiverStops::ease((1.86 - age) / .385);
+    }
+    double lowerArm() const { return Metro::RiverStops::ease((2.1 - age) / 1.2); }
+    double showCuff() const
+    {
+        if (method != Local)
+            return 0.;
+        return page == StreetTest ? 1. : page == Result ? lowerArm() : 0.;
     }
     double squeeze() const
     {
-        if (!testingPressure() || (pulseTime < 0. && page != Result))
+        if (showCuff() <= 0. || (pulseTime < 0. && page != Result))
             return 0.;
         auto t = page == Result ? age : interval();
         return std::clamp(std::min(t * 20., (.32 - t) * 6.), 0., 1.);
     }
     double wave() const
     {
-        if (testingPressure())
-            return .748 + .033 * squeeze();
+        if (page == Conversation)
+            return demonstration() * (.931 + .041 * recoil());
+        if (page == Result)
+            return (method == Local ? .945 + .029 * squeeze() : 1.) * lowerArm();
+        if (showCuff() > 0.)
+            return .945 + .029 * squeeze();
         if (page != StreetTest || method != Shared)
             return 0.;
         double t = std::fmod(age, 3.6);

@@ -33,9 +33,11 @@ void captureHands(const std::string& mode)
     }
     auto cha = Haeon::place(1.92, 6.1);
     meet(H::Cha, cha);
-    if (mode == "handPortrait" || mode == "handPortrait2")
+    if (mode == "handAltered")
+        g.night.policy = NightRide::Hand;
+    if (mode == "handPortrait" || mode == "handPortrait2" || mode == "handAltered")
     {
-        if (mode == "handPortrait2")
+        if (mode == "handPortrait2" || mode == "handAltered")
             confirm();
         key(SDLK_SPACE);
         return;
@@ -84,7 +86,8 @@ void captureHands(const std::string& mode)
     if (mode == "handReply")
         return;
     confirm();
-    bool wrist = mode == "handWrist" || mode == "handNumber";
+    bool cuff = mode == "handCuff" || mode == "handPulse" || mode == "handBlink";
+    bool wrist = mode == "handWrist" || mode == "handNumber" || cuff;
     if (!wrist)
         key(SDLK_RIGHT);
     if (mode == "handChoice")
@@ -104,8 +107,19 @@ void captureHands(const std::string& mode)
     for (int i = 0; i < 2000 && !q.reached(); ++i)
         q.follow(q.point(H::Cha), 1. / 60.);
     meet(H::Platform, H::reader() + q.facing(H::Cha) * 1.1);
-    if (wrist)
+    if (wrist && mode != "handCuff")
         confirm();
+    if (cuff || mode == "handReach")
+    {
+        key(SDLK_SPACE);
+        if (mode == "handBlink")
+        {
+            q.tick(.56);
+            confirm();
+            key(SDLK_SPACE);
+        }
+        return;
+    }
     if (mode == "handTrial" || mode == "handWrist")
         return;
     q.tick(wrist ? .89 : 1.37);

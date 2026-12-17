@@ -77,10 +77,11 @@ struct Outfits
     void draw(Program& current, unsigned outfit, const Matrices& pose, V pigment, V skin, int weave,
               int hiddenHands, bool detailed, SeoulCast::Kit kit = SeoulCast::Kit::None, double left = .0,
               double right = .0, unsigned person = 0, const SeoulCast::Acting::Hands& hands = {},
-              const Mat& passLight = {}, const SeoulCast::Rainwear::Rain& rain = {})
+              const Mat& passLight = {}, const SeoulCast::Rainwear::Rain& rain = {}, V uniform = {})
     {
         cloth.use();
         cloth.set("passLight", passLight);
+        cloth.set("shiftKit", uniform);
         cloth.set("weatherFilm", V{rain.head.x, rain.head.y, rain.head.z});
         cloth.set("coatRain", V{rain.coat.x, rain.coat.y, rain.coat.z});
         cloth.set("pigment", pigment);

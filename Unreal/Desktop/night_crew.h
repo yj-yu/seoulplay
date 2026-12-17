@@ -49,7 +49,10 @@ inline Passenger cleaner(const NightRide& q, const Metro::Surface& world, double
     r.gait = .896 * ease((age - .73) / .353) * (1. - ease((age - 5.413) / .417));
     r.stride = 5.94 * std::clamp(age - .73, 0., 5.017);
     p.pitch = pitch * (1. - 2. * turn + 2. * settle) * t;
-    p.hail = (1. - ease(age / .729)) * (.895 + .103 * std::sin(6.82 * r.clock));
+    // Cha's private call is made with the hand down by the pocket.
+    // Keep the public wave for the camera model and the original route.
+    if (!q.pocketCall())
+        p.hail = (1. - ease(age / .729)) * (.895 + .103 * std::sin(6.82 * r.clock));
     p.sit = sit;
     return p;
 }

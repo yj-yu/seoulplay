@@ -61,6 +61,15 @@ static void state()
     H q;
     q.begin(H::Platform);
     assert(!q.open());
+    q.begin(H::Cha);
+    q.advance();
+    q.tick(.94);
+    assert(q.lamp() == H::Dark && q.demonstration() == 1. && q.recoil() == 1. && q.save() == 0);
+    q.tick(1.46);
+    assert(q.recoil() == 0. && q.wave() > .89 && q.lamp() == H::Dark);
+    q.tick(4.);
+    assert(q.wave() == 0. && !q.verified && q.save() == 0);
+    q.close();
     assert(H::readings[1] == H::readings[2]);
     assert(H::routeLength() > 15.);
     q.method = H::Local;
@@ -73,13 +82,30 @@ static void state()
     q.follow(Haeon::place(0., -55.), 1.);
     assert(q.reached());
     q.begin(H::Platform);
+    assert(q.lamp() == H::Dark);
     q.advance();
+    assert(q.lamp() == H::Wait);
     q.tick(.349);
-    assert(!q.second());
+    assert(!q.second() && q.lamp() == H::Wait);
+    {
+        auto success = q;
+        success.tick(.38);
+        success.advance();
+        double lift = success.wave(), cuff = success.showCuff();
+        for (int i = 0; i < 151; i++)
+        {
+            success.tick(1. / 60.);
+            assert(success.lamp() == H::Received);
+            assert(std::abs(success.wave() - lift) < .026 && std::abs(success.showCuff() - cuff) < .026);
+            lift = success.wave();
+            cuff = success.showCuff();
+        }
+        assert(lift == 0. && cuff == 0.);
+    }
     q.tick(.002);
-    assert(q.second());
+    assert(q.second() && q.lamp() == H::Ready);
     q.tick(1.171);
-    assert(!q.second() && q.pulseTime < 0. && q.warning > 0.);
+    assert(!q.second() && q.pulseTime < 0. && q.warning > 0. && q.lamp() == H::Fault);
     q.close();
     q.method = H::Shared;
     q.begin(H::Platform);
@@ -87,6 +113,7 @@ static void state()
     {
         q.tick(1. / 120.);
         assert(q.wave() >= 0. && q.wave() <= 1.);
+        assert(q.lamp() == (q.handClear() ? H::Ready : H::Wait));
         if (q.handClear())
             assert(q.wave() > .965);
     }
@@ -336,17 +363,25 @@ static void visit(Session& app)
             assert(hand.squeeze() > .6);
             confirm();
         }
-        assert(hand.warning > 0. && !hand.verified);
+        assert(hand.warning > 0. && !hand.verified && hand.lamp() == H::Fault);
         back();
         assert(hand.reached() && !g.paused);
         use();
         if (wrist)
-            confirm();
+        {
+            press(SDLK_SPACE);
+            press(SDLK_RETURN);
+            assert(hand.lamp() == H::Wait);
+        }
+        else
+            pad(SDL_CONTROLLER_BUTTON_Y);
         step(wrist ? 40 : 71);
+        assert(hand.hidden && hand.lamp() == H::Ready);
         assert(wrist ? hand.second() : hand.handClear());
         draw();
         confirm();
         assert(hand.page == H::Result && hand.service() == branch && hand.verified && !hand.delivered);
+        assert(hand.lamp() == H::Received && !hand.hidden);
         assert(g.dispatch.balance == 37000 + H::fee);
         confirm();
         assert(hand.returning());
@@ -372,7 +407,7 @@ static void visit(Session& app)
         {
             assert(bus.updated() && bus.stopping());
             pad(SDL_CONTROLLER_BUTTON_X);
-            assert(!bus.updated() && !bus.stopping());
+            assert(!bus.updated() && !bus.stopping() && !bus.pocketCall());
             go();
             phase(B::Arrive);
             assert(!bus.pickedUp && !hand.delivered && bus.policy == B::Express);
@@ -397,9 +432,12 @@ static void visit(Session& app)
         }
         phase(B::Collect);
         assert(bus.monitor() == (wrist ? 18 : 12));
+        auto worker = NightCrew::cleaner(bus, g.city.world, g.time);
+        assert(worker.worker && bus.pocketCall() == wrist);
+        assert(wrist ? worker.hail == 0. : worker.hail > .68);
         phase(B::Running);
         use();
-        assert(bus.page == B::Talk && bus.passenger && bus.pickedUp && !hand.delivered);
+        assert(bus.page == B::Talk && bus.passenger && bus.pickedUp && !hand.delivered && !bus.pocketCall());
         confirm();
         confirm();
         phase(B::Arrive);

@@ -120,6 +120,7 @@ struct NightRide
     bool updated() const { return holdsStory() && requestSignal && policy && honor && !draft; }
     bool stopping() const { return updated() || (draft ? draft : policy) == Hand; }
     static Pos meeting() { return Metro::RiverStops::stops[1].at(2.116, .978); }
+    bool pocketCall() const { return requestSignal == 1 && honor && !pickedUp; }
     bool workerWaiting() const
     {
         return aboard() && holdsStory() && !pickedUp && path.t > Metro::RiverStops::stopLine(1) - 65. &&

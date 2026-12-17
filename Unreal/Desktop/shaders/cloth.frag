@@ -1,7 +1,7 @@
 #include "coach_light.glsl"
 in vec3 relative,N,rest;
 in vec2 U;
-in float ambient,dyeAmount,forearm,handSide;
+in float ambient,dyeAmount,forearm,handSide,sleeve;
 flat in int kind;
 uniform sampler2D fabric,relief;
 uniform sampler2DShadow shadow;
@@ -11,6 +11,7 @@ out vec4 frag;
 uniform vec3 coatRain;
 uniform vec3 weatherFilm;
 #include "fabric_rain.glsl"
+#include "shift_kit.glsl"
 
 // Cotangent frame from the deformed garment. All UV seams and mirrored
 // panels retain their own tangent, including on a bent elbow or raised arm.
@@ -45,6 +46,9 @@ void main(){
     float rough=.71;
     float fuzz=1.;
     vec3 base;
+    float tape=0.;
+    vec3 lamp=vec3(0.);
+    float kitAA=clamp(.48*length(fwidth(rest)),.00028,.013);
     if(kind<=1){
         vec3 yarn=pow(source,vec3(2.2));
         float luma=dot(yarn,vec3(.2126,.7152,.0722));
@@ -84,6 +88,8 @@ void main(){
             if(pattern==6){rough=.44;fuzz=.24;depth=.84;}
             if(pattern==7){rough=.81;fuzz=1.32;depth=1.05;}
         }
+        if(shiftKit.x>.5&&kind==0&&mask>.42)
+            tape=workPanels(base,rough,fuzz,response,kitAA);
         bump.xy*=depth;
         n=mapped(n,bump);
     }else if(kind==2){
@@ -121,6 +127,10 @@ void main(){
         base=pow(source,vec3(2.2));
         rough=kind==4?.70:kind==5||kind==8?.35:kind==6?.16:.56;
         fuzz=kind==4?.35:.02;
+        if(shiftKit.x>.5&&kind==8)
+            lamp=loadCell(base,rough,kitAA);
+        if(shiftKit.x<-.5&&kind==4)
+            base=mix(base,vec3(.019,.084,.079),.8);
     }else{
         // The return under the neckline is part of the same fabric.
         // The U channel is the reflectance profile around the rolled
@@ -250,6 +260,10 @@ void main(){
         shade+=base*key*vec3(.87,.37,.29)*wrap;
         shade+=key*pow(max(0.,dot(n,normalize(v+soft))),121.)*.37*(.52-rough);
     }
-    shade*=ambient;
+    if(tape>0.){
+        float retro=pow(max(dot(v,soft),0.),9.)*smoothstep(.1,.59,dot(n,v));
+        shade+=tape*(key*(.45+2.7*retro)+vec3(.527,.592,.564)*(.36+.41*grazing));
+    }
+    shade=shade*ambient+lamp;
     frag=vec4(studio==1?pow(max(shade,vec3(0.)),vec3(1./2.2)):shade,1.);
 }

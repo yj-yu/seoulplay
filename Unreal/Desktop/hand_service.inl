@@ -69,9 +69,11 @@ void clinicInput(SDL_Keycode code)
 }
 double clinicFocus() const
 {
-    return hands.atDesk()                        ? .775
-           : hands.page == HandStory::StreetTest ? 2.091
-                                                 : 1.119 - .064 * RiverStops::ease(hands.shot * .142);
+    if (hands.atDesk())
+        return .775;
+    if (hands.page == HandStory::StreetTest)
+        return hands.method == HandStory::Local ? 1.24 : 1.694;
+    return 1.119 - .064 * RiverStops::ease(hands.shot * .142) + hands.demonstration() * .123;
 }
 void clinicCamera(double aspect)
 {
@@ -100,10 +102,13 @@ void clinicCamera(double aspect)
     double base = city.world.elevation(p);
     if (test)
     {
-        auto eyePos = p + (axis + Pos{axis.y, -axis.x} * (-.153 + .026 * std::sin(.73 * q.shot))) * 2.12;
-        V aim = at(p + axis * .081, base + size * 1.214);
-        V eye = at(eyePos, base + size * 1.39 + .012 * std::sin(.86 * q.shot));
-        camera.view(eye, aim - eye, aspect, std::min(2.26, aspect * 1.735));
+        bool wrist = q.method == HandStory::Local;
+        Pos lateral{axis.y, -axis.x};
+        auto look = axis + lateral * ((wrist ? -.357 : -.153) + .026 * std::sin(.73 * q.shot));
+        double height = wrist ? 1.432 : 1.369;
+        V aim = at(p + axis * .137 - lateral * (wrist ? .196 : .132), base + size * height);
+        V eye = at(p + look * (wrist ? 1.413 : 1.817), base + size * 1.49 + .012 * std::sin(.86 * q.shot));
+        camera.view(eye, aim - eye, aspect, std::min(wrist ? 3.19 : 2.696, aspect * 1.83));
         return;
     }
     // Matched over-the-shoulder lenses. Keep the workbench between
@@ -112,14 +117,18 @@ void clinicCamera(double aspect)
     double side = nurse ? 1. : -1.;
     double push = RiverStops::ease(q.shot * .142);
     double yaw = side * (.326 + .092 * push + .016 * std::sin(.69 * q.shot));
-    double distance = 1.276 - .068 * push;
+    double present = q.demonstration();
+    double distance = 1.276 - .068 * push + present * .186;
     Pos normal = axis * std::cos(yaw) + Pos{axis.y, -axis.x} * std::sin(yaw);
     bool street = q.page == HandStory::Result;
-    double horizon = street ? 1.489 : 1.54;
+    double horizon = street ? 1.489 : 1.54 - .064 * present;
     V aim = at(p + axis * .09, base + size * horizon);
     V eye = at(p + normal * distance, base + size * 1.621 + .008 * std::sin(.86 * q.shot));
     V sight = aim - eye;
-    double zoom = std::min(street ? 3.1 : 3.71, aspect * 2.46);
+    double zoom = std::min(street ? 2.97 : 3.71, aspect * 2.46);
     double shift = (street ? -.049 : side * .123) * std::min(1., aspect * .6);
-    camera.view(eye, sight + Up.cross(sight).norm() * shift, aspect, zoom);
+    double track = present * std::min(1., aspect * .7);
+    double presentZoom = std::min(2.995, aspect * 1.87);
+    camera.view(eye, sight + Up.cross(sight).norm() * (shift + .221 * track), aspect,
+                zoom + present * (presentZoom - zoom));
 }

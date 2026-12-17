@@ -417,7 +417,7 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
             std::abs(delta.y * along.x - delta.x * along.y) < 1.35)
             continue;
     }
-    V jacket = worker ? V{.945,.194,.027} : nurse ? wardrobe[NightRide::nurse % 12]
+    V jacket = worker ? V{.705,.119,.016} : nurse ? wardrobe[NightRide::nurse % 12]
                 : mother ? V{.273,.068,.051}
                 : informant ? Portraits::linear(source->dye)
                 : commuter ? Portraits::linear(SeoulCast::streetColor(r.seed))
@@ -706,7 +706,16 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
     // The head turns before the shoulders settle. Settle an inch to one
     // side of the lens and keep the eyes on the listener through the nod.
     // The reflected performance still addresses the real listener.
-    const V listener = glazing.drawing ? glazing.observer : g.camera.eye;
+    V listener = glazing.drawing ? glazing.observer : g.camera.eye;
+    // Break eye contact to watch the spring return. Reacquire the
+    // listener when the question comes, well before the arm comes down.
+    double watch = worker && clinicMember ? g.hands.demonstration() *
+                       RiverStops::ease((3.41 - g.hands.age) / .923) : 0.;
+    if (watch > 0.)
+    {
+        Pos palm = r.point + (forward(yaw) * .347 - right(yaw) * .324) * size;
+        listener = listener + (at(palm, r.h + 1.461 * size) - listener) * watch;
+    }
     double gazeYaw = 0, nod = 0, tilt = walk.counterRoll;
     if (interview)
     {
@@ -722,6 +731,7 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         if (nightLine || clinicLine)
             gazeYaw += std::clamp(toLens * .256, -.235, .235);
         gazeYaw -= .026 * delivery.glance;
+        nod -= watch * .173;
         tilt += side * 2.7 + .018 * std::sin(r.clock * 1.037 + .33);
     }
     if (scanning)
@@ -778,7 +788,7 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         gear = carrying || outfit == Workshop::Quilt ? Kit::Sling
              : outfit == Workshop::Guide ? Kit::Guide : Kit::Pack;
     if (sitting || riding)
-        gear = Kit::None;
+        gear = nurse ? Kit::Pass : Kit::None;
     Mat head = joint(slim ? "Head1" : (r.seed & 4) ? "Head2" : "Head0", torso, waist,
                      neckPitch, neckYaw, tilt);
     if (detailed)
@@ -964,22 +974,33 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         bool leftWave = worker || (rain && witness);
         double lift = (side == "L") == leftWave ? wave : 0.;
         double swivel = (leftWave ? -1. : 1.) * lift * (.76 + .16 * std::sin((worker ? r.clock : g.welcome.age) * 17.));
-        const bool squeezing = worker && clinicMember && side == "L" && g.hands.testingPressure();
-        if (squeezing)
-            swivel = -.187 + .027 * g.hands.squeeze();
+        const bool displayHand = worker && clinicMember && side == "L";
+        const double pressure = displayHand ? g.hands.showCuff() : 0.;
+        const double example = displayHand ? g.hands.demonstration() : 0.;
+        const double present = pressure + example;
+        if (present > 0.)
+        {
+            swivel = (-.32 + .042 * std::sin(2.2 * r.clock)) * lift;
+            hands.palm[limb].twist = lift * (.842 - .214 * std::cos(1.7 * r.clock) - .715 * example);
+            hands.palm[limb].pitch = -.137 * lift;
+        }
         if (radio && !bot && side == "R" && speaking)
             lift = .46 * std::pow(std::sin(turnTime * .997), 2) * (.86 + .14 * std::cos(turnTime * 8.));
         bool passenger = (riding && seated && !operating) || (train && seated);
         double rest = passenger ? .16 : holding ? SeoulCast::Rainwear::Shoulder : walk.shoulder(limb);
-        Mat arm = joint("Arm" + side, torso, waist, rest + (1.28 - rest) * lift, swivel,
-                        holding ? 0. : walk.spread[limb]);
+        double raise = rest + (1.28 - rest) * lift;
+        double bend = walk.elbow(limb) + lift * 1.64;
+        raise += present * (.998 - .101 * example - raise);
+        bend += present * (2.079 + .21 * example + .034 * std::cos(1.84 * r.clock) - bend);
+        Mat arm = joint("Arm" + side, torso, waist, raise, swivel,
+                        holding ? 0. : walk.spread[limb] * (1. - present));
         Mat hand = joint("Hand" + side, arm, models.at("LocalArm" + side).pivot,
                          passenger ? 1.24
                          : holding       ? SeoulCast::Rainwear::Elbow
-                                         : walk.elbow(limb) + lift * 1.64,
+                                         : bend,
                          passenger ? (limb ? -.336 : .336)
                          : holding       ? 0.
-                                         : walk.inward[limb] * (1. - lift));
+                                         : walk.inward[limb] * (1. - lift) + .208 * example);
         if (detailed)
         {
             poseMatrices[first+3] = Outfits::skinMatrix(arm, first+3);
@@ -987,8 +1008,10 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
         }
         hands.palm[limb].holding = operating || holding || (bag && limb == 0);
         grip[limb] = hands.palm[limb].holding ? 1. : passenger ? .08 : grip[limb] * (1. - lift);
-        if (squeezing)
-            grip[limb] = .12 + .733 * g.hands.squeeze();
+        if (pressure > 0.)
+            grip[limb] += pressure * (.12 + .756 * g.hands.squeeze() - grip[limb]);
+        if (example > 0.)
+            grip[limb] += example * (.036 + .837 * g.hands.recoil() - grip[limb]);
         if (phone.active && limb == 0)
         {
             if (!shadow)
@@ -1024,9 +1047,31 @@ for (int index = listening ? -8 : source ? -7 : firstLocal;
     if (detailed)
     {
         auto tone = self ? pigment(Mirror::Skin) : Portraits::linear(cast.art.cast[person].look.complexion);
+        // -1 clinic pass, 1 work jacket, 2 Suan's alteration. The lamp
+        // and pressure are separate: a closing hand isn't a bus request.
+        V shiftKit{};
+        if (nurse)
+            shiftKit.x = -1.;
+        if (worker)
+        {
+            shiftKit.x = g.night.policy == NightRide::Hand ? 2. : 1.;
+            if (clinicMember)
+            {
+                shiftKit.y = g.hands.lamp();
+                shiftKit.z = g.hands.squeeze() + g.hands.demonstration() * g.hands.recoil();
+            }
+            else if (g.night.pocketCall() && g.night.workerWaiting())
+            {
+                auto beat = std::fmod(r.clock, 2.4);
+                auto pulse = [](double t) { return std::clamp(std::min(t * 14., (.28 - t) * 8.), 0., 1.); };
+                shiftKit.z = pulse(beat) + pulse(beat - .55);
+                shiftKit.y = beat < .35 ? HandStory::Wait : beat < .55 ? HandStory::Ready : HandStory::Received;
+                grip[0] = .28 + .57 * shiftKit.z;
+            }
+        }
         clothes.draw(shader, style, poseMatrices, jacket, tone, weave, hiddenHands,
                      (!shadow || portraitDepth) && (dist < 5.5 || closeUp || closeClient || subject || fitting),
-                     gear, grip[0], grip[1], person, hands, passLight, damp);
+                     gear, grip[0], grip[1], person, hands, passLight, damp, shiftKit);
     }
     if (attendant && !shadow)
         scene.set("attendant", 0);
