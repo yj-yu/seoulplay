@@ -23,10 +23,13 @@ vec3 street(vec3 pos,vec3 n,vec3 r,vec3 base,float gloss){
 uniform sampler3D concourse;
 uniform vec3 concourseDoor,clinicOrigin;
 // The second field stores the clinic in (inward, right, up) metres.
-// The orthogonal basis is its own inverse. Shared normalized coordinates
-// clamp to texel centres to avoid bleeding from adjacent bricks.
+// The world axes are east, south and up. Rotate into the probe grid
+// for the lookup and transpose that basis for the light direction.
 vec3 clinicFrame(vec3 d){
     return vec3(.93334448*d.x-.35898202*d.y,.35898202*d.x+.93334448*d.y,d.z);
+}
+vec3 clinicWorld(vec3 d){
+    return vec3(.93334448*d.x+.35898202*d.y,-.35898202*d.x+.93334448*d.y,d.z);
 }
 vec3 clinicLight(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float wrap){
     vec3 offset=pos-clinicOrigin;
@@ -40,7 +43,7 @@ vec3 clinicLight(vec3 pos,vec3 n,vec3 reflected,vec3 base,float gloss,float wrap
     vec4 lamp=textureLod(concourse,uv,0.);
     vec4 normal=textureLod(concourse,uv+vec3(0.,0.,52./240.),0.);
     vec3 bounce=textureLod(concourse,uv+vec3(0.,0.,104./240.),0.).rgb;
-    vec3 moment=clinicFrame(normal.xyz*2.-1.);
+    vec3 moment=clinicWorld(normal.xyz*2.-1.);
     float strength=min(1.,length(moment));
     vec3 direction=moment/max(strength,.02);
     float facing=max(.0,(dot(n,direction)+wrap+.062)/(1.062+wrap));

@@ -73,19 +73,27 @@ void main(){
         a*=smoothstep(.0,.123,U.y)*(1.-smoothstep(.82,1.,U.y));
         if(a<.008)discard;
         vec3 axis=normalize(hairAlong),v=normalize(-relative),normal=normalize(N);
-        bool interior=studio!=0;
+        vec3 atSeat;
+        float booth=fittingRoom(relative,atSeat);
+        bool interior=studio!=0||booth>.5;
         bool sunset=weather==1&&!interior;
         bool night=weather==3&&!interior;
         vec3 view=normalize(eye-model[3].xyz);
         vec3 side=cross(view,vec3(0.,0.,1.));
         vec3 key=contactCount>0?contactKey:normalize(view*.72+side*(interior?.84:.68)+vec3(0.,0.,.67));
         vec3 back=normalize(-.42*view-side*.73+vec3(0.,0.,.52));
+        if(booth>0.){
+            key=normalize(mix(key,doorway(atSeat),booth));
+            back=normalize(mix(back,haloLight(atSeat),booth));
+        }
         vec3 sky=normalize(vec3(0.,0.,1.)+.13*view-.37*side);
         float k=dot(axis,normalize(v+key));
         float r=dot(axis,normalize(v+back));
         float t=dot(axis,normalize(v+sky));
         vec3 fill=sunset?vec3(1.2,.83,.62):night?vec3(.54,.65,.83):vec3(1.,.96,.94);
         vec3 edge=sunset?vec3(1.1,.62,.35):night?vec3(.98,.47,.28):vec3(.59,.73,.91);
+        fill=mix(fill,doorColour(),booth);
+        edge=mix(edge,vec3(1.2,.92,.6),booth);
         float top=clamp(.43+.57*normal.z,.0,1.);
         float factor=.27+.73*max(.0,dot(key,normal));
         float rim=.13+.87*max(.0,dot(back,normal));
@@ -160,9 +168,11 @@ void main(){
     if(dot(n,v)<0.)n=-n;
     float fine=1.-smoothstep(.0011,.0035,length(fwidth(L)));
     float coach=headliner(relative);
+    vec3 atSeat;
+    float booth=fittingRoom(relative,atSeat);
     bool indoor=studio!=0 || coach>.8;
     bool sunset=weather==1&&!indoor, night=weather==3&&!indoor;
-    bool rain=weather==2&&!indoor;
+    bool rain=weather==2&&!indoor&&booth<.5;
     // Broad lateral fill from the open street, with the cool sky above it.
     // Tie its position to a single direction for the whole subject.
     vec3 view=normalize(eye-model[3].xyz);
@@ -232,6 +242,19 @@ void main(){
         ambientSky=mix(ambientSky,vec3(.245,.294,.398),coach);
         skyLight=mix(skyLight,ambientSky*(.81+.55*n.z)+vec3(.071,.044,.032),coach);
         fill=mix(fill,1.16*(.31+.69*shadowKey),coach);
+    }
+    if(booth>0.){
+        // The street key can only enter through the low front portal.
+        // The static volume already contains light reflected from the walls.
+        direct*=1.-booth;
+        ambientSky=mix(ambientSky,vec3(.104,.136,.154),booth);
+        vec3 high=ambientSky*(.557+.317*n.z)+vec3(.035,.022,.016)*max(.0,-n.z);
+        skyLight=mix(skyLight,high*(.84+.16*shadowKey),booth);
+        warm=mix(warm,doorColour(),booth);
+        fill=mix(fill,(night?.872:1.053)*(.139+.861*shadowKey),booth);
+        soft=normalize(mix(soft,doorway(atSeat),booth));
+        kicker=normalize(mix(kicker,haloLight(atSeat),booth));
+        back=mix(back,vec3(1.183,.881,.517),booth);
     }
     float key=max(0.,dot(n,soft)), daylight=max(0.,dot(n,sun));
     float contour=max(0.,dot(n,kicker));
@@ -522,6 +545,10 @@ void main(){
         float skyRef=smoothstep(-.05,.53,reflected.z);
         float visibilityFilm=.53+.47*smoothstep(-.088,.006,rest.y);
         if(diner)film+=concourseLight(P,cornea,reflected,vec3(0.),1.16,0.)*lid;
+        if(booth>0.){
+            film=mix(film,vec3(.033,.074,.068)+vec3(.156,.13,.095)*skyRef,booth);
+            lit*=1.-.174*booth;
+        }
         if(!indoor){
             film+=shopFill(P,cornea,reflected,vec3(0.),1.32,.016)*lid;
             film+=concourseLight(P,cornea,reflected,vec3(0.),.94,0.)*lid;
@@ -532,6 +559,7 @@ void main(){
         vec3 east=normalize(side+vec3(.0001,0.,0.));
         vec3 high=cross(east,view);
         vec3 windowDir=normalize(view+.265*east+.302*high);
+        windowDir=normalize(mix(windowDir,soft,.75*booth));
         vec3 difference=cornea-normalize(v+windowDir);
         vec2 frame=vec2(dot(difference,east),dot(difference,high));
         float pixel=min(.25,aa*5.72);
@@ -771,11 +799,13 @@ void main(){
     }else{
         color=vec3(.018,.003,.004)*(.5+.5*shadowKey);
     }
-    if((night||sunset)&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW))color+=.32*street(P,n,refl,base,.08);
+    if((night||sunset)&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW))color+=.32*(1.-booth)*street(P,n,refl,base,.08);
     if(!indoor&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW||kind==BRISTLE)){
         bool strand=kind==HAIR||kind==BROW||kind==BRISTLE;
-        color+=shopFill(P,n,refl,base,strand?.045+.083*edge:.032+.03*edge,strand?.21:.247);
-        color+=concourseLight(P,n,refl,base,strand?.052+.083*edge:.03+.024*edge,strand?.24:.19);
+        color+=(1.-booth)*shopFill(P,n,refl,base,strand?.045+.083*edge:.032+.03*edge,strand?.21:.247);
+        vec3 reflected=concourseLight(P,n,refl,base,strand?.052+.083*edge:.03+.024*edge,strand?.24:.19);
+        float self=ambient*(.72+.28*shadowKey);
+        color+=reflected*mix(1.,(strand?.54:.47)*self,booth);
     }
     if(diner&&(kind==SKIN||kind==NECK||kind==HAIR||kind==BROW||kind==BRISTLE)){
         bool strand=kind==HAIR||kind==BROW||kind==BRISTLE;

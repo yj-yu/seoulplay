@@ -124,6 +124,12 @@ int main()
             sim.advance({1, 0, std::atan2(d.x, d.y)}, 1. / 60.);
             assert(std::abs(z - sim.walkerZ) < .037);
             assert(world.freeAt(sim.walker, .32, sim.walkerZ));
+            double floor;
+            if (support(sim.walker, floor))
+            {
+                assert(std::abs(sim.walkerZ - floor) < .0001);
+                assert(std::abs(world.foothold(sim.walker, sim.walkerZ) - floor) < .0001);
+            }
             samples++;
         }
         auto p = local(sim.walker);
@@ -144,16 +150,18 @@ int main()
     walk(stop.at(-4.73, 5.16));
     walk(stop.at(-4.73, 1.58));
     walk(stop.landing());
+    for (auto p : {place(nurse), place(cleaner), place(0., 6.44)})
+        assert(std::abs(world.foothold(p, level) - level) < .0001);
     assert(!world.clear(place(counter), .32));
     for (float side : {-1.f, 1.f})
     {
         assert(!world.clear(place(side * 4.52, 7.91), .32));
         assert(!world.clear(place(side * 3.38, 3.02), .32));
         assert(!world.clear(place(side * 5.42, 9.28), .32));
-        for (double offset : {.0, .762, 1.051})
+        for (double lateral : {.0, .762, 1.051})
             for (int i = -68; i < 2; ++i)
             {
-                auto p = place(side * offset, i * .01), next = place(side * offset, (i + 1) * .01);
+                auto p = place(side * lateral, i * .01), next = place(side * lateral, (i + 1) * .01);
                 assert(world.clear(p, .32, true));
                 assert(std::abs(world.elevation(p) - world.elevation(next)) < .001);
             }

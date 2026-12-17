@@ -56,4 +56,17 @@ inline double floorHeight(Pos p)
 {
     return level + (std::abs(p.x) <= throat ? rise(float(p.y)) : 0.f);
 }
+// Share the same support under a moving sole and the centre of the
+// collision capsule. Outside the clinic, use the normal paving lookup.
+inline bool support(Pos p, double& h)
+{
+    const Pos q = local(p);
+    if (room(q))
+        h = floorHeight(q);
+    else if (onSill(q))
+        h = level + sill(float(q.x), float(q.y));
+    else
+        return false;
+    return true;
+}
 } // namespace Haeon

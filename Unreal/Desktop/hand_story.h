@@ -95,7 +95,7 @@ struct HandStory
     int instrument = 0;
     unsigned sequence = 0;
     double flex[5]{};
-    double swivel = 0., incline = 0.;
+    double swivel = 0., incline = 0., shot = 0.;
     bool open() const { return page != Closed; }
     bool speaking() const { return page == Conversation || page == Reply || page == Consent || page == Result; }
     bool atDesk() const
@@ -261,7 +261,7 @@ struct HandStory
     void set(Page nextPage)
     {
         page = nextPage;
-        age = warning = 0.;
+        age = warning = shot = 0.;
         preview = hidden = false;
         option = 0;
         line = 0;
@@ -490,6 +490,7 @@ struct HandStory
         if (!open())
             return;
         age += dt;
+        shot += dt;
         warning = std::max(.0, warning - dt);
         if (page == StreetTest && pulseTime >= 0 && interval() > 1.52)
         {

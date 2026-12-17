@@ -79,6 +79,14 @@ struct SubjectLight
         key = (face * .72 + right * (inside ? .84 : .68) + Up * .67).norm();
         // The open side of the diner stays on the same side of the
         // speaker when we cut from the greeting to the bill.
+        if (game.hands.speaking() && !game.hands.street())
+        {
+            // Point the contact atlas at the high, broad doorway. It
+            // remains stable as the lens drifts to the listener's shoulder.
+            count = 1;
+            auto source = at(Haeon::place(0., 1.122), Haeon::level + 4.18);
+            key = (source - center).norm();
+        }
         if (game.night.inCabin())
         {
             const double yaw = game.night.vehicle.yaw;

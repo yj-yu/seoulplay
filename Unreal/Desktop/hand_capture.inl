@@ -33,11 +33,25 @@ void captureHands(const std::string& mode)
     }
     auto cha = Haeon::place(1.92, 6.1);
     meet(H::Cha, cha);
+    if (mode == "handPortrait" || mode == "handPortrait2")
+    {
+        if (mode == "handPortrait2")
+            confirm();
+        key(SDLK_SPACE);
+        return;
+    }
     if (mode == "handCha")
         return;
     confirm();
     confirm();
     meet(H::Suan, Haeon::place(-1.94, 6.18));
+    if (mode == "handNurse" || mode == "handNurse2")
+    {
+        if (mode == "handNurse2")
+            confirm();
+        key(SDLK_SPACE);
+        return;
+    }
     if (mode == "handSuan")
         return;
     confirm();

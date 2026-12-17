@@ -1022,6 +1022,9 @@ struct Surface : AfterRain::Surface
         const auto* t = find(tileOf(p));
         if (!t)
             return floor;
+        double support;
+        if (t->clinic && Haeon::support(p, support) && std::abs(floor - support) < .3)
+            return support;
         double terrain = t->sample(float(p.x - t->east), float(-p.y - t->south));
         double high = std::abs(floor - terrain) < .30 ? terrain : floor;
         nearby(p, 28., [&](const Tile& tile, float x, float z) { tile.paving.support(x, z, floor, high); });
@@ -1039,14 +1042,9 @@ struct Surface : AfterRain::Surface
         if (!tile)
             return {0, false, true};
         const float x = float(p.x - tile->east), z = float(-p.y - tile->south);
-        if (tile->clinic)
-        {
-            const auto room = Haeon::local(p);
-            if (Haeon::room(room))
-                return {Haeon::floorHeight(room), false, false};
-            if (Haeon::onSill(room))
-                return {Haeon::level + Haeon::sill(float(room.x), float(room.y)), false, false};
-        }
+        double support;
+        if (tile->clinic && Haeon::support(p, support))
+            return {support, false, false};
         Floor out{tile->sample(x, z), false, tile->wet(x, z)};
         const double terrain = out.h;
         const bool tracking = level != AfterRain::NoLevel;

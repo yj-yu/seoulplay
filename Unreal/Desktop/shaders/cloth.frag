@@ -143,6 +143,8 @@ void main(){
         rough=.76-.08*thread;
         fuzz=.82+.51*thread;
     }
+    vec3 atSeat;
+    float booth=fittingRoom(relative,atSeat);
     float coach=headliner(relative);
     bool inside=studio!=0 || coach>.8;
     // Damp fabric darkens between the exposed yarns. A waxed seam
@@ -160,7 +162,7 @@ void main(){
         float shadowing=(.17+.29*shoulder+.53*facing)*rainSide;
         shadowing+=coatRain.z*splash*.83;
         float saturation=smoothstep(.19,.95,shadowing+.58*(dampness-.37)+.17*(grit-.5));
-        wet=clamp(.53*shadowing+.52*saturation,0.,1.);
+        wet=clamp(.53*shadowing+.52*saturation,0.,1.)*(1.-booth);
         float repel=kind==2?.29:kind>3?.91:pattern==7?.27:pattern==3?.47:.77;
         if(kind==2)wet*=.57;
         film=fabricRain(rest,relative,n,weatherFilm,wet*repel);
@@ -188,6 +190,7 @@ void main(){
     skyLight*=.86+.14*shadowKey;
     if(!inside)lit=closeSun(lit,relative,n)*skylightAt(eye+relative);
     lit*=castVisibility(1,relative,n);
+    if(booth>0.)soft=normalize(mix(soft,doorway(atSeat),booth));
     float diffuse=max(0.,dot(n,soft));
     float sheen=pow(1.-clamp(abs(dot(n,v)),0.,1.),3.);
     float grazing=pow(max(0.,dot(n,normalize(v+soft))),mix(93.,15.,rough));
@@ -209,12 +212,19 @@ void main(){
         key=mix(key,vec3(.78,.685,.573)*(.34+.66*shadowKey),coach);
         lit*=1.-coach;
     }
+    if(booth>0.){
+        lit*=1.-booth;
+        key=mix(key,doorColour()*(.21+.727*shadowKey),booth);
+        vec3 wall=vec3(.071,.105,.104)*(.89+.37*n.z);
+        float rib=max(.0,dot(n,haloLight(atSeat)));
+        bounce=mix(bounce,wall+vec3(.45,.291,.176)*rib,booth);
+    }
     vec3 energy=bounce+lit*sunRGB*max(0.,dot(n,sun))+key*diffuse;
     float contact;
     vec3 oled=screenBounce(relative,n,contact);
     energy=energy*contact+oled;
     vec3 shade=base*energy*(1.-.34*wet)+key*(fibre+(.018+.16*wet)*grazing);
-    shade+=contact*shopFill(pos,n,reflect(-v,n),base,.013+.038*grazing+.058*wet,.37-.149*wet);
+    shade+=(1.-booth)*contact*shopFill(pos,n,reflect(-v,n),base,.013+.038*grazing+.058*wet,.37-.149*wet);
     if(wet>0.){
         vec3 ray=reflect(-v,n);
         float skyBand=smoothstep(.03,.56,ray.z);
@@ -228,8 +238,8 @@ void main(){
     if(kind!=2&&length(relative)<7.)
         shade+=windowRim(pos,n,v,vec3(0.),.0)*(.28+.19*fibre)*(1.-smoothstep(5.,7.,length(relative)));
     if(studio==4)shade+=contact*concourseLight(pos,n,reflect(-v,n),base,.024+.052*grazing,.068)*.72;
-    if(!inside)shade+=contact*concourseLight(pos,n,reflect(-v,n),base,.024+.052*grazing+.082*wet,.068);
-    if(late||gold)shade+=.32*street(pos,n,reflect(-v,n),base,.15);
+    if(!inside)shade+=mix(1.,.46,booth)*contact*concourseLight(pos,n,reflect(-v,n),base,.024+.052*grazing+.082*wet,.068);
+    if(late||gold)shade+=.32*(1.-booth)*street(pos,n,reflect(-v,n),base,.15);
     if(kind==5||kind==6||kind==8){
         vec3 sky=skyLight*(.22+1.2*smoothstep(-.2,.54,reflect(-v,n).z));
         shade+=sky*(.048+.28*sheen)+key*grazing*(kind==6?.57:.17);
