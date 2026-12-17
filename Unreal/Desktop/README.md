@@ -57,6 +57,16 @@ AI 한은 잃어버린 일곱 초에 새끼 고래의 대답이 있었을 거라
 
 ![강남역 N42 저상버스의 해 질 녘 모습](../../docs/pc-riverline.jpg)
 
+### 강남대로의 은행나무
+
+![정류장 건너편에 번지는 저녁 햇빛](../../docs/pc-gangnam-fall.jpg)
+
+강남역 광장의 두 그릇과 시간의 방 사이에 서서 위를 올려다보세요. 은행잎 가운데의 갈라진 틈으로 하늘이 보입니다. 바람에 가지가 먼저 기울고 잎 끝이 뒤따릅니다. `T`로 비를 고르면 같은 바람이 더 강해집니다.
+
+![비가 내리는 강남역 광장과 처마 너머의 잎](../../docs/pc-gangnam-ginkgo.jpg)
+
+서울 곳곳의 가로수와 공원 나무에 같은 방식을 적용했습니다. 두 장 모두 PC 독립 실행판의 Linux 빌드에서 찍었습니다.
+
 ### 젖은 거리
 
 ![비 오는 강남역의 광장과 유리문](../../docs/pc-whale-square.jpg)
@@ -359,7 +369,7 @@ Desktop/build.sh windows
 Desktop/build.sh linux
 ```
 
-결과는 `Unreal/Desktop/build/`의 ZIP 두 개입니다. 산출물 디렉터리를 지정할 때는 두 번째 인자로 절대 경로를 넣습니다. 빌드 스크립트가 Blender에서 FBX의 메쉬, 법선과 재질을 변환하고 한글 글꼴, 가로수, 가상의 간판을 생성합니다. 라이선스와 [지리 정보 출처](../Content/Seoul/Attribution.txt)는 배포본에 동봉합니다. 지도 데이터와 원본 라이선스를 유지하세요.
+결과는 `Unreal/Desktop/build/`의 ZIP 두 개입니다. 산출물 디렉터리를 지정할 때는 두 번째 인자로 절대 경로를 넣습니다. 빌드 스크립트가 Blender에서 FBX의 메쉬, 법선과 재질을 변환하고 한글 글꼴과 간판을 생성하고 가로수 그림을 변환합니다. 라이선스와 [지리 정보 출처](../Content/Seoul/Attribution.txt)는 배포본에 동봉합니다. 지도 데이터와 원본 라이선스를 유지하세요.
 
 ## 개발용 확인
 
@@ -433,6 +443,8 @@ SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/album 17 1 1 14
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/window 17 1 1 1440 window
 # 강남역 광장 야경과 야간 쉼터 안내판
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/gallery 3 3 1 1440 gallery
+SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/trees 3 2 1 1920 autumnHQ 8
+SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/leaf 3 0 1 1920 ginkgoHQ 64
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/notice 3 1 1 1440 notice
 # 마포구 합주 전체를 고정 입력으로 재생합니다.
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/show 17 1 273 960 concert

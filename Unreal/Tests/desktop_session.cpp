@@ -391,7 +391,22 @@ static void checkGrove(Renderer& r)
         result(query, GL_QUERY_RESULT, &count);
         return count;
     };
-    assert(b->detail && triangles(Count + 1) == 2 * (Arbor::StreetArms + 2) + 2);
+    unsigned cards = 2 * (Arbor::StreetArms + 2) + 2;
+    Mesh leaves;
+    Arbor::Crown(b->saplings.front(), leaves).grow();
+    unsigned nearCount = cards + unsigned(leaves.indices.size() / 3);
+    assert(b->detail && b->detail->crowns.size() == 1 && triangles(Count + 1) == nearCount);
+    assert(triangles(Count + 1, true) == nearCount);
+    // A walk along the tile boundary should neither release a crown
+    // at the start of its fade nor duplicate it on the return trip.
+    city.moveTo({474., 958.});
+    assert(triangles(Count + 1) == nearCount);
+    city.moveTo({466., 958.});
+    assert(b->detail->crowns.empty() && triangles(Count + 1) == cards);
+    city.moveTo({474., 958.});
+    assert(triangles(Count + 1) == cards);
+    city.moveTo({505., 983.});
+    assert(triangles(Count + 1) == nearCount);
     GLuint close = triangles(Solid);
     assert(close > 100 && triangles(Solid, true) == close - 8);
     city.moveTo({117., 740.});
@@ -401,7 +416,7 @@ static void checkGrove(Renderer& r)
     city.moveTo({117., 740.});
     assert(!b->detail);
     city.moveTo({188., 740.});
-    assert(b->detail && triangles(Count + 1) == 2 * (Arbor::StreetArms + 2) + 2 && triangles(Solid) == close);
+    assert(b->detail && b->detail->crowns.empty() && triangles(Count + 1) == cards && triangles(Solid) == close);
     city.moveTo({768., 1420.});
     assert(!b->detail);
     city.moveTo({768., 1230.});

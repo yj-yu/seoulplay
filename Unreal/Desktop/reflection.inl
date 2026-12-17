@@ -387,7 +387,7 @@ void reflectedStreet(Game& g, ShopMirror& target, V n, double distance, V center
                 if (ground && (layer == Asphalt || layer == Ground || layer == Water))
                     continue;
                 city.set("layer", layer);
-                b.draw(layer);
+                b.draw(layer, false, &g.camera);
             }
         }
         city.set("captureEnv", 0);
@@ -507,6 +507,7 @@ void reflectCity(const Game& g)
         projection.v[14] = -1;
         Mat vp = projection * Mat::rows(rightAxes[side], upAxes[side], dirs[side] * (-1));
         city.set("vp", vp);
+        Camera sector{p, dirs[side], rightAxes[side], upAxes[side], 1., 1., vp};
         for (const auto& [id, m] : g.city.resident)
         {
             V rel = m->center - p;
@@ -517,7 +518,7 @@ void reflectCity(const Game& g)
                 if (side == 4 && (layer == Ground || layer == Water || layer == Asphalt))
                     continue;
                 city.set("layer", layer);
-                m->draw(layer);
+                m->draw(layer, false, &sector);
             }
         }
         if ((WaveHall::centre - p).dot(dirs[side]) >= -19.)

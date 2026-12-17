@@ -218,8 +218,8 @@ inline void terraces(const Tile& tile, Mesh& steel, Mesh& trees, const Mesh& sig
                 float start = .25f * ((b.id + i) % 3);
                 for (float turn : {-.63f, .63f})
                 {
-                    auto k = trees.add(at(q - 1.65f, 1.38f - turn, .7f), 0xffffff, start + .002f, .72f);
-                    trees.add(at(q + 1.65f, 1.38f + turn, .7f), 0xffffff, start + .248f, .72f);
+                    auto k = trees.add(at(q - 1.65f, 1.38f - turn, .7f), 0xffffff, start + .002f, .498f);
+                    trees.add(at(q + 1.65f, 1.38f + turn, .7f), 0xffffff, start + .248f, .498f);
                     trees.add(at(q + 1.65f, 1.38f + turn, height), 0xffffff, start + .248f, .002f);
                     trees.add(at(q - 1.65f, 1.38f - turn, height), 0xffffff, start + .002f, .002f);
                     trees.tri(k, k + 1, k + 2);

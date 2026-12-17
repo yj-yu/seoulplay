@@ -7,7 +7,8 @@
 namespace Metro
 {
 inline constexpr Pos ShelterDoor{4412, -7563};
-inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees, bool pointLights = true)
+inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees, bool pointLights = true,
+                     std::vector<Arbor::Tree>* planted = nullptr)
 {
     if (tileOf(ShelterDoor) != tile.key)
         return;
@@ -218,7 +219,10 @@ inline void pavilion(Tile& tile, Mesh& signs, Mesh& trees, bool pointLights = tr
             ring(x1, y1, .61f, .035f, 16, 0xffd58e, true);
             const Point root = at(x1, y1, bottom + .18f);
             float atlas = .25f * (j + (side > 0 ? 2 : 0));
-            Arbor::Tree{root, tall, .23f + j * 1.473f, atlas, true}.grow(m, trees);
+            const Arbor::Tree tree{root, tall, .23f + j * 1.473f, atlas, true};
+            tree.grow(m, trees);
+            if (planted)
+                planted->push_back(tree);
         }
         if (pointLights)
             tile.bulbs.push_back(at(side * 2.9f, -1.5f, 3.07f));

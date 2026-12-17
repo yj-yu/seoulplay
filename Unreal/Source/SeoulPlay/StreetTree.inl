@@ -62,12 +62,12 @@ struct Tree
         for (int j = 0; j < 2; ++j)
         {
             float a = phase + Tau * .25f * j;
-            Point p = at(-.34f * height, a, -.24f), q = at(.34f * height, a, -.24f);
-            auto i = leaves.add(p, 0xffffff, atlas + .001f, 1.f);
-            leaves.add(q, 0xffffff, atlas + .249f, 1.f);
+            Point p = at(-.45f * height, a, -.24f), q = at(.45f * height, a, -.24f);
+            auto i = leaves.add(p, 0xffffff, atlas + .001f, .998f);
+            leaves.add(q, 0xffffff, atlas + .249f, .998f);
             q.h = p.h = foot.h + height;
-            leaves.add(q, 0xffffff, atlas + .249f, 0.f);
-            leaves.add(p, 0xffffff, atlas + .001f, 0.f);
+            leaves.add(q, 0xffffff, atlas + .249f, .502f);
+            leaves.add(p, 0xffffff, atlas + .001f, .502f);
             leaves.tri(i, i + 1, i + 2);
             leaves.tri(i, i + 2, i + 3);
         }
@@ -106,6 +106,25 @@ struct Tree
             }
         }
     }
+    struct Fork
+    {
+        float angle, seed, rise, reach, top;
+        Point elbow, end;
+    };
+    // The street mesh and the fine twigs meet at this same joint. The
+    // local wind weight is zero where they attach to the rigid stem.
+    Fork fork(int j) const
+    {
+        const int arms = street ? StreetArms : ParkArms;
+        const float h = height;
+        float a = phase + Tau * j / arms + .136f * std::sin(phase + j * 3.72f);
+        float seed = .5f + .5f * std::cos(a * 3.f + j * .33f);
+        float rise = h * (.294f + .096f * j / arms);
+        float reach = h * (.122f + .048f * seed);
+        float top = h * (.77f + .091f * seed + .048f * j / arms);
+        return {a, seed, rise, reach, top, at(.53f * reach, a + .188f, rise + .096f * h),
+                at(reach, a, top - .224f * h)};
+    }
     void grow(Mesh& wood, Mesh& leaves) const
     {
         const float h = height, radius = .019f * h;
@@ -125,14 +144,8 @@ struct Tree
 
         for (int j = 0; j < arms; ++j)
         {
-            float a = phase + Tau * j / arms + .136f * std::sin(phase + j * 3.72f);
-            float seed = .5f + .5f * std::cos(a * 3.f + j * .33f);
-            float rise = h * (.294f + .096f * j / arms);
-            const float reach = h * (.122f + .048f * seed);
-            const float top = h * (.77f + .091f * seed + .048f * j / arms);
-            Point elbow = at(.53f * reach, a + .188f, rise + .096f * h);
-            Point end = at(reach, a, top - .224f * h);
-            const int ribs = 3;
+            auto [a, seed, rise, reach, top, elbow, end] = fork(j);
+            const int ribs = street ? 6 : 4;
             band(wood, spine(rise), radius * .53f, ribs, a, .68f, false, bark);
             if (street)
                 band(wood, elbow, radius * .38f, ribs, a, .54f, true, 0x665547);
@@ -152,10 +165,10 @@ struct Tree
     void spray(Mesh& leaves, Point lower, Point upper, float half, float a) const
     {
         float x = half * std::cos(a), z = half * std::sin(a);
-        auto i = leaves.add({lower.x - x, lower.z - z, lower.h}, 0xaaac9c, atlas + .001f, .686f);
-        leaves.add({lower.x + x, lower.z + z, lower.h}, 0xb5b3a5, atlas + .249f, .686f);
-        leaves.add({upper.x + x, upper.z + z, upper.h}, 0xfffdf5, atlas + .249f, 0);
-        leaves.add({upper.x - x, upper.z - z, upper.h}, 0xfffef4, atlas + .001f, 0);
+        auto i = leaves.add({lower.x - x, lower.z - z, lower.h}, 0xaaac9c, atlas + .001f, .498f);
+        leaves.add({lower.x + x, lower.z + z, lower.h}, 0xb5b3a5, atlas + .249f, .498f);
+        leaves.add({upper.x + x, upper.z + z, upper.h}, 0xfffdf5, atlas + .249f, .002f);
+        leaves.add({upper.x - x, upper.z - z, upper.h}, 0xfffef4, atlas + .001f, .002f);
         leaves.tri(i, i + 1, i + 2);
         leaves.tri(i, i + 2, i + 3);
     }

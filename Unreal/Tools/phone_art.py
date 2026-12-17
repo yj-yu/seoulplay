@@ -80,19 +80,15 @@ with (code / "PhoneGlyphs.inl").open("w") as out:
 sheet = Image.new("RGBA", ui.size, "white")
 sheet.putalpha(ui)
 sheet.save(art / "PhoneHud.png", optimize=True)
-for src, dst, size in (("signs", "StreetSigns", (512, 4096)), ("trees", "SeoulTrees", (2048, 1024))):
-    buf = (base / f"Desktop/data/{src}.raw").read_bytes()
-    im = Image.frombytes("RGBA", struct.unpack("<II", buf[:8]), buf[8:])
-    if src == "signs":
-        # Keep texel offsets shared with Signs.h and CivicDisplay.h.
-        if im.size != (2048, 4096):
-            raise ValueError("Rebuild Desktop/data/signs.raw with Desktop/atlas.py")
-        im.crop((1024, 0, 2048, 4096)).save(art / "Pavilion.png", optimize=True)
-        # The final five rows of the second column are the noodle bar.
-        diner = Image.new("RGBA", (512, 1024), "#12222b")
-        diner.paste(im.crop((512, 3456, 1024, 4096)), (0, 384))
-        diner.save(art / "Diner.png", optimize=True)
-        im = im.crop((0, 0, 512, 4096))
-    elif im.size != size:
-        im = im.resize(size, Image.Resampling.LANCZOS)
-    im.save(art / (dst + ".png"), optimize=True)
+buf = (base / "Desktop/data/signs.raw").read_bytes()
+im = Image.frombytes("RGBA", struct.unpack("<II", buf[:8]), buf[8:])
+# Keep texel offsets shared with Signs.h and CivicDisplay.h.
+if im.size != (2048, 4096):
+    raise ValueError("Rebuild Desktop/data/signs.raw with Desktop/atlas.py")
+im.crop((1024, 0, 2048, 4096)).save(art / "Pavilion.png", optimize=True)
+# The final five rows of the second column are the noodle bar.
+diner = Image.new("RGBA", (512, 1024), "#12222b")
+diner.paste(im.crop((512, 3456, 1024, 4096)), (0, 384))
+diner.save(art / "Diner.png", optimize=True)
+im = im.crop((0, 0, 512, 4096))
+im.save(art / "StreetSigns.png", optimize=True)

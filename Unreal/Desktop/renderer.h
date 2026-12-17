@@ -225,6 +225,7 @@ struct Renderer
         clouds.apply(shader);
         if (&shader == &city)
         {
+            shader.set("grove", at(g.city.observer, 1.));
             auto& q = g.soundings;
             shader.set("notes", V{double(Soundings::greeting), double(q.notes()), q.seated() ? q.age : g.time});
             shader.set("districtMap", Horizon::Unit);
@@ -306,7 +307,10 @@ struct Renderer
                 m->draw(i, true);
         }
         depth.set("trees", 10);
-        depth.set("cutout", 1);
+        depth.set("grove", at(g.city.observer, 1.));
+        depth.set("time", g.time);
+        depth.set("weather", g.weather);
+        depth.set("cutout", 2);
         for (auto& [k, m] : g.city.resident)
             if (visible(m->center, 490))
                 m->draw(Count + 1);
@@ -1042,7 +1046,7 @@ struct Renderer
                     if (i == Count && d.dot(d) > 970 * 970)
                         continue;
                     city.set("layer", i);
-                    m->draw(i);
+                    m->draw(i, false, &cam);
                 }
             }
             tide.draw(cam.vp, cam.eye, sun, g.weather);

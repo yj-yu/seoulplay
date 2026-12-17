@@ -1,4 +1,5 @@
 in vec3 P,C,relativePos;in vec2 U;
+in float leafCover;
 uniform int indoors,layer,captureEnv,streetPhoto,walkLights,locationPath;
 uniform vec3 walkStart,walkEnd,walkPair;
 uniform sampler2D prints,portraits;
@@ -142,9 +143,58 @@ void roadway(inout vec3 n,inout vec3 base,inout float metal,inout float pool,flo
     n=normalize(n+vec3(normal*fine,0.));
 }
 
+// Thin leaves transmit the light from behind the crown. The rigid
+// shoot and folded blades use independent diffuse and specular lobes.
+vec3 deciduous(vec3 n,vec3 view,float light,float d){
+    bool stem=U.x<3.5;
+    float along=abs(U.x-4.5);
+    vec3 dye=pow(C,vec3(2.2));
+    vec3 key=weather==0?vec3(1.16,1.04,.88):weather==1?vec3(2.18,1.24,.59):
+             weather==3?vec3(.052,.087,.156):vec3(.172,.223,.285);
+    vec3 fill=weather==0?vec3(.27,.366,.49):weather==1?vec3(.316,.34,.373):
+              weather==3?vec3(.103,.153,.21):vec3(.299,.392,.477);
+    vec3 skyLight=vaultLight(streetExposure(P,n),n);
+    float dotSun=dot(n,sun);
+    float facing=max(0.,dotSun);
+    float back=max(0.,-dotSun);
+    float rim=pow(max(0.,dot(-view,sun)),4.);
+    float lit=clamp(light,0.,1.);
+    float transmit=stem?0.:back*(.54+rim*.74);
+    float broad=stem?.77+.23*n.z:.78+.22*abs(n.z);
+    float rib=stem?0.:1.-smoothstep(.008,.036+fwidth(U.x),along);
+    float veins=abs(fract(6.1*(U.y-.59*along-.057*sin(along*7.)))-.5);
+    float capillary=(1.-smoothstep(.006,.058+fwidth(veins),veins))*(1.-smoothstep(.018,.126,fwidth(U.y)));
+    float margin=stem?.0:1.-smoothstep(.21,.86,fwidth(U.x)+fwidth(U.y));
+    dye*=1.+margin*(.27*rib+.105*capillary+.18*U.y-.141);
+    vec3 color=dye*(fill*skyLight*broad+key*(.086+lit*(facing+.19+transmit*vec3(1.31,1.,.58))));
+    if(!stem){
+        vec3 h=normalize(view+sun);
+        float film=pow(max(0.,dot(n,h)),weather==2?69.:23.);
+        float accent=.043+.08*pow(1.-clamp(dot(view,n),0.,1.),3.);
+        color+=key*film*lit*accent*.59;
+        color+=fill*skyLight*(.012+.027*smoothstep(.4,1.,n.z))*(weather==2?2.2:1.);
+    }
+    if(weather!=0 && d<60.){
+        // Rake the low branches from below in the shelter's pool of light.
+        color+=concourseVolume(P,n,reflect(-view,n),dye,.02,.6)*.68;
+        color+=street(P,n,reflect(-view,n),dye,.01)*(weather==3?.81:.28);
+    }
+    return color;
+}
+
 void main(){
  vec4 leaf=vec4(1.);
- if(layer==7){leaf=texture(trees,U);if(leaf.a<.42)discard;}
+ bool detailedLeaf=layer==7 && U.x>1.5 && U.x<7.5;
+ if(layer==7){
+    if(leafCover<1.){
+        float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+        if(leafCover<=threshold)discard;
+    }
+    if(!detailedLeaf){
+        leaf=texture(trees,U.x>7.5?U-vec2(8.,0.):U);
+        if(leaf.a<.42)discard;
+    }
+ }
  // Interpolate camera-relative coordinates before differencing. World-space
  // steps at street scale can round adjacent pixels to the same position.
  vec3 n=normalize(cross(dFdx(relativePos),dFdy(relativePos))),v=normalize(-relativePos);
@@ -155,6 +205,10 @@ void main(){
  // Exclude neighbouring tower faces that would cut through a room at the same height.
  if(indoors==1 && dist<9.)discard;
  float lit=direct(n)*skylightAt(P);
+ if(detailedLeaf){
+    frag=vec4(aerial(deciduous(n,v,lit,dist),relativePos),1.);
+    return;
+ }
  if(layer==5){
     vec3 water=hanRiver(P,v,dist,lit,true);
     if(dist<140.&&(weather==3||weather==1))

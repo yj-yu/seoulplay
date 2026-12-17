@@ -2791,6 +2791,18 @@ struct Session
             g.hide = true;
             g.pitch = close ? -.56 : -.298;
         }
+        const bool treeStudy = mode == "ginkgo" || mode == "zelkova" || mode == "autumn";
+        if (treeStudy)
+        {
+            bool amber = mode == "ginkgo";
+            Pos eye = amber ? Pos{10.696, 9.31} : mode == "autumn" ? Pos{15.23, -8.51} : Pos{-10.75, -1.64};
+            Pos toward = (amber ? Pos{9.48, 4.6} : mode == "autumn" ? Pos{4., 4.1} : Pos{-7.55, 1.2}) - eye;
+            g.startWalk(Shelter::door + eye, std::atan2(toward.x, toward.y));
+            g.view = 2;
+            g.hide = true;
+            g.pitch = amber ? -.51 : mode == "autumn" ? -.166 : -.55;
+            g.hold = 90;
+        }
         if (mode == "garden" || mode == "notice" || mode == "gallery")
         {
             bool notice = mode == "notice";
@@ -3319,7 +3331,7 @@ struct Session
                     double target = g.race.limit();
                     gas = g.sim.velocity < target ? 1. : g.sim.velocity > target + 2 ? -1. : 0.;
                 }
-                bool stationary = every == 1 || coach || stopView || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
+                bool stationary = every == 1 || treeStudy || coach || stopView || highStreet || storefront || transit || mode == "wave" || mode == "welcome" ||
                                   mode == "orbit" || mode == "street" || mode == "commute" ||
                                   mode == "market" || mode == "case" || mode == "crossing" ||
                                   arcade || dome || listening || mode == "wavehall" || mode == "sounding" ||

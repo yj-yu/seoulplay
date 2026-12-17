@@ -1,4 +1,5 @@
 #version 330
+#include "canopy.glsl"
 uniform vec3 eye;
 uniform mat4 vp;
 uniform int layer;
@@ -9,6 +10,7 @@ layout(location=2)in vec4 col;
 flat out int scheme;
 out vec3 P,C,relativePos;
 out vec2 U;
+out float leafCover;
 
 vec3 serve(vec3 p){
     float side=sign(p.x-pot.x);
@@ -50,6 +52,8 @@ vec3 serve(vec3 p){
 
 void main(){
     P=pos;
+    leafCover=1.;
+    if(layer==7)leafCover=crown(P,uv,col.w);
     if(layer==3&&uv.x>=106.&&uv.x<112.&&min(served.x,min(served.y,served.z))<1.5)
         P=serve(pos);
     U=uv;

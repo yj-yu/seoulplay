@@ -26,6 +26,7 @@
 #include "Signs.h"
 #include "ListeningArcade.h"
 #include "Podium.h"
+#include "StreetCrown.h"
 #include "night_view.h"
 #include "PalaceGate.h"
 #include "Spire.h"
@@ -78,16 +79,65 @@ struct Block
     struct Grove
     {
         Geometry wood, leaves;
+        // Only the innermost ring has individual leaf geometry. Hold
+        // across a short turn so the glass, sun and eye see one crown.
+        struct Individual
+        {
+            Geometry mesh;
+            V center;
+            double radius;
+        };
+        std::map<size_t, Individual> crowns;
+        Pos last{};
+        bool seen = false;
     };
     std::unique_ptr<Grove> detail;
-    std::vector<Arbor::Tree> saplings;
+    std::vector<Arbor::Tree> saplings, planted;
+    static void tagSprays(Mesh& cards, size_t first = 0)
+    {
+        // A separate UV range identifies only the replaceable sprays.
+        // Never fade independent roof gardens or a distant skyline.
+        for (size_t i = first; i < cards.vertices.size(); ++i)
+            cards.vertices[i].u += 8.f;
+    }
+    void focusCanopy(Pos eye)
+    {
+        auto& nearField = *detail;
+        if (nearField.seen && (nearField.last - eye).length() < 1.4)
+            return;
+        nearField.last = eye;
+        nearField.seen = true;
+        for (size_t i = 0; i < saplings.size() + planted.size(); ++i)
+        {
+            const auto& tree = i < saplings.size() ? saplings[i] : planted[i - saplings.size()];
+            const auto pos = tree.foot;
+            const Pos foot{pos.x + tile->east, -pos.z - tile->south};
+            const double distance = (foot - eye).length();
+            if (distance > 61. + .52 * tree.height)
+            {
+                nearField.crowns.erase(i);
+                continue;
+            }
+            if (distance > 52. + .52 * tree.height)
+                continue;
+            const auto [it, added] = nearField.crowns.try_emplace(i);
+            if (!added)
+                continue;
+            Mesh canopy;
+            Arbor::Crown(tree, canopy).grow();
+            auto& crown = it->second;
+            crown.center = {foot.x, -foot.y, pos.h + .70 * tree.height};
+            crown.radius = .59 * tree.height;
+            crown.mesh.load(canopy, tile->east, tile->south);
+        }
+    }
 
     // Promote whole tiles well before the closest bark is resolved.
     // Keep the last choice through a buffer so a U-turn at the
     // boundary cannot churn geometry on the render thread.
     void treeRange(Pos eye)
     {
-        if (saplings.empty())
+        if (saplings.empty() && planted.empty())
             return;
         double dx = std::max(0., std::abs(eye.x - center.x) - Size * .5);
         double dz = std::max(0., std::abs(eye.y + center.y) - Size * .5);
@@ -96,6 +146,13 @@ struct Block
         {
             if (distance2 > 418. * 418.)
                 detail.reset();
+            else if (distance2 < 75. * 75.)
+                focusCanopy(eye);
+            else
+            {
+                detail->crowns.clear();
+                detail->seen = false;
+            }
             return;
         }
         if (distance2 > 335. * 335.)
@@ -109,9 +166,12 @@ struct Block
             tile->grow(tree, bark, leaves);
         detail = std::make_unique<Grove>();
         detail->wood.load(bark, tile->east, tile->south, true);
+        tagSprays(leaves);
         detail->leaves.load(leaves, tile->east, tile->south);
+        if (distance2 < 75. * 75.)
+            focusCanopy(eye);
     }
-    void draw(int layer, bool depthOnly = false) const
+    void draw(int layer, bool depthOnly = false, const Camera* view = nullptr) const
     {
         if (detail && layer == Count + 1)
         {
@@ -119,6 +179,9 @@ struct Block
             // the shelter's trees follow them and stay at full detail.
             batches[layer].draw(depthOnly, int(saplings.size()) * Arbor::Tree::SkylineIndices);
             detail->leaves.draw(depthOnly);
+            for (const auto& [index, crown] : detail->crowns)
+                if (!view || view->visible(crown.center, crown.radius))
+                    crown.mesh.draw(depthOnly);
         }
         else
         {
@@ -172,7 +235,9 @@ struct Block
         Civic::gallery(*t, t->meshes[Solid], block->signs, posters);
         Civic::terraces(*t, t->meshes[Solid], block->trees, block->signs, posters);
         // The local light field already includes the lamps under the canopy.
-        pavilion(*t, block->signs, block->trees, false);
+        size_t firstSpray = block->trees.vertices.size();
+        pavilion(*t, block->signs, block->trees, false, &block->planted);
+        tagSprays(block->trees, firstSpray);
         noodles(*t, block->signs);
         TidalBench::install(*t);
         photoShop(*t, block->signs);
