@@ -1,4 +1,4 @@
-# SeoulPlay 2035 · PC 알파 44 · 빈 하늘 한 칸
+# SeoulPlay 2035 · PC 알파 45 · 잔광
 
 ![한남 수변극장 위를 지나는 한남대교](../../docs/pc-hannam-waterfront.jpg)
 
@@ -7,6 +7,20 @@ Windows x64와 Linux x86-64용 싱글 플레이 알파입니다. 위 화면은 W
 ## 플레이
 
 ZIP 전체를 풀고 Windows에서는 `SeoulPlay.exe`, Linux에서는 `./SeoulPlay`를 실행합니다. 그래픽 드라이버가 OpenGL 3.3을 지원해야 합니다. 인터넷이나 별도 게임 계정은 필요 없습니다. 배포본은 서명하지 않았습니다.
+
+### 조명 기사 도경의 기록 ‘잔광’
+
+![도경의 검광 안경에 비친 빛의 두루미](../../docs/pc-dokyeong.jpg)
+
+강남역에서 걸을 때 `M / VIEW`로 지도를 열고 `3 / Y`로 한남 수변극장에 갑니다. 길 안내를 받고 있다면 `Backspace / Y`로 먼저 끄세요. 도경에게 `E / LB`로 말을 걸고 `Tab / X`를 누르세요. 여울이 무선 고리에서 받은 신호와 도경이 안경으로 감지한 빛의 변화를 같은 시간에 맞춰 봅니다. 공연을 정하기 전이나 두 가지 결말을 본 뒤 모두 열 수 있습니다.
+
+- `W`, 위쪽 방향키 또는 패드 십자키 위로 도경이 본 한강과 안경의 반사를 번갈아 봅니다. 보고 있던 시각은 그대로입니다.
+- `Tab / X`로 일시 정지와 재생을 바꿉니다. 좌우 방향키, `A`와 `D`, 십자키나 아날로그 스틱으로 앞뒤를 살펴보세요.
+- 고리 신호가 없는 순간에 빛이 끊기면 `Enter / A`로 표시합니다. 잘못 짚으면 그 자리에서 다시 시도합니다. `Esc / B`로 대화에 돌아갑니다.
+
+![고리 신호를 받지 못한 순간에 시야를 가로지르는 어린 새](../../docs/pc-optical-gate.jpg)
+
+표시한 순간은 바로 저장됩니다. 공연의 소등 방식과 조사비는 그대로입니다. 하늬와 도경의 말을 다시 듣고, 관측대에서 지난 세 번의 간격이 어떻게 음악으로 돌아오는지 들어 보세요. 단서 없이도 본편을 마칠 수 있습니다.
 
 ### 한남 수변극장에서 시작하는 ‘빈 하늘 한 칸’
 
@@ -492,6 +506,8 @@ SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/album 17 1 1 14
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/window 17 1 1 1440 window
 # 강남역 광장 야경과 야간 쉼터 안내판
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/gallery 3 3 1 1440 gallery
+SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/dokyeong 2 3 1 1920 pierGlassHQ 117
+SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/gate 2 3 1 1920 pierGateHQ 123
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/trees 3 2 1 1920 autumnHQ 8
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/leaf 3 0 1 1920 ginkgoHQ 64
 SDL_VIDEODRIVER=offscreen Desktop/build/SeoulPlay --capture /tmp/notice 3 1 1 1440 notice
